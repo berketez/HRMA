@@ -1,4 +1,4 @@
-# HRMA v2.4.6
+# HRMA v2.5.0
 
 This tag carries installer/data files only; see the release page.
 
