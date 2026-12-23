@@ -1072,15 +1072,30 @@ def solve_cycle(cycle_type: str,
                 'mdot_ox_kg_s': m_ox_b, 'mdot_fuel_kg_s': m_f_b,
                 'mdot_total_kg_s': mdot_bleed, 'gas': gas}]
         mdot_main = mdot_total - mdot_bleed
+        # v3.1.0 MODEL KALEMLERİ 2 — TAP-OFF ENJEKTÖR DEBİSİ. Türbin gazı
+        # ana ODADAN alınır (NASA SP-8107 Şek. 10, "thrust-chamber-tapoff";
+        # SP-125 s. 136): o gaz önce enjektörden geçer, sonra odadan çekilir.
+        # Enjektör akışları bu yüzden pompalanan TOPLAM debidir; boğaza kalan
+        # debi türbin payı kadar azdır. Eskiden akışlar ana debiyle
+        # yazılıyordu ve pompa çıkışı ⟷ enjektör dengesi tam türbin debisi
+        # kadar (%1-3) açık kalıyordu. Gaz jeneratörü kendi odasından
+        # beslenir: onun debisi ana enjektörden geçmez (değişmedi).
+        mdot_injector = mdot_main if cycle_type == 'gas_generator' \
+            else mdot_total
+        m_ox_inj, m_f_inj = _flow_split(mdot_injector, mr)
         sol.main_chamber = {
             'mdot_kg_s': mdot_main, 'mr': mr,
             'inlet_streams': [
-                {'label': 'liquid oxidizer',
-                 'mdot_kg_s': _flow_split(mdot_main, mr)[0],
+                {'label': 'liquid oxidizer', 'mdot_kg_s': m_ox_inj,
                  'pressure_bar': pc_bar + inj_dp_liq, 'phase': 'liquid'},
-                {'label': 'liquid fuel',
-                 'mdot_kg_s': _flow_split(mdot_main, mr)[1],
+                {'label': 'liquid fuel', 'mdot_kg_s': m_f_inj,
                  'pressure_bar': pc_bar + inj_dp_liq, 'phase': 'liquid'}]}
+        if cycle_type == 'tap_off':
+            sol.main_chamber['tap_off_mdot_kg_s'] = mdot_bleed
+            sol.main_chamber['flow_basis'] = (
+                'mdot_kg_s is the THROAT flow: injected flow (sum of '
+                'inlet_streams = pumped total) minus the hot gas tapped '
+                'from the chamber for the turbine (tap_off_mdot_kg_s)')
 
         # Açık çevrim Isp kaybı: düşük Isp'li egzozla karışım ortalaması.
         t_exit = _turbine_exit_temp(gas, tit, pr, eta_turbine)

@@ -68,6 +68,11 @@ IYI_GOVDE = {
     'chamber_pressure': 40.0, 'thrust': 1000.0, 'burn_time': 5.0,
     'propellant_mass': 2.0, 'total_impulse': 5000.0,
     'grain_length': 0.25, 'port_diameter_initial': 0.03,
+    # CV-8: STL de STEP gibi yayımlanan cidardan çıkar; cidarsız gövdeden
+    # imalat dosyası verilmez.
+    'structural_analysis': {'chamber_analysis': {
+        'wall_thickness_used_mm': 5.0, 'recommended_thickness': 5.0,
+        'hoop_safety_factor': 4.0}},
 }
 
 #: Birim kapısının uygulanması gereken ihracat ailesi (ŞART'ın saydığı
@@ -148,7 +153,9 @@ class TestP16B402BirimKapisi:
         refusing to emit a manufacturing STEP with an assumed wall"
         veriyordu. Ret DOĞRU, taşıyıcı yanlıştı.
         """
-        r = _post(client, '/api/export-step', {'motor_data': dict(IYI_GOVDE)})
+        cidarsiz = {k: v for k, v in IYI_GOVDE.items()
+                    if k != 'structural_analysis'}
+        r = _post(client, '/api/export-step', {'motor_data': cidarsiz})
         assert r.status_code == 422, (
             f'HTTP {r.status_code}: {r.get_data(as_text=True)[:200]}')
         j = r.get_json() or {}

@@ -1,0 +1,4644 @@
+{
+ "rows": [
+  {
+   "test_id": "hyb-battista2019-paraffin-gox-l2",
+   "campaign": "battista2019",
+   "fuel": "paraffin",
+   "rate": 0.0025299999999999997,
+   "d_final": null,
+   "of": 1.29,
+   "pc": 1590000.0,
+   "c_star": null,
+   "isp": 191.0,
+   "eta_c_star": null,
+   "gox": 72.35,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0018546919297708969,
+     "d_final": 0.06742588206128795,
+     "of": 1.9262399957844913,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 6.197329041318826e-16
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.0019919963642895384,
+     "d_final": 0.06948544857906758,
+     "of": 1.7596085051193144,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 6.885921157020917e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-battista2019-paraffin-gox-l3",
+   "campaign": "battista2019",
+   "fuel": "paraffin",
+   "rate": 0.0024900000000000005,
+   "d_final": null,
+   "of": 1.11,
+   "pc": 1670000.0,
+   "c_star": null,
+   "isp": 190.0,
+   "eta_c_star": null,
+   "gox": 52.37,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0016382091955510433,
+     "d_final": 0.07728776993405567,
+     "of": 1.9666607064080417,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.0799566515388464e-16
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.0016579054164142502,
+     "d_final": 0.07773684376973679,
+     "of": 1.9358802688499894,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 7.699891628847116e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-battista2019-paraffin-gox-l5",
+   "campaign": "battista2019",
+   "fuel": "paraffin",
+   "rate": 0.0029900000000000005,
+   "d_final": null,
+   "of": 1.2,
+   "pc": 2089999.9999999998,
+   "c_star": null,
+   "isp": 204.0,
+   "eta_c_star": 0.94,
+   "gox": 69.94,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.001954905376958172,
+     "d_final": 0.07478958846739234,
+     "of": 2.1343255800367467,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.1561131932998407e-16
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.0021000604168828593,
+     "d_final": 0.07740237918603671,
+     "of": 1.9424351817382732,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.1561131932998407e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-1s",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.00202,
+   "d_final": null,
+   "of": 3.36,
+   "pc": 660000.0,
+   "c_star": 1229.66,
+   "isp": 134.65,
+   "eta_c_star": null,
+   "gox": 72.37,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0017531823942916434,
+     "d_final": 0.029726732112049806,
+     "of": 4.02068360010513,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.8549748289192142e-16,
+     "c_star_kuram": 1662.4399812261706,
+     "pc_kuram": 876649.2077256672,
+     "eta_karisma": 0.7409485219076171
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.0017601349225313593,
+     "d_final": 0.02978513334926342,
+     "of": 3.9995795216617704,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 6.183249429730714e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.001756397603147404,
+    "port_diameter_final": 0.029770156738056545,
+    "chamber_pressure": 942782.5660195316,
+    "c_star": 1717.6225418163544,
+    "isp": 208.04734191800438
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-2s",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.0023799999999999997,
+   "d_final": null,
+   "of": 3.51,
+   "pc": 911999.9999999999,
+   "c_star": 1258.94,
+   "isp": 156.09,
+   "eta_c_star": null,
+   "gox": 86.7,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0020037224374224553,
+     "d_final": 0.031831268474348626,
+     "of": 4.576727139258119,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 0.0,
+     "c_star_kuram": 1629.0196399525148,
+     "pc_kuram": 1141874.2953869023,
+     "eta_karisma": 0.7323797766677036
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.0020828485868900496,
+     "d_final": 0.032495928129876415,
+     "of": 4.341246286744541,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.091624714865357e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0020070322211870892,
+    "port_diameter_final": 0.03186048160815415,
+    "chamber_pressure": 1264475.3951347335,
+    "c_star": 1711.3484169798496,
+    "isp": 220.92000292079203
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-3s",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.0025099999999999996,
+   "d_final": null,
+   "of": 3.94,
+   "pc": 1086000.0,
+   "c_star": 1290.9,
+   "isp": 160.37,
+   "eta_c_star": null,
+   "gox": 98.86,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0021572612985997493,
+     "d_final": 0.033120994908237895,
+     "of": 4.925527410130572,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.5458123574326784e-16,
+     "c_star_kuram": 1609.789231054871,
+     "pc_kuram": 1326420.8657255387,
+     "eta_karisma": 0.7270479164892145
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.002283020711506795,
+     "d_final": 0.03417737397665708,
+     "of": 4.554229423505479,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 6.183249429730714e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0021606025405136726,
+    "port_diameter_final": 0.033149525678196845,
+    "chamber_pressure": 1441278.3542655744,
+    "c_star": 1679.2209399060605,
+    "isp": 221.6417885697486
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-4m",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.00215,
+   "d_final": null,
+   "of": 1.15,
+   "pc": 801000.0,
+   "c_star": 1315.25,
+   "isp": 149.83,
+   "eta_c_star": null,
+   "gox": 67.06,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0017333276212121715,
+     "d_final": 0.02955995201818224,
+     "of": 2.1416202891788307,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.498248900280904e-16,
+     "c_star_kuram": 1801.6095122529237,
+     "pc_kuram": 879172.3041420822,
+     "eta_karisma": 0.798676098627272
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.0018051891773493318,
+     "d_final": 0.030163589089734388,
+     "of": 2.02888147268936,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 9.988326001872693e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.001736333924759863,
+    "port_diameter_final": 0.029597065940861204,
+    "chamber_pressure": 890925.3389576904,
+    "c_star": 1431.230265458633,
+    "isp": 167.48314623483972
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-4s",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.00248,
+   "d_final": null,
+   "of": 4.79,
+   "pc": 1210000.0,
+   "c_star": 1301.48,
+   "isp": 166.87,
+   "eta_c_star": null,
+   "gox": 119.01,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0023225279848804897,
+     "d_final": 0.034509235072996115,
+     "of": 5.30798076049962,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.8549748289192142e-16,
+     "c_star_kuram": 1589.0807420682236,
+     "pc_kuram": 1482238.718456936,
+     "eta_karisma": 0.7218144433308423
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.00249934920953904,
+     "d_final": 0.03599453336012794,
+     "of": 4.788791736271475,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 6.183249429730714e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.002325869710158609,
+    "port_diameter_final": 0.034537536280902593,
+    "chamber_pressure": 1537071.087846953,
+    "c_star": 1621.0269870402853,
+    "isp": 216.1714237452047
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-5m",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.00235,
+   "d_final": null,
+   "of": 1.76,
+   "pc": 1073000.0,
+   "c_star": 1555.38,
+   "isp": 186.82,
+   "eta_c_star": null,
+   "gox": 85.1,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0019732089665809773,
+     "d_final": 0.03157495531928021,
+     "of": 2.4274628418316926,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.3317768002496925e-16,
+     "c_star_kuram": 1799.9320482725363,
+     "pc_kuram": 1140351.3192370327,
+     "eta_karisma": 0.7862020194229208
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.002115948578137688,
+     "d_final": 0.03277396805635658,
+     "of": 2.20689511758545,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.329442000624231e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.001976440572827528,
+    "port_diameter_final": 0.03160345618402875,
+    "chamber_pressure": 1244753.1321823667,
+    "c_star": 1770.0821770338014,
+    "isp": 229.51945983670512
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-5s",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.0024900000000000005,
+   "d_final": null,
+   "of": 4.94,
+   "pc": 1139000.0,
+   "c_star": 1310.87,
+   "isp": 159.25,
+   "eta_c_star": null,
+   "gox": 120.52,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0023161484152614186,
+     "d_final": 0.034455646688195916,
+     "of": 5.293081168805693,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.4732997718922856e-16,
+     "c_star_kuram": 1588.614653009297,
+     "pc_kuram": 1381746.570433066,
+     "eta_karisma": 0.7222799490226083
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.0024901882819843434,
+     "d_final": 0.035917581568668484,
+     "of": 4.781794090446194,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 6.183249429730714e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0023195002079592496,
+    "port_diameter_final": 0.0344842313505356,
+    "chamber_pressure": 1415527.4736227123,
+    "c_star": 1610.0612843104282,
+    "isp": 212.0701562915961
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-6m",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.00159,
+   "d_final": null,
+   "of": 1.61,
+   "pc": 358000.0,
+   "c_star": 1413.26,
+   "isp": 122.22,
+   "eta_c_star": null,
+   "gox": 39.89,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0012430640007050904,
+     "d_final": 0.02544173760592276,
+     "of": 1.580242801028318,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 9.988326001872693e-17,
+     "c_star_kuram": 1704.8917869417105,
+     "pc_kuram": 444588.76739436266,
+     "eta_karisma": 0.8584118256696552
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.0011853120510416455,
+     "d_final": 0.024956621228749823,
+     "of": 1.6773575984430473,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.6647210003121156e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0012495102022835856,
+    "port_diameter_final": 0.02573937644870327,
+    "chamber_pressure": 460287.15046163293,
+    "c_star": 1722.0429217891156,
+    "isp": 161.0229980530254
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-7m",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.00278,
+   "d_final": null,
+   "of": 1.67,
+   "pc": 1648000.0,
+   "c_star": 1532.91,
+   "isp": 164.4,
+   "eta_c_star": null,
+   "gox": 111.32,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0023586714098949675,
+     "d_final": 0.03481283984311773,
+     "of": 2.9037087782266098,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.3317768002496925e-16,
+     "c_star_kuram": 1770.7324271211153,
+     "pc_kuram": 1633766.5476837207,
+     "eta_karisma": 0.7778203187518127
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.002623138954544255,
+     "d_final": 0.03703436721817174,
+     "of": 2.49948323199644,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.9976652003745386e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0023619928364890636,
+    "port_diameter_final": 0.034840648882355926,
+    "chamber_pressure": 1913407.005754616,
+    "c_star": 1745.4975672851838,
+    "isp": 240.57780852329066
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-t01",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0007199999999999999,
+   "d_final": null,
+   "of": 3.9,
+   "pc": 852000.0,
+   "c_star": 1217.8,
+   "isp": null,
+   "eta_c_star": 0.79,
+   "gox": 131.9,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0005976190183171746,
+     "d_final": 0.02484761840297784,
+     "of": 5.302380559534568,
+     "bant_disi": 0.12105441444269523,
+     "nedenler": {
+      "flux_band": 0.12105441444269523
+     },
+     "kapanis": 1.232675737063823e-16,
+     "c_star_kuram": 1602.0952390231498,
+     "pc_kuram": 1073983.2664885668,
+     "eta_karisma": 0.9258477573261321
+    },
+    "önerilen çift": {
+     "rate": 0.0009476741681462974,
+     "d_final": 0.032548831699218544,
+     "of": 2.761808327423034,
+     "bant_disi": 0.04591904923364947,
+     "nedenler": {
+      "flux_band": 0.04591904923364947
+     },
+     "kapanis": 2.465351474127646e-17,
+     "c_star_kuram": 1428.6559176096896,
+     "pc_kuram": 1095917.0333499974,
+     "eta_karisma": 0.9900461862704889
+    },
+    "Marxman": {
+     "rate": 0.0006105111293495553,
+     "d_final": 0.025131244845690216,
+     "of": 5.150440839209793,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 7.396054422382938e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0006503331615077723,
+     "d_final": 0.02600732955317099,
+     "of": 4.722725562593703,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.9722811793021168e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0005985239048680826,
+    "port_diameter_final": 0.02486789153414881,
+    "chamber_pressure": 1089725.7374667956,
+    "c_star": 1538.0024383231419,
+    "isp": 195.36727353516673
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-t02",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0009000000000000001,
+   "d_final": null,
+   "of": 4.1,
+   "pc": 1207000.0,
+   "c_star": 1295.5,
+   "isp": null,
+   "eta_c_star": 0.83,
+   "gox": 163.2,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0006925366778900522,
+     "d_final": 0.025135211551067013,
+     "of": 6.040672078595192,
+     "bant_disi": 0.19339887564644154,
+     "nedenler": {
+      "flux_band": 0.19339887564644154
+     },
+     "kapanis": 0.0,
+     "c_star_kuram": 1612.488807695134,
+     "pc_kuram": 1404470.230463642,
+     "eta_karisma": 0.9183370341340301
+    },
+    "önerilen çift": {
+     "rate": 0.0010519664059708113,
+     "d_final": 0.03210814827583374,
+     "of": 3.3437549379107883,
+     "bant_disi": 0.1043132431533079,
+     "nedenler": {
+      "flux_band": 0.1043132431533079
+     },
+     "kapanis": 3.0742668461263025e-17,
+     "c_star_kuram": 1481.9052358712077,
+     "pc_kuram": 1436585.3821210267,
+     "eta_karisma": 0.9708011551756001
+    },
+    "Marxman": {
+     "rate": 0.0007340650624074568,
+     "d_final": 0.02594086221070466,
+     "of": 5.576954365253071,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.0742668461263025e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0008017447910901968,
+     "d_final": 0.027253848947149818,
+     "of": 4.934062941880141,
+     "bant_disi": 0.09997883867746683,
+     "nedenler": {
+      "radiation_dominated": 0.09997883867746683
+     },
+     "kapanis": 3.0742668461263025e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.000693592880377253,
+    "port_diameter_final": 0.02515581186968836,
+    "chamber_pressure": 1444154.7439269486,
+    "c_star": 1553.8239095648628,
+    "isp": 206.1338052034613
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-t03",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.00113,
+   "d_final": null,
+   "of": 4.1,
+   "pc": 1712000.0,
+   "c_star": 1419.0,
+   "isp": null,
+   "eta_c_star": 0.91,
+   "gox": 195.4,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0008017862529747402,
+     "d_final": 0.025230366300570583,
+     "of": 6.765171979856981,
+     "bant_disi": 0.27270798072676106,
+     "nedenler": {
+      "flux_band": 0.27270798072676106,
+      "high_flux": 0.05478158721743153
+     },
+     "kapanis": 1.7266757471476068e-17,
+     "c_star_kuram": 1609.9872324404516,
+     "pc_kuram": 1797842.0929560058,
+     "eta_karisma": 0.9186836042386769
+    },
+    "önerilen çift": {
+     "rate": 0.0011669003218715422,
+     "d_final": 0.03143730547181622,
+     "of": 3.9779988484331286,
+     "bant_disi": 0.17323285442728112,
+     "nedenler": {
+      "flux_band": 0.17323285442728112,
+      "high_flux": 0.04690002257104211
+     },
+     "kapanis": 3.4533514942952136e-17,
+     "c_star_kuram": 1543.9665027191247,
+     "pc_kuram": 1877586.1596677646,
+     "eta_karisma": 0.9381568986747655
+    },
+    "Marxman": {
+     "rate": 0.0008807140467815164,
+     "d_final": 0.026572138795285777,
+     "of": 5.942402544872388,
+     "bant_disi": 0.051258300906746795,
+     "nedenler": {
+      "high_flux": 0.051258300906746795
+     },
+     "kapanis": 8.633378735738034e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.000993448656947203,
+     "d_final": 0.02848862716810245,
+     "of": 5.016223452425687,
+     "bant_disi": 0.3755340438182652,
+     "nedenler": {
+      "high_flux": 0.04959923334720754,
+      "radiation_dominated": 0.3259348104710575
+     },
+     "kapanis": 1.5540081724328462e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.00080302454440976,
+    "port_diameter_final": 0.02525156131440759,
+    "chamber_pressure": 1880461.9829890265,
+    "c_star": 1554.0922115052986,
+    "isp": 213.6478125388062
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-t04",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.00066,
+   "d_final": null,
+   "of": 3.8,
+   "pc": 1226000.0,
+   "c_star": 1338.2,
+   "isp": null,
+   "eta_c_star": 0.87,
+   "gox": 73.0,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.00043376583937243963,
+     "d_final": 0.03202830411595084,
+     "of": 6.2023064951479085,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.3088800192369015e-16,
+     "c_star_kuram": 1611.5434829328228,
+     "pc_kuram": 1371893.0278398993,
+     "eta_karisma": 0.8850825397776768
+    },
+    "önerilen çift": {
+     "rate": 0.0008081770745190966,
+     "d_final": 0.03921699983076665,
+     "of": 2.9485592934009266,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.665847297210602e-16,
+     "c_star_kuram": 1441.35647942879,
+     "pc_kuram": 1414446.0102428591,
+     "eta_karisma": 0.9667688526990107
+    },
+    "Marxman": {
+     "rate": 0.0003969264294936204,
+     "d_final": 0.03132098744627751,
+     "of": 6.865086279027721,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.4278691118948018e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0005844305434192105,
+     "d_final": 0.03492106643364884,
+     "of": 4.376206207275068,
+     "bant_disi": 0.7682518339156147,
+     "nedenler": {
+      "radiation_dominated": 0.7682518339156147
+     },
+     "kapanis": 3.2127055017633037e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0004340782205816764,
+    "port_diameter_final": 0.03203450049022173,
+    "chamber_pressure": 1416221.1053198453,
+    "c_star": 1529.400473817133,
+    "isp": 202.26785296532657
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-t05",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0008,
+   "d_final": null,
+   "of": 3.9,
+   "pc": 1629000.0,
+   "c_star": 1340.8,
+   "isp": null,
+   "eta_c_star": 0.87,
+   "gox": 90.6,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0004973184883622734,
+     "d_final": 0.03324744237190056,
+     "of": 7.078848015258294,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 6.9724389186343e-17,
+     "c_star_kuram": 1606.37080896472,
+     "pc_kuram": 1783364.7913225747,
+     "eta_karisma": 0.8768807345191111
+    },
+    "önerilen çift": {
+     "rate": 0.0008791750930504969,
+     "d_final": 0.04073183182378974,
+     "of": 3.537673932929952,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.78897556745372e-16,
+     "c_star_kuram": 1501.7826557624287,
+     "pc_kuram": 1872934.57982113,
+     "eta_karisma": 0.9293900436659115
+    },
+    "Marxman": {
+     "rate": 0.0004768100188591081,
+     "d_final": 0.03284547636963852,
+     "of": 7.435994469839738,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 9.296585224845733e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0007557762586639831,
+     "d_final": 0.03831321466981407,
+     "of": 4.276307334324492,
+     "bant_disi": 0.8336359798496745,
+     "nedenler": {
+      "radiation_dominated": 0.8336359798496745
+     },
+     "kapanis": 4.6482926124228667e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0004977228742852189,
+    "port_diameter_final": 0.0332556123608391,
+    "chamber_pressure": 1880083.296686725,
+    "c_star": 1538.3173241951788,
+    "isp": 211.41842825513496
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-t06",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.00102,
+   "d_final": null,
+   "of": 3.5,
+   "pc": 1861000.0,
+   "c_star": 1332.2,
+   "isp": null,
+   "eta_c_star": 0.89,
+   "gox": 106.4,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0005533375956337638,
+     "d_final": 0.031114723781492434,
+     "of": 7.445632365109096,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 5.703464953182366e-17,
+     "c_star_kuram": 1601.5584526221714,
+     "pc_kuram": 1997655.6419552274,
+     "eta_karisma": 0.8809798218941369
+    },
+    "önerilen çift": {
+     "rate": 0.0009582361718791008,
+     "d_final": 0.03654036470317995,
+     "of": 3.912270222901613,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.901154984394122e-16,
+     "c_star_kuram": 1538.9369529202863,
+     "pc_kuram": 2124223.4829710256,
+     "eta_karisma": 0.9153874450017151
+    },
+    "Marxman": {
+     "rate": 0.0005510045248717194,
+     "d_final": 0.03108346063328104,
+     "of": 7.48142573424997,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.802309968788244e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0008364397624626956,
+     "d_final": 0.03490829281700012,
+     "of": 4.606756488554763,
+     "bant_disi": 0.8119377717601498,
+     "nedenler": {
+      "radiation_dominated": 0.8119377717601498
+     },
+     "kapanis": 1.901154984394122e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.000553702547100235,
+    "port_diameter_final": 0.031119785019622922,
+    "chamber_pressure": 2118689.0371506237,
+    "c_star": 1498.5812949371905,
+    "isp": 208.46084712654283
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-tr1",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0010500000000000002,
+   "d_final": null,
+   "of": 4.1,
+   "pc": 2005999.9999999998,
+   "c_star": 1312.3,
+   "isp": null,
+   "eta_c_star": 0.84,
+   "gox": 143.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0006259474069703532,
+     "d_final": 0.02880833718133911,
+     "of": 7.620155328203734,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.308728064834805e-17,
+     "c_star_kuram": 1600.4339514621267,
+     "pc_kuram": 2246056.7516105627,
+     "eta_karisma": 0.8897569995017557
+    },
+    "önerilen çift": {
+     "rate": 0.0010522678130385054,
+     "d_final": 0.03255995675473885,
+     "of": 4.228457812179061,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.1078304086446406e-16,
+     "c_star_kuram": 1562.740530436173,
+     "pc_kuram": 2396827.272596352,
+     "eta_karisma": 0.9125044900291753
+    },
+    "Marxman": {
+     "rate": 0.0006513985126695978,
+     "d_final": 0.029032306911492462,
+     "of": 7.291086339327617,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.0155112079242539e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0009074515294827607,
+     "d_final": 0.031285573459448296,
+     "of": 5.017733242408993,
+     "bant_disi": 0.6699165208268416,
+     "nedenler": {
+      "radiation_dominated": 0.6699165208268416
+     },
+     "kapanis": 9.231920072038672e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0006262752252178423,
+    "port_diameter_final": 0.028810217370738328,
+    "chamber_pressure": 2398325.475336275,
+    "c_star": 1554.3005597936997,
+    "isp": 220.16525711556545
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-tr7",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0016200000000000001,
+   "d_final": null,
+   "of": 3.6,
+   "pc": 2011000.0,
+   "c_star": 1287.7,
+   "isp": null,
+   "eta_c_star": 0.85,
+   "gox": 258.9,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.000988378150702561,
+     "d_final": 0.022769835287868682,
+     "of": 7.355400920608139,
+     "bant_disi": 0.6645030573585364,
+     "nedenler": {
+      "flux_band": 0.6645030573585364,
+      "high_flux": 0.12743370413882654
+     },
+     "kapanis": 1.019462240161602e-16,
+     "c_star_kuram": 1605.128557553021,
+     "pc_kuram": 2262263.9766516993,
+     "eta_karisma": 0.9257322033486212
+    },
+    "önerilen çift": {
+     "rate": 0.0013643634107926648,
+     "d_final": 0.026980870200877846,
+     "of": 4.748346403534222,
+     "bant_disi": 0.44385623909826605,
+     "nedenler": {
+      "flux_band": 0.44385623909826605,
+      "high_flux": 0.053246265129533524
+     },
+     "kapanis": 1.189372613521869e-16,
+     "c_star_kuram": 1590.0441747495659,
+     "pc_kuram": 2386695.830206896,
+     "eta_karisma": 0.9254396649952701
+    },
+    "Marxman": {
+     "rate": 0.0011574166621920832,
+     "d_final": 0.02466306661655133,
+     "of": 5.954132053763954,
+     "bant_disi": 0.054913566930572026,
+     "nedenler": {
+      "high_flux": 0.054913566930572026
+     },
+     "kapanis": 1.6991037336026698e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.001258512676127675,
+     "d_final": 0.02579534197262996,
+     "of": 5.310480042327305,
+     "bant_disi": 0.05375740257289857,
+     "nedenler": {
+      "high_flux": 0.05375740257289857
+     },
+     "kapanis": 8.49551866801335e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0009897313678795341,
+    "port_diameter_final": 0.02278490282370813,
+    "chamber_pressure": 2393101.301712227,
+    "c_star": 1509.6910240676038,
+    "isp": 212.98550106488358
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-tr8",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.00143,
+   "d_final": null,
+   "of": 3.7,
+   "pc": 2092000.0000000002,
+   "c_star": 1396.9,
+   "isp": null,
+   "eta_c_star": 0.91,
+   "gox": 227.9,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0009078513837107394,
+     "d_final": 0.024328349095208205,
+     "of": 7.206115817296929,
+     "bant_disi": 0.458095393687269,
+     "nedenler": {
+      "flux_band": 0.458095393687269,
+      "high_flux": 0.05710941424718555
+     },
+     "kapanis": 1.3599700249987044e-16,
+     "c_star_kuram": 1606.803325952876,
+     "pc_kuram": 2141289.2004455156,
+     "eta_karisma": 0.9216696351033422
+    },
+    "önerilen çift": {
+     "rate": 0.0012796886507293519,
+     "d_final": 0.02945970338006506,
+     "of": 4.476449553245594,
+     "bant_disi": 0.34339739251539925,
+     "nedenler": {
+      "flux_band": 0.34339739251539925,
+      "high_flux": 0.050064396151310864
+     },
+     "kapanis": 1.3599700249987044e-16,
+     "c_star_kuram": 1576.832552802742,
+     "pc_kuram": 2255629.489509721,
+     "eta_karisma": 0.9266518719903581
+    },
+    "Marxman": {
+     "rate": 0.0010325116958594925,
+     "d_final": 0.026048661402861,
+     "of": 6.048095083152548,
+     "bant_disi": 0.05286705015955144,
+     "nedenler": {
+      "high_flux": 0.05286705015955144
+     },
+     "kapanis": 1.1899737718738664e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0011659700409996766,
+     "d_final": 0.02789038656579554,
+     "of": 5.107300296725167,
+     "bant_disi": 0.3695090419314621,
+     "nedenler": {
+      "high_flux": 0.051179618210380265,
+      "radiation_dominated": 0.31832942372108186
+     },
+     "kapanis": 3.399925062496761e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0009091700204356415,
+    "port_diameter_final": 0.02434621189027016,
+    "chamber_pressure": 2259078.3006721134,
+    "c_star": 1519.9877770385938,
+    "isp": 213.2002057837852
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-1kn-rg1",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.00067,
+   "d_final": null,
+   "of": 1.7,
+   "pc": 563000.0,
+   "c_star": 1184.1,
+   "isp": null,
+   "eta_c_star": 0.85,
+   "gox": 84.2,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0004548582019017743,
+     "d_final": 0.032240929747765906,
+     "of": 2.839634129502775,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.921221829801456e-17,
+     "c_star_kuram": 1433.2088048482221,
+     "pc_kuram": 599968.1948264879,
+     "eta_karisma": 1.0092763500000046
+    },
+    "önerilen çift": {
+     "rate": 0.0008473901609136662,
+     "d_final": 0.03797189634933953,
+     "of": 1.3868359757370716,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.76366548940437e-17,
+     "c_star_kuram": 1253.7856462151835,
+     "pc_kuram": 667730.6847332381,
+     "eta_karisma": 1.0225831682910647
+    },
+    "Marxman": {
+     "rate": 0.00038065354044901237,
+     "d_final": 0.031157541690555582,
+     "of": 3.457962127678436,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.460610914900728e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0004327891342597534,
+     "d_final": 0.0319187213601924,
+     "of": 3.001152823712705,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.460610914900728e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0004551281065032907,
+    "port_diameter_final": 0.032250374155911414,
+    "chamber_pressure": 642132.748271253,
+    "c_star": 1305.417240084323,
+    "isp": 150.0640106232816
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-1kn-rg2",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0010600000000000002,
+   "d_final": null,
+   "of": 2.6,
+   "pc": 1473000.0,
+   "c_star": 1353.6,
+   "isp": null,
+   "eta_c_star": 0.93,
+   "gox": 184.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0007263466868020392,
+     "d_final": 0.036040469639391,
+     "of": 4.326260841868892,
+     "bant_disi": 0.23261821426754,
+     "nedenler": {
+      "flux_band": 0.23261821426754
+     },
+     "kapanis": 2.7674246148274727e-17,
+     "c_star_kuram": 1568.1358699423495,
+     "pc_kuram": 1548172.3844515644,
+     "eta_karisma": 0.9605391045518232
+    },
+    "önerilen çift": {
+     "rate": 0.0011349716639828757,
+     "d_final": 0.04225156929253971,
+     "of": 2.51296873316215,
+     "bant_disi": 0.1388254879719741,
+     "nedenler": {
+      "flux_band": 0.1388254879719741
+     },
+     "kapanis": 8.302273844482417e-17,
+     "c_star_kuram": 1405.1112304084822,
+     "pc_kuram": 1574343.7792766308,
+     "eta_karisma": 1.0112917682684155
+    },
+    "Marxman": {
+     "rate": 0.0007102660455532072,
+     "d_final": 0.03579604389240875,
+     "of": 4.441995900697002,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.3837123074137362e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0009012746758061145,
+     "d_final": 0.03869937507225294,
+     "of": 3.3410439365462254,
+     "bant_disi": 0.4597556869801775,
+     "nedenler": {
+      "radiation_dominated": 0.4597556869801775
+     },
+     "kapanis": 1.3837123074137362e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.000726964271798562,
+    "port_diameter_final": 0.03605014263851146,
+    "chamber_pressure": 1568587.7967644474,
+    "c_star": 1412.7606444420448,
+    "isp": 189.78068237228928
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-1kn-t20",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0008,
+   "d_final": null,
+   "of": 1.9,
+   "pc": 1148000.0,
+   "c_star": 1266.6,
+   "isp": null,
+   "eta_c_star": 0.93,
+   "gox": 76.9,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.000499842725079315,
+     "d_final": 0.04919245080380712,
+     "of": 3.9246328370959125,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.0477294807842284e-16,
+     "c_star_kuram": 1539.3164812787088,
+     "pc_kuram": 1176515.404837113,
+     "eta_karisma": 0.9609082167105036
+    },
+    "önerilen çift": {
+     "rate": 0.0008417058169730316,
+     "d_final": 0.06560187921470552,
+     "of": 1.9094404127306344,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 0.0,
+     "c_star_kuram": 1337.687540758541,
+     "pc_kuram": 1239416.625833173,
+     "eta_karisma": 1.0193766843911607
+    },
+    "Marxman": {
+     "rate": 0.00043566631950404006,
+     "d_final": 0.04611198333619392,
+     "of": 4.697261877230238,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.619323701960571e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0007324069753251531,
+     "d_final": 0.06035553481560735,
+     "of": 2.328952832608882,
+     "bant_disi": 0.8103465288218188,
+     "nedenler": {
+      "radiation_dominated": 0.8103465288218188
+     },
+     "kapanis": 1.920837381437752e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0005005290720310068,
+    "port_diameter_final": 0.04922513004465738,
+    "chamber_pressure": 1240415.5553494925,
+    "c_star": 1334.4632908189603,
+    "isp": 173.30428621535916
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-1kn-t21",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0009000000000000001,
+   "d_final": null,
+   "of": 2.4,
+   "pc": 1666000.0,
+   "c_star": 1316.8,
+   "isp": null,
+   "eta_c_star": 0.94,
+   "gox": 99.8,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0005809272938172227,
+     "d_final": 0.05417873560838802,
+     "of": 4.720439805954882,
+     "bant_disi": 0.11933876311631508,
+     "nedenler": {
+      "flux_band": 0.11933876311631508
+     },
+     "kapanis": 1.611627958689141e-17,
+     "c_star_kuram": 1588.781415284826,
+     "pc_kuram": 1739630.0644330978,
+     "eta_karisma": 0.9344428935293352
+    },
+    "önerilen çift": {
+     "rate": 0.0009265082112953964,
+     "d_final": 0.07159601384928797,
+     "of": 2.425522547215339,
+     "bant_disi": 0.04470064801356702,
+     "nedenler": {
+      "flux_band": 0.04470064801356702
+     },
+     "kapanis": 0.0,
+     "c_star_kuram": 1397.573929933281,
+     "pc_kuram": 1780391.0882654141,
+     "eta_karisma": 1.0022914931682902
+    },
+    "Marxman": {
+     "rate": 0.0005272327336498193,
+     "d_final": 0.05147252977595089,
+     "of": 5.385480029965282,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.058139793445705e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0011078870407437362,
+     "d_final": 0.0807375068534843,
+     "of": 1.8528929845776356,
+     "bant_disi": 0.8981801650011745,
+     "nedenler": {
+      "radiation_dominated": 0.8981801650011745
+     },
+     "kapanis": 0.0
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0005818248321037865,
+    "port_diameter_final": 0.05422428357528087,
+    "chamber_pressure": 1783162.3762516954,
+    "c_star": 1393.311597847418,
+    "isp": 190.52698286277135
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-1kn-t22",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0010600000000000002,
+   "d_final": null,
+   "of": 2.6,
+   "pc": 1966000.0,
+   "c_star": 1353.8,
+   "isp": null,
+   "eta_c_star": 0.95,
+   "gox": 139.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.000684346898503062,
+     "d_final": 0.04905214144760717,
+     "of": 5.023850807578944,
+     "bant_disi": 0.20193961849002295,
+     "nedenler": {
+      "flux_band": 0.20193961849002295
+     },
+     "kapanis": 1.0464968241030159e-16,
+     "c_star_kuram": 1600.9102817997975,
+     "pc_kuram": 2046111.2058698756,
+     "eta_karisma": 0.9333843681294217
+    },
+    "önerilen çift": {
+     "rate": 0.0010519809042661827,
+     "d_final": 0.061919331649316386,
+     "of": 2.784922633752141,
+     "bant_disi": 0.11117393398071569,
+     "nedenler": {
+      "flux_band": 0.11117393398071569
+     },
+     "kapanis": 0.0,
+     "c_star_kuram": 1430.0256143955298,
+     "pc_kuram": 2069222.4963528246,
+     "eta_karisma": 0.997261751263182
+    },
+    "Marxman": {
+     "rate": 0.0006498422301537404,
+     "d_final": 0.04784447805538092,
+     "of": 5.378192997767325,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 5.979981852017234e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0011942102572796,
+     "d_final": 0.066897359004786,
+     "of": 2.32049468214563,
+     "bant_disi": 0.8766455311192828,
+     "nedenler": {
+      "radiation_dominated": 0.8766455311192828
+     },
+     "kapanis": 5.979981852017234e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0006852912612423063,
+    "port_diameter_final": 0.04908540919024057,
+    "chamber_pressure": 2084915.5638744025,
+    "c_star": 1412.825433784169,
+    "isp": 197.03726300164462
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-1kn-t26",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.00086,
+   "d_final": null,
+   "of": 2.3,
+   "pc": 1255000.0,
+   "c_star": 1285.5,
+   "isp": null,
+   "eta_c_star": 0.93,
+   "gox": 106.1,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0005688657175389699,
+     "d_final": 0.04489652697035615,
+     "of": 3.946924584979879,
+     "bant_disi": 0.06351216766893393,
+     "nedenler": {
+      "flux_band": 0.06351216766893393
+     },
+     "kapanis": 5.832822062322402e-17,
+     "c_star_kuram": 1541.353704443779,
+     "pc_kuram": 1313961.0588190707,
+     "eta_karisma": 0.9655830450821189
+    },
+    "önerilen çift": {
+     "rate": 0.0009321138151295463,
+     "d_final": 0.057537560766508206,
+     "of": 2.040321697343963,
+     "bant_disi": 0.0534901150167036,
+     "nedenler": {
+      "flux_band": 0.0534901150167036
+     },
+     "kapanis": 5.832822062322402e-17,
+     "c_star_kuram": 1354.0932225524189,
+     "pc_kuram": 1370621.9235427054,
+     "eta_karisma": 1.0174379462654903
+    },
+    "Marxman": {
+     "rate": 0.000512463257463343,
+     "d_final": 0.042933721359724335,
+     "of": 4.507732359840909,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.749233093483602e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0007732010407037338,
+     "d_final": 0.052007396216489934,
+     "of": 2.636068032291069,
+     "bant_disi": 0.7728604381857219,
+     "nedenler": {
+      "radiation_dominated": 0.7728604381857219
+     },
+     "kapanis": 7.291027577903002e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0005695669164855368,
+    "port_diameter_final": 0.04492067912831409,
+    "chamber_pressure": 1349143.1841823782,
+    "c_star": 1382.7118986699154,
+    "isp": 181.84156258264093
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-1kn-t27",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.00101,
+   "d_final": null,
+   "of": 2.6,
+   "pc": 1613000.0,
+   "c_star": 1397.9,
+   "isp": null,
+   "eta_c_star": 0.99,
+   "gox": 158.3,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0006887669716232599,
+     "d_final": 0.04119265392463359,
+     "of": 4.510769249508093,
+     "bant_disi": 0.1397139282989275,
+     "nedenler": {
+      "flux_band": 0.1397139282989275
+     },
+     "kapanis": 8.478979650194778e-17,
+     "c_star_kuram": 1578.9632384699137,
+     "pc_kuram": 1644855.6720672697,
+     "eta_karisma": 0.9508779130026854
+    },
+    "önerilen çift": {
+     "rate": 0.001075014876134702,
+     "d_final": 0.05038535405200591,
+     "of": 2.536709849502722,
+     "bant_disi": 0.12478263405944004,
+     "nedenler": {
+      "flux_band": 0.12478263405944004
+     },
+     "kapanis": 1.413163275032463e-16,
+     "c_star_kuram": 1407.6630703071635,
+     "pc_kuram": 1672081.5101258506,
+     "eta_karisma": 1.008078588969242
+    },
+    "Marxman": {
+     "rate": 0.0006595709625332129,
+     "d_final": 0.04049778890829047,
+     "of": 4.7605651739704005,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.478979650194778e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0009470799713432158,
+     "d_final": 0.04734050331796854,
+     "of": 3.0009081160753506,
+     "bant_disi": 0.7078250441762721,
+     "nedenler": {
+      "radiation_dominated": 0.7078250441762721
+     },
+     "kapanis": 0.0
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.000689529070244492,
+    "port_diameter_final": 0.04121048679026782,
+    "chamber_pressure": 1667800.9279222717,
+    "c_star": 1412.772992797472,
+    "isp": 191.4138054725765
+   }
+  },
+  {
+   "test_id": "hyb-heydari2017-htpb-n2o-bench0",
+   "campaign": "heydari2017",
+   "fuel": "htpb",
+   "rate": 0.0005600000000000001,
+   "d_final": 0.0582,
+   "of": 3.88,
+   "pc": 2490000.0,
+   "c_star": 1288.32,
+   "isp": null,
+   "eta_c_star": 0.88,
+   "gox": 38.29,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.00029254053845297257,
+     "d_final": 0.05285568429681018,
+     "of": 7.897718559397056,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.064746676924619e-16,
+     "c_star_kuram": 1579.061244760857,
+     "pc_kuram": 2435741.562590599,
+     "eta_karisma": 0.7773591560492822
+    },
+    "önerilen çift": {
+     "rate": 0.0006637736909785057,
+     "d_final": 0.05774853724709671,
+     "of": 3.321169286070135,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.451797341539696e-16,
+     "c_star_kuram": 1439.7295421492993,
+     "pc_kuram": 2564563.1164453407,
+     "eta_karisma": 0.8915961925288212
+    },
+    "Marxman": {
+     "rate": 0.00021857186004566116,
+     "d_final": 0.051880777115401816,
+     "of": 10.672601980919218,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.451797341539696e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0015750306079194447,
+     "d_final": 0.06975890341237828,
+     "of": 1.258107652066347,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 1.4710784049238174e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4f-1",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.0024,
+   "d_final": null,
+   "of": 3.05,
+   "pc": 3633537.093499726,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.85,
+   "gox": 144.70000000000002,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0025091395480910357,
+     "d_final": 0.15898570954930236,
+     "of": 2.5189001439471186,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.526682958285809e-16,
+     "c_star_kuram": 1825.1852021699783,
+     "pc_kuram": 4891101.190142339,
+     "eta_karisma": 0.8123931383369956
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.0029954868283828063,
+     "d_final": 0.16808040369075847,
+     "of": 2.0414342144571918,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.526682958285809e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0025113640304787826,
+    "port_diameter_final": 0.15902198672883122,
+    "chamber_pressure": 4536350.982452292,
+    "c_star": 1781.4997640979275,
+    "isp": 278.4573466169995
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4f-1b",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00265,
+   "d_final": null,
+   "of": 2.72,
+   "pc": 3874853.598760619,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.85,
+   "gox": 142.20000000000002,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0025623531195790015,
+     "d_final": 0.16082570927200102,
+     "of": 2.5699276460924505,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 4.424880650277103e-16,
+     "c_star_kuram": 1822.565364571491,
+     "pc_kuram": 5166328.511168615,
+     "eta_karisma": 0.8119240954949832
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.003075389270119539,
+     "d_final": 0.17057339613227124,
+     "of": 2.0673858613985256,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.7927548430946597e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.002564681807180424,
+    "port_diameter_final": 0.1608644035043563,
+    "chamber_pressure": 5059958.884560821,
+    "c_star": 1813.6594307242174,
+    "isp": 286.318207498379
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4f-1c",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00215,
+   "d_final": null,
+   "of": 3.0,
+   "pc": 3736958.4528972516,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.89,
+   "gox": 114.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0021866736846790336,
+     "d_final": 0.175591545272856,
+     "of": 2.611379261003041,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.2576845020905724e-16,
+     "c_star_kuram": 1818.9338337456572,
+     "pc_kuram": 4988198.079715008,
+     "eta_karisma": 0.8037741997872194
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.002451219010656953,
+     "d_final": 0.18106763352059893,
+     "of": 2.2885821412809677,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.515369004181145e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0021883687416036275,
+    "port_diameter_final": 0.17562026132011319,
+    "chamber_pressure": 4723687.107690944,
+    "c_star": 1787.0384677300563,
+    "isp": 280.5276709830235
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4f-3a",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.0039,
+   "d_final": null,
+   "of": 3.84,
+   "pc": 3916222.142519629,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.9,
+   "gox": 271.3,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.003738108110736908,
+     "d_final": 0.17543819463823268,
+     "of": 3.4313865936651897,
+     "bant_disi": 0.14533020149889708,
+     "nedenler": {
+      "flux_band": 0.14533020149889708
+     },
+     "kapanis": 3.838184215377628e-16,
+     "c_star_kuram": 1748.9125123214774,
+     "pc_kuram": 5094566.664352146,
+     "eta_karisma": 0.8149678505343501
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.00464544578313253,
+     "d_final": 0.1905,
+     "of": 2.624321028931189,
+     "bant_disi": 0.07776110143220674,
+     "nedenler": {
+      "flux_band": 0.07776110143220674
+     },
+     "kapanis": 3.838184215377628e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0037421067342399165,
+    "port_diameter_final": 0.17550344708735163,
+    "chamber_pressure": 4869512.179396038,
+    "c_star": 1713.2833151246034,
+    "isp": 270.0241437703817
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4i-01",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.004019999999999999,
+   "d_final": null,
+   "of": 2.4,
+   "pc": 2199427.576520707,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.78,
+   "gox": 267.6,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.003795472687486466,
+     "d_final": 0.1752488993435267,
+     "of": 2.5318201811118586,
+     "bant_disi": 0.14486643991434275,
+     "nedenler": {
+      "flux_band": 0.14486643991434275
+     },
+     "kapanis": 3.7255119889574875e-16,
+     "c_star_kuram": 1813.7809548362884,
+     "pc_kuram": 2889505.094292012,
+     "eta_karisma": 0.7839496205528734
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.0047197818181818185,
+     "d_final": 0.1905,
+     "of": 1.9335581304030922,
+     "bant_disi": 0.08172645058109197,
+     "nedenler": {
+      "flux_band": 0.08172645058109197
+     },
+     "kapanis": 1.8627559944787437e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.00379957547159458,
+    "port_diameter_final": 0.17531559509860917,
+    "chamber_pressure": 2951478.654618638,
+    "c_star": 1824.9449115562447,
+    "isp": 270.8924112553081
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4l-01",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00366,
+   "d_final": null,
+   "of": 2.57,
+   "pc": 4626382.14371597,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.88,
+   "gox": 270.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0037368571825855414,
+     "d_final": 0.17618288638569565,
+     "of": 2.5195322388592833,
+     "bant_disi": 0.14472628667784118,
+     "nedenler": {
+      "flux_band": 0.14472628667784118
+     },
+     "kapanis": 1.8700206789723076e-16,
+     "c_star_kuram": 1828.1006792599865,
+     "pc_kuram": 5773599.204188046,
+     "eta_karisma": 0.7817329432317836
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.004584023668639053,
+     "d_final": 0.1905,
+     "of": 1.9570214526171676,
+     "bant_disi": 0.07622146376493313,
+     "nedenler": {
+      "flux_band": 0.07622146376493313
+     },
+     "kapanis": 5.610062036916922e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0037409112211546393,
+    "port_diameter_final": 0.1762506992445187,
+    "chamber_pressure": 5738783.626498873,
+    "c_star": 1827.8949556286345,
+    "isp": 291.78312711962553
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4l-03",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00318,
+   "d_final": null,
+   "of": 2.69,
+   "pc": 4426434.182214088,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.84,
+   "gox": 220.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0032976270416581236,
+     "d_final": 0.1815049753165607,
+     "of": 2.5925850365112493,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 5.324248461947078e-16,
+     "c_star_kuram": 1823.1484889634166,
+     "pc_kuram": 5775630.160057051,
+     "eta_karisma": 0.7702653026132492
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.004023032258064519,
+     "d_final": 0.1905,
+     "of": 2.067377620967141,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.3310621154867696e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.003299883707749183,
+    "port_diameter_final": 0.18153202902215876,
+    "chamber_pressure": 5702613.326314474,
+    "c_star": 1818.6927543593085,
+    "isp": 290.45603937891406
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4l-04",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00417,
+   "d_final": null,
+   "of": 2.66,
+   "pc": 4529855.541611613,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.85,
+   "gox": 368.0,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.004440981163100213,
+     "d_final": 0.16305208730746354,
+     "of": 2.451510721556363,
+     "bant_disi": 0.29066793879789093,
+     "nedenler": {
+      "flux_band": 0.29066793879789093,
+      "high_flux": 0.06238879143904594
+     },
+     "kapanis": 7.766234541737849e-17,
+     "c_star_kuram": 1830.9042011752406,
+     "pc_kuram": 5882254.188387711,
+     "eta_karisma": 0.7955658940801308
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.006013172511813889,
+     "d_final": 0.18915046369611055,
+     "of": 1.640866124794108,
+     "bant_disi": 0.15756435534954655,
+     "nedenler": {
+      "flux_band": 0.15756435534954655,
+      "high_flux": 0.062001906319106355
+     },
+     "kapanis": 6.212987633390279e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.004447079006325652,
+    "port_diameter_final": 0.1631526878615245,
+    "chamber_pressure": 5714849.029970251,
+    "c_star": 1821.1351541414156,
+    "isp": 290.7562492779281
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4l-05",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00384,
+   "d_final": null,
+   "of": 2.72,
+   "pc": 4474697.483266266,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.85,
+   "gox": 324.4,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.004118092927499,
+     "d_final": 0.1680499333037335,
+     "of": 2.482670055799557,
+     "bant_disi": 0.21670499139879962,
+     "nedenler": {
+      "flux_band": 0.21670499139879962
+     },
+     "kapanis": 1.6738717510045782e-16,
+     "c_star_kuram": 1829.9718183469543,
+     "pc_kuram": 5844007.984873216,
+     "eta_karisma": 0.789637409415012
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.0054380726551383745,
+     "d_final": 0.18982959880978317,
+     "of": 1.73882330385736,
+     "bant_disi": 0.1384844831248334,
+     "nedenler": {
+      "flux_band": 0.1384844831248334
+     },
+     "kapanis": 6.695487004018313e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.004123136270584162,
+    "port_diameter_final": 0.16813244063500732,
+    "chamber_pressure": 5651707.490296302,
+    "c_star": 1816.0250176691254,
+    "isp": 289.77578186427684
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4l-08",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00382,
+   "d_final": null,
+   "of": 2.64,
+   "pc": 3619747.5789133892,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.85,
+   "gox": 312.9,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.004043259515156056,
+     "d_final": 0.16890213009704372,
+     "of": 2.488136585264667,
+     "bant_disi": 0.21908127856931525,
+     "nedenler": {
+      "flux_band": 0.21908127856931525
+     },
+     "kapanis": 0.0,
+     "c_star_kuram": 1825.5835503090314,
+     "pc_kuram": 4657576.750783739,
+     "eta_karisma": 0.7888025206667474
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.005327534308588057,
+     "d_final": 0.18983580922998533,
+     "of": 1.7533461475841892,
+     "bant_disi": 0.12800014316974934,
+     "nedenler": {
+      "flux_band": 0.12800014316974934
+     },
+     "kapanis": 1.7122019117715721e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0040480085170275576,
+    "port_diameter_final": 0.16897581474431736,
+    "chamber_pressure": 4559533.335350146,
+    "c_star": 1817.9658086926672,
+    "isp": 283.804425230906
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4l-09",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00326,
+   "d_final": null,
+   "of": 1.7,
+   "pc": 1827110.6826896155,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.8,
+   "gox": 192.10000000000002,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.003086200602134997,
+     "d_final": 0.14032266981480046,
+     "of": 1.7846424594001886,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 7.80012346707059e-17,
+     "c_star_kuram": 1767.1531455253605,
+     "pc_kuram": 2374103.2763472754,
+     "eta_karisma": 0.8464815947308202
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.004179360882113689,
+     "d_final": 0.15814118237845315,
+     "of": 1.2232232329566213,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.340037040121177e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.003089549292916396,
+    "port_diameter_final": 0.14037671134132243,
+    "chamber_pressure": 2399866.3376045236,
+    "c_star": 1755.4772324267974,
+    "isp": 250.33669962228427
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4l-10",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00425,
+   "d_final": null,
+   "of": 2.89,
+   "pc": 4067906.802969333,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.88,
+   "gox": 346.59999999999997,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.004205237930173364,
+     "d_final": 0.18209750205484315,
+     "of": 2.7665251818245244,
+     "bant_disi": 0.22098732824935693,
+     "nedenler": {
+      "flux_band": 0.22098732824935693
+     },
+     "kapanis": 3.7436996501935013e-16,
+     "c_star_kuram": 1806.5227175372936,
+     "pc_kuram": 4714964.28366693,
+     "eta_karisma": 0.7777311176715666
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.00471758536585366,
+     "d_final": 0.1905,
+     "of": 2.397825809844463,
+     "bant_disi": 0.19813630412526093,
+     "nedenler": {
+      "flux_band": 0.19813630412526093
+     },
+     "kapanis": 1.8718498250967507e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0042100222167376165,
+    "port_diameter_final": 0.18217085745793193,
+    "chamber_pressure": 4634172.303607277,
+    "c_star": 1796.7361512425698,
+    "isp": 281.3409556157974
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4p-01",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00352,
+   "d_final": null,
+   "of": 2.69,
+   "pc": 2192532.8192275385,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.82,
+   "gox": 274.1,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.003733641368403349,
+     "d_final": 0.17656797498917626,
+     "of": 2.528423299658146,
+     "bant_disi": 0.14513399945803954,
+     "nedenler": {
+      "flux_band": 0.14513399945803954
+     },
+     "kapanis": 2.8272021475239357e-16,
+     "c_star_kuram": 1813.9734970307306,
+     "pc_kuram": 2881425.4409932373,
+     "eta_karisma": 0.7829978264448136
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.004562928571428572,
+     "d_final": 0.1905,
+     "of": 1.9741875427308317,
+     "bant_disi": 0.07658155431256496,
+     "nedenler": {
+      "flux_band": 0.07658155431256496
+     },
+     "kapanis": 1.1308808590095743e-15
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0037376513688251707,
+    "port_diameter_final": 0.17663402478111295,
+    "chamber_pressure": 2815035.1730758892,
+    "c_star": 1803.4974138253624,
+    "isp": 266.5895651552787
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4p-02",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00382,
+   "d_final": null,
+   "of": 2.48,
+   "pc": 6853388.749409351,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.87,
+   "gox": 269.6,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.003764808662556337,
+     "d_final": 0.17142972560706687,
+     "of": 2.5204129864534295,
+     "bant_disi": 0.0727262728775835,
+     "nedenler": {
+      "flux_band": 0.0727262728775835
+     },
+     "kapanis": 1.9423647391519856e-16,
+     "c_star_kuram": 1833.222793855349,
+     "pc_kuram": 8686750.470475705,
+     "eta_karisma": 0.7820454533077343
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.005014408439665475,
+     "d_final": 0.18954892237514936,
+     "of": 1.7804135366448237,
+     "bant_disi": 0.07571553349466857,
+     "nedenler": {
+      "flux_band": 0.07571553349466857
+     },
+     "kapanis": 5.827094217455957e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0037684379912104682,
+    "port_diameter_final": 0.1714816316065012,
+    "chamber_pressure": 8763259.089140255,
+    "c_star": 1841.3425369064119,
+    "isp": 304.6402424245391
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4p-03",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.0035800000000000003,
+   "d_final": null,
+   "of": 2.65,
+   "pc": 6474177.098285091,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.88,
+   "gox": 278.8,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0037776966343716625,
+     "d_final": 0.17467619446713242,
+     "of": 2.5170401108164326,
+     "bant_disi": 0.14493103537879606,
+     "nedenler": {
+      "flux_band": 0.14493103537879606
+     },
+     "kapanis": 7.431236873267226e-16,
+     "c_star_kuram": 1833.259551383508,
+     "pc_kuram": 8671146.436652461,
+     "eta_karisma": 0.7820268198588314
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.004736217184056056,
+     "d_final": 0.19049178353692492,
+     "of": 1.9027901117075317,
+     "bant_disi": 0.08118744663305344,
+     "nedenler": {
+      "flux_band": 0.08118744663305344
+     },
+     "kapanis": 3.715618436633613e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.003781775740851464,
+    "port_diameter_final": 0.1747426890677281,
+    "chamber_pressure": 8530163.980001077,
+    "c_star": 1830.170230856835,
+    "isp": 302.78908581570295
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4p-04",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.0027400000000000002,
+   "d_final": null,
+   "of": 1.78,
+   "pc": 1096266.4096137693,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.78,
+   "gox": 146.9,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0026100653900525623,
+     "d_final": 0.15514226585785676,
+     "of": 1.8685659724470067,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.7246093807938355e-16,
+     "c_star_kuram": 1783.1851767632565,
+     "pc_kuram": 1466065.7131553092,
+     "eta_karisma": 0.8212076895060992
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.003330351135526819,
+     "d_final": 0.16688292350908715,
+     "of": 1.4029149144093929,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.8623046903969177e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0026122478922011062,
+    "port_diameter_final": 0.1551805574230886,
+    "chamber_pressure": 1485010.9062424148,
+    "c_star": 1775.6547253525744,
+    "isp": 238.12666415876703
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4thr-1",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.0029700000000000004,
+   "d_final": null,
+   "of": 2.02,
+   "pc": 2875113.7912512063,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.77,
+   "gox": 137.6,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.002580772617811277,
+     "d_final": 0.1431216249740368,
+     "of": 2.198309356793476,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.0563289032468841e-16,
+     "c_star_kuram": 1825.3092023237953,
+     "pc_kuram": 3969440.4226777568,
+     "eta_karisma": 0.8279570060022938
+    },
+    "sıvılaşan (sürüklenme)": {
+     "rate": 0.0031108525077828317,
+     "d_final": 0.15425330266343945,
+     "of": 1.7402418054927051,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.1126578064937681e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.00258373043956928,
+    "port_diameter_final": 0.1431830885847249,
+    "chamber_pressure": 4070856.1641506273,
+    "c_star": 1822.3480897756767,
+    "isp": 278.1540695572223
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t20",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000605,
+   "d_final": null,
+   "of": 7.9,
+   "pc": 2372188.2274840963,
+   "c_star": 1478.0,
+   "isp": 178.5,
+   "eta_c_star": null,
+   "gox": 68.3,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0003985219607912807,
+     "d_final": 0.04192049474903928,
+     "of": 12.413294228862483,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.5758762448971e-17,
+     "c_star_kuram": 1494.8523852749115,
+     "pc_kuram": 2347929.4692350165,
+     "eta_karisma": 0.7435049074429675
+    },
+    "önerilen çift": {
+     "rate": 0.0007955801911214684,
+     "d_final": 0.04719342804782417,
+     "of": 5.826908533180037,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 9.535669986392267e-17,
+     "c_star_kuram": 1594.534381095943,
+     "pc_kuram": 2715353.375529761,
+     "eta_karisma": 0.7482245872501188
+    },
+    "Marxman": {
+     "rate": 0.0003732002392402447,
+     "d_final": 0.04158422228684152,
+     "of": 13.312531013336267,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 7.1517524897942e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0012259679240535309,
+     "d_final": 0.05290897714116196,
+     "of": 3.539938546848195,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 0.0
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t21",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000635,
+   "d_final": null,
+   "of": 5.45,
+   "pc": 2532188.227484096,
+   "c_star": 1576.0,
+   "isp": 158.0,
+   "eta_c_star": null,
+   "gox": 65.4,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.00039160664859517916,
+     "d_final": 0.04152384214171709,
+     "of": 9.171331836548747,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.376184656449872e-16,
+     "c_star_kuram": 1554.626222950921,
+     "pc_kuram": 2388524.992530234,
+     "eta_karisma": 0.7967412881060107
+    },
+    "önerilen çift": {
+     "rate": 0.00078712100935262,
+     "d_final": 0.04672090084206986,
+     "of": 4.2775338321359,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 7.339651501065985e-17,
+     "c_star_kuram": 1534.4421079681956,
+     "pc_kuram": 2622410.045336898,
+     "eta_karisma": 0.8414450940680954
+    },
+    "Marxman": {
+     "rate": 0.00034853663649480975,
+     "d_final": 0.040957902182718234,
+     "of": 10.380077451259133,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 4.58728218816624e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0012881886129711413,
+     "d_final": 0.05330492915361723,
+     "of": 2.4218154581904123,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 3.6698257505329923e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t23",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000745,
+   "d_final": null,
+   "of": 3.17,
+   "pc": 2993188.227484096,
+   "c_star": 1496.0,
+   "isp": 173.3,
+   "eta_c_star": null,
+   "gox": 69.4,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0004108939418910427,
+     "d_final": 0.042166752389763716,
+     "of": 6.053736465456127,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.869312478882269e-16,
+     "c_star_kuram": 1598.756242447838,
+     "pc_kuram": 2891143.9740737514,
+     "eta_karisma": 0.8719987593460169
+    },
+    "önerilen çift": {
+     "rate": 0.0008113523363550501,
+     "d_final": 0.04740474818935293,
+     "of": 2.8750725344492873,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.836359986484652e-16,
+     "c_star_kuram": 1402.5227253646149,
+     "pc_kuram": 2933406.7343646945,
+     "eta_karisma": 0.9766752826794622
+    },
+    "Marxman": {
+     "rate": 0.00034731699684828926,
+     "d_final": 0.0413351659486045,
+     "of": 7.238113748019324,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 5.738624957764538e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0015082203986698278,
+     "d_final": 0.056519782444430226,
+     "of": 1.3955726533120691,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 2.295449983105815e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t24",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.00076,
+   "d_final": null,
+   "of": 3.06,
+   "pc": 2960188.227484096,
+   "c_star": 1469.0,
+   "isp": 182.7,
+   "eta_c_star": null,
+   "gox": 66.7,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0004032883318382778,
+     "d_final": 0.04276101452484207,
+     "of": 6.074088240088267,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.804092327937107e-16,
+     "c_star_kuram": 1598.6635426272692,
+     "pc_kuram": 2883494.0089581385,
+     "eta_karisma": 0.8696189623529921
+    },
+    "önerilen çift": {
+     "rate": 0.000802361880482429,
+     "d_final": 0.0480128224249991,
+     "of": 2.86539493280649,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.804092327937107e-16,
+     "c_star_kuram": 1401.8542470015332,
+     "pc_kuram": 2928370.883620901,
+     "eta_karisma": 0.9753116705418626
+    },
+    "Marxman": {
+     "rate": 0.00033817470970021977,
+     "d_final": 0.04190411925750523,
+     "of": 7.321835085298728,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.4658250164488996e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.001513426258850262,
+     "d_final": 0.057370429644319786,
+     "of": 1.369212007937169,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 1.804092327937107e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t26",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0007790000000000001,
+   "d_final": 0.047200000000000006,
+   "of": 3.78,
+   "pc": 2947188.2274840963,
+   "c_star": 1514.0,
+   "isp": 204.6,
+   "eta_c_star": null,
+   "gox": 68.8,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0004111863464635882,
+     "d_final": 0.042386541138673,
+     "of": 7.58815515694995,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 9.951754317958424e-17,
+     "c_star_kuram": 1585.8803303984535,
+     "pc_kuram": 2819496.63094809,
+     "eta_karisma": 0.8335331651767243
+    },
+    "önerilen çift": {
+     "rate": 0.0008118295205031029,
+     "d_final": 0.047634966718590646,
+     "of": 3.605015204748031,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.70601502593573e-16,
+     "c_star_kuram": 1475.6826077513463,
+     "pc_kuram": 2960715.678439017,
+     "eta_karisma": 0.909647170790631
+    },
+    "Marxman": {
+     "rate": 0.0003589911040407553,
+     "d_final": 0.04170278346293389,
+     "of": 8.766939087495063,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 5.6867167531191e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0014947870080723516,
+     "d_final": 0.0565817098057478,
+     "of": 1.770726462775313,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 2.27468670124764e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.000411331011122926,
+    "port_diameter_final": 0.04238872076649558,
+    "chamber_pressure": 2968138.669018444,
+    "c_star": 1494.1971162887812,
+    "isp": 215.87126065212226
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t43",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0008910000000000001,
+   "d_final": 0.037700000000000004,
+   "of": 4.39,
+   "pc": 2913188.2274840963,
+   "c_star": 1535.0,
+   "isp": 214.3,
+   "eta_c_star": null,
+   "gox": 119.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0005639545117219831,
+     "d_final": 0.033529896840275825,
+     "of": 7.381991751489605,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.841843063623169e-17,
+     "c_star_kuram": 1589.284424564307,
+     "pc_kuram": 2846020.1993941274,
+     "eta_karisma": 0.8727244850426175
+    },
+    "önerilen çift": {
+     "rate": 0.0009759535426572893,
+     "d_final": 0.03881172441686645,
+     "of": 3.9196522909128135,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 5.683686127246338e-17,
+     "c_star_kuram": 1506.7837411825276,
+     "pc_kuram": 2981923.8958392176,
+     "eta_karisma": 0.9192668156219345
+    },
+    "Marxman": {
+     "rate": 0.0005617644381181305,
+     "d_final": 0.033501820096674434,
+     "of": 7.41425023629474,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 0.0
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.001213559326275876,
+     "d_final": 0.04185783056285673,
+     "of": 3.0113352941985836,
+     "bant_disi": 0.9850805894043474,
+     "nedenler": {
+      "radiation_dominated": 0.9850805894043474
+     },
+     "kapanis": 5.683686127246338e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.000564288906214646,
+    "port_diameter_final": 0.033533556994415376,
+    "chamber_pressure": 2986675.9193483633,
+    "c_star": 1542.5215415117202,
+    "isp": 224.0779656478146
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t44",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.001044,
+   "d_final": 0.039799999999999995,
+   "of": 3.46,
+   "pc": 3099188.2274840963,
+   "c_star": 1522.0,
+   "isp": 207.6,
+   "eta_c_star": null,
+   "gox": 116.1,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0005749203196874558,
+     "d_final": 0.03354644025184316,
+     "of": 7.378513742540355,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 9.81138773965498e-17,
+     "c_star_kuram": 1589.6619983074727,
+     "pc_kuram": 2909928.8219533665,
+     "eta_karisma": 0.8743435091535101
+    },
+    "önerilen çift": {
+     "rate": 0.000985665426606659,
+     "d_final": 0.039009350173868564,
+     "of": 3.9415370899987416,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.803253639901423e-17,
+     "c_star_kuram": 1508.6919956828972,
+     "pc_kuram": 3048346.8960135975,
+     "eta_karisma": 0.919223444991052
+    },
+    "Marxman": {
+     "rate": 0.00057581925027528,
+     "d_final": 0.03355839602866122,
+     "of": 7.365513558488789,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 5.606507279802846e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0012779398932035815,
+     "d_final": 0.04289660057960763,
+     "of": 2.8683027916331914,
+     "bant_disi": 0.9853474093271886,
+     "nedenler": {
+      "radiation_dominated": 0.9853474093271886
+     },
+     "kapanis": 8.409760919704269e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0005752831391442678,
+    "port_diameter_final": 0.03355151811336883,
+    "chamber_pressure": 3032042.5441645803,
+    "c_star": 1459.1464745446508,
+    "isp": 210.62734542455766
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t47",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000882,
+   "d_final": 0.0424,
+   "of": 3.59,
+   "pc": 3183188.2274840963,
+   "c_star": 1519.0,
+   "isp": 223.3,
+   "eta_c_star": null,
+   "gox": 77.0,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0004172578633818193,
+     "d_final": 0.04105177359014545,
+     "of": 7.862274176266285,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.660372354038532e-17,
+     "c_star_kuram": 1582.6279199118092,
+     "pc_kuram": 2983977.1070133974,
+     "eta_karisma": 0.8285641103640717
+    },
+    "önerilen çift": {
+     "rate": 0.000846687002044102,
+     "d_final": 0.0423400610061323,
+     "of": 3.8138565316060484,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.5588670237269356e-16,
+     "c_star_kuram": 1496.9160014866497,
+     "pc_kuram": 3160370.162025682,
+     "eta_karisma": 0.8994566499321353
+    },
+    "Marxman": {
+     "rate": 0.0003632409029621503,
+     "d_final": 0.040889722708886446,
+     "of": 9.049598179244697,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.3775452180750273e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0014784104781929847,
+     "d_final": 0.04423523143457895,
+     "of": 2.1349407820190525,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 5.196223412423119e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.00041729319278528454,
+    "port_diameter_final": 0.041052247465607414,
+    "chamber_pressure": 3153232.659952732,
+    "c_star": 1474.3843529704436,
+    "isp": 213.92511452522308
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t48",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0007750000000000001,
+   "d_final": 0.0444,
+   "of": 3.55,
+   "pc": 2736188.227484096,
+   "c_star": 1424.0,
+   "isp": 198.5,
+   "eta_c_star": null,
+   "gox": 63.6,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0003749285186022398,
+     "d_final": 0.04313978269655081,
+     "of": 7.598741242560497,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.167915369517681e-17,
+     "c_star_kuram": 1585.3120287519,
+     "pc_kuram": 2744150.7905438542,
+     "eta_karisma": 0.8227727348323057
+    },
+    "önerilen çift": {
+     "rate": 0.0007924624582070983,
+     "d_final": 0.04440908587294958,
+     "of": 3.542293654368631,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.715356031015155e-17,
+     "c_star_kuram": 1468.465940977133,
+     "pc_kuram": 2880361.4408722385,
+     "eta_karisma": 0.9117552577322434
+    },
+    "Marxman": {
+     "rate": 0.00031132309438612713,
+     "d_final": 0.04294642220693383,
+     "of": 9.172046309975094,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.1766542801065671e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.001360534254162635,
+     "d_final": 0.04613602413265441,
+     "of": 2.0228316182660313,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 7.240949416040414e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.00037495602623449094,
+    "port_diameter_final": 0.043140233459346505,
+    "chamber_pressure": 2881818.4983551693,
+    "c_star": 1469.8619505574122,
+    "isp": 211.30928680375118
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t49",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0008100000000000001,
+   "d_final": 0.046700000000000005,
+   "of": 3.34,
+   "pc": 3018188.227484096,
+   "c_star": 1494.0,
+   "isp": 203.4,
+   "eta_c_star": null,
+   "gox": 59.3,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0003604012537854128,
+     "d_final": 0.04543795561090199,
+     "of": 7.767970696311522,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.9095281699328726e-17,
+     "c_star_kuram": 1583.2348397280962,
+     "pc_kuram": 2834443.5603455035,
+     "eta_karisma": 0.8134417571679391
+    },
+    "önerilen çift": {
+     "rate": 0.0007739908156199042,
+     "d_final": 0.046629093548985326,
+     "of": 3.569749214764591,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 7.63811267973149e-17,
+     "c_star_kuram": 1471.844474887295,
+     "pc_kuram": 2988416.7529523536,
+     "eta_karisma": 0.902762662440643
+    },
+    "Marxman": {
+     "rate": 0.0002935631761638146,
+     "d_final": 0.04524546194735179,
+     "of": 9.557049706304067,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 7.160730637248273e-18
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0015305366236032325,
+     "d_final": 0.04880794547597731,
+     "of": 1.7630193170638724,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 3.819056339865745e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0003604241256720746,
+    "port_diameter_final": 0.045438479609901564,
+    "chamber_pressure": 2975429.7706467942,
+    "c_star": 1443.666820761064,
+    "isp": 207.80771630449516
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t50",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000653,
+   "d_final": 0.048799999999999996,
+   "of": 3.41,
+   "pc": 2657188.227484096,
+   "c_star": 1535.0,
+   "isp": 197.9,
+   "eta_c_star": null,
+   "gox": 46.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.00031403201521756685,
+     "d_final": 0.04767349924717446,
+     "of": 7.3070096348294875,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 4.3463774825843785e-16,
+     "c_star_kuram": 1588.4438733441182,
+     "pc_kuram": 2466140.2673655376,
+     "eta_karisma": 0.809590922475417
+    },
+    "önerilen çift": {
+     "rate": 0.0007102494304431531,
+     "d_final": 0.04890177323437378,
+     "of": 3.189237211739086,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.739906205944698e-16,
+     "c_star_kuram": 1422.0664282184348,
+     "pc_kuram": 2550954.423534839,
+     "eta_karisma": 0.9301747159807605
+    },
+    "Marxman": {
+     "rate": 0.00024082273631576492,
+     "d_final": 0.04744655048257888,
+     "of": 9.551284155665904,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.945762012552309e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0014385539094097322,
+     "d_final": 0.051159517119170175,
+     "of": 1.538276673966333,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 3.436670567624857e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0003140498247589465,
+    "port_diameter_final": 0.04767394107633045,
+    "chamber_pressure": 2566051.607089165,
+    "c_star": 1452.8927242160482,
+    "isp": 206.15476180938325
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t51",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.00074,
+   "d_final": 0.0507,
+   "of": 3.29,
+   "pc": 2994188.227484096,
+   "c_star": 1504.0,
+   "isp": 198.2,
+   "eta_c_star": null,
+   "gox": 48.9,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0003223076758336774,
+     "d_final": 0.04965733841771758,
+     "of": 7.7838589258297155,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.7134877738380186e-16,
+     "c_star_kuram": 1582.7221269506151,
+     "pc_kuram": 2782184.178422476,
+     "eta_karisma": 0.7992285570072112
+    },
+    "önerilen çift": {
+     "rate": 0.0007229756687306398,
+     "d_final": 0.0507231152788235,
+     "of": 3.43293873143903,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.570231660757028e-16,
+     "c_star_kuram": 1454.5511814324748,
+     "pc_kuram": 2925772.2844392033,
+     "eta_karisma": 0.9032487819851011
+    },
+    "Marxman": {
+     "rate": 0.0002493497715734674,
+     "d_final": 0.04946327039238542,
+     "of": 10.08122962852894,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.212789575946285e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0016257092234353762,
+     "d_final": 0.0531243865343381,
+     "of": 1.490708473718873,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 1.927673745567771e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0003223231397461587,
+    "port_diameter_final": 0.04965790023876204,
+    "chamber_pressure": 2918391.3366995556,
+    "c_star": 1436.7539437825872,
+    "isp": 206.32786074350378
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t52",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.001006,
+   "d_final": 0.0389,
+   "of": 3.78,
+   "pc": 2958188.2274840963,
+   "c_star": 1538.0,
+   "isp": 204.0,
+   "eta_c_star": null,
+   "gox": 116.1,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0005702867992080886,
+     "d_final": 0.033162002957499256,
+     "of": 7.272327655743852,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.524281069285567e-16,
+     "c_star_kuram": 1590.8992779606742,
+     "pc_kuram": 2809222.773510654,
+     "eta_karisma": 0.8757376336852053
+    },
+    "önerilen çift": {
+     "rate": 0.0009803078216432785,
+     "d_final": 0.038598881714989874,
+     "of": 3.8723394126703288,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.41427023095189e-17,
+     "c_star_kuram": 1502.567329126028,
+     "pc_kuram": 2934080.4799269256,
+     "eta_karisma": 0.9237080959700242
+    },
+    "Marxman": {
+     "rate": 0.0005701212611171656,
+     "d_final": 0.03315980792241362,
+     "of": 7.2747109636379745,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.121902697460252e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0012190999993264757,
+     "d_final": 0.04176526599106907,
+     "of": 2.9674812763636824,
+     "bant_disi": 0.9852385796432049,
+     "nedenler": {
+      "radiation_dominated": 0.9852385796432049
+     },
+     "kapanis": 1.682854046190378e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0005706466961556716,
+    "port_diameter_final": 0.03316697055247241,
+    "chamber_pressure": 2933117.22516757,
+    "c_star": 1494.1972538055102,
+    "isp": 215.56134114279456
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t54",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.00094,
+   "d_final": 0.0384,
+   "of": 3.25,
+   "pc": 2173188.227484096,
+   "c_star": 1451.0,
+   "isp": 182.9,
+   "eta_c_star": null,
+   "gox": 87.89999999999999,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0004912732498801868,
+     "d_final": 0.032414283293411277,
+     "of": 6.479852152251224,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.4236241825173425e-16,
+     "c_star_kuram": 1594.030060678839,
+     "pc_kuram": 2149812.182381435,
+     "eta_karisma": 0.8811025420455594
+    },
+    "önerilen çift": {
+     "rate": 0.0008933971333018665,
+     "d_final": 0.03774644598758275,
+     "of": 3.2647087568048514,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.5625235285312165e-16,
+     "c_star_kuram": 1433.9051141104674,
+     "pc_kuram": 2187874.8420347874,
+     "eta_karisma": 0.9657365784425961
+    },
+    "Marxman": {
+     "rate": 0.00046691386563302805,
+     "d_final": 0.03209127785829395,
+     "of": 6.8558878808092585,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.2812617642656082e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.000919263487623568,
+     "d_final": 0.03808943384588851,
+     "of": 3.15583928451635,
+     "bant_disi": 0.9801612901366055,
+     "nedenler": {
+      "radiation_dominated": 0.9801612901366055
+     },
+     "kapanis": 2.847248365034685e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0004915463749562326,
+    "port_diameter_final": 0.03241807573044281,
+    "chamber_pressure": 2185987.624465382,
+    "c_star": 1430.7686906296426,
+    "isp": 199.13846028789487
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t55",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.00071,
+   "d_final": 0.045700000000000005,
+   "of": 3.5,
+   "pc": 2201188.227484096,
+   "c_star": 1403.0,
+   "isp": 184.3,
+   "eta_c_star": null,
+   "gox": 54.699999999999996,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.00035603607961438757,
+     "d_final": 0.04208853378480505,
+     "of": 6.906257681736795,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.959489862679508e-16,
+     "c_star_kuram": 1592.9713752207465,
+     "pc_kuram": 2271503.000865893,
+     "eta_karisma": 0.8358544093368344
+    },
+    "önerilen çift": {
+     "rate": 0.0007492830338599818,
+     "d_final": 0.04616257223078941,
+     "of": 3.1235374768006356,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.0293644772659485e-16,
+     "c_star_kuram": 1418.2424123020583,
+     "pc_kuram": 2331928.575250116,
+     "eta_karisma": 0.9463188720757995
+    },
+    "Marxman": {
+     "rate": 0.0002925652694473785,
+     "d_final": 0.04143097619147484,
+     "of": 8.473768505529973,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.944807624046534e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0011413402920739495,
+     "d_final": 0.05022428542588611,
+     "of": 1.9566038744806515,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 0.0
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0003561221170923555,
+    "port_diameter_final": 0.042088783571379,
+    "chamber_pressure": 2344515.581874835,
+    "c_star": 1464.0251705936412,
+    "isp": 205.86481969102897
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t56",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0006540000000000001,
+   "d_final": null,
+   "of": 4.66,
+   "pc": 3267188.2274840963,
+   "c_star": 1572.0,
+   "isp": 218.4,
+   "eta_c_star": null,
+   "gox": 66.2,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0003889004100121115,
+     "d_final": 0.045834950258028966,
+     "of": 8.057956773937393,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 5.430434366050109e-17,
+     "c_star_kuram": 1580.054066225854,
+     "pc_kuram": 3102067.9966259035,
+     "eta_karisma": 0.8147407249182572
+    },
+    "önerilen çift": {
+     "rate": 0.0007955820004044265,
+     "d_final": 0.04964962357590888,
+     "of": 3.775317465037595,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.5342027041567175e-16,
+     "c_star_kuram": 1493.2793539033275,
+     "pc_kuram": 3298644.5297563714,
+     "eta_karisma": 0.8880217538309455
+    },
+    "Marxman": {
+     "rate": 0.00032927439406646236,
+     "d_final": 0.045275658228458776,
+     "of": 9.577974738175591,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.7196375492492012e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0017061288906016683,
+     "d_final": 0.05819055340595901,
+     "of": 1.610667579781094,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 1.4481158309466957e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t58",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0008990000000000001,
+   "d_final": 0.037700000000000004,
+   "of": 4.56,
+   "pc": 2856188.2274840963,
+   "c_star": 1524.0,
+   "isp": 209.9,
+   "eta_c_star": null,
+   "gox": 120.19999999999999,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0005672020052844163,
+     "d_final": 0.033362282028591726,
+     "of": 7.328989603124009,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.975240108784605e-16,
+     "c_star_kuram": 1590.091833843653,
+     "pc_kuram": 2834809.1076002796,
+     "eta_karisma": 0.8742001589769065
+    },
+    "önerilen çift": {
+     "rate": 0.0009784989270766177,
+     "d_final": 0.0387009160734545,
+     "of": 3.8978189941514985,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.257417267182406e-16,
+     "c_star_kuram": 1504.8543879504355,
+     "pc_kuram": 2965653.7529750294,
+     "eta_karisma": 0.9214124191875288
+    },
+    "Marxman": {
+     "rate": 0.0005659675686798493,
+     "d_final": 0.033346259041464446,
+     "of": 7.346958004733446,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.4108857919890037e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.001190641879612996,
+     "d_final": 0.04145453159737669,
+     "of": 3.07255853860641,
+     "bant_disi": 0.9850847240269317,
+     "nedenler": {
+      "radiation_dominated": 0.9850847240269317
+     },
+     "kapanis": 1.4108857919890036e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.000567546315770752,
+    "port_diameter_final": 0.033366167683396515,
+    "chamber_pressure": 2969878.9953331742,
+    "c_star": 1552.7613126560602,
+    "isp": 225.7408339427659
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t59",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0006929999999999999,
+   "d_final": 0.048,
+   "of": 3.27,
+   "pc": 2434188.227484096,
+   "c_star": 1528.0,
+   "isp": 200.3,
+   "eta_c_star": null,
+   "gox": 51.2,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.00034689521761059806,
+     "d_final": 0.04347901687245989,
+     "of": 6.853887281879102,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 4.068509150261236e-17,
+     "c_star_kuram": 1593.1779395588974,
+     "pc_kuram": 2273098.658784389,
+     "eta_karisma": 0.8343610508707571
+    },
+    "önerilen çift": {
+     "rate": 0.0007319547319996008,
+     "d_final": 0.04856180246239473,
+     "of": 3.059491345310542,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.7123394335074905e-17,
+     "c_star_kuram": 1414.2789849811463,
+     "pc_kuram": 2336237.7642359645,
+     "eta_karisma": 0.9460896456848963
+    },
+    "Marxman": {
+     "rate": 0.0002821131717236807,
+     "d_final": 0.04262389386675258,
+     "of": 8.516155769425431,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.815103158899345e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0013020197101691275,
+     "d_final": 0.05608666017423248,
+     "of": 1.5836955582602146,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 2.1698715468059924e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0003469964098011709,
+    "port_diameter_final": 0.04348066388062303,
+    "chamber_pressure": 2331355.6858052826,
+    "c_star": 1433.89860906934,
+    "isp": 201.1232364800918
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t62",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0010069999999999999,
+   "d_final": null,
+   "of": 3.27,
+   "pc": 2915188.2274840963,
+   "c_star": 1488.0,
+   "isp": 205.9,
+   "eta_c_star": null,
+   "gox": 118.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0005774539084732343,
+     "d_final": 0.03299685000083348,
+     "of": 5.916357267646097,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.404354665422458e-17,
+     "c_star_kuram": 1597.0078401051812,
+     "pc_kuram": 2856863.959982531,
+     "eta_karisma": 0.903672457502158
+    },
+    "önerilen çift": {
+     "rate": 0.0009876012181416391,
+     "d_final": 0.03843540332703653,
+     "of": 3.164315226797338,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.3617418661689833e-16,
+     "c_star_kuram": 1424.2215983056856,
+     "pc_kuram": 2867255.3323708,
+     "eta_karisma": 0.9860187559184392
+    },
+    "Marxman": {
+     "rate": 0.0005647782466555016,
+     "d_final": 0.032828770725130345,
+     "of": 6.066620788814691,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.9291343104060598e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.001196630624610001,
+     "d_final": 0.041207133256807006,
+     "of": 2.5027937024260187,
+     "bant_disi": 0.9852206906896187,
+     "nedenler": {
+      "radiation_dominated": 0.9852206906896187
+     },
+     "kapanis": 9.078279107793223e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t63",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000739,
+   "d_final": 0.0474,
+   "of": 3.8,
+   "pc": 2651188.227484096,
+   "c_star": 1528.0,
+   "isp": 207.5,
+   "eta_c_star": null,
+   "gox": 61.900000000000006,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.00038673519266802566,
+     "d_final": 0.04265904747019146,
+     "of": 7.276911946280169,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.233077079516172e-17,
+     "c_star_kuram": 1589.3480324323377,
+     "pc_kuram": 2535149.429341927,
+     "eta_karisma": 0.8346779313318409
+    },
+    "önerilen çift": {
+     "rate": 0.0007814841227175681,
+     "d_final": 0.04792499819705236,
+     "of": 3.379155869120338,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.233077079516172e-17,
+     "c_star_kuram": 1447.6776831186414,
+     "pc_kuram": 2630616.21498922,
+     "eta_karisma": 0.9269751167320687
+    },
+    "Marxman": {
+     "rate": 0.0003292479168282965,
+     "d_final": 0.041892167210489474,
+     "of": 8.630037223412884,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.0977436106021563e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.001374896029208599,
+     "d_final": 0.05584111302964271,
+     "of": 1.757804326628381,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 1.0977436106021563e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.00038686464580398164,
+    "port_diameter_final": 0.04266099790383729,
+    "chamber_pressure": 2710167.8934545787,
+    "c_star": 1496.128409789777,
+    "isp": 214.17814759283007
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t64",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0005570000000000001,
+   "d_final": null,
+   "of": 3.88,
+   "pc": 2577188.227484096,
+   "c_star": 1563.0,
+   "isp": 203.9,
+   "eta_c_star": null,
+   "gox": 38.3,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0002890386319680656,
+     "d_final": 0.052790630830121046,
+     "of": 7.314485726365032,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.2953385175065935e-16,
+     "c_star_kuram": 1588.0199658773295,
+     "pc_kuram": 2414473.495845574,
+     "eta_karisma": 0.7990391452315535
+    },
+    "önerilen çift": {
+     "rate": 0.0006588550368945746,
+     "d_final": 0.057664811047052435,
+     "of": 3.062194496668189,
+     "bant_disi": 0.09817583678826554,
+     "nedenler": {
+      "flux_band": 0.09817583678826554
+     },
+     "kapanis": 2.2953385175065934e-17,
+     "c_star_kuram": 1414.4217295067251,
+     "pc_kuram": 2509525.547024675,
+     "eta_karisma": 0.9228081618407467
+    },
+    "Marxman": {
+     "rate": 0.00021537835181448822,
+     "d_final": 0.0518197883376969,
+     "of": 9.910611265363187,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.7299250909482147e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0016215544035098363,
+     "d_final": 0.07035318869904159,
+     "of": 1.1119111332239986,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 2.2953385175065935e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t65",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000953,
+   "d_final": 0.038200000000000005,
+   "of": 3.11,
+   "pc": 2122188.2274840963,
+   "c_star": 1477.0,
+   "isp": 180.6,
+   "eta_c_star": null,
+   "gox": 86.4,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.000488266913970055,
+     "d_final": 0.03209629657300772,
+     "of": 6.352364111188974,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.5534355469214134e-16,
+     "c_star_kuram": 1594.084189217978,
+     "pc_kuram": 2047939.6366209362,
+     "eta_karisma": 0.8836076870554963
+    },
+    "önerilen çift": {
+     "rate": 0.0008901546199675523,
+     "d_final": 0.037361025521574935,
+     "of": 3.193494787246282,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 0.0,
+     "c_star_kuram": 1426.4563069078506,
+     "pc_kuram": 2078590.4114781942,
+     "eta_karisma": 0.9724339054423957
+    },
+    "Marxman": {
+     "rate": 0.00046285163294602525,
+     "d_final": 0.03176335639159293,
+     "of": 6.74000007621533,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.8358783736343976e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0008948488930062958,
+     "d_final": 0.037422520498382475,
+     "of": 3.173647252310054,
+     "bant_disi": 0.980081849605794,
+     "nedenler": {
+      "radiation_dominated": 0.980081849605794
+     },
+     "kapanis": 2.8244282671298425e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0004885361838928944,
+    "port_diameter_final": 0.03210003847451309,
+    "chamber_pressure": 2131272.9932671473,
+    "c_star": 1420.823974013129,
+    "isp": 198.2458162566165
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t66",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000691,
+   "d_final": null,
+   "of": 3.86,
+   "pc": 2575188.227484096,
+   "c_star": 1566.0,
+   "isp": 206.3,
+   "eta_c_star": null,
+   "gox": 58.0,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0003704907327753535,
+     "d_final": 0.04303805921702258,
+     "of": 7.153083339329731,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.8144032298159518e-16,
+     "c_star_kuram": 1590.7825902511174,
+     "pc_kuram": 2416812.682887597,
+     "eta_karisma": 0.8330990610983096
+    },
+    "önerilen çift": {
+     "rate": 0.000762059511349087,
+     "d_final": 0.04815977884076701,
+     "of": 3.2713517249003212,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.67483375059934e-16,
+     "c_star_kuram": 1433.269863266246,
+     "pc_kuram": 2494099.55784651,
+     "eta_karisma": 0.9349282335785621
+    },
+    "Marxman": {
+     "rate": 0.0003098846940716893,
+     "d_final": 0.04224533223077865,
+     "of": 8.636337733582835,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.3956947921661168e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0013517930669454988,
+     "d_final": 0.05587349374796808,
+     "of": 1.6929607109596692,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 2.7913895843322336e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t67",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000948,
+   "d_final": 0.0378,
+   "of": 3.65,
+   "pc": 2539188.227484096,
+   "c_star": 1587.0,
+   "isp": 202.0,
+   "eta_c_star": null,
+   "gox": 102.0,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0005295806601834338,
+     "d_final": 0.03232691503519931,
+     "of": 6.7722285433281035,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.252759630704737e-16,
+     "c_star_kuram": 1593.8912026367757,
+     "pc_kuram": 2344967.848652521,
+     "eta_karisma": 0.8803800247296142
+    },
+    "önerilen çift": {
+     "rate": 0.0009360678899856978,
+     "d_final": 0.03764376800101293,
+     "of": 3.5082663804167913,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 5.631899076761843e-17,
+     "c_star_kuram": 1464.2766620238622,
+     "pc_kuram": 2411468.003443116,
+     "eta_karisma": 0.9473971111116865
+    },
+    "Marxman": {
+     "rate": 0.0005168021603055522,
+     "d_final": 0.03215977225679662,
+     "of": 6.959830843678217,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.5343545845428293e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0010490344982413556,
+     "d_final": 0.03912137123699693,
+     "of": 3.058783314983453,
+     "bant_disi": 0.9848490289302045,
+     "nedenler": {
+      "radiation_dominated": 0.9848490289302045
+     },
+     "kapanis": 2.815949538380921e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0005298930571969373,
+    "port_diameter_final": 0.03233053915298263,
+    "chamber_pressure": 2473126.300639935,
+    "c_star": 1480.9571839846212,
+    "isp": 209.65080416048218
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t68",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000732,
+   "d_final": 0.0475,
+   "of": 2.93,
+   "pc": 2082188.2274840958,
+   "c_star": 1485.0,
+   "isp": 172.3,
+   "eta_c_star": null,
+   "gox": 46.6,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.00033300279655162793,
+     "d_final": 0.04220229697041252,
+     "of": 6.4932760844965625,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 6.959801058131743e-17,
+     "c_star_kuram": 1592.9132158202706,
+     "pc_kuram": 1961053.0500024075,
+     "eta_karisma": 0.8418967349153648
+    },
+    "önerilen çift": {
+     "rate": 0.0007129811033110945,
+     "d_final": 0.04722561018577267,
+     "of": 2.8535561915062977,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.351761269758092e-17,
+     "c_star_kuram": 1400.9154835323122,
+     "pc_kuram": 2018025.8827967441,
+     "eta_karisma": 0.9569271392613833
+    },
+    "Marxman": {
+     "rate": 0.00026709325020653874,
+     "d_final": 0.04133097276773044,
+     "of": 8.184738121437007,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.1575383280208403e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.001101003150694208,
+     "d_final": 0.05235526165217743,
+     "of": 1.7427478914485524,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 0.0
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0003330990305982241,
+    "port_diameter_final": 0.04220390304980678,
+    "chamber_pressure": 2059510.1801292594,
+    "c_star": 1407.4739443861408,
+    "isp": 195.73026185088878
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t69",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000613,
+   "d_final": 0.0554,
+   "of": 2.93,
+   "pc": 2074188.227484096,
+   "c_star": 1462.0,
+   "isp": 166.9,
+   "eta_c_star": null,
+   "gox": 32.400000000000006,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.00026628735584530253,
+     "d_final": 0.05095108413175512,
+     "of": 6.678828891352988,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.4184042539024257e-17,
+     "c_star_kuram": 1592.125659448561,
+     "pc_kuram": 1976591.9177467038,
+     "eta_karisma": 0.8099766463627762
+    },
+    "önerilen çift": {
+     "rate": 0.000626139640105037,
+     "d_final": 0.05561476973576128,
+     "of": 2.711935085350066,
+     "bant_disi": 0.4759268663748464,
+     "nedenler": {
+      "flux_band": 0.4759268663748464
+     },
+     "kapanis": 1.209202126951213e-16,
+     "c_star_kuram": 1390.0046288106012,
+     "pc_kuram": 2054235.047156105,
+     "eta_karisma": 0.9436002032292424
+    },
+    "Marxman": {
+     "rate": 0.00019219471486571136,
+     "d_final": 0.04999084350465962,
+     "of": 9.344715772206566,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.5719627650365768e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0013063704188897975,
+     "d_final": 0.06443056062881178,
+     "of": 1.1974471330474918,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 1.9347234031219406e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0002663373772276732,
+    "port_diameter_final": 0.05095217676884742,
+    "chamber_pressure": 2084599.107265393,
+    "c_star": 1407.4771563846332,
+    "isp": 196.09913953942092
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t70",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0008020000000000001,
+   "d_final": null,
+   "of": 3.03,
+   "pc": 2233188.2274840963,
+   "c_star": 1476.0,
+   "isp": 173.1,
+   "eta_c_star": null,
+   "gox": 55.300000000000004,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0003686102056783045,
+     "d_final": 0.04040701017767984,
+     "of": 6.678249398085777,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 4.5754485627379664e-17,
+     "c_star_kuram": 1593.0294007480957,
+     "pc_kuram": 2125811.572388762,
+     "eta_karisma": 0.8470862244807121
+    },
+    "önerilen çift": {
+     "rate": 0.000758761905381121,
+     "d_final": 0.0453463306959175,
+     "of": 3.0467008865404592,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 9.150897125475933e-17,
+     "c_star_kuram": 1413.4947007523228,
+     "pc_kuram": 2178786.8798109884,
+     "eta_karisma": 0.954549226315871
+    },
+    "Marxman": {
+     "rate": 0.000308651696132575,
+     "d_final": 0.03964793544683091,
+     "of": 8.055867301707748,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.6014069969582882e-16
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0011225215166095366,
+     "d_final": 0.04995152737406924,
+     "of": 1.9487249431450764,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 9.150897125475933e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t71",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000662,
+   "d_final": null,
+   "of": 3.95,
+   "pc": 2291188.227484096,
+   "c_star": 1576.0,
+   "isp": 189.1,
+   "eta_c_star": null,
+   "gox": 41.1,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0003041034874459267,
+     "d_final": 0.047510902561545484,
+     "of": 8.509023730999324,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 5.406015525368821e-17,
+     "c_star_kuram": 1565.0199151191161,
+     "pc_kuram": 2071141.1244875796,
+     "eta_karisma": 0.7798819414178908
+    },
+    "önerilen çift": {
+     "rate": 0.000680110817622849,
+     "d_final": 0.0518951480314084,
+     "of": 3.6306975563497472,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.1624062101475283e-16,
+     "c_star_kuram": 1478.6407149024126,
+     "pc_kuram": 2233174.0996733047,
+     "eta_karisma": 0.8649662880563445
+    },
+    "Marxman": {
+     "rate": 0.00024066723500953876,
+     "d_final": 0.0467712358581372,
+     "of": 10.839521453889418,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.7030077626844104e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0013292850138738649,
+     "d_final": 0.059464519159695244,
+     "of": 1.7216515389380966,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 1.441604140098352e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t72",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000643,
+   "d_final": null,
+   "of": 3.89,
+   "pc": 2085188.227484096,
+   "c_star": 1566.0,
+   "isp": 186.6,
+   "eta_c_star": null,
+   "gox": 41.0,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0003047598508528238,
+     "d_final": 0.04553555392623582,
+     "of": 8.135832096918516,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.465453760890032e-16,
+     "c_star_kuram": 1571.0677043998364,
+     "pc_kuram": 1906942.686257638,
+     "eta_karisma": 0.7895345648812205
+    },
+    "önerilen çift": {
+     "rate": 0.0006783287370059888,
+     "d_final": 0.05024999326948876,
+     "of": 3.46783679607825,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.8703442323993343e-16,
+     "c_star_kuram": 1459.218490103585,
+     "pc_kuram": 2031970.1399743387,
+     "eta_karisma": 0.8843588907268994
+    },
+    "Marxman": {
+     "rate": 0.00024221696946155784,
+     "d_final": 0.04474626276307804,
+     "of": 10.33006233084892,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.501564692724248e-17
+    },
+    "Marxman + gaz ışınımı": {
+     "rate": 0.0011822057764645229,
+     "d_final": 0.05660892150745546,
+     "of": 1.8610641642476877,
+     "bant_disi": 1.0,
+     "nedenler": {
+      "radiation_dominated": 1.0
+     },
+     "kapanis": 1.0201877631269096e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  }
+ ],
+ "ozet": {
+  "battista2019": {
+   "gerileme": {
+    "ürün çifti": {
+     "n": 3,
+     "bias": -31.839677964623444,
+     "medape": 34.20846604212679
+    },
+    "sıvılaşan (sürüklenme)": {
+     "n": 3,
+     "bias": -28.148761550168015,
+     "medape": 29.76386565609167
+    }
+   },
+   "son çap": {
+    "ürün çifti": null,
+    "sıvılaşan (sürüklenme)": null
+   },
+   "O/F": {
+    "ürün çifti": {
+     "n": 3,
+     "bias": 68.11934504192581,
+     "medape": 77.17664021694068
+    },
+    "sıvılaşan (sürüklenme)": {
+     "n": 3,
+     "bias": 57.55899546309379,
+     "medape": 61.869598478189445
+    }
+   },
+   "oda basıncı": {
+    "bugün": null,
+    "yeni, η=1": null,
+    "yeni, karışma (tanı)": null,
+    "band içinde": null
+   },
+   "c*": {
+    "bugün": null,
+    "yeni, η=1": null,
+    "yeni, karışma (tanı)": null,
+    "band içinde": null
+   },
+   "Isp": {
+    "bugün": null,
+    "yeni, η=1": null,
+    "yeni, karışma (tanı)": null,
+    "band içinde": null
+   }
+  },
+  "cardillo2023": {
+   "gerileme": {
+    "ürün çifti": {
+     "n": 9,
+     "bias": -14.310347619022107,
+     "medape": 15.155704680037141
+    },
+    "sıvılaşan (sürüklenme)": {
+     "n": 9,
+     "bias": -10.07745475631444,
+     "medape": 9.95963497286434
+    }
+   },
+   "son çap": {
+    "ürün çifti": null,
+    "sıvılaşan (sürüklenme)": null
+   },
+   "O/F": {
+    "ürün çifti": {
+     "n": 9,
+     "bias": 32.134137992041744,
+     "medape": 25.01338604392316
+    },
+    "sıvılaşan (sürüklenme)": {
+     "n": 9,
+     "bias": 23.416526810968733,
+     "medape": 19.035104811362213
+    }
+   },
+   "oda basıncı": {
+    "bugün": {
+     "n": 9,
+     "bias": 26.38085477052565,
+     "medape": 27.030668417103556
+    },
+    "yeni, η=1": {
+     "n": 9,
+     "bias": 18.148895228596498,
+     "medape": 22.138201263861767
+    },
+    "yeni, karışma (tanı)": {
+     "n": 9,
+     "bias": -10.012307700840458,
+     "medape": 11.578403682114502
+    },
+    "band içinde": 1.0
+   },
+   "c*": {
+    "bugün": {
+     "n": 9,
+     "bias": 23.490602652201883,
+     "medape": 22.82387149835059
+    },
+    "yeni, η=1": {
+     "n": 9,
+     "bias": 24.603463274201722,
+     "medape": 22.097976309142165
+    },
+    "yeni, karışma (tanı)": {
+     "n": 9,
+     "bias": -4.993812613133468,
+     "medape": 9.335044819488846
+    },
+    "band içinde": 1.0
+   },
+   "Isp": {
+    "bugün": {
+     "n": 9,
+     "bias": 34.40958420016176,
+     "medape": 33.16807302455014
+    },
+    "yeni, η=1": {
+     "n": 9,
+     "bias": 35.5194120981103,
+     "medape": 32.49201143661362
+    },
+    "yeni, karışma (tanı)": {
+     "n": 9,
+     "bias": 3.3787378665281906,
+     "medape": 8.335472461625859
+    },
+    "band içinde": 0.7777777777777778
+   }
+  },
+  "carmicino2013": {
+   "gerileme": {
+    "ürün çifti": {
+     "n": 16,
+     "bias": -33.78150854085007,
+     "medape": 34.858437482360856
+    },
+    "önerilen çift": {
+     "n": 16,
+     "bias": 6.735179922226378,
+     "medape": 7.729062914797712
+    },
+    "Marxman": {
+     "n": 16,
+     "bias": -34.574838689379554,
+     "medape": 38.32808782159924
+    },
+    "Marxman + gaz ışınımı": {
+     "n": 16,
+     "bias": -10.087225475811962,
+     "medape": 12.37276733853367
+    }
+   },
+   "son çap": {
+    "ürün çifti": null,
+    "önerilen çift": null,
+    "Marxman": null,
+    "Marxman + gaz ışınımı": null
+   },
+   "O/F": {
+    "ürün çifti": {
+     "n": 16,
+     "bias": 79.10551050026935,
+     "medape": 77.50002422462094
+    },
+    "önerilen çift": {
+     "n": 16,
+     "bias": -2.5829088486566656,
+     "medape": 10.290386480600077
+    },
+    "Marxman": {
+     "n": 16,
+     "bias": 83.5378516450237,
+     "medape": 81.87941288744734
+    },
+    "Marxman + gaz ışınımı": {
+     "n": 16,
+     "bias": 22.015807391341635,
+     "medape": 22.365325546764414
+    }
+   },
+   "oda basıncı": {
+    "bugün": {
+     "n": 16,
+     "bias": 12.58037104170786,
+     "medape": 11.843436945147534
+    },
+    "yeni, η=1": {
+     "n": 16,
+     "bias": 12.889745654943198,
+     "medape": 11.908142259526988
+    },
+    "yeni, karışma (tanı)": {
+     "n": 16,
+     "bias": 9.659479893724981,
+     "medape": 8.557827600794177
+    },
+    "band içinde": 1.0
+   },
+   "c*": {
+    "bugün": {
+     "n": 16,
+     "bias": 11.282789104183133,
+     "medape": 9.882881802722066
+    },
+    "yeni, η=1": {
+     "n": 16,
+     "bias": 10.268105994354675,
+     "medape": 8.257629689903146
+    },
+    "yeni, karışma (tanı)": {
+     "n": 16,
+     "bias": 7.0061971465650545,
+     "medape": 6.060731595887114
+    },
+    "band içinde": 1.0
+   },
+   "Isp": {
+    "bugün": null,
+    "yeni, η=1": null,
+    "yeni, karışma (tanı)": null,
+    "band içinde": null
+   }
+  },
+  "heydari2017": {
+   "gerileme": {
+    "ürün çifti": {
+     "n": 1,
+     "bias": -47.760618133397756,
+     "medape": 47.760618133397756
+    },
+    "önerilen çift": {
+     "n": 1,
+     "bias": 18.531016246161734,
+     "medape": 18.531016246161734
+    },
+    "Marxman": {
+     "n": 1,
+     "bias": -60.96931070613194,
+     "medape": 60.96931070613194
+    },
+    "Marxman + gaz ışınımı": {
+     "n": 1,
+     "bias": 181.2554656999008,
+     "medape": 181.2554656999008
+    }
+   },
+   "son çap": {
+    "ürün çifti": {
+     "n": 1,
+     "bias": -9.18267302953577,
+     "medape": 9.18267302953577
+    },
+    "önerilen çift": {
+     "n": 1,
+     "bias": -0.7757091974283425,
+     "medape": 0.7757091974283425
+    },
+    "Marxman": {
+     "n": 1,
+     "bias": -10.857771279378326,
+     "medape": 10.857771279378326
+    },
+    "Marxman + gaz ışınımı": {
+     "n": 1,
+     "bias": 19.860658784155127,
+     "medape": 19.860658784155127
+    }
+   },
+   "O/F": {
+    "ürün çifti": {
+     "n": 1,
+     "bias": 103.5494474071406,
+     "medape": 103.5494474071406
+    },
+    "önerilen çift": {
+     "n": 1,
+     "bias": -14.402853451800645,
+     "medape": 14.402853451800645
+    },
+    "Marxman": {
+     "n": 1,
+     "bias": 175.06706136389738,
+     "medape": 175.06706136389738
+    },
+    "Marxman + gaz ışınımı": {
+     "n": 1,
+     "bias": -67.57454504983642,
+     "medape": 67.57454504983642
+    }
+   },
+   "oda basıncı": {
+    "bugün": null,
+    "yeni, η=1": {
+     "n": 1,
+     "bias": 2.9945026684875753,
+     "medape": 2.9945026684875753
+    },
+    "yeni, karışma (tanı)": {
+     "n": 1,
+     "bias": -8.17049356937697,
+     "medape": 8.17049356937697
+    },
+    "band içinde": 1.0
+   },
+   "c*": {
+    "bugün": null,
+    "yeni, η=1": {
+     "n": 1,
+     "bias": 11.752479364544467,
+     "medape": 11.752479364544467
+    },
+    "yeni, karışma (tanı)": {
+     "n": 1,
+     "bias": -0.3619148929164928,
+     "medape": 0.3619148929164928
+    },
+    "band içinde": 1.0
+   },
+   "Isp": {
+    "bugün": null,
+    "yeni, η=1": null,
+    "yeni, karışma (tanı)": null,
+    "band içinde": null
+   }
+  },
+  "karabeyoglu2003": {
+   "gerileme": {
+    "ürün çifti": {
+     "n": 17,
+     "bias": 0.26518116498932676,
+     "medape": 4.742139049176563
+    },
+    "sıvılaşan (sürüklenme)": {
+     "n": 17,
+     "bias": 25.12461516898326,
+     "medape": 25.246548323471394
+    }
+   },
+   "son çap": {
+    "ürün çifti": null,
+    "sıvılaşan (sürüklenme)": null
+   },
+   "O/F": {
+    "ürün çifti": {
+     "n": 17,
+     "bias": -3.7540499778492715,
+     "medape": 5.517365952483444
+    },
+    "sıvılaşan (sürüklenme)": {
+     "n": 17,
+     "bias": -26.468379429351703,
+     "medape": 26.61012852301741
+    }
+   },
+   "oda basıncı": {
+    "bugün": {
+     "n": 17,
+     "bias": 28.353344854539746,
+     "medape": 27.867532538490593
+    },
+    "yeni, η=1": {
+     "n": 17,
+     "bias": 30.413884090999645,
+     "medape": 30.601186040568564
+    },
+    "yeni, karışma (tanı)": {
+     "n": 17,
+     "bias": 4.172761010423281,
+     "medape": 4.740246821202354
+    },
+    "band içinde": 1.0
+   },
+   "c*": {
+    "bugün": null,
+    "yeni, η=1": null,
+    "yeni, karışma (tanı)": null,
+    "band içinde": null
+   },
+   "Isp": {
+    "bugün": null,
+    "yeni, η=1": null,
+    "yeni, karışma (tanı)": null,
+    "band içinde": null
+   }
+  },
+  "rezaei2018": {
+   "gerileme": {
+    "ürün çifti": {
+     "n": 29,
+     "bias": -47.55329257752405,
+     "medape": 47.73688831061842
+    },
+    "önerilen çift": {
+     "n": 29,
+     "bias": 4.807807849151668,
+     "medape": 5.532821670419974
+    },
+    "Marxman": {
+     "n": 29,
+     "bias": -54.16215821595966,
+     "medape": 55.44683128169194
+    },
+    "Marxman + gaz ışınımı": {
+     "n": 29,
+     "bias": 74.9984206160698,
+     "medape": 86.04817715948568
+    }
+   },
+   "son çap": {
+    "ürün çifti": {
+     "n": 18,
+     "bias": -9.381431934706665,
+     "medape": 10.10000780934579
+    },
+    "önerilen çift": {
+     "n": 18,
+     "bias": 0.14082214569466098,
+     "medape": 0.8478113264578258
+    },
+    "Marxman": {
+     "n": 18,
+     "bias": -10.169195975134343,
+     "medape": 11.374302808165737
+    },
+    "Marxman + gaz ışınımı": {
+     "n": 18,
+     "bias": 8.33937213231117,
+     "medape": 7.573062904215366
+    }
+   },
+   "O/F": {
+    "ürün çifti": {
+     "n": 29,
+     "bias": 99.18785807011474,
+     "medape": 99.3800662231146
+    },
+    "önerilen çift": {
+     "n": 29,
+     "bias": -6.281025012544799,
+     "medape": 6.878719004927869
+    },
+    "Marxman": {
+     "n": 29,
+     "bias": 134.45826271611318,
+     "medape": 131.92960548928738
+    },
+    "Marxman + gaz ışınımı": {
+     "n": 29,
+     "bias": -42.925880896648835,
+     "medape": 51.568943172470505
+    }
+   },
+   "oda basıncı": {
+    "bugün": {
+     "n": 18,
+     "bias": 0.19682643758714607,
+     "medape": 2.1956036951455706
+    },
+    "yeni, η=1": {
+     "n": 29,
+     "bias": -0.2363012012031967,
+     "medape": 2.3594654031155127
+    },
+    "yeni, karışma (tanı)": {
+     "n": 29,
+     "bias": -8.181635240354202,
+     "medape": 8.617759283511916
+    },
+    "band içinde": 1.0
+   },
+   "c*": {
+    "bugün": {
+     "n": 18,
+     "bias": -2.4188025026751614,
+     "medape": 3.5491770183488702
+    },
+    "yeni, η=1": {
+     "n": 29,
+     "bias": -3.581856712625281,
+     "medape": 4.28618290956414
+    },
+    "yeni, karışma (tanı)": {
+     "n": 29,
+     "bias": -11.233039769764108,
+     "medape": 11.062500880334369
+    },
+    "band içinde": 0.9655172413793104
+   },
+   "Isp": {
+    "bugün": {
+     "n": 18,
+     "bias": 5.905455295435181,
+     "medape": 5.035835751231554
+    },
+    "yeni, η=1": {
+     "n": 18,
+     "bias": 5.279485351907105,
+     "medape": 4.5660111657487406
+    },
+    "yeni, karışma (tanı)": {
+     "n": 18,
+     "bias": -2.002292798083885,
+     "medape": 5.295808327643698
+    },
+    "band içinde": 1.0
+   }
+  }
+ }
+}

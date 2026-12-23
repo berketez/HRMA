@@ -160,8 +160,19 @@ def _hibrit_taban() -> Dict[str, Any]:
     return dict(mod.HYBRID_BASE)
 
 
+def _kati_plan() -> Dict[str, Any]:
+    """Çizim uçlarının gövdesi: örnek katı motorun canlı yanıtı."""
+    from hrma.app import app
+    yanit = app.test_client().post(
+        '/calculate_solid', json=_ornek_projeden('/calculate_solid'))
+    if yanit.status_code != 200:
+        raise ValueError(f'örnek katı motor çözülemedi: {yanit.status_code}')
+    return {'motor_type': 'solid', 'results': yanit.get_json()}
+
+
 URETICILER = {
     'hibrit': _hibrit_taban,
+    'kati_plan': _kati_plan,
     'kati': lambda: _ornek_projeden('/calculate_solid'),
     'sivi': lambda: _ornek_projeden('/calculate_liquid'),
 }
@@ -648,6 +659,72 @@ KAYITLAR: Dict[str, UcKaydi] = {
         sinif='yan_etkili',
         gerekce='kullanicinin proje dizinine DOSYA YAZAR; sarsim matrisi her alan icin yeni bir kayit birakirdi',
     ),
+    '/api/ai-bridge/approval': UcKaydi(
+        yol='/api/ai-bridge/approval',
+        sinif='yan_etkili',
+        gerekce=('kullanicinin Codex / Claude surecini acar ya da yonetir (abonelik '
+                 'kotasi); sahte saglayiciyla sinanir: tests/ai_bridge, tests/ui/test_ui_ai.py'),
+    ),
+    '/api/ai-bridge/check': UcKaydi(
+        yol='/api/ai-bridge/check',
+        sinif='yan_etkili',
+        gerekce=('kullanicinin Codex / Claude surecini acar ya da yonetir (abonelik '
+                 'kotasi); sahte saglayiciyla sinanir: tests/ai_bridge, tests/ui/test_ui_ai.py'),
+    ),
+    '/api/ai-bridge/install-page': UcKaydi(
+        yol='/api/ai-bridge/install-page',
+        sinif='yan_etkili',
+        gerekce=('kullanicinin Codex / Claude surecini acar ya da yonetir (abonelik '
+                 'kotasi); sahte saglayiciyla sinanir: tests/ai_bridge, tests/ui/test_ui_ai.py'),
+    ),
+    '/api/ai-bridge/interrupt': UcKaydi(
+        yol='/api/ai-bridge/interrupt',
+        sinif='yan_etkili',
+        gerekce=('kullanicinin Codex / Claude surecini acar ya da yonetir (abonelik '
+                 'kotasi); sahte saglayiciyla sinanir: tests/ai_bridge, tests/ui/test_ui_ai.py'),
+    ),
+    '/api/ai-bridge/login/cancel': UcKaydi(
+        yol='/api/ai-bridge/login/cancel',
+        sinif='yan_etkili',
+        gerekce=('kullanicinin Codex / Claude surecini acar ya da yonetir (abonelik '
+                 'kotasi); sahte saglayiciyla sinanir: tests/ai_bridge, tests/ui/test_ui_ai.py'),
+    ),
+    '/api/ai-bridge/login/input': UcKaydi(
+        yol='/api/ai-bridge/login/input',
+        sinif='yan_etkili',
+        gerekce=('kullanicinin Codex / Claude surecini acar ya da yonetir (abonelik '
+                 'kotasi); sahte saglayiciyla sinanir: tests/ai_bridge, tests/ui/test_ui_ai.py'),
+    ),
+    '/api/ai-bridge/login/open': UcKaydi(
+        yol='/api/ai-bridge/login/open',
+        sinif='yan_etkili',
+        gerekce=('kullanicinin Codex / Claude surecini acar ya da yonetir (abonelik '
+                 'kotasi); sahte saglayiciyla sinanir: tests/ai_bridge, tests/ui/test_ui_ai.py'),
+    ),
+    '/api/ai-bridge/login/start': UcKaydi(
+        yol='/api/ai-bridge/login/start',
+        sinif='yan_etkili',
+        gerekce=('kullanicinin Codex / Claude surecini acar ya da yonetir (abonelik '
+                 'kotasi); sahte saglayiciyla sinanir: tests/ai_bridge, tests/ui/test_ui_ai.py'),
+    ),
+    '/api/ai-bridge/message': UcKaydi(
+        yol='/api/ai-bridge/message',
+        sinif='yan_etkili',
+        gerekce=('kullanicinin Codex / Claude surecini acar ya da yonetir (abonelik '
+                 'kotasi); sahte saglayiciyla sinanir: tests/ai_bridge, tests/ui/test_ui_ai.py'),
+    ),
+    '/api/ai-bridge/new': UcKaydi(
+        yol='/api/ai-bridge/new',
+        sinif='yan_etkili',
+        gerekce=('kullanicinin Codex / Claude surecini acar ya da yonetir (abonelik '
+                 'kotasi); sahte saglayiciyla sinanir: tests/ai_bridge, tests/ui/test_ui_ai.py'),
+    ),
+    '/api/ui/ai/anahtar': UcKaydi(
+        yol='/api/ui/ai/anahtar',
+        sinif='yan_etkili',
+        gerekce=('panelin oturum belirteci; koprunun kapisindan gecmeyen istek 403 '
+                 '(bekcisi tests/ui/test_ui_ai.py), sarsilacak alan yok'),
+    ),
     '/api/quick-geometry': UcKaydi(
         yol='/api/quick-geometry',
         sinif='olculebilir',
@@ -738,6 +815,31 @@ KAYITLAR: Dict[str, UcKaydi] = {
         sinif='olculebilir',
         kaynak='tests/test_d15_yapisal_sistem_a1.py:239 (AST hasadi)',
         yuk=_YUKLER['/api/uncertainty-analysis'],
+    ),
+    '/api/analysis-jobs': UcKaydi(
+        yol='/api/analysis-jobs',
+        sinif='yan_etkili',
+        gerekce='Ayrı süreç başlatır (CFD, FEA, 3B akış). Taşıdığı gövde '
+                '/api/cfd/nozzle, /api/fea/structural ve /api/fea/thermal '
+                'kayıtlarında ölçülür; yanıtın o uçlarla aynı olduğunu '
+                'tests/test_v310_api_akis.py kilitler.',
+    ),
+    '/api/analysis-jobs/<job_id>/cancel': UcKaydi(
+        yol='/api/analysis-jobs/<job_id>/cancel',
+        sinif='govdesiz',
+        gerekce='İş kimliği yoldadır; gövde okunmaz.',
+    ),
+    '/api/ui/analiz/motor-plani': UcKaydi(
+        yol='/api/ui/analiz/motor-plani',
+        sinif='olculebilir',
+        kaynak='uretici: kati_plan (örnek katı motorun canlı yanıtı)',
+        uretici='kati_plan',
+    ),
+    '/api/ui/cad-plan': UcKaydi(
+        yol='/api/ui/cad-plan',
+        sinif='olculebilir',
+        kaynak='uretici: kati_plan (örnek katı motorun canlı yanıtı)',
+        uretici='kati_plan',
     ),
     '/api/uncertainty-analysis/jobs/<job_id>/cancel': UcKaydi(
         yol='/api/uncertainty-analysis/jobs/<job_id>/cancel',

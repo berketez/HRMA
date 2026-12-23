@@ -61,9 +61,10 @@ from hrma.cfd.euler_core import (
     OUTLET_ANCHOR_MODES,
     WALL_BC_NOSLIP,
     WALL_BC_SLIP,
-    _outlet_state,
+    _check_boundary_order,
+    viscous_face_states,
     cons_to_prim_axisym,
-    inlet_state_from_stagnation,
+    extrapolate_face_states,
     local_dt_axisym,
     outlet_subsonic_count,
     precompute_geometry,
@@ -589,6 +590,16 @@ def _section_averages(U, grid, gamma):
     return z_avg, m_avg, p_avg
 
 
+#: Sınır kapanışının mertebesi (euler_core.BOUNDARY_ORDERS): duvar, giriş,
+#: çıkış yüzleri, duvar τ/q türevi ve yayımlanan duvar basıncı birlikte değişir.
+DEFAULT_BOUNDARY_ORDER = 2
+#: Viskoz koşunun varsayılanı 1'de KALIR: bu modülün gevşetmesi mertebe 2'nin
+#: viskoz kapanışıyla kararlı değildir (ölçüldü 23 Ara 2026, varsayılan 2 iken
+#: tests/cfd/test_wall_output.py koşumu 604. iterasyonda fiziksel olmayan duruma
+#: düştü). C++ Newton–Krylov sürücüsü aynı kapanışı çözüyor.
+DEFAULT_BOUNDARY_ORDER_VISCOUS = 1
+
+
 def solve_steady_axisym(grid, P0, T0, gamma, R, Pb=None,
                         cfl_start=DEFAULT_CFL_START,
                         cfl_max=DEFAULT_CFL_MAX,
@@ -605,7 +616,8 @@ def solve_steady_axisym(grid, P0, T0, gamma, R, Pb=None,
                         viscous=None,
                         initial_state=None,
                         outlet_subsonic_anchor=OUTLET_ANCHOR_EXTRAPOLATE,
-                        y_plus_target=None):
+                        y_plus_target=None,
+                        boundary_order=None):
     """Lüle iç akışını kararlı hâle sürer; beyanlı sonuç sözlüğü döndürür.
 
     Args:
@@ -657,6 +669,10 @@ def solve_steady_axisym(grid, P0, T0, gamma, R, Pb=None,
             EULER alanından başlatmak belgenin "bedava hızlandırma"
             önerisidir (§5.6); kazanç VARSAYILMAZ, koşum çıktısındaki
             iterasyon/süre sayılarıyla ölçülür.
+        boundary_order: 1 ya da 2 (None → DEFAULT_BOUNDARY_ORDER, viskoz koşuda
+            DEFAULT_BOUNDARY_ORDER_VISCOUS). Giriş,
+            çıkış, kayma/kaymaz duvar kapanışı, duvar τ ve q türevi ile
+            yayımlanan duvar basıncının mertebesi (euler_core.BOUNDARY_ORDERS).
         outlet_subsonic_anchor: 'extrapolate' (VARSAYILAN — bugünkü
             davranış, Euler yolu bit-özdeş) | 'core_pressure'. İkincisi
             YALNIZ Pb=None çıkışında etkilidir ve ses-altı alt tabakanın
@@ -699,6 +715,10 @@ def solve_steady_axisym(grid, P0, T0, gamma, R, Pb=None,
             f'outlet_subsonic_anchor {OUTLET_ANCHOR_MODES} içinden olmalı; '
             f'gelen: {outlet_subsonic_anchor!r} (sessiz varsayılana düşme '
             'yok).')
+    boundary_order = _check_boundary_order(
+        boundary_order if boundary_order is not None else
+        DEFAULT_BOUNDARY_ORDER if viscous is None else
+        DEFAULT_BOUNDARY_ORDER_VISCOUS)
     # --- SÜRÜCÜ AYARI KAPILARI (ÖH defter P6B1-06) ----------------------
     # Bu kapılar YOKTU. Ölçüldü (a2/once.json): altı ayarın üçü HAM
     # istisnayla (IndexError / ZeroDivisionError) ölüyor, üçü SESSİZCE
@@ -856,7 +876,8 @@ def solve_steady_axisym(grid, P0, T0, gamma, R, Pb=None,
     # (çıkış çapası bir çağrıda unutulsaydı kalıntı ile hüküm farklı
     # sınır koşulundan doğardı — bekçisi test_giris_bc.py'de).
     bc_kw = dict(wall_bc=wall_bc,
-                 outlet_subsonic_anchor=outlet_subsonic_anchor)
+                 outlet_subsonic_anchor=outlet_subsonic_anchor,
+                 boundary_order=boundary_order)
 
     # ---- SA-neg katmanı (türbülans opt-in; 'none' dalında HİÇ çalışmaz) ----
     sa = None
@@ -866,15 +887,16 @@ def solve_steady_axisym(grid, P0, T0, gamma, R, Pb=None,
     def _sinir_primitifleri(state):
         """Giriş/çıkış yüzü primitifleri — euler_core'un KENDİ hayaleti."""
         wl = cons_to_prim_axisym(state, g)
-        return (inlet_state_from_stagnation(wl[0], g, Rs, P0, T0),
-                _outlet_state(wl[-1], geom['n_out_hat'], g, Pb,
-                              subsonic_anchor=outlet_subsonic_anchor))
+        return viscous_face_states(
+            wl, g, Rs, P0, T0, Pb, geom['n_out_hat'],
+            subsonic_anchor=outlet_subsonic_anchor,
+            boundary_order=boundary_order)
 
     def _viskoz_kalinti(state):
         """R_viskoz + aux (yalnız viskoz koşuda çağrılır).
 
         Sınır yüzü Dirichlet verisi euler_core'un KENDİ sınır durumu
-        fonksiyonlarından alınır (inlet_state_from_stagnation, _outlet_
+        fonksiyonundan alınır (viscous_face_states → _outlet_
         state): viskoz katman giriş/çıkış sınır koşulunun İKİNCİ bir
         gerçeklemesini yazmaz — aynı hayalet durumu, aynı beyan.
 
@@ -887,7 +909,7 @@ def solve_steady_axisym(grid, P0, T0, gamma, R, Pb=None,
             grad_geom=grad_geom,
             mu_t=None if sa is None else sa['mu_t'],
             inlet_face_primitives=w_in, outlet_face_primitives=w_out,
-            **visk_kw)
+            boundary_order=boundary_order, **visk_kw)
 
     def _viskoz_dt(state, cfl_now, eksenel):
         return viscous_local_dt(state, grid, g, Rs, cfl_now,
@@ -1786,7 +1808,12 @@ def solve_steady_axisym(grid, P0, T0, gamma, R, Pb=None,
     # Aşama 1B köprüsü: separation.py'nin isteyeceği duvar basıncı beyanı —
     # duvara komşu hücre merkezinin basıncı (hücre-merkezli çözücüde duvar
     # değeri dışdeğerlenmemiş ham komşu değerdir; beyan).
-    wall_pressure = w[:, -1, 3].copy()
+    # boundary_order = 2'de duvar YÜZÜNÜN değeri yayımlanır (iki hücreden
+    # doğrusal dışdeğer; hücre değeri duvardan yarım hücre içeridedir).
+    wall_pressure = (w[:, -1, 3].copy() if boundary_order == 1 else
+                     extrapolate_face_states(w[:, -1], w[:, -2])[:, 3])
+    wall_pressure_z = (grid.z_centers[:, -1].copy() if boundary_order == 1
+                       else 0.5 * (grid.Z[:-1, -1] + grid.Z[1:, -1]))
 
     # Sensör beyan sayısı SON alandan doğrudan (donmuş eğimli bütçe
     # çağrısında sensör bloğu atlanır — aux_final'den alınsa şoklu vakada
@@ -2125,8 +2152,13 @@ def solve_steady_axisym(grid, P0, T0, gamma, R, Pb=None,
                 'bu indisi KULLANAMAZ.'),
         },
         'wall_pressure_Pa': wall_pressure,
-        'wall_pressure_z_m': grid.z_centers[:, -1].copy(),
+        'wall_pressure_z_m': wall_pressure_z,
         'wall_pressure_basis': (
+            'Duvar yüzü basıncı: duvara komşu iki hücreden duvara doğrusal '
+            'dışdeğer (1,5p₁ − 0,5p₂; boundary_order = 2); ekseni '
+            'wall_pressure_z_m — duvar yüzlerinin orta noktasının z '
+            'koordinatı [m], aynı uzunlukta (ni,).'
+            if boundary_order == 2 else
             'Duvara komşu hücre merkezi basıncı (hücre-merkezli FVM ham '
             'değeri); ekseni wall_pressure_z_m — duvara komşu hücre '
             'merkezlerinin z koordinatı [m], aynı uzunlukta (ni,). '
@@ -2204,6 +2236,7 @@ def solve_steady_axisym(grid, P0, T0, gamma, R, Pb=None,
             'turbulence': (None if viscous is None else viscous.turbulence),
             'wall_bc': wall_bc,
             'outlet_subsonic_anchor': outlet_subsonic_anchor,
+            'boundary_order': boundary_order,
             'y_plus_target': (None if y_plus_target is None
                               else float(y_plus_target)),
             'grid_radial_distribution': grid.radial_distribution,

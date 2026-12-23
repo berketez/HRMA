@@ -886,7 +886,7 @@ class TestP17B1_02YakinsamaKapisi:
             'sayı silinmiş; sözleşme "hüküm geri çekilir, sayı kalır"')
         assert kopru_yakinsamamis['min_safety_factor'] is not None
         beyan = h['beyan']
-        assert 'GERİ ÇEKİLDİ' in beyan and 'not_converged' in beyan, beyan[:200]
+        assert 'WITHHELD' in beyan and 'not_converged' in beyan, beyan[:200]
 
     def test_kapi_yanittan_bagimsiz_degil(self, kopru_hukum_verilen,
                                           kopru_yakinsamamis):
@@ -983,7 +983,7 @@ class TestP17B1_02YakinsamaKapisi:
         assert tf['hukum_kapisi_mi'] is False
         assert tf['rel_change'] == pytest.approx(
             yk['olculen_alanlar']['max_von_mises_nodal'])
-        assert 'ASME' in tf['beyan'] and 'yorulma' in tf['beyan']
+        assert 'ASME' in tf['beyan'] and 'fatigue' in tf['beyan']
         # Hüküm sınıfı ADIYLA duruyor (sayı hangi gerilme sınıfından?).
         assert 'P_L+P_b' in str(h.get('hukum_gerilme_sinifi'))
         # Ham tepe ve ondan türeyen muhafazakâr katsayı GİZLENMEDİ.
@@ -1016,10 +1016,10 @@ class TestP17B1_02YakinsamaKapisi:
         # 'GERİ ÇEKİLDİ' demesi YANLIŞ olurdu. Sözleşmenin özü korunuyor:
         # geri çekildiyse gerekçeleriyle söyler, verildiyse verildiğini.
         if h['verildi']:
-            assert 'GERİ ÇEKİLDİ' not in h['beyan']
+            assert 'WITHHELD' not in h['beyan']
             assert h['geri_cekme_gerekceleri'] == []
         else:
-            assert 'GERİ ÇEKİLDİ' in h['beyan']
+            assert 'WITHHELD' in h['beyan']
             assert h['geri_cekme_gerekceleri']
         # P8B1-09'un cebri: converged İKİ kipin de yakınsamasıdır.
         assert h['converged'] == (h['converged_birincil_kip']
@@ -1364,6 +1364,17 @@ ENG_YAZIM_COZUNURLUGU_MM = 0.1
 _STEP_NOKTA = re.compile(r"CARTESIAN_POINT\s*\(\s*'[^']*'\s*,\s*\(([^)]*)\)")
 
 
+def _step_kasa_capi_mm(yollar) -> float:
+    """Kasa dış çapı [mm]: kapak kasanın dış çapındadır. CV-8'den beri sıvıda
+    ``chamber`` dosyası nozul çıkışına dek uzanır; dosyanın en büyük
+    yarıçapı kasanınki değildir."""
+    kapak = next((k for ad, k in yollar.bundle.components['chamber']
+                  if ad == 'forward_closure'), None)
+    if kapak is None:
+        return _step_dis_capi_mm(yollar['chamber'])
+    return kapak.bounding_box().size.Y
+
+
 def _step_dis_capi_mm(yol: str) -> float:
     """STEP kamara parçasının en büyük yarıçapından dış çap [mm].
 
@@ -1439,7 +1450,7 @@ def ihrac_ciftleri(hibrit, kati, sivi_sureli):
         kayit[etiket] = {
             'eng': eng,
             'eng_cap_mm': _eng_cap_mm(eng),
-            'step_cap_mm': _step_dis_capi_mm(yollar['chamber']),
+            'step_cap_mm': _step_kasa_capi_mm(yollar),
             'step_metni': Path(yollar['chamber']).read_text(
                 encoding='utf-8', errors='replace'),
         }
@@ -1536,7 +1547,7 @@ class TestP8B2_11KopruKiyasBeyani:
         """Sessiz çelişki yok: fark ADLANDIRILIYOR ve nedeni yazıyor."""
         k = kopru_saglikli['motor_safety_factor_comparison']
         beyan = k['beyan']
-        assert 'MODEL FARKIDIR' in beyan, beyan[:200]
+        assert 'MODEL DIFFERENCE' in beyan, beyan[:200]
         yontem = k['kopru_yontemi']
         for anahtar in ('FEA', 'derating'):
             assert anahtar in yontem, (
@@ -1585,13 +1596,13 @@ class TestP8B2_11KopruKiyasBeyani:
         beyan = k['beyan']
         nm = meta['not_modelled'][0]
         if bayrak:
-            uyumlu = ('deratingi UYGULANDI' in yontem
-                      and 'YALNIZ TERMAL GERİLMEDİR' in beyan
-                      and 'modellenmemiş değildir' in nm)
+            uyumlu = ('derating WAS APPLIED' in yontem
+                      and 'THERMAL STRESS ONLY' in beyan
+                      and 'is not missing IN THIS RUN' in nm)
         else:
-            uyumlu = ('deratingi UYGULANMADI' in yontem
-                      and 'TERMAL GERİLME VE DAYANIM DERATİNGİDİR' in beyan
-                      and 'UYGULANMADI' in nm)
+            uyumlu = ('derating WAS NOT APPLIED' in yontem
+                      and 'THERMAL STRESS AND STRENGTH DERATING' in beyan
+                      and 'WAS NOT APPLIED' in nm)
         assert uyumlu, (
             'üç cümle aynı hükmü vermiyor (bayrak=%r)\n  yöntem: %s\n'
             '  beyan: %s\n  not_modelled[0]: %s'

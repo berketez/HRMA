@@ -199,8 +199,8 @@ class ThermalMaterial:
                 v = float(deger)
                 if not (np.isfinite(v) and v > 0.0):
                     raise ValueError(
-                        f"ThermalMaterial.{ad} sonlu ve kesin pozitif olmalı "
-                        f"(verilen: {deger!r}).")
+                        f"ThermalMaterial.{ad} must be finite and strictly "
+                        f"positive (given: {deger!r}).")
 
     def is_temperature_dependent(self) -> bool:
         return any(callable(v) for v in (self.rho, self.cp, self.k))
@@ -214,9 +214,10 @@ def _eval_property(prop: PropertyLike, T: np.ndarray, ad: str) -> np.ndarray:
         v = np.full(T.shape, float(prop))
     if not np.all(np.isfinite(v)) or np.any(v <= 0.0):
         raise ValueError(
-            f"Malzeme özelliği '{ad}' değerlendirmede sonlu/pozitif değil "
-            f"(min={np.nanmin(v):.6g}). Sıcaklığa bağlı özellik fonksiyonu "
-            "çözülen sıcaklık aralığında fiziksel değer üretmiyor.")
+            f"The material property '{ad}' is not finite/positive when "
+            f"evaluated (min={np.nanmin(v):.6g}). The temperature-dependent property "
+            "function gives no physical value in the solved temperature "
+            "range.")
     return v
 
 
@@ -228,9 +229,9 @@ def _eval_property(prop: PropertyLike, T: np.ndarray, ad: str) -> np.ndarray:
 #: P8B1-11: burada BİR MODEL ADI (ör. "Bartz") YAZILMAZ — çözücü çağıranın
 #: hangi korelasyonu kullandığını bilmez ve tahmin etmez.
 H_KAYNAGI_BEYAN_EDILMEDI = (
-    "ÇAĞIRAN BEYAN ETMEDİ: h(z) sayısal olarak verildi ama hangi "
-    "korelasyondan/ölçümden geldiği bildirilmedi. Çözücü bir kaynak "
-    "VARSAYMAZ (ConvectionBC.h_basis ile bildirilir).")
+    "NOT DECLARED BY THE CALLER: h(z) was given as numbers but it was not "
+    "stated which correlation/measurement it comes from. The solver "
+    "ASSUMES NO source (state it with ConvectionBC.h_basis).")
 
 
 @dataclass(frozen=True)
@@ -296,11 +297,13 @@ class AmbientBC:
 
     def __post_init__(self):
         if not (np.isfinite(self.h) and self.h >= 0.0):
-            raise ValueError("AmbientBC.h sonlu ve >= 0 olmalı.")
+            raise ValueError("AmbientBC.h must be finite and >= 0.")
         if not (np.isfinite(self.T_ambient) and self.T_ambient > 0.0):
-            raise ValueError("AmbientBC.T_ambient [K] kesin pozitif olmalı.")
+            raise ValueError(("AmbientBC.T_ambient [K] must be strictly "
+                              "positive."))
         if not (0.0 <= self.emissivity <= 1.0):
-            raise ValueError("AmbientBC.emissivity [0, 1] aralığında olmalı.")
+            raise ValueError(("AmbientBC.emissivity must be in the range "
+                              "[0, 1]."))
 
 
 _BC_TYPES = (ConvectionBC, HeatFluxBC, FixedTemperatureBC, AdiabaticBC,
@@ -381,8 +384,8 @@ def _assemble_domain(mesh: AxisymMesh, material: ThermalMaterial,
         detJ = J[:, 0, 0] * J[:, 1, 1] - J[:, 0, 1] * J[:, 1, 0]
         if np.any(detJ <= 0.0):
             raise ValueError(
-                "İntegrasyon noktasında det J <= 0: mesh ters dönmüş/"
-                "dejenere eleman içeriyor.")
+                "det J <= 0 at an integration point: the mesh contains an "
+                "inverted/degenerate element.")
         invJ = np.empty_like(J)
         invJ[:, 0, 0] = J[:, 1, 1]
         invJ[:, 0, 1] = -J[:, 0, 1]
@@ -393,9 +396,9 @@ def _assemble_domain(mesh: AxisymMesh, material: ThermalMaterial,
         r_gp = X[:, :, 1] @ N                      # (M,)
         if np.any(r_gp <= 0.0):
             raise ValueError(
-                "İntegrasyon noktasında r <= 0: eksenel simetrik hacim "
-                "ölçüsü 2πr eksende sıfırlanır; bu çözücü cidar (r > 0) "
-                "bölgesi içindir.")
+                "r <= 0 at an integration point: the axisymmetric volume "
+                "measure 2πr vanishes on the axis; this solver is for a "
+                "wall region (r > 0).")
         w = 2.0 * np.pi * detJ * r_gp              # Gauss ağırlığı 1
         T_gp = Te @ N
         k_gp = _eval_property(material.k, T_gp, "k")
@@ -438,11 +441,13 @@ def _eval_on_edges(val: PropertyLike, z_mid: np.ndarray, ad: str,
     else:
         v = np.full(z_mid.shape, float(val))
     if not np.all(np.isfinite(v)):
-        raise ValueError(f"Sınır koşulu alanı '{ad}' sonlu değil.")
+        raise ValueError(f"The boundary condition field '{ad}' is not finite.")
     if pozitif and np.any(v <= 0.0):
-        raise ValueError(f"Sınır koşulu alanı '{ad}' kesin pozitif olmalı.")
+        raise ValueError((f"The boundary condition field '{ad}' must be "
+                          "strictly positive."))
     if not negatif_olabilir and np.any(v < 0.0):
-        raise ValueError(f"Sınır koşulu alanı '{ad}' negatif olamaz.")
+        raise ValueError((f"The boundary condition field '{ad}' must not be "
+                          "negative."))
     return v
 
 
@@ -490,8 +495,8 @@ def _prepare_side(bc, mesh: AxisymMesh, edges: np.ndarray,
     """Bir yüzeyin BC'sini montaja hazır ayrık veriye çevirir."""
     if not isinstance(bc, _BC_TYPES):
         raise TypeError(
-            f"{side_name} sınır koşulu {[t.__name__ for t in _BC_TYPES]} "
-            f"türlerinden biri olmalı; verilen: {type(bc).__name__}.")
+            f"The {side_name} boundary condition must be one of the types {[t.__name__ for t in _BC_TYPES]}; "
+            f"given: {type(bc).__name__}.")
     L, r1, r2, z_mid = _edge_geometry(mesh.nodes, edges)
     side = {"bc": bc, "edges": edges, "L": L, "r1": r1, "r2": r2,
             "nodes": surface_nodes, "name": side_name}
@@ -519,7 +524,8 @@ def _prepare_side(bc, mesh: AxisymMesh, edges: np.ndarray,
             Tv = np.full(z_node.shape, float(bc.T))
         if not np.all(np.isfinite(Tv)) or np.any(Tv <= 0.0):
             raise ValueError(
-                f"{side_name} dayatılmış sıcaklık [K] sonlu ve pozitif olmalı.")
+                (f"{side_name} prescribed temperature [K] must be finite and "
+                 "positive."))
         side["T_fixed"] = Tv
     else:  # AdiabaticBC
         side["type"] = "adiabatic"
@@ -569,23 +575,23 @@ def _side_is_static(side: dict) -> bool:
 def _bc_beyan(side: dict) -> str:
     tip = side["type"]
     if tip == "robin":
-        return ("konveksiyon (Robin): q'' = h(z)·(T_inf(z) − T); h/T_inf "
-                "kenar orta noktasında, zamanla sabit")
+        return ("convection (Robin): q'' = h(z)·(T_inf(z) − T); h/T_inf at "
+                "the edge midpoint, constant in time")
     if tip == "ambient":
         bc: AmbientBC = side["bc"]
-        s = f"doğal taşınım h = {bc.h:g} W/(m²K), T_ort = {bc.T_ambient:g} K"
+        s = f"natural convection h = {bc.h:g} W/(m²K), T_amb = {bc.T_ambient:g} K"
         if bc.emissivity > 0.0:
-            s += (f"; ışıma ε = {bc.emissivity:g} LİNEERLEŞTİRİLMİŞ: "
-                  "h_ış = εσ(T_s²+T_ort²)(T_s+T_ort), T_s önceki zaman "
-                  "adımının yüzey sıcaklığı (hata O(Δt))")
+            s += (f"; radiation ε = {bc.emissivity:g} LINEARISED: h_rad = "
+                  "εσ(T_s²+T_amb²)(T_s+T_amb), T_s is the surface "
+                  "temperature of the previous time step (error O(Δt))")
         else:
-            s += "; ışıma YOK (ε = 0)"
+            s += "; NO radiation (ε = 0)"
         return s
     if tip == "flux":
-        return "dayatılmış akı (Neumann): q''(z), cidara giren pozitif"
+        return "prescribed flux (Neumann): q''(z), positive into the wall"
     if tip == "dirichlet":
-        return "dayatılmış yüzey sıcaklığı (Dirichlet)"
-    return "adyabatik (q'' = 0)"
+        return "prescribed surface temperature (Dirichlet)"
+    return "adiabatic (q'' = 0)"
 
 
 def _h_kaynagi_beyani(side: dict) -> str:
@@ -603,9 +609,10 @@ def _h_kaynagi_beyani(side: dict) -> str:
         return beyan or H_KAYNAGI_BEYAN_EDILMEDI
     if tip == "ambient":
         bc = side.get("bc")
-        return (f"doğal taşınım katsayısı çağırandan: h = {bc.h:g} "
+        return (f"natural convection coefficient from the caller: h = {bc.h:g} "
                 "W/(m²K) (AmbientBC)")
-    return f"konveksiyon değil ({tip}) — h(z) kavramı bu yüzeyde yok"
+    return (f"not convection ({tip}) — the notion of h(z) does not exist on "
+            "this surface")
 
 
 def _m_matris_olcumu(K) -> dict:
@@ -621,7 +628,8 @@ def _m_matris_olcumu(K) -> dict:
     toplam = int(np.count_nonzero(dis))
     if toplam == 0:
         return {"olculdu": False,
-                "beyan": "köşegen-dışı girdi yok — ölçüm anlamsız"}
+                "beyan": ("no off-diagonal entry — the measurement is "
+                          "meaningless")}
     olcek = float(np.abs(A.data).max()) if A.data.size else 0.0
     esik = 1e-12 * max(olcek, 1.0)
     pozitif = int(np.count_nonzero(A.data[dis] > esik))
@@ -633,10 +641,11 @@ def _m_matris_olcumu(K) -> dict:
         "en_buyuk_pozitif": (float(A.data[dis].max()) if toplam else None),
         "m_matris_mi": bool(pozitif == 0),
         "_basis": (
-            "ayrık maksimum ilkesi K'nin M-matris olmasını (köşegen-dışı "
-            "≤ 0) gerektirir; bilineer Q4'te en-boy oranı √2'yi aştığında "
-            "kenar-komşusu girdi işaret değiştirir. Kütle topaklaması bu "
-            "koşulu SAĞLAMAZ, yalnız zamansal kısmı düzeltir."),
+            "the discrete maximum principle requires K to be an M-matrix "
+            "(off-diagonal ≤ 0); in a bilinear Q4 element the "
+            "edge-neighbour entry changes sign when the aspect ratio "
+            "exceeds √2. Mass lumping does NOT ensure this condition, it "
+            "corrects only the time part."),
     }
 
 
@@ -691,9 +700,10 @@ def _aralik_denetimi(T_history, T_initial, inner_side, outer_side,
         return {
             "olculdu": False,
             "T_min": T_min, "T_maks": T_maks,
-            "beyan": ("sınır koşullarından en az biri dayatılmış AKI "
-                      "(Neumann); sürüş sıcaklığı tanımsız olduğu için "
-                      "kabul aralığı ÖLÇÜLEMEZ — yerine başka sınır konmaz"),
+            "beyan": ("at least one boundary condition is a prescribed "
+                      "FLUX (Neumann); because the driving temperature is "
+                      "undefined the acceptance range CANNOT BE MEASURED — "
+                      "no other bound is put in its place"),
         }
     aday = list(suruş) + [float(T_initial)]
     alt, ust = min(aday), max(aday)
@@ -711,11 +721,12 @@ def _aralik_denetimi(T_history, T_initial, inner_side, outer_side,
         "ihlal": ihlal,
         "m_matris_mi": m_matris.get("m_matris_mi"),
         "_basis": (
-            "yalnız ısıtan/soğutan sınır koşullarıyla alan, başlangıç "
-            "sıcaklığı ile sürüş sıcaklıklarının kapsadığı aralığın dışına "
-            "çıkamaz (sürekli maksimum ilkesi). Ayrık çözümde çıkıyorsa "
-            "sebep K'nin M-matris olmamasıdır (bkz. meta['m_matris']) — "
-            "sayı fiziksel değildir."),
+            "with only heating/cooling boundary conditions the field "
+            "cannot leave the range spanned by the initial temperature and "
+            "the driving temperatures (continuous maximum principle). If "
+            "it does in the discrete solution, the reason is that K is not "
+            "an M-matrix (see meta['m_matris']) — the number is not "
+            "physical."),
     }
 
 
@@ -729,10 +740,10 @@ def _result_meta(mesh: AxisymMesh, material: ThermalMaterial,
                      and outer_side["bc"].emissivity > 0.0)
     meta = {
         "_source": "hrma.fea.thermal_axisym.solve_transient",
-        "_basis": ("2B eksenel simetrik geçici ısı iletimi FEM; 4 düğümlü "
-                   "bilineer quad, 2×2 Gauss iletim matrisi, satır toplamıyla "
-                   "topaklanmış kütle, geri Euler (koşulsuz kararlı) zaman "
-                   "adımı; scipy.sparse doğrudan çözüm"),
+        "_basis": ("2D axisymmetric transient heat conduction FEM; 4-node "
+                   "bilinear quad, 2×2 Gauss conduction matrix, row-sum "
+                   "lumped mass, backward Euler (unconditionally stable) "
+                   "time step; scipy.sparse direct solution"),
         "birimler": {"uzunluk": "m", "zaman": "s", "sicaklik": "K",
                      "isi_akisi": "W/m²", "guc": "W", "enerji": "J"},
         # P8B1-11: h(z)'nin kaynağı ÇAĞIRANIN beyanıdır; çözücü model adı
@@ -741,23 +752,26 @@ def _result_meta(mesh: AxisymMesh, material: ThermalMaterial,
             "ic_yuzey": _h_kaynagi_beyani(inner_side),
             "dis_yuzey": _h_kaynagi_beyani(outer_side),
             "_basis": (
-                "konveksiyon katsayısının hangi korelasyondan/ölçümden "
-                "geldiğini yalnız ÇAĞIRAN bilir; ConvectionBC.h_basis ile "
-                "bildirilir, bildirilmezse burada 'beyan edilmedi' yazar "
-                "ve çözücü bir model adı VARSAYMAZ (P8B1-11)."),
+                "only the CALLER knows which correlation/measurement the "
+                "convection coefficient comes from; it is stated with "
+                "ConvectionBC.h_basis, otherwise this field says 'not "
+                "declared' and the solver ASSUMES NO model name (P8B1-11)."),
         },
-        "baslangic_kosulu": (f"tekdüze T = {T_initial:g} K (ortam); "
-                             "t = 0 ateşleme anı"),
+        "baslangic_kosulu": (f"uniform T = {T_initial:g} K (ambient); t = 0 is "
+                             "ignition"),
         "sinir_kosullari": {
             "ic_yuzey": _bc_beyan(inner_side),
             "dis_yuzey": _bc_beyan(outer_side),
-            "uc_kesitler": "adyabatik (doğal sınır koşulu — beyan)",
-            "zamanla_degisim": ("YOK — h, T_gaz, T_ort ateşleme boyunca "
-                                "sabit alınır (kararlı çalışma varsayımı)"),
+            "uc_kesitler": ("adiabatic (natural boundary condition — "
+                            "declaration)"),
+            "zamanla_degisim": ("NONE — h, T_gas, T_amb are constant "
+                                "during the firing (steady-operation "
+                                "assumption)"),
         },
-        "zaman_semasi": ("geri Euler; sıcaklığa bağlı özellikler ve ışıma "
-                         "katsayısı bir önceki adım sıcaklığında donduruldu "
-                         "(yarı-kapalı Picard lineerleştirmesi)"),
+        "zaman_semasi": ("backward Euler; temperature-dependent properties "
+                         "and the radiation coefficient are frozen at the "
+                         "temperature of the previous step (semi-implicit "
+                         "Picard linearisation)"),
         # P8B1-08 (ÖH D15/a3): BU BEYAN ESKİDEN KOŞULSUZ "ayrık maksimum
         # ilkesi korunur" DİYORDU. Ayrık maksimum ilkesinin koşulu iletim
         # matrisi K'nin M-matris olmasıdır (köşegen-dışı ≤ 0); bilineer
@@ -766,38 +780,44 @@ def _result_meta(mesh: AxisymMesh, material: ThermalMaterial,
         # %28,99'u POZİTİFTİR (ölçüldü: na=16/nr=4 termal varsayılan;
         # na=16/nr=16'da %25,76). Topaklama GEREKLİ koşuldur, YETERLİ
         # değildir. Beyan artık iddia etmiyor, ÖLÇÜYOR.
-        "kutle_matrisi": ("satır toplamıyla topaklanmış (lumped); toplam ısı "
-                          "sığası tutarlı kütleyle aynıdır. Topaklama ayrık "
-                          "maksimum ilkesi için GEREKLİ koşuldur, YETERLİ "
-                          "DEĞİLDİR: ilke ancak iletim matrisi K M-matris "
-                          "ise (köşegen-dışı ≤ 0) garanti edilir; bu mesh "
-                          "için ÖLÇÜM meta['m_matris'] alanındadır"),
-        "eksenel_iletim": ("MODELLENIYOR — 2B (z, r) formülasyonu eksenel "
-                           "iletimi içerir; ihmal YOK"),
+        "kutle_matrisi": ("row-sum lumped; the total heat capacity equals "
+                          "that of the consistent mass. Lumping is a "
+                          "NECESSARY but NOT SUFFICIENT condition for the "
+                          "discrete maximum principle: the principle is "
+                          "guaranteed only if the conduction matrix K is "
+                          "an M-matrix (off-diagonal ≤ 0); the MEASUREMENT "
+                          "for this mesh is in meta['m_matris']"),
+        "eksenel_iletim": ("MODELLED — the 2D (z, r) formulation includes "
+                           "axial conduction; NOTHING is neglected"),
         "sicakliga_bagli_ozellikler": (
-            "fonksiyon verilen ρ/c_p/k Gauss noktası sıcaklığında, önceki "
-            "adım alanından değerlendirilir"
+            "ρ/c_p/k given as a function are evaluated at the Gauss point "
+            "temperature from the field of the previous step"
             if material.is_temperature_dependent()
-            else "sabit (fonksiyon verilmedi)"),
+            else "constant (no function was given)"),
         "not_modelled": [
-            "ablasyon / yüzey gerilemesi",
-            "faz değişimi (erime, süblimleşme, ayrışma) — alan erime "
-            "sıcaklığını aşarsa çözücü bunu bilmez; malzeme sınırı "
-            "denetimi çağıran katmanın işidir",
+            "ablation / surface recession",
+            "phase change (melting, sublimation, decomposition) — if the "
+            "field exceeds the melting temperature the solver does not "
+            "know it; the material limit check is the job of the calling "
+            "layer",
             # P8B1-11: burada MODEL ADI yazılmaz — h'nin kaynağı çağıranın
             # beyanıdır ve meta['h_kaynagi'] alanında ADIYLA durur.
-            "gaz tarafı ışıma (iç yüzeyde yalnız konveksiyon; h(z) "
-            "çağıranın verdiği katsayıdır, kaynağı meta['h_kaynagi'])",
-            "soğutma kanalları / rejeneratif-film soğutma",
-            "sınır koşullarının zamanla değişimi (throttle, kapama geçişi)",
-            "katmanlar arası kontak direnci (tek parça cidar varsayımı)",
+            "gas-side radiation (convection only on the inner surface; "
+            "h(z) is the coefficient supplied by the caller, its source is "
+            "in meta['h_kaynagi'])",
+            "cooling channels / regenerative-film cooling",
+            ("change of the boundary conditions in time (throttling, "
+             "shutdown transient)"),
+            ("contact resistance between layers (single-piece wall "
+             "assumption)"),
         ],
     }
     if has_radiation:
         meta["isima_lineerlestirme_hatasi"] = (
-            "h_ış önceki adım yüzey sıcaklığında dondurulur; adım başına "
-            "hata O(Δt·|dT_s/dt|·∂h_ış/∂T) olup otomatik zaman adımı "
-            "yakınsaması (solve_transient_auto) tarafından sınırlanır")
+            "h_rad is frozen at the surface temperature of the previous "
+            "step; the error per step is O(Δt·|dT_s/dt|·∂h_rad/∂T) and is "
+            "bounded by the automatic time-step convergence "
+            "(solve_transient_auto)")
     return meta
 
 
@@ -834,17 +854,19 @@ def solve_transient(mesh: AxisymMesh,
     """
     times = np.asarray(times, dtype=float)
     if times.ndim != 1 or times.size < 2:
-        raise ValueError("times en az 2 noktalı 1B dizi olmalı.")
+        raise ValueError("times must be a 1D array with at least 2 points.")
     if not np.all(np.isfinite(times)):
-        raise ValueError("times sonlu olmayan değer içeriyor.")
+        raise ValueError("times contains a non-finite value.")
     if times[0] != 0.0:
         raise ValueError(
-            "times[0] = 0 olmalı: t = 0 ateşleme anıdır ve başlangıç "
-            "koşulu (tekdüze ortam sıcaklığı) bu anda tanımlıdır.")
+            "times[0] must be 0: t = 0 is ignition and the initial "
+            "condition (uniform ambient temperature) is defined at that "
+            "instant.")
     if not np.all(np.diff(times) > 0.0):
-        raise ValueError("times kesin artan olmalı.")
+        raise ValueError("times must be strictly increasing.")
     if not (np.isfinite(T_initial) and T_initial > 0.0):
-        raise ValueError("T_initial [K] sonlu ve kesin pozitif olmalı.")
+        raise ValueError(("T_initial [K] must be finite and strictly "
+                          "positive."))
 
     n_nodes = mesh.n_nodes
     inner_side = _prepare_side(inner_bc, mesh, mesh.inner_edges,
@@ -929,8 +951,9 @@ def solve_transient(mesh: AxisymMesh,
         T_new[fixed_idx] = fixed_values[fixed_idx]
         if not np.all(np.isfinite(T_new)):
             raise RuntimeError(
-                "Zaman adımı çözümü sonlu değil (tekil/kötü koşullu sistem); "
-                "mesh ve sınır koşulları gözden geçirilmeli.")
+                "The time-step solution is not finite "
+                "(singular/ill-conditioned system); review the mesh and "
+                "the boundary conditions.")
         # P8B1-06 FAIL-CLOSED — FİZİKSELLİK KAPISI.
         # Eskiden tek denetim ``isfinite``ti: çözücü MUTLAK SIFIRIN ALTINDA
         # sıcaklık alanı üretip (ölçüldü: −378,41 K, uç vakada −6,46e7 K)
@@ -947,19 +970,17 @@ def solve_transient(mesh: AxisymMesh,
             i_min = int(np.argmin(T_new))
             zr = mesh.nodes[i_min]
             raise RuntimeError(
-                "FİZİKSEL OLMAYAN SICAKLIK ALANI: adım "
-                f"{n + 1}/{S} sonunda (t = {times[n + 1]:.6g} s) en küçük "
-                f"düğüm "
-                f"sıcaklığı {T_min_yeni:.6g} K, yani mutlak sıfırın "
-                f"altında (düğüm {i_min}, z = {zr[0]:.6g} m, "
-                f"r = {zr[1]:.6g} m). Mutlak sıcaklık pozitif tanımlıdır; "
-                "bu alan bir çözüm değil, ayrıklaştırmanın çöktüğünün "
-                "kanıtıdır (aşırı yüzey akısı ve/veya çok büyük Δt; "
-                "ışıma lineerleştirmesi T_s < −T_ortam'da NEGATİF Robin "
-                "katsayısı üretir ve geri Euler'in koşulsuz kararlılık "
-                "iddiası orada geçersizdir). Sonuç kırpılmaz ve "
-                "yayımlanmaz: yüzey akısını küçültün ya da zaman adımını "
-                "azaltın (P8B1-06).")
+                "NON-PHYSICAL TEMPERATURE FIELD: at the end of step "
+                f"{n + 1}/{S} (t = {times[n + 1]:.6g} s) the lowest nodal temperature is {T_min_yeni:.6g} "
+                f"K, below absolute zero (node {i_min}, z = {zr[0]:.6g} m, r = {zr[1]:.6g} m). "
+                "Absolute temperature is positive by definition; this "
+                "field is not a solution but proof that the discretisation "
+                "broke down (excessive surface flux and/or a very large "
+                "Δt; for T_s < −T_ambient the radiation linearisation "
+                "gives a NEGATIVE Robin coefficient and the claim that "
+                "backward Euler is unconditionally stable is invalid "
+                "there). The result is not clipped and not published: "
+                "reduce the surface flux or the time step (P8B1-06).")
 
         # ---- Enerji muhasebesi (ayrık şemayla tutarlı; cidara giren +) ----
         reaction = None
@@ -997,9 +1018,10 @@ def solve_transient(mesh: AxisymMesh,
     residual = Q_inner + Q_outer - dU_total
     scale = max(abs(Q_inner), abs(Q_outer), abs(dU_total), 1e-300)
     energy = {
-        "_basis": ("ayrık geri Euler bütçesi; sınır güçleri adım SONU "
-                   "sıcaklığında (Robin/akı yüzey integrali, Dirichlet'te "
-                   "reaksiyon); işaret uzlaşımı: cidara giren +"),
+        "_basis": ("discrete backward Euler budget; boundary powers at the "
+                   "temperature at the END of the step (Robin/flux surface "
+                   "integral, reaction for Dirichlet); sign convention: "
+                   "into the wall +"),
         "Q_inner_J": Q_inner,
         "Q_outer_J": Q_outer,
         "dU_J": dU_total,
@@ -1017,10 +1039,11 @@ def solve_transient(mesh: AxisymMesh,
     meta["alan_gecmisi_tutuldu"] = bool(keep_history)
     if not keep_history:
         meta["alan_gecmisi_beyani"] = (
-            "T_history TUTULMADI (keep_history=False; bellek bütçesi): son "
-            "alan, tepe cidar sıcaklığı geçmişi, enerji bütçesi ve aralık "
-            "denetimi koşu sırasında izlenen aynı sayılardır; ara anların "
-            "alanı bu sonuçtan okunamaz.")
+            "T_history WAS NOT KEPT (keep_history=False; memory budget): "
+            "the last field, the peak wall temperature history, the energy "
+            "budget and the range check are the same numbers followed "
+            "during the run; the field at intermediate instants cannot be "
+            "read from this result.")
     # --- P8B1-08: M-MATRİS ÖLÇÜMÜ + FİZİKSEL ARALIK DENETİMİ -------------
     meta["m_matris"] = _m_matris_olcumu(cache["K"])
     meta["aralik_denetimi"] = _aralik_denetimi(
@@ -1095,15 +1118,17 @@ def _uzamsal_yakinsama(result, mesh, material, times, inner_bc, outer_bc,
     T0 = float(T_initial)
     n_levels = int(n_levels)
     if n_levels < 3:
-        raise ValueError("n_spatial_levels >= 3 olmalı (Celik 2008 üç ağ).")
+        raise ValueError(("n_spatial_levels must be >= 3 (Celik 2008 three "
+                          "meshes)."))
     ortak = {
         "_source": "hrma.fea.thermal_axisym.solve_transient_auto",
-        "yontem": (f"uzamsal merdiven: istenen ağ + {n_levels - 1} inceltme "
-                   "(her seviyede n_axial ve n_radial ikiye katlanır, r = 2), "
-                   "hepsi AYNI zaman ızgarasında; üç en ince seviyeden Celik "
-                   "2008 GCI (hrma.utils.gci TEK tanım, işaretli p, Fs = "
-                   "1,25); birincil QoI tepe cidar sıcaklığı yükselişi ΔT = "
-                   "peak_wall_T − T_initial, ikincil QoI iç enerji dU_J"),
+        "yontem": (f"spatial ladder: requested mesh + {n_levels - 1} refinements "
+                   "(n_axial and n_radial are doubled at every level, r = "
+                   "2), all on the SAME time grid; Celik 2008 GCI from the "
+                   "three finest levels (hrma.utils.gci SINGLE definition, "
+                   "signed p, Fs = 1.25); primary QoI rise of the peak "
+                   "wall temperature ΔT = peak_wall_T − T_initial, "
+                   "secondary QoI internal energy dU_J"),
         "tol": float(spatial_tol),
         "p_min_asimptotik": float(SPATIAL_P_MIN_ASYMPTOTIC),
         "qoi": "peak_wall_T - T_initial",
@@ -1118,16 +1143,17 @@ def _uzamsal_yakinsama(result, mesh, material, times, inner_bc, outer_bc,
             "converged": None,
             "rel_change": None,
             "hukum": "not_evaluated",
-            "neden": "mesh_refiner yok",
+            "neden": "no mesh_refiner",
             "neden_kodu": "refiner_yok",
             "richardson_guvenilir": None,
             "seviyeler": [],
             "beyan": (
-                "UZAMSAL YAKINSAMA DENETLENMEDİ: mesh'i inceltecek bir "
-                "üretici (mesh_refiner) verilmedi, bu yüzden tepe cidar "
-                "sıcaklığının mesh'e duyarlılığı ÖLÇÜLMEMİŞTİR. Zaman "
-                "ekseni yakınsamış olsa bile uzamsal hata bilinmiyor; "
-                "sonuç bu beyanla birlikte okunmalıdır (P8B1-10)."),
+                "SPATIAL CONVERGENCE WAS NOT CHECKED: no generator that "
+                "refines the mesh (mesh_refiner) was given, so the "
+                "sensitivity of the peak wall temperature to the mesh was "
+                "NOT MEASURED. Even if the time axis converged, the "
+                "spatial error is unknown; read the result together with "
+                "this declaration (P8B1-10)."),
         })
         return ortak, result, mesh
 
@@ -1222,31 +1248,32 @@ def _uzamsal_yakinsama(result, mesh, material, times, inner_bc, outer_bc,
             gci_dU = None
         if gci_blok["status"] == "degenerate":
             hukum, neden_kodu, neden = "degenerate", "dejenere", (
-                "ardışık seviyelerde ΔT_peak farkı sıfır — QoI ağdan "
-                "bağımsız ya da sınıra çivili (Dirichlet); GCI yazılmaz, "
-                "ikincil QoI (dU_J) beyanı okunmalı")
+                "the difference of ΔT_peak between successive levels is "
+                "zero — the QoI does not depend on the mesh or is pinned "
+                "to the boundary (Dirichlet); no GCI is written, read the "
+                "declaration of the secondary QoI (dU_J)")
         # Ş4: insan metni iç kodu TAŞIMAZ (eskiden "p_dusuk: …" diye
         # başlıyordu ve künye/not_modelled satırından EN ekrana sızıyordu);
         # kod yalnız ``neden_kodu`` alanında.
         elif gci_blok["status"] != "monotonic":
             hukum, neden_kodu, neden = "not_converged", "sinif", (
-                f"merdiven sınıfı {gci_blok['sinif']} ({gci_blok['status']}) "
-                "— monoton yakınsama yok, GCI yazılmaz")
+                f"ladder class '{gci_blok['status']}' — no monotonic convergence, no GCI "
+                "is written")
         elif gci_blok["p"] < SPATIAL_P_MIN_ASYMPTOTIC:
             hukum, neden_kodu, neden = "not_converged", "p_dusuk", (
-                f"gözlenen mertebe {gci_blok['p']:.3f} < "
-                f"{SPATIAL_P_MIN_ASYMPTOTIC:g} (formel 2'nin yarısı) — "
-                "asimptotik aralık dışı, Richardson dışdeğeri güvenilmez")
+                f"observed order {gci_blok['p']:.3f} < {SPATIAL_P_MIN_ASYMPTOTIC:g} (half of the formal 2) — outside "
+                "the asymptotic range, the Richardson extrapolate is not "
+                "reliable")
         elif gci_blok["GCI_fine21"] > float(spatial_tol):
             hukum, neden_kodu, neden = "not_converged", "gci_buyuk", (
-                f"GCI_fine21 = %{100.0 * gci_blok['GCI_fine21']:.3f}"
-                f" > tolerans %{100.0 * float(spatial_tol):.2f}")
+                f"GCI_fine21 = {100.0 * gci_blok['GCI_fine21']:.3f} %"
+                f" > tolerance {100.0 * float(spatial_tol):.2f} %")
         else:
             hukum = "converged"
     else:
         neden_kodu = "az_seviye"
-        neden = ("üç seviyeden azı çözüldü"
-                 + (f" (inceltme hatası: {hata['tip']}: {hata['mesaj']})"
+        neden = ("fewer than three levels were solved"
+                 + (f" (refinement error: {hata['tip']}: {hata['mesaj']})"
                     if hata else ""))
 
     ortak["gci"] = gci_blok
@@ -1312,36 +1339,35 @@ def _uzamsal_yakinsama(result, mesh, material, times, inner_bc, outer_bc,
         f"{sv['n_axial']}×{sv['n_radial']} {sv['peak_wall_T']:.4f} K"
         for sv in seviyeler)
     if hukum == "converged":
-        beyan = (f"Uzamsal yakınsama SAĞLANDI (üç seviyeli merdiven + GCI): "
-                 f"{merdiven_metni}; gözlenen mertebe p = {gci_blok['p']:.3f}, "
-                 f"GCI_fine21 = %{100.0 * gci_blok['GCI_fine21']:.4f} "
-                 f"(tolerans %{100.0 * float(spatial_tol):.2f}), Richardson "
-                 f"dışdeğeri {T0 + gci_blok['f_ext']:.4f} K. Yayımlanan: "
-                 f"{seviyeler[yay_i]['n_axial']}×{seviyeler[yay_i]['n_radial']}"
-                 f" seviyesi.")
+        beyan = ("Spatial convergence ACHIEVED (three-level ladder + GCI): "
+                 f"{merdiven_metni}; observed order p = {gci_blok['p']:.3f}, GCI_fine21 = {100.0 * gci_blok['GCI_fine21']:.4f} % "
+                 f"(tolerance {100.0 * float(spatial_tol):.2f} %), Richardson extrapolate {T0 + gci_blok['f_ext']:.4f} K. "
+                 f"Published: level {seviyeler[yay_i]['n_axial']}×{seviyeler[yay_i]['n_radial']}.")
     elif hukum == "not_converged":
-        beyan = (f"Uzamsal yakınsama SAĞLANMADI: {merdiven_metni}; {neden}. "
-                 "Yayımlanan tepe sıcaklık mesh'e HÂLÂ duyarlıdır; sayı "
-                 "silinmez ama yakınsamış sayılmaz (P8B1-10, OH-DK-08)."
-                 + (f" Kaba seviyenin kalan hata kestirimi "
+        beyan = (f"Spatial convergence NOT ACHIEVED: {merdiven_metni}; {neden}. The "
+                 "published peak temperature is STILL sensitive to the "
+                 "mesh; the number is not deleted but it does not count as "
+                 "converged (P8B1-10, OH-DK-08)."
+                 + (f" Remaining error estimate of the coarse level "
                     f"{seviyeler[0]['kalan_hata_kestirimi_K']:+.2f} K"
-                    + (" (GÜVENİLMEZ: gözlenen mertebe asimptotik alt "
-                       "sınırın altında — Richardson dışdeğeri ve kalan "
-                       "hata yalnız yön göstergesidir, hata SINIRI değil)."
+                    + (" (NOT RELIABLE: the observed order is below the "
+                       "asymptotic lower limit — the Richardson "
+                       "extrapolate and the remaining error only indicate "
+                       "a direction, they are NOT an error BOUND)."
                        if ortak["richardson_guvenilir"] is False else ".")
                     if gci_blok is not None and gci_blok.get("gci_valid")
                     else ""))
     elif hukum == "degenerate":
-        beyan = (f"Uzamsal yakınsama DEJENERE: {merdiven_metni}; {neden}."
-                 + (f" İkincil QoI dU_J: {gci_dU['sinif']}"
+        beyan = (f"Spatial convergence DEGENERATE: {merdiven_metni}; {neden}."
+                 + (f" Secondary QoI dU_J: {gci_dU['status']}"
                     + (f", p = {gci_dU['p']:.3f}, GCI_fine21 = "
-                       f"%{100.0 * gci_dU['GCI_fine21']:.4f}"
+                       f"{100.0 * gci_dU['GCI_fine21']:.4f} %"
                        if gci_dU.get("gci_valid") else "") + "."
                     if gci_dU is not None else ""))
     else:
-        beyan = (f"UZAMSAL YAKINSAMA ÖLÇÜLEMEDİ: {merdiven_metni}; {neden}. "
-                 "Üç seviye olmadan GCI kurulmaz; yayımlanan sonucun uzamsal "
-                 "hatası bilinmiyor (P8B1-10).")
+        beyan = (f"SPATIAL CONVERGENCE COULD NOT BE MEASURED: {merdiven_metni}; {neden}. No "
+                 "GCI is built without three levels; the spatial error of "
+                 "the published result is unknown (P8B1-10).")
     ortak["beyan"] = beyan
     return ortak, yay_res, yay_mesh
 
@@ -1409,13 +1435,14 @@ def solve_transient_auto(mesh: AxisymMesh,
         yani konvektif motor zincirinde hüküm gevşemez, sıkılaşabilir.
     """
     if not (np.isfinite(t_end) and t_end > 0.0):
-        raise ValueError("t_end > 0 olmalı.")
+        raise ValueError("t_end must be > 0.")
     if not (0.0 < tol < 1.0):
-        raise ValueError("tol (0, 1) aralığında bağıl değişim olmalı.")
+        raise ValueError(("tol must be a relative change in the range (0, "
+                          "1)."))
     if not isinstance(n_steps0, (int, np.integer)) or n_steps0 < 1:
-        raise ValueError("n_steps0 >= 1 tam sayı olmalı.")
+        raise ValueError("n_steps0 must be an integer >= 1.")
     if max_halvings < 0:
-        raise ValueError("max_halvings >= 0 olmalı.")
+        raise ValueError("max_halvings must be >= 0.")
 
     n = int(n_steps0)
     result_prev = solve_transient(mesh, material,
@@ -1457,19 +1484,18 @@ def solve_transient_auto(mesh: AxisymMesh,
     result = result_prev
     dt_final = t_end / n
     if converged:
-        beyan = (f"Zaman adımı yakınsadı: {n} adım (Δt = {dt_final:.6g} s); "
-                 f"son iki koşu arasında alanın (bütün düğümler, ortak zaman "
-                 f"noktaları) L∞ farkı %{100.0 * rel:.3f} "
-                 f"(tolerans %{100.0 * tol:.2f}).")
+        beyan = (f"The time step converged: {n} steps (Δt = {dt_final:.6g} s); L∞ "
+                 "difference of the field (all nodes, common time points) "
+                 f"between the last two runs {100.0 * rel:.3f} % (tolerance {100.0 * tol:.2f} %).")
     elif rel is None:
-        beyan = (f"ZAMAN ADIMI YAKINSAMASI DENETLENEMEDİ: tek koşu yapıldı "
-                 f"({n} adım, max_halvings = 0); karşılaştırılacak ikinci "
-                 "koşu yok.")
+        beyan = ("TIME-STEP CONVERGENCE COULD NOT BE CHECKED: one run was "
+                 f"made ({n} steps, max_halvings = 0); there is no second "
+                 "run to compare with.")
     else:
-        beyan = (f"ZAMAN ADIMI YAKINSAMADI: {len(history)} koşuda son fark "
-                 f"%{100.0 * rel:.3f}, tolerans %{100.0 * tol:.2f} altına "
-                 f"inmedi ({n} adım, Δt = {dt_final:.6g} s). Sonuç bu "
-                 "beyanla birlikte değerlendirilmelidir.")
+        beyan = (f"THE TIME STEP DID NOT CONVERGE: in {len(history)} runs the last "
+                 f"difference {100.0 * rel:.3f} % did not fall below the tolerance {100.0 * tol:.2f} % "
+                 f"({n} steps, Δt = {dt_final:.6g} s). Evaluate the result together "
+                 "with this declaration.")
 
     # --- UZAMSAL EKSEN (P8B1-10 → F-02 üç seviyeli merdiven + GCI) --------
     uzamsal, result, yay_mesh = _uzamsal_yakinsama(
@@ -1483,19 +1509,21 @@ def solve_transient_auto(mesh: AxisymMesh,
         "n_nodes": int(yay_mesh.n_nodes), "n_elems": int(yay_mesh.n_elems),
         "istenen_mesh": {"n_axial": int(mesh.n_axial),
                          "n_radial": int(mesh.n_radial)},
-        "beyan": ("yayımlanan alan ve tepe sıcaklık BU mesh'in çözümüdür; "
-                  "zaman adımı yakınsaması istenen (kaba) mesh'te kuruldu ve "
-                  "aynı Δt ile bu mesh'te çözüldü (F-02)"),
+        "beyan": ("the published field and peak temperature are the "
+                  "solution of THIS mesh; time-step convergence was "
+                  "established on the requested (coarse) mesh and this "
+                  "mesh was solved with the same Δt (F-02)"),
     }
     result.published_mesh = yay_mesh
 
     result.meta["zaman_adimi"] = {
         "_source": "hrma.fea.thermal_axisym.solve_transient_auto",
-        "yontem": ("adım ikiye bölme; ölçüt: ortak zaman noktalarında bütün "
-                   "alanın L∞ farkı / alanın başlangıçtan en büyük sapması "
-                   "(OH-DK-11; eski ölçüt yalnız tepe cidar T geçmişiydi — "
-                   "her kayıtta rel_change_peak olarak da yazılır); "
-                   "yakınsama istenen (kaba) mesh'te kuruldu"),
+        "yontem": ("step halving; criterion: L∞ difference of the whole "
+                   "field at common time points / largest departure of the "
+                   "field from its start (OH-DK-11; the old criterion was "
+                   "only the peak wall T history — it is also written as "
+                   "rel_change_peak in every record); convergence was "
+                   "established on the requested (coarse) mesh"),
         "n_steps0": int(n_steps0),
         "n_steps": n,
         "dt_s": dt_final,

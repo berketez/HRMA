@@ -189,7 +189,7 @@ class TestKopruBogazNirengisi:
         bozuk = dict(prof, x_mm=(x[0] + (x[-1] - x[0]) * tt ** 4).tolist())
         o = BR.extract_thermal_inputs(motor, bozuk)
         assert o['status'] == 'NOT_MODELLED'
-        assert 'boğaz hizası' in ' '.join(o['missing'])
+        assert 'throat not aligned' in ' '.join(o['missing'])
 
     def test_hizali_bartz_profil_gecer_ve_hiza_OLCULUR(self, motor, bartz):
         """Sağlam Bartz profili geçer ve hizanın ÖLÇÜMÜ beyanda durur."""

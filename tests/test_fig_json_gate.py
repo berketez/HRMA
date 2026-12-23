@@ -105,7 +105,9 @@ def _bare_to_json_lines(path: pathlib.Path):
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute)
-                and node.func.attr == 'to_json'):
+                and node.func.attr == 'to_json'
+                # aktarım paketinin belge yazıcısı (modül işlevi), figür değil
+                and getattr(node.func.value, 'id', None) != 'manifest'):
             lines.append(node.lineno)
     return lines
 

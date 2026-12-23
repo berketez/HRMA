@@ -3246,6 +3246,8 @@ SF_GATE_PART_KEYS = {
     'chamber_liner': 'out.export.sfGate.part.chamber_liner',
     'chamber_closeout': 'out.export.sfGate.part.chamber_closeout',
     'nozzle': 'out.export.sfGate.part.nozzle',
+    'forward_closure': 'out.export.sfGate.part.forward_closure',
+    'injector_plate': 'out.export.sfGate.part.injector_plate',
     'fuel_tank': 'out.export.sfGate.part.fuel_tank',
     'oxidizer_tank': 'out.export.sfGate.part.oxidizer_tank',
 }
@@ -3557,9 +3559,10 @@ def manufacturing_safety_refusals(motor_data):
       * ``nozzle`` — yalnız çözücü lüle için SF yayımlıyorsa: çizilen et
         ile eşleşmesi gereken iki kaynak (``nozzle_geometry`` ve yapısal
         ``nozzle_analysis``).
-    Kapanış başlığı (kapak) bu kapının dışındadır: CAD düz kapak çizer,
-    analiz SF'yi başka bir kapak tipinde/kalınlıkta yayımlar (CAD kontrolü
-    U3); bu eşleşme CAD A2'nin kalemidir ve raporda beyan edilir.
+      * ``forward_closure`` ve ``injector_plate`` — CAD planının öteki basınç
+        sınırı parçaları (CV-8): SF yayımlanıyorsa kapı onu okur.
+    SF'si yayımlanmayan basınç parçası burada reddedilmez, sessiz de geçmez:
+    ``pressure_parts_without_sf`` onu adıyla verir ve paket README'si yazar.
     """
     from hrma.export.motor_geometry import normalise_export_geometry
     # Lüle kuralı boğaz çapını METRE okur; birim tek kaynaktan kazanılır
@@ -3699,7 +3702,82 @@ def manufacturing_safety_refusals(motor_data):
             nozzle_analysis.get('safety_factor'), _sf_ait_mm,
             _strict_number(nozzle_analysis.get('throat_thickness_used_mm')),
             'structural_analysis.nozzle_analysis.throat_thickness_used_mm')
+    for parca, alan, sf, cizilen_mm, sf_mm, sf_alan in \
+            _closure_and_plate_sf(md):
+        out += _sf_check(parca, alan, sf, cizilen_mm, sf_mm, sf_alan)
     return out
+
+
+def _closure_and_plate_sf(md):
+    """Ön kapak ve enjektör plakasının YAYIMLANAN emniyet katsayıları.
+
+    Döner: ``[(parça, SF alanı, SF, çizilen et, SF'nin ait olduğu et, et
+    alanı), ...]`` (mm); SF yayımlanmıyorsa kayıt yoktur.
+
+    Kapak: CAD düz kapağı ``flat_head_thickness`` ile çizer, analiz tip
+    başına SF'yi ``head_thickness_used_mm``de yayımlar. Düz dairesel plakada
+    eğilme gerilmesi etin karesiyle ters orantılıdır (yapısal modülün kendi
+    bağıntısı, Roark Tablo 11.2), bu yüzden SF çizilen ete ``(t/t0)^2`` ile
+    taşınır.
+    """
+    kayitlar = []
+    blok = _nested(md, 'structural_analysis.end_cap_analysis')
+    blok = blok if isinstance(blok, dict) else {}
+    alan = 'structural_analysis.end_cap_analysis.'
+    cizilen = _strict_number(blok.get('flat_head_thickness'))
+    t0 = _strict_number(blok.get('head_thickness_used_mm'))
+    duz = _nested(blok, 'head_safety_factor_by_type.flat')
+    if cizilen and t0 and duz is not None:
+        sf = _strict_number(duz)
+        kayitlar.append((
+            'forward_closure', alan + 'head_safety_factor_by_type.flat',
+            duz if sf is None else sf * (cizilen / t0) ** 2,
+            cizilen, cizilen, alan + 'flat_head_thickness'))
+    plaka = _injector_plate_design(md)
+    if plaka['thickness_m'] is not None:
+        cizilen = plaka['thickness_m'] * 1000.0
+        for yol in ('injector_results.plate_structural',
+                    'injector.plate_structural',
+                    'injector_plate_structural'):
+            blok = _nested(md, yol)
+            if not isinstance(blok, dict) or \
+                    blok.get('safety_factor') is None:
+                continue
+            kayitlar.append((
+                'injector_plate', yol + '.safety_factor',
+                blok['safety_factor'], cizilen,
+                _strict_number(blok.get('plate_thickness_mm')),
+                yol + '.plate_thickness_mm'))
+            break
+    return kayitlar
+
+
+#: Plan parça kimliği -> kapının parça adı.
+_GATE_PART_OF_ID = {
+    'S01': 'chamber', 'H01': 'chamber', 'L05': 'chamber', 'L07': 'chamber',
+    'S02': 'forward_closure', 'H02': 'forward_closure',
+    'L16': 'forward_closure', 'H03': 'injector_plate',
+    'L01': 'injector_plate', 'S09': 'nozzle', 'H10': 'nozzle',
+    'L10': 'nozzle'}
+
+
+def pressure_parts_without_sf(plan, motor_data):
+    """Plandaki basınç sınırı parçalarından SF'si YAYIMLANMAYANLARIN adları.
+
+    Kamara cidarında SF eksikse kapı zaten reddeder; burada yalnız kapının
+    hükmedemediği parçalar vardır. Kapının tanımadığı bir basınç parçası da
+    (yeni plan türü) bu listeye düşer: hiçbiri sessiz geçmez."""
+    from hrma.export.motor_geometry import normalise_export_geometry
+    md, _rapor = normalise_export_geometry(
+        motor_data if isinstance(motor_data, dict) else {})
+    olculen = {'chamber'} | {k[0] for k in _closure_and_plate_sf(md)}
+    if _nozzle_wall_design(md)['safety_factor_raw'] is not None or _nested(
+            md, 'structural_analysis.nozzle_analysis.safety_factor') \
+            is not None:
+        olculen.add('nozzle')
+    return [p['name'] for p in plan['parts']
+            if p['class'] == 'pressure_boundary'
+            and _GATE_PART_OF_ID.get(p['id'].split('-')[0]) not in olculen]
 
 
 def tank_manufacturing_safety_refusals(tank_data):
@@ -5030,7 +5108,8 @@ class MotorCADDesigner:
                         'measured envelope read them); export_stl_files '
                         'rotates the copy it writes to +' + EXPORT_AXIS),
                 },
-                'assembly_meshes': assembly_meshes,
+                'assembly_meshes': AssemblyMeshes(assembly_meshes,
+                                                  motor_data=_ham_girdi),
                 'plotly_visualization': plotly_data,
                 'technical_drawings': technical_drawings,
                 'material_specifications': material_specs,
@@ -6926,37 +7005,25 @@ class MotorCADDesigner:
     STL_UNITS_PER_METRE = 1000.0
 
     def export_stl_files(self, assembly_meshes: List, output_dir: str = None):
-        """Export STL files for 3D printing/machining.
+        """STL dosyaları: STEP ile AYNI katılardan (CV-8).
 
-        BİRİM SÖZLEŞMESİ (A1): dosyalar MİLİMETRE yazılır — STEP ile aynı.
-        Mesh'ler metre kurulduğu için dışa aktarımda ``STL_UNITS_PER_METRE``
-        ile ölçeklenmiş bir KOPYA yazılır; çağıranın mesh nesneleri (Plotly
-        görselleştirmesi ve kütle dökümü aynı nesneleri kullanır) DEĞİŞMEZ.
+        ``assembly_meshes``: ``generate_3d_motor_assembly``ın listesi
+        (``AssemblyMeshes``); motor gövdesini de taşır. Dosyalar ekran
+        ağından değil CAD planının katılarından üçgenlenir: bileşen başına
+        bir dosya ve bütün parçaların OCC birleşiminden kapalı
+        ``motor_assembly.stl``. Kapalı bir gövde çıkmıyorsa o dosya YAZILMAZ
+        ve nedeni ``AssemblyMeshes.stl_report``ta durur (README oradan
+        okur). Birim milimetre, eksen +X (STEP ile aynı).
 
-        YOL SÖZLEŞMESİ (A10): dönen liste MUTLAK dosya yollarıdır ve gerçekten
-        yazılan dosyaları gösterir; ilk eleman varsa birleşik
-        ``motor_assembly.stl``tir. Çağıran bu yolları kullanmalıdır — sabit
-        bir dizinden (``cwd/cad_exports``) okumak yanlış/eski dosya sunar.
+        OCC (build123d) bu makinede yoksa ya da liste motor gövdesini
+        taşımıyorsa parça dosyaları ekran ağından yazılır; o yolda birleşik
+        dosya yoktur, çünkü değen ağları yan yana koymak kapalı gövde vermez
+        (ölçüldü: 32 kenar ikiden fazla yüze komşuydu).
 
-        v2.6.26 — İSTEKLER ARASI KİRLENME KAPATILDI.
-
-        Varsayılan çıktı dizini ``./cad_exports/`` idi ve dosya adları
-        sabitti (``motor_assembly.stl``, ``chamber.stl`` ...). Uç nokta
-        dosyayı diskten GERİ OKUDUĞU için iki eşzamanlı istek aynı yola
-        yazıyor ve biri diğerinin geometrisini indiriyordu. ÖLÇÜLDÜ: iki
-        farklı motorla (Ø120/L1000 ve Ø300/L2000) altı eşzamanlı denemenin
-        ikisinde A isteği HTTP 200 ile B'nin STL'ini aldı. Üretimde sunucu
-        8 iş parçacığıyla çalışıyor (``packaging/launcher.py``), yani bu
-        teorik bir yarış değil.
-
-        Artık her çağrı kendi geçici dizinine yazar. Çağıran dosyayı
-        okuduktan sonra dizini silmelidir (``shutil.rmtree``); silmezse
-        işletim sistemi geçici dizin temizliğinde alır.
-
-        ``output_dir`` açıkça verilirse (ör. kullanıcının seçtiği bir klasöre
-        toplu dışa aktarım) o kullanılır — davranış değişmez.
+        Dönen liste MUTLAK yollardır; ilk eleman varsa birleşik dosyadır.
+        Her çağrı kendi geçici dizinini alır; çağıran dosyayı okuduktan sonra
+        dizini siler (``export_workspace.cleanup_paths``).
         """
-
         import os
         from hrma.export.export_workspace import (
             atomic_produce, new_workspace, purge_stale_workspaces)
@@ -6967,100 +7034,61 @@ class MotorCADDesigner:
             os.makedirs(output_dir, exist_ok=True)
         output_dir = os.path.abspath(output_dir)
 
-        exported_files = []
-        valid_meshes = []
+        govde = getattr(assembly_meshes, 'motor_data', None)
+        rapor = getattr(assembly_meshes, 'stl_report', None)
+        neden = 'the mesh list carries no motor result'
+        if govde is not None:
+            from hrma.export import step_export
+            if step_export.BUILD123D_AVAILABLE:
+                paket = step_export.build_export_bundle(govde)
+                yollar, olculen = step_export.export_bundle_stl(paket,
+                                                                output_dir)
+                rapor.update(olculen)
+                assembly_meshes.bundle = paket
+                return yollar
+            neden = 'the CAD kernel (build123d) is not installed'
 
         from hrma.export.motor_geometry import EXPORT_AXIS, MESH_BUILD_AXIS
+        yollar = []
+        for name, mesh in assembly_meshes:
+            if mesh is None or not hasattr(mesh, 'export'):
+                continue
+            # Ağ metre ve +Z kurulur; dosya mm ve +X yazılır. Kopya şart:
+            # aynı nesneleri ekran görünüşü ve kütle dökümü kullanıyor.
+            yol = os.path.join(output_dir,
+                               f"{name.lower().replace(' ', '_')}.stl")
+            try:
+                kopya = mesh.copy()
+                kopya.apply_scale(self.STL_UNITS_PER_METRE)
+                if EXPORT_AXIS != MESH_BUILD_AXIS:
+                    kopya.apply_transform(export_axis_rotation())
+                atomic_produce(yol, kopya.export)
+            except Exception as e:
+                # Sahte STL yazılmaz; uç hatayı kullanıcıya raporlar.
+                raise RuntimeError(f'{name} STL export failed: {e}') from e
+            yollar.append(yol)
+        if not yollar:
+            raise RuntimeError('STL export failed: no valid mesh was built')
+        if rapor is not None:
+            rapor['motor_assembly'] = {
+                'not_written': neden + ', so the parts cannot be united into '
+                               'one closed body'}
+        return yollar
 
-        #: Bellek içi +Z mesh'ini paketin +X sözleşmesine çeviren 4x4 dönme
-        #: (+Y ekseni etrafında +90 derece): (x, y, z) -> (z, y, -x).
-        #: ÖH V3 CAD A2: tank STL'si de aynı matrisi okur (tek kaynak).
-        _EKSEN_DONMESI = export_axis_rotation()
 
-        def _mm(mesh):
-            """Mesh'in MİLİMETRE ölçekli, +X eksenine çevrilmiş KOPYASI.
+class AssemblyMeshes(list):
+    """Ekran ağlarının listesi + kurulduğu motor gövdesi.
 
-            BİRİM (A1): mesh'ler metre kurulur, dosya milimetre yazılır.
+    ``motor_data``: dışa aktarımın CAD katılarını kurduğu gövde;
+    ``stl_report``: ``export_stl_files``ın dosya başına ölçümü;
+    ``bundle``: kurulan katılar (``step_export.ExportBundle``)."""
 
-            EKSEN (ÖH D26 / defter P15B4-01): mesh'ler +Z ekseninde kurulur,
-            aynı paketteki STEP katıları +X ekseninde döner. ÖLÇÜLDÜ (taban
-            7751531, ``raw/OH/D26/ihracat/a1/once.json`` -> ``P15B4-01``):
-            üç motor tipinin BEŞ parçasında STEP ve STL zarfları birebir aynı
-            sayıları TERS SIRADA taşıyordu (hibrit chamber STEP
-            346,837/227,815/227,815 <-> STL 227,815/227,815/346,837); yani
-            iki dosya 90° dönüktü ve paketin hiçbir künyesinde eksen adı
-            geçmiyordu. Dosyaya yazılan kopya artık paketin TEK sözleşmesine
-            (``motor_geometry.EXPORT_AXIS`` = +X) çevrilir.
+    def __init__(self, items=(), motor_data=None):
+        super().__init__(items)
+        self.motor_data = motor_data
+        self.stl_report = {}
+        self.bundle = None
 
-            Kopya şart: aynı nesneler Plotly görselleştirmesinde, kütle
-            dökümünde ve ``_measured_envelope_length_mm`` zarf ölçümünde
-            kullanılıyor (o ölçüm kendi sözüyle "assembly axis is z"); yerinde
-            ölçekleyip döndürmek onları da bozardı.
-            """
-            scaled = mesh.copy()
-            scaled.apply_scale(self.STL_UNITS_PER_METRE)
-            if EXPORT_AXIS != MESH_BUILD_AXIS:
-                scaled.apply_transform(_EKSEN_DONMESI)
-            return scaled
-
-        try:
-            # First export individual components
-            for name, mesh in assembly_meshes:
-                if mesh is not None and hasattr(mesh, 'export'):
-                    filename = os.path.join(
-                        output_dir, f"{name.lower().replace(' ', '_')}.stl")
-                    try:
-                        mesh_mm = _mm(mesh)
-                        # Atomik yazma (D1): yarım STL indirilmesin.
-                        atomic_produce(filename, mesh_mm.export)
-                        exported_files.append(filename)
-                        valid_meshes.append(mesh_mm)
-                        print(f"Successfully exported: {filename}")
-                    except Exception as e:
-                        # OPUS DENETİM DÜZELTMESİ: eski kod hata durumunda
-                        # SESSİZCE tek-üçgenlik sahte STL yazıyordu — bozuk
-                        # çıktı geçerli exportmuş gibi pakete giriyordu.
-                        # Artık hata yükseltilir; endpoint kullanıcıya raporlar.
-                        raise RuntimeError(
-                            f"{name} STL export başarısız: {e}") from e
-                else:
-                    print(f"Warning: Invalid mesh for {name}")
-
-            # Create combined motor assembly STL
-            if valid_meshes:
-                try:
-                    import trimesh.util
-                    # valid_meshes ZATEN mm ölçekli kopyalardır (bkz. _mm)
-                    combined_mesh = trimesh.util.concatenate(valid_meshes)
-                    assembly_filename = os.path.join(output_dir,
-                                                     'motor_assembly.stl')
-                    atomic_produce(assembly_filename, combined_mesh.export)
-                    exported_files.append(assembly_filename)
-                    print(f"Successfully exported combined assembly: {assembly_filename}")
-                except Exception as e:
-                    # Birleşik assembly üretilemezse sahte STL YAZILMAZ —
-                    # bileşen dosyaları geçerliyse onlarla devam edilir,
-                    # hiçbiri yoksa hata yükseltilir (aşağıda).
-                    print(f"Error creating combined assembly: {str(e)}")
-
-        except RuntimeError:
-            raise
-        except Exception as e:
-            # OPUS DENETİM DÜZELTMESİ: eski catch-all, tek-üçgenlik sahte
-            # STL yazıp başarı gibi dönüyordu. Bozuk çıktı üretmek yasak.
-            raise RuntimeError(f"STL export başarısız: {e}") from e
-
-        if not exported_files:
-            raise RuntimeError("STL export başarısız: geçerli mesh üretilemedi")
-
-        # Ensure motor_assembly.stl is first in the list if it exists
-        motor_assembly_files = [f for f in exported_files if 'motor_assembly' in f.lower()]
-        other_files = [f for f in exported_files if 'motor_assembly' not in f.lower()]
-
-        if motor_assembly_files:
-            exported_files = motor_assembly_files + other_files
-
-        return exported_files
 
 # =============================================================================
 # DetailedCADGenerator - Engineering Cross-Section Views (Plotly)

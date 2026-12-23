@@ -1,0 +1,30 @@
+{
+ "name": "ox_drain",
+ "propellant": "LOX",
+ "cells": [
+  1,
+  216,
+  132
+ ],
+ "steps": 85295,
+ "g_m_s2": 9.80665,
+ "hrma_time_at_start_s": 28.557324355847786,
+ "rho_l": 1141.16,
+ "rho_g": 1.9194472688639848,
+ "flow_start_m3_s": 0.00573596606347258,
+ "flow_end_m3_s": 0.00573596606347258,
+ "drain_diameter_m": 0.0325,
+ "start_level_m": 0.19366476059231721,
+ "dome_height_m": 0.0,
+ "clip": 2.110052411648627e-16,
+ "ingestion_cfd_time_s": 4.498072478855048,
+ "residual_volume_m3": 0.008658993010194797,
+ "level_at_ingestion_m": 0.050371232555915225,
+ "lubin_springer_m": 0.05535142165611756,
+ "hrma_time_at_ingestion_s": 32.99040372373602,
+ "residual_mass_kg": 9.881296463513895,
+ "residual_fraction_of_load": 0.04375641380475319,
+ "hrma_burnout_s": 30.0,
+ "before_burnout": false,
+ "hrma_liquid_at_burnout_kg": 29.455447648465707
+}

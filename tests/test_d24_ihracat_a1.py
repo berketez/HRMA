@@ -79,26 +79,20 @@ ENJEKTOR_PANELI = {
 }
 
 
+def _parca_adlari(adlar, uzanti):
+    """Arşivdeki parça adları; ortak proje öneki atılır (CV-8: STL de STEP
+    gibi ``<proje>_<parça>`` adıyla girer)."""
+    taban = [os.path.splitext(os.path.basename(a))[0].lower()
+             for a in adlar if a.lower().endswith(uzanti)]
+    onek = os.path.commonprefix(taban)
+    onek = onek[:onek.rfind('_') + 1]
+    return {t[len(onek):] for t in taban}
+
+
 def _zip_parcalari(veri):
     import zipfile
-    z = zipfile.ZipFile(io.BytesIO(veri))
-    adlar = z.namelist()
-    stl = {os.path.splitext(os.path.basename(a))[0].lower()
-           for a in adlar if a.lower().endswith('.stl')}
-    # STEP dosya adları motor adıyla ÖN EKLENİR (``<ad>_injector.step``);
-    # karşılaştırma parça adı üzerinden yapılır.
-    step = set()
-    for a in adlar:
-        if not a.lower().endswith('.step'):
-            continue
-        taban = os.path.splitext(os.path.basename(a))[0].lower()
-        for parca in ('assembly', 'chamber', 'nozzle', 'fuel_grain',
-                      'injector', 'tank'):
-            if taban == parca or taban.endswith('_' + parca):
-                step.add(parca)
-                break
-        else:
-            step.add(taban)
+    adlar = zipfile.ZipFile(io.BytesIO(veri)).namelist()
+    stl, step = (_parca_adlari(adlar, u) for u in ('.stl', '.step'))
     return stl, step, adlar
 
 
@@ -121,10 +115,9 @@ class TestP15B404KatiUreticiParcaListesi:
                     json={'motor_data': yuk})
         assert r.status_code == 200, r.get_data(as_text=True)[:400]
         stl, step, _ = _zip_parcalari(r.get_data())
-        assert 'injector' in stl, stl
-        # KUSUR BUYDU: enjektör STL'de var, STEP'te yok.
-        assert 'injector' in step, (
-            'STL enjektör çiziyor ama STEP çizmiyor: %s / %s' % (stl, step))
+        # CV-8: katı motorun enjektörü yoktur; panel verilse de iki üretici
+        # de çizmez. Sözleşme aynı: STL ve STEP aynı parçaları taşır.
+        assert 'injector' not in stl, stl
         assert (stl - {'motor_assembly'}) == (step - {'assembly'}), (stl, step)
 
     def test_panel_step_uretecine_de_kanit_sayilir(self, kati_sonuc):
@@ -471,33 +464,27 @@ class TestP9B221EnjektorYuzDaireSayisi:
 
     @staticmethod
     def _daireler(n):
+        """CV-8: yüz görünüşü plan plakasından; delik başına bir çember."""
         from hrma.export import drawing_generator as dg
-        tutucu = {}
-
-        def _tut(fig, width=None, height=None):
-            tutucu['fig'] = fig
-            return b''
-
-        gercek = dg._render_or_raise
-        try:
-            dg._render_or_raise = _tut
-            _sessiz(dg._injector_face_png, {
-                'chamber_diameter': 0.1,
-                'injector_design': {'number_of_orifices': n,
-                                    'orifice_diameter_mm': 1.2,
-                                    'injector_type': 'showerhead'}}, 500)
-        finally:
-            dg._render_or_raise = gercek
-        fig = tutucu['fig']
-        daire = [s for s in (fig.layout.shapes or []) if s.type == 'circle']
-        return len(daire), fig.layout.title.text
+        plan = {'parts': [{
+            'role': 'injector_plate', 'dims': {}, 'geometry': {
+                'kind': 'revolve',
+                'profile_rz_mm': [[0, 0], [5, 0], [5, 50], [0, 50]],
+                'holes': [{'circuit': 'oxidizer', 'n': n, 'd_mm': 1.2,
+                           'ring_r_mm': 30.0,
+                           'ring_source': {'kind': 'solver'}}]}}]}
+        yaprak = dg._injector_sheet(plan, {})
+        r = 0.6 / yaprak.den
+        return (sum(1 for i in yaprak.items if i[0] == 'circle'
+                    and i[1] == 'outline' and abs(i[3] - r) < 1e-9),
+                ' '.join(t[4] for t in yaprak.texts))
 
     @pytest.mark.parametrize('n', [1, 2, 3, 4, 7, 20, 125])
     def test_cizilen_daire_sayisi_BASLIKLA_ayni(self, n):
         adet, baslik = self._daireler(n)
         assert adet == n, ('n=%d için %d daire çizildi; başlık: %s'
                            % (n, adet, baslik))
-        assert ('%d x d' % n) in baslik
+        assert ('%d × Ø1.2 ' % n) in baslik
 
 
 # ---------------------------------------------------------------------------

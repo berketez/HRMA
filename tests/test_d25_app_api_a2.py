@@ -56,6 +56,7 @@ from hrma.app import (
 )
 from hrma.analysis.heat_transfer_analysis import COOLING_DESIGN_DELTA_T
 from hrma.engines.hybrid_rocket_engine import COOLING_CHANNEL_TO_TYPE
+from tests.support.kimlik import kimliksiz
 
 KOK = pathlib.Path(__file__).resolve().parents[1]
 
@@ -301,7 +302,7 @@ def test_gonderilmeyen_alan_urun_varsayilanina_duser(client, yama):
                        json=dict(HIBRIT, cooling_channels=MENU_ILK_SECENEK))
     ornek = client.post('/calculate', json=dict(HIBRIT, **yama))
     assert ornek.status_code == 200, ornek.get_data(as_text=True)[:200]
-    acik_g, ornek_g = acik.get_json(), ornek.get_json()
+    acik_g, ornek_g = kimliksiz(acik.get_json()), kimliksiz(ornek.get_json())
 
     # (1) KÜNYE DIŞINDA BİT-AYNI. Fark çıkarsa 2,5 MB metin değil, ayrışan
     #     yaprakların ADI basılır (difflib tuzağına girilmez).

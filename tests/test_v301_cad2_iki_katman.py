@@ -71,6 +71,8 @@ def yanit(tmp_path_factory):
 def govde(yanit):
     md = dict(yanit['motor_geometry'])
     md['motor_name'] = 'V301_CAD2_IKI_KATMAN'
+    # Sayfanın gönderdiği gövde (CV-8): kanallar ayrı bloktadır.
+    md['cooling_system'] = yanit['cooling_system']
     return md
 
 
@@ -92,7 +94,7 @@ def paket(govde, tmp_path_factory):
     return {'step': step, 'cad': cad,
             'stl': {a: trimesh.load(str(d / 'stl' / f'{a}.stl'),
                                     process=False)
-                    for a in ('chamber', 'nozzle')},
+                    for a in ('chamber',)},   # nozul ayrı parça değil
             'dxf': _sessiz(generate_dxf, govde, str(d / 'k8.dxf'))}
 
 
@@ -119,47 +121,41 @@ def test_cozumleyici_yayimlanan_katmanlar(yanit, govde):
     assert g['jacket_covers_nozzle'] is True
 
 
-def test_step_kamara_ve_lule_iki_govde(paket, govde):
+def test_step_astar_ve_ceket_iki_govde(paket, govde):
+    """CV-8: kanallı astar ve ceket nozul çıkışına dek tek parça, kapak ayrı;
+    kanallar gerçekten kesilidir (hacim planınkiyle aynı)."""
     from build123d import import_step
-    from hrma.export.cad_visualization import nozzle_wall_profile
-    n, g = _geo(govde)
-    rc = n['chamber_diameter'] * 500.0
-    L = n['chamber_length'] * 1000.0
-    kamara = import_step(paket['step']['chamber']).solids()
-    assert len(kamara) == 2
-    v = sorted(_step_hacim_uyarlamali_kati(k) for k in kamara)
-    astar = math.pi * ((rc + g['interface_mm']) ** 2 - rc ** 2) * L
-    assert min(v, key=lambda x: abs(x - astar)) == pytest.approx(astar,
-                                                                  rel=1e-6)
-    lule = import_step(paket['step']['nozzle']).solids()
-    assert len(lule) == 2
-    prof = nozzle_wall_profile(n, unit='mm', require_solved_length=True)
-    pts = prof['inner']
-
-    def kahin(w):
-        return sum(math.pi * (w * (r0 + r1) + w * w) * (z1 - z0)
-                   for (z0, r0), (z1, r1) in zip(pts, pts[1:]))
-    v_l = sorted(_step_hacim_uyarlamali_kati(k) for k in lule)
-    beklenen = sorted([kahin(g['interface_mm']),
-                       kahin(g['stack_mm']) - kahin(g['interface_mm'])])
-    for a, b in zip(v_l, beklenen):
-        assert abs(a / b - 1.0) <= STEP_KAHIN_BAGIL, (a, b)
-    assert prof['wall'] == pytest.approx(g['stack_mm'], abs=1e-12)
+    from hrma.export.step_export import build_export_bundle
+    _n, g = _geo(govde)
+    b = build_export_bundle(govde, 'liquid')
+    plan = {p['name']: p for p in b.plan['parts']}
+    assert 'nozzle' not in paket['step']
+    katilar = import_step(paket['step']['chamber']).solids()
+    assert len(katilar) == len(plan) == 3
+    v = sorted(_step_hacim_uyarlamali_kati(k) for k in katilar)
+    for a, c in zip(v, sorted(b.volumes.values())):
+        assert a == pytest.approx(c, rel=1e-6)
+    k = plan['chamber_liner_wall']['geometry']['channels']
+    assert (k['hot_wall_mm'], k['depth_mm'], k['count']) == (
+        g['liner_mm'], g['channel_mm'], g['n_channels'])
+    assert plan['cooling_jacket']['dims']['wall_thickness_mm']['value'] == \
+        g['closeout_mm']
 
 
 def _step_hacim_uyarlamali_kati(kati):
-    from OCP.BRepGProp import BRepGProp
-    from OCP.GProp import GProp_GProps
-    gp = GProp_GProps()
-    BRepGProp.VolumeProperties_s(kati.wrapped, gp, 1e-7, True)
-    return gp.Mass()
+    """Kanal ağızlı B-spline yüzeyde düz uyarlamalı integral %10 yanılıyor
+    (ölçüldü: 584 544 yerine 647 546 mm3); montajın okuyucusu kullanılır."""
+    from hrma.export.assembly_solids import _adaptive_volume
+    return _adaptive_volume(kati)
 
 
-@pytest.mark.parametrize('parca', ['chamber', 'nozzle'])
+@pytest.mark.parametrize('parca', ['chamber'])
 def test_stl_hacmi_step_ile_ayni(paket, parca):
     """Kamara düz tüplerdir (32-gen katsayısı TAM); lüle B-spline ⟷ kiriş
     farkını da taşır (``STEP_KAHIN_BAGIL``)."""
-    v_step = _step_hacim_uyarlamali(paket['step'][parca])
+    from build123d import import_step
+    v_step = sum(_step_hacim_uyarlamali_kati(k) for k in
+                 import_step(paket['step'][parca]).solids())
     v_stl = float(paket['stl'][parca].volume)
     tol = STL_HACIM_BAGIL if parca == 'chamber' else STEP_KAHIN_BAGIL
     assert abs(v_stl / v_step - STL_COKGEN_KATSAYISI) <= tol, (
@@ -200,7 +196,7 @@ def test_dxf_katman_sinirlari(paket, govde):
     assert sum(1 for p in cizgi if len(p) > 2) == 4     # lüle: 2 sınır x 2 yan
     metin = [e.dxf.text for e in doc.modelspace() if e.dxftype() == 'TEXT'
              and e.dxf.text.startswith('TWO-LAYER WALL')]
-    assert metin and 'NOT cut' in metin[0]
+    assert metin and 'channels cut in the liner' in metin[0]
 
 
 def test_kesit_ve_sahne_ayni_yigin(yanit, govde):
@@ -251,7 +247,6 @@ def test_tek_kaynak_katman_bolumu_degisince_hepsi_izler(govde, tmp_path):
     yazsaydı izlemezdi."""
     pytest.importorskip('build123d')
     ezdxf = pytest.importorskip('ezdxf')
-    from build123d import import_step
     from hrma.export.cad_visualization import MotorCADDesigner
     from hrma.export.drawing_generator import (
         DXF_WALL_LAYERS_LAYER, generate_dxf)
@@ -261,15 +256,14 @@ def test_tek_kaynak_katman_bolumu_degisince_hepsi_izler(govde, tmp_path):
     # Yığın aynı kalır; astar kalınlaşır, dış kabuk incelir -> ara yüz kayar.
     cs['wall_layers'][0]['thickness_mm'] += 0.5
     cs['wall_layers'][1]['thickness_mm'] -= 0.5
+    md['cooling_system']['channel_count_fit']['hot_wall_thickness_mm'] += 0.5
     n, g = _geo(md)
     rc = n['chamber_diameter'] * 500.0
-    L = n['chamber_length'] * 1000.0
     step = _sessiz(generate_step_assembly, md, out_dir=str(tmp_path / 's'),
                    motor_type='liquid')
-    v = [_step_hacim_uyarlamali_kati(k)
-         for k in import_step(step['chamber']).solids()]
-    astar = math.pi * ((rc + g['interface_mm']) ** 2 - rc ** 2) * L
-    assert any(abs(x / astar - 1.0) < 1e-6 for x in v)
+    k = next(p for p in step.bundle.plan['parts']
+             if p['name'] == 'chamber_liner_wall')['geometry']['channels']
+    assert k['hot_wall_mm'] == pytest.approx(g['liner_mm'])
     doc = ezdxf.readfile(_sessiz(generate_dxf, md, str(tmp_path / 'a.dxf')))
     duz = {round(abs(list(e.get_points('xy'))[0][1]), 6)
            for e in doc.modelspace() if e.dxftype() == 'LWPOLYLINE'
@@ -307,7 +301,7 @@ def test_eksik_yigin_adli_ret_ama_kapi_cokmez():
     assert 'two_layer_wall_not_drawable' in tasarim['source']
 
 
-@pytest.mark.parametrize('parca', ['chamber', 'nozzle'])
+@pytest.mark.parametrize('parca', ['chamber', 'nozzle'])  # ekran ağları
 def test_stl_iki_kapali_kabuk(paket, parca):
     """STL parçası iki kapalı kabuktur (astar + kanal katmanı zarfı, dış
     kabuk); bellekteki mesh köşe paylaşmaz, her kabuk ayrı kapalıdır."""

@@ -11,3 +11,8 @@
 #   numba     — pakette yok; numba⟷NumPy bekçilerinin doğrulandığı sürüm
 rocketcea==1.2.1
 numba==0.61.0
+# pypdf yalnız TEST bağımlılığı (PDF metnini okur). 7.2.0, aynı commit'te
+# (a5f678aea) gecelik koşuyu 27 Kas 2026'dan beri 6 testle kızartıyor: son yeşil
+# 45822888705 (26 Kas) ile ilk kırmızı 46000562157 arasında kurulu 98
+# dağıtımdan DEĞİŞEN TEK paket budur (7.1.1 -> 7.2.0).
+pypdf==7.1.1

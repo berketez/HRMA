@@ -437,6 +437,25 @@ NPSH_SINGLE_MARGIN_CONTRACT = (
     'NPSH comes from the suction-specific-speed inversion '
     '(npsh_required_m), which is a critical-cavitation estimate.')
 
+#: Uçmuş pompaların sözleşme NPSH'ı (NPSH_min, ft) — NASA SP-8107 (1974)
+#: Tablo II, s. 4. Sınıflar ``NPSH_VELOCITY_HEAD_FACTORS`` ile aynıdır.
+#: Oksitleyici pompası devrinin kökü (C8, 23 Ara 2026): tank basıncı SP-8109
+#: hız-yükü TABANINDAN boyutlanınca LOX pompası yalnız tabanı (25 kN örnekte
+#: 4,0 m = 13 ft) görür, devri ∝ NPSH^0,75 düşer; uçmuş LOX pompalarında
+#: ortanca 33 ft'tir. Bu tablo MOTORDA HENÜZ KULLANILMAZ: bağlaması yamadadır
+#: (docs/.../V310/turbo-onarim/yama/).
+NPSH_FLIGHT_MIN_FT = {
+    'cryogenic_ox': (18.0, 55.0, 40.0, 31.0, 35.0, 30.0, 40.0, 65.0, 17.0,
+                     25.0),
+    'storable': (40.0, 34.0, 30.0, 100.0, 35.0, 85.0, 33.0, 70.0, 12.0, 34.0,
+                 44.0, 43.0, 30.0, 100.0),
+    'hydrogen': (132.0, 130.0),
+}
+NPSH_FLIGHT_SOURCE = (
+    'median contractual NPSH_min of the flight pumps of the same propellant '
+    'class, NASA SP-8107 (1974) Table II p. 4 (LOX 33 ft, storables 37.5 '
+    'ft, LH2 131 ft)')
+
 #: Tank basıncı türetiminde kullanılan statik sıvı sütunu z [m].
 #: HRMA araç ivmesini ve tank doluluk yüksekliğini modellemez.
 NPSH_STATIC_HEAD_DEFAULT_M = 0.0
@@ -445,6 +464,19 @@ NPSH_STATIC_HEAD_SOURCE = (
     '(SP-125 Eq. 6-8) is NOT modelled: HRMA has neither a tank fill height '
     'nor a vehicle acceleration schedule. z = 0 is the conservative choice - '
     'a real positive column would LOWER the required tank pressure.')
+
+
+def npsh_flight_practice_m(velocity_head_class: str) -> float:
+    """Uçmuş pompaların ortanca NPSH_min değeri [m] (``NPSH_FLIGHT_MIN_FT``).
+    """
+    if velocity_head_class not in NPSH_FLIGHT_MIN_FT:
+        raise ValueError('velocity_head_class must be one of '
+                         f'{sorted(NPSH_FLIGHT_MIN_FT)}; got '
+                         f'{velocity_head_class!r}')
+    v = sorted(NPSH_FLIGHT_MIN_FT[velocity_head_class])
+    m = len(v)
+    return (v[m // 2] if m % 2 else 0.5 * (v[m // 2 - 1] + v[m // 2])
+            ) * M_PER_FT
 
 
 def npsh_required_velocity_head_m(inlet_velocity_m_s: float,

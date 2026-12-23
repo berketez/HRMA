@@ -589,7 +589,7 @@ html[lang="tr"] .plot-container:empty::before {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 10px;
+    font-size: 12px;
     font-weight: bold;
     cursor: help;
     transition: background 0.3s;
@@ -769,6 +769,11 @@ pre, code { color: #9fe8d8; }
     border: 1px solid var(--hd-line);
     border-radius: var(--hd-radius);
 }
+
+/* Sayfanın kendi <style> bloğu açık zemin içindi (#1e3c72, #555): koyu temada başlık ve gövde okunmuyordu. */
+.section h2, .toc h3 { color: var(--hd-ink); }
+.section h3 { color: var(--hd-cyan-soft); }
+.section p { color: var(--hd-ink); }
 
 .toc a { color: var(--hd-ink-dim); }
 .toc a:hover { color: var(--hd-cyan-soft); }

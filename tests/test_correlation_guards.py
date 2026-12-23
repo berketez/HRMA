@@ -114,8 +114,16 @@ from hrma.validation.correlation_runner import run_correlation
 # bias +0,747 -> +0,688, medAPE 0,869 -> 0,869; isp_sl ve thrust_vac aynı.
 # BASELINE hücreleri DEĞİŞMEDİ (kapı içinde). Kanıt:
 # docs/scofield/raw/OH/V307/ana-model/vinci_kayit_duzeltmesi_2026-11-17.md
+# Hash güncellemesi (2026-12-23, V310/A11 kalem 4): 220 -> 226 kayıt.
+# NASA-CR-158815'in kalan altı 70-lb BATES koşusu (AN-59: E-1454/1456, kuramsal
+# T_f/c* raporda yok -> koşmaz; ANH-12: E-1466/1467; ANH-33: E-1489/1490).
+# Etki süresi ('action_time') artık eş tanımla skorlanır, 'in_sample' bayraklı
+# (kuyruk parametresi aynı koşulardan). Ölçüldü (önce -> sonra): solid
+# [an_hmx_ap_al_htpb] isp n 2 -> 6, bias +7,25 -> +6,61, medAPE 7,25; web süresi
+# n 6, bias -4,20; solid [sugar] burn_rate n 27, bias -0,42, medAPE 0,51 aynı.
+# BASELINE hücreleri DEĞİŞMEDİ. Kanıt: docs/scofield/raw/OH/V310/kati-dogruluk.
 EXPECTED_DB_HASH = (
-    "0cda6f7da57fcf359f56045059ce2d0149fec13e78bf13889d646ac6374306ee")
+    "4172afaf02577726a3fa90db3c59dfcaf095f766488f3f405deb155b8f777f20")
 
 # (motor, quantity) -> (bias_pct, median_ape_pct, n)
 BASELINE = {

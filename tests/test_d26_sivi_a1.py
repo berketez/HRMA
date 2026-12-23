@@ -30,6 +30,7 @@ import re
 
 import pytest
 
+from tests.support.kimlik import kimliksiz
 from hrma.app import (
     HIBRIT_SOGUTMA_VARSAYILANI,
     LIQUID_COOLING_TYPE_DEFAULT,
@@ -243,7 +244,7 @@ class TestAyirtEdilebilirlik:
                                      injector_type='impinging')).get_json()
         yok.pop('defaults_applied', None)
         acik.pop('defaults_applied', None)
-        assert _sha(yok) == _sha(acik), (
+        assert _sha(kimliksiz(yok)) == _sha(kimliksiz(acik)), (
             'Künye dışında da fark var: onarım yalnız beyan eklemedi, '
             'ürünün sayısını da değiştirdi.')
 

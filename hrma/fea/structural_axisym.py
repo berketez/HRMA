@@ -142,6 +142,9 @@ DEFAULT_N_AXIAL0 = 16            # inceltme sürücüsünün başlangıç eksene
 # bir ölçüm YOK. Kapı gerekirse buradaki sayılarla yeniden tartışılır —
 # ölçüm bekçidedir ve gerileme olursa kırar.
 REFINE_ONAY_ARDISIK_TUR = 2      # tolerans altında ARDIŞIK kaç tur gerekli
+#: İnceltme yönünün cümle içindeki adı (``yon`` alanının kendisi koddur).
+_YON_EN = {"eksenel": "axial", "radyal": "radial",
+           "eksenel+radyal": "axial and radial"}
 
 #: İnceltme politikaları (solve_with_refinement ``refine_policy``):
 #:
@@ -357,8 +360,8 @@ def kisit_yeri_duyarlilik_esigi(nu: float) -> float:
     nu = float(nu)
     if not (0.0 < nu < 0.5):
         raise ValueError(
-            "Poisson oranı (0, 0.5) aralığında olmalı — kenar sönüm "
-            "üsteli bu aralık dışında tanımsızdır.")
+            "The Poisson ratio must be in the range (0, 0.5) — the "
+            "edge-decay exponent is undefined outside it.")
     beta_hat = (3.0 * (1.0 - nu ** 2)) ** 0.25
     return float(KISIT_DUYARLILIK_KENAR_KATI
                  * np.exp(-SAINT_VENANT_KAT * beta_hat))
@@ -379,13 +382,14 @@ class Material:
 
     def __post_init__(self):
         if not (self.E > 0.0 and np.isfinite(self.E)):
-            raise ValueError("E > 0 ve sonlu olmalı.")
+            raise ValueError("E must be > 0 and finite.")
         if not (0.0 < self.nu < 0.5):
             raise ValueError(
-                "Poisson oranı (0, 0.5) aralığında olmalı (ν=0.5 sıkışmaz "
-                "limit, bu formülasyonda tekil).")
+                "The Poisson ratio must be in the range (0, 0.5) (ν=0.5 is "
+                "the incompressible limit, singular in this formulation).")
         if self.yield_strength is not None and self.yield_strength <= 0.0:
-            raise ValueError("yield_strength verilirse pozitif olmalı.")
+            raise ValueError(("yield_strength, if supplied, must be "
+                              "positive."))
 
 
 @dataclass
@@ -534,13 +538,13 @@ class InnerPressureLoad:
 
     def __post_init__(self):
         if not (np.isfinite(self.p_ref_pa) and self.p_ref_pa >= 0.0):
-            raise ValueError("p_ref_pa sonlu ve negatif olmayan olmalı.")
+            raise ValueError("p_ref_pa must be finite and not negative.")
         if not (np.isfinite(self.end_force_n) and self.end_force_n >= 0.0):
-            raise ValueError("end_force_n sonlu ve negatif olmayan olmalı.")
+            raise ValueError("end_force_n must be finite and not negative.")
         if self.pressure_fn is not None and not callable(self.pressure_fn):
-            raise ValueError("pressure_fn çağrılabilir ya da None olmalı.")
+            raise ValueError("pressure_fn must be callable or None.")
         if not all(np.isfinite(float(z)) for z in self.z_kesimleri):
-            raise ValueError("z_kesimleri sonlu olmalı.")
+            raise ValueError("z_kesimleri must be finite.")
 
 
 def _p_ref(inner_pressure) -> float:
@@ -598,8 +602,8 @@ def _point_B_matrix(X: np.ndarray, xi: float, eta: float):
     detJ = J[:, 0, 0] * J[:, 1, 1] - J[:, 0, 1] * J[:, 1, 0]
     if np.any(detJ <= 0.0):
         raise ValueError(
-            "İntegrasyon noktasında det J <= 0: mesh ters dönmüş/dejenere "
-            "eleman içeriyor.")
+            "det J <= 0 at an integration point: the mesh contains an "
+            "inverted/degenerate element.")
     invJ = np.empty_like(J)
     invJ[:, 0, 0] = J[:, 1, 1]
     invJ[:, 0, 1] = -J[:, 0, 1]
@@ -611,9 +615,9 @@ def _point_B_matrix(X: np.ndarray, xi: float, eta: float):
     r_p = X[:, :, 1] @ N                             # (M,)
     if np.any(r_p <= 0.0):
         raise ValueError(
-            "İntegrasyon noktasında r <= 0: eksenel simetrik formülasyonun "
-            "1/r hoop terimi eksende tekil; bu çözücü cidar (r > 0) "
-            "bölgesi içindir.")
+            "r <= 0 at an integration point: the 1/r hoop term of the "
+            "axisymmetric formulation is singular on the axis; this solver "
+            "is for a wall region (r > 0).")
 
     M = X.shape[0]
     B = np.zeros((M, 4, 8))
@@ -753,11 +757,12 @@ def _add_edge_pressure_gauss(F: np.ndarray, nodes: np.ndarray,
     rg = P1[kenar, 1:2] + xi * d[kenar, 1:2]
     pg = np.asarray(pressure_fn(zg, rg), dtype=float)
     if pg.shape != zg.shape:
-        raise ValueError("pressure_fn (z, r) ile aynı biçimde p döndürmeli.")
+        raise ValueError(("pressure_fn must return p with the same shape as "
+                          "(z, r)."))
     if not np.all(np.isfinite(pg)):
-        raise ValueError("pressure_fn sonlu olmayan basınç verdi.")
+        raise ValueError("pressure_fn returned a non-finite pressure.")
     if np.any(pg < 0.0):
-        raise ValueError("pressure_fn negatif basınç verdi.")
+        raise ValueError("pressure_fn returned a negative pressure.")
     agirlikli = w * pg * rg
     c1 = np.zeros(edges.shape[0])
     c2 = np.zeros(edges.shape[0])
@@ -776,7 +781,7 @@ def _uc_yuzu_dugumleri(mesh: AxisymMesh) -> np.ndarray:
     grid = getattr(mesh, "node_index_grid", None)
     if grid is None:
         raise ValueError(
-            "Uç kuvveti için yapısal ızgara (node_index_grid) gerekli.")
+            "The end force needs a structured grid (node_index_grid).")
     return np.asarray(grid, dtype=int)[0, :]
 
 
@@ -798,8 +803,9 @@ def _add_end_axial_force(F: np.ndarray, mesh: AxisymMesh,
     dr = np.diff(r)
     if idx.size < 2 or not np.all(dr > 0.0):
         raise ValueError(
-            "Uç kuvveti kurulamadı: z_min uç yüzünde yarıçap iç yüzeyden dış "
-            "yüzeye kesin artmıyor (dejenere uç kesiti).")
+            "The end force could not be built: on the z_min end face the "
+            "radius does not increase strictly from the inner to the outer "
+            "surface (degenerate end section).")
     alan = np.pi * (r[-1] ** 2 - r[0] ** 2)
     t_z = -float(force_n) / alan
     ra, rb = r[:-1], r[1:]
@@ -951,13 +957,14 @@ def _recover_stresses(mesh: AxisymMesh, D: np.ndarray, cache: dict,
 
     stress_nodal = _nodal_stress_spr(mesh, sig_cent, cache["cent_xy"])
     if stress_nodal is not None:
-        yontem = ("Zienkiewicz-Zhu SPR: iç köşe yamalarında 4 eleman "
-                  "merkezi (Barlow noktası) değerine lineer EKK; sınır "
-                  "düğümleri en yakın iç yamadan (ZZ 1992)")
+        yontem = ("Zienkiewicz-Zhu SPR: linear least squares to the values "
+                  "at 4 element centres (Barlow point) on the inner corner "
+                  "patches; boundary nodes from the nearest inner patch "
+                  "(ZZ 1992)")
     else:
         stress_nodal = _nodal_stress_extrapolation(mesh, sig_gauss)
-        yontem = ("Gauss→köşe sqrt(3) ekstrapolasyonu + düğüm ortalaması "
-                  "(SPR yaması kurulamadı: n_axial < 2)")
+        yontem = ("Gauss→corner sqrt(3) extrapolation + nodal average (the "
+                  "SPR patch could not be built: n_axial < 2)")
     return sig_gauss, stress_nodal, yontem
 
 
@@ -965,18 +972,19 @@ def _result_meta() -> dict:
     """Sonuç alanlarının _basis/_source beyanı (sahte veri yasağı gereği)."""
     return {
         "_source": "hrma.fea.structural_axisym",
-        "_basis": ("2B eksenel simetrik lineer elastik FEM; 4 düğümlü "
-                   "bilineer quad, 2x2 Gauss, scipy.sparse doğrudan çözüm"),
+        "_basis": ("2D axisymmetric linear elastic FEM; 4-node bilinear "
+                   "quad, 2x2 Gauss, scipy.sparse direct solution"),
         "max_von_mises_kaynagi": (
-            "max_von_mises = Gauss noktaları üzerinden maksimum (O(h¹), "
-            "tepe gerilmeyi eksik ölçer); max_von_mises_nodal = düğüm/SPR "
-            "alanı üzerinden maksimum (O(h²)). EMNİYET KATSAYISI DÜĞÜM/SPR "
-            "ALANINDAN türetilir (P8B1-01): min_safety_factor = akma / "
-            "max_von_mises_nodal = min(safety_factor_nodal)"),
+            "max_von_mises = maximum over the Gauss points (O(h¹), "
+            "under-measures the peak stress); max_von_mises_nodal = "
+            "maximum over the nodal/SPR field (O(h²)). The SAFETY FACTOR "
+            "is derived from the NODAL/SPR FIELD (P8B1-01): "
+            "min_safety_factor = yield / max_von_mises_nodal = "
+            "min(safety_factor_nodal)"),
         "emniyet_katsayisi_kaynagi": (
-            "akma / max_von_mises_nodal (düğüm/SPR maksimumu) — aynı "
-            "yanıttaki safety_factor_nodal alanının minimumuyla BİREBİR "
-            "aynı sayıdır"),
+            "yield / max_von_mises_nodal (nodal/SPR maximum) — EXACTLY the "
+            "same number as the minimum of safety_factor_nodal in the same "
+            "response"),
         "birimler": {"uzunluk": "m", "gerilme_basinc": "Pa",
                      "yer_degistirme": "m"},
         # P8B1-04: hacimsel kilitlenme ARTIK adıyla beyan ediliyor VE
@@ -991,12 +999,12 @@ def _result_meta() -> dict:
         # → P8B1-04.Material_nu_ust_siniri_kabul = [0,49, 0,4995,
         # 0,49999]) bunun YANLIŞ olduğunu gösterdi.
         "hacimsel_kilitlenme": {
-            "eleman": "tam integrasyonlu (2x2 Gauss) bilineer Q4",
+            "eleman": "fully integrated (2x2 Gauss) bilinear Q4",
             "nu_ust_siniri": Q4_LOCKING_NU_MAX,
-            "kapi": (f"nu >= {Q4_LOCKING_NU_MAX:g} koşumlarında EMNİYET "
-                     "HÜKMÜ VERİLMEZ (min_safety_factor = None, gerekçe "
-                     "meta['safety_factor_durumu']); bu çözücüde "
-                     "karma/B-bar formülasyonu YOKTUR"),
+            "kapi": (f"for runs with nu >= {Q4_LOCKING_NU_MAX:g} NO SAFETY VERDICT IS GIVEN "
+                     "(min_safety_factor = None, reason in "
+                     "meta['safety_factor_durumu']); this solver has NO "
+                     "mixed/B-bar formulation"),
             "olculen_hata_lame_analitigine_karsi": {
                 "0.30": {"u_r_yuzde": -0.39, "maks_vM_yuzde": -9.51},
                 "0.45": {"u_r_yuzde": -1.35, "maks_vM_yuzde": -10.61},
@@ -1006,25 +1014,25 @@ def _result_meta() -> dict:
                 "0.4999": {"u_r_yuzde": -86.57, "maks_vM_yuzde": -87.84},
             },
             "_basis": (
-                "Kalın cidar silindir (a = 50 mm, b = 80 mm, p = 10 MPa, "
-                "düzlem şekil değiştirme) Lamé çözümü her nu için KESİNDİR; "
-                "hata = sayısal/analitik − 1, mesh 16x4 (nu = 0,30 satırı "
-                "saf ayrıklaştırma tabanını gösterir, kilitlenme payı onun "
-                "ÜSTÜNDEKİ artıştır). Eksik gerilme emniyet katsayısını "
-                "YÜKSELTİR, yani hata EMNİYETSİZ yöndedir. Kaynak: "
-                "T.J.R. Hughes, 'The Finite Element Method', Prentice-Hall "
-                "1987, §4.3 (kilitlenme ve seçmeli indirgenmiş "
-                "integrasyon)."),
+                "Thick-walled cylinder (a = 50 mm, b = 80 mm, p = 10 MPa, "
+                "plane strain): the Lamé solution is EXACT for every nu; "
+                "error = numerical/analytic − 1, mesh 16x4 (the row nu = "
+                "0.30 shows the pure discretisation floor, the locking "
+                "share is the increase ABOVE it). A stress that is too low "
+                "RAISES the safety factor, so the error is on the UNSAFE "
+                "side. Source: T.J.R. Hughes, 'The Finite Element Method', "
+                "Prentice-Hall 1987, §4.3 (locking and selective reduced "
+                "integration)."),
         },
         "not_modelled": [
-            "termal gerilme (thermal_axisym sonraki dalga)",
-            "plastisite / akma sonrası davranış",
-            "burkulma",
-            "geometrik nonlineerite (büyük yer değiştirme)",
-            "dinamik / titreşim yükleri",
-            (f"neredeyse sıkışmaz malzeme (nu >= {Q4_LOCKING_NU_MAX:g}): "
-             "karma/B-bar formülasyonu YOK — hacimsel kilitlenme; alanlar "
-             "döndürülür ama EMNİYET HÜKMÜ VERİLMEZ (P8B1-04)"),
+            "thermal stress (thermal_axisym, next wave)",
+            "plasticity / behaviour after yield",
+            "buckling",
+            "geometric nonlinearity (large displacement)",
+            "dynamic / vibration loads",
+            (f"nearly incompressible material (nu >= {Q4_LOCKING_NU_MAX:g}): NO mixed/B-bar "
+             "formulation — volumetric locking; the fields are returned "
+             "but NO SAFETY VERDICT IS GIVEN (P8B1-04)"),
         ],
     }
 
@@ -1055,35 +1063,37 @@ def solve_linear(mesh: AxisymMesh,
     artık çözümün denge doğruluğudur.
     """
     if mesh.nodes.ndim != 2 or mesh.nodes.shape[1] != 2:
-        raise ValueError("mesh.nodes (N, 2) olmalı.")
+        raise ValueError("mesh.nodes must be (N, 2).")
     for p, ad in ((_p_ref(inner_pressure), "inner_pressure"),
                   (outer_pressure, "outer_pressure")):
         if not np.isfinite(p):
-            raise ValueError(f"{ad} sonlu olmalı.")
+            raise ValueError(f"{ad} must be finite.")
 
     # Dirichlet derle + çelişki denetimi
     prescribed = {}
     for node, dof, value in dirichlet:
         node, dof = int(node), int(dof)
         if dof not in (0, 1):
-            raise ValueError("Serbestlik 0 (u_z) veya 1 (u_r) olmalı.")
+            raise ValueError(("The degree of freedom must be 0 (u_z) or 1 "
+                              "(u_r)."))
         if not (0 <= node < mesh.n_nodes):
-            raise ValueError(f"Düğüm indeksi aralık dışı: {node}")
+            raise ValueError(f"Node index out of range: {node}")
         key = 2 * node + dof
         if key in prescribed and prescribed[key] != float(value):
             raise ValueError(
-                f"Düğüm {node} serbestlik {dof} için çelişen Dirichlet "
-                "değerleri verildi.")
+                f"Conflicting Dirichlet values were given for node {node}, "
+                f"degree of freedom {dof}.")
         prescribed[key] = float(value)
 
     if not prescribed:
         raise ValueError(
-            "En az bir Dirichlet kısıtı gerekli: eksenel simetride z yönü "
-            "rijit cisim modu ancak u_z kısıtıyla giderilir.")
+            "At least one Dirichlet constraint is required: in axisymmetry "
+            "the rigid-body mode in the z direction is removed only by a "
+            "u_z constraint.")
     if not any(k % 2 == 0 for k in prescribed):
         raise ValueError(
-            "Hiç u_z kısıtı yok; z ötelenmesi rijit cisim modu serbest "
-            "kalır ve sistem tekildir.")
+            "There is no u_z constraint; the rigid-body translation in z "
+            "stays free and the system is singular.")
 
     D = elasticity_matrix(material.E, material.nu)
     K, cache = _assemble_stiffness(mesh, D)
@@ -1105,8 +1115,9 @@ def solve_linear(mesh: AxisymMesh,
     u_free = spsolve(K_ff.tocsc(), rhs)
     if not np.all(np.isfinite(u_free)):
         raise RuntimeError(
-            "Doğrusal sistem çözümü sonlu değil (tekil/kötü koşullu K); "
-            "kısıtlar ve mesh gözden geçirilmeli.")
+            "The solution of the linear system is not finite "
+            "(singular/ill-conditioned K); review the constraints and the "
+            "mesh.")
     u[free] = u_free
 
     # OH-DK-04: mesnet eksenel tepkisi — kısıtlı serbestliklerde K·u − F.
@@ -1125,10 +1136,11 @@ def solve_linear(mesh: AxisymMesh,
         "cozum_denge_artigi_bagil": float(
             abs(mesnet_tepkisi_z + uygulanan_z) / _olcek),
         "_basis": (
-            "işaret: +z çıkışa doğru. mesnet_eksenel_tepkisi_n = kısıtlı "
-            "u_z serbestliklerinde Σ(K·u − F); uygulanan_eksenel_yuk_n = "
-            "Σ F_z (iç basınç + uç kuvveti + dış basınç). Denge: tepki = "
-            "−uygulanan; artık, doğrusal çözümün denge doğruluğudur "
+            "sign: +z points to the exit. mesnet_eksenel_tepkisi_n = Σ(K·u "
+            "− F) over the constrained u_z degrees of freedom; "
+            "uygulanan_eksenel_yuk_n = Σ F_z (internal pressure + end "
+            "force + external pressure). Balance: reaction = −applied; the "
+            "residual is the equilibrium accuracy of the linear solution "
             "(OH-DK-04)."),
     }
 
@@ -1199,44 +1211,44 @@ def solve_linear(mesh: AxisymMesh,
             "ic_basinc_dagilimi": yuk_parcalari["dagilim"],
             "uc_kuvveti_N": float(inner_pressure.end_force_n),
             "uc_kuvveti_uygulama_yeri": (
-                "z_min uç yüzü, −z yönünde, kesite düzgün yayılı eksenel "
-                "çekiş" if inner_pressure.end_force_n else None),
+                "z_min end face, −z direction, an axial pull spread evenly "
+                "over the section" if inner_pressure.end_force_n else None),
             "kunye": inner_pressure.kunye or None,
         })
     if material.yield_strength is None:
         meta["safety_factor_durumu"] = (
-            "HESAPLANMADI — malzeme akma dayanımı verilmedi")
+            "NOT COMPUTED — no material yield strength was supplied")
     elif sf_kilitlenme:
         meta["safety_factor_durumu"] = (
-            f"VERİLMEDİ — Poisson oranı ν = {material.nu:g} >= "
-            f"{Q4_LOCKING_NU_MAX:g}: tam integrasyonlu bilineer Q4 bu "
-            "bölgede HACİMSEL KİLİTLENİR ve gerilmeyi sistematik olarak "
-            "EKSİK verir (ölçüldü, Lamé analitiğine karşı ν = 0,4995'te "
-            "maks von Mises −%60,45). Eksik gerilme emniyet katsayısını "
-            "YÜKSELTİR, yani hata emniyetsiz yöndedir; bu formülasyonla "
-            "hüküm KAZANILAMADIĞI için sayı yayımlanmaz. Karma/B-bar "
-            "formülasyonu bu çözücüde YOKTUR (P8B1-04). Gerilme ve yer "
-            "değiştirme alanları döndürülür ama emniyet hükmü verilmez.")
+            f"NOT GIVEN — Poisson ratio ν = {material.nu:g} >= {Q4_LOCKING_NU_MAX:g}: in this region the "
+            "fully integrated bilinear Q4 element LOCKS VOLUMETRICALLY and "
+            "gives a stress that is systematically TOO LOW (measured "
+            "against the Lamé analytic solution: max von Mises −60.45 % at "
+            "ν = 0.4995). A stress that is too low RAISES the safety "
+            "factor, so the error is on the unsafe side; no number is "
+            "published because a verdict CANNOT BE EARNED with this "
+            "formulation. This solver has NO mixed/B-bar formulation "
+            "(P8B1-04). The stress and displacement fields are returned "
+            "but no safety verdict is given.")
     elif min_sf is None:
         meta["safety_factor_durumu"] = (
-            "VERİLMEDİ — gerilme alanı her düğümde tam sıfır (yüksüz koşum: "
-            f"inner_pressure = {_p_ref(inner_pressure):g} Pa, outer_pressure = "
-            f"{float(outer_pressure):g} Pa). akma/0 sonlu bir emniyet "
-            "katsayısı vermez; 'sonsuz' yayımlamak hem geçersiz JSON "
-            "(Infinity) üretir hem de yüksüz bir koşumdan anlamsız bir emniyet "
-            "payı okutur (P8B1-07). safety_factor_nodal alanı gerilmesiz "
-            "düğümlerde inf taşır ve bu sayı aşağıdaki sayaçla beyan "
-            "edilir.")
+            "NOT GIVEN — the stress field is exactly zero at every node "
+            f"(unloaded run: inner_pressure = {_p_ref(inner_pressure):g} Pa, outer_pressure = {float(outer_pressure):g} "
+            "Pa). yield/0 gives no finite safety factor; publishing "
+            "'infinite' would both produce invalid JSON (Infinity) and "
+            "suggest a meaningless safety margin from an unloaded run "
+            "(P8B1-07). safety_factor_nodal carries inf at the stress-free "
+            "nodes and that count is declared below.")
     if sf_nodal is not None:
         sonsuz = int(np.count_nonzero(~np.isfinite(sf_nodal)))
         meta["safety_factor_sonsuz_dugum"] = sonsuz
         meta["safety_factor_dugum_sayisi"] = int(sf_nodal.size)
         if sonsuz:
             meta["safety_factor_sonsuz_beyani"] = (
-                f"{sonsuz}/{sf_nodal.size} düğümde von Mises gerilmesi tam "
-                "sıfır; oralarda emniyet katsayısı tanımsızdır (inf olarak "
-                "taşınır, hüküm sayısına GİRMEZ). JSON'a çıkaran katman bu "
-                "düğümleri null'a çevirmelidir (P8B1-07).")
+                f"the von Mises stress is exactly zero at {sonsuz}/{sf_nodal.size} nodes; "
+                "the safety factor is undefined there (carried as inf, it "
+                "does NOT ENTER the verdict number). The layer that writes "
+                "JSON must convert these nodes to null (P8B1-07).")
 
     return StructuralResult(
         displacement=u.reshape(-1, 2),
@@ -1282,10 +1294,9 @@ def saint_venant_hukum_maskesi(mesh: AxisymMesh, axial_fix: str,
     """
     if axial_fix not in AXIAL_FIX_MODES + FIZIKSEL_MESNET_KIPLERI:
         raise ValueError(
-            f"axial_fix {AXIAL_FIX_MODES + FIZIKSEL_MESNET_KIPLERI} içinden "
-            f"olmalı; verilen: {axial_fix!r}")
+            f"axial_fix must be one of {AXIAL_FIX_MODES + FIZIKSEL_MESNET_KIPLERI}; given: {axial_fix!r}")
     if not (kat > 0.0):
-        raise ValueError("Saint-Venant katsayısı pozitif olmalı.")
+        raise ValueError("The Saint-Venant factor must be positive.")
 
     node_sets = _mesnet_dugum_kumeleri(mesh, axial_fix)
     kisitli_adlar = {"z_min": ("z_min",), "z_max": ("z_max",),
@@ -1296,7 +1307,7 @@ def saint_venant_hukum_maskesi(mesh: AxisymMesh, axial_fix: str,
     for uc_adi in yuklu_uclar or ():
         if uc_adi not in ("z_min", "z_max"):
             raise ValueError(
-                f"yuklu_uclar 'z_min'/'z_max' olmalı; verilen: {uc_adi!r}")
+                f"yuklu_uclar must be 'z_min'/'z_max'; given: {uc_adi!r}")
         if uc_adi in kisitli_adlar:
             continue                      # kısıtlı uç zaten bantlı
         node_sets = list(node_sets) + [
@@ -1337,23 +1348,25 @@ def saint_venant_hukum_maskesi(mesh: AxisymMesh, axial_fix: str,
         "dislama_orani": float(oran),
         "maks_dislama_orani": float(SAINT_VENANT_MAKS_DISLAMA_ORANI),
         "_basis": (
-            "d_SV = %.3f·sqrt(R·t); R ve t KISITLANAN uç kesitin kendi "
-            "ortalama yarıçapı ve kalınlığıdır. Kabuk kenar sönüm "
-            "uzunluğu l_d ≈ 0,78·sqrt(R·t) (ν=0,3) olduğundan bu bant "
-            "≈3,2·l_d'dir ve kenar etkisi e^(-3,2)≈%%4'e iner (ASME BPVC "
-            "VIII-2 Bölüm 5 gerilme sınıflandırma çizgisi yerleşimi). "
-            "Bant içindeki gerilmeler SİLİNMEZ, yalnız HÜKÜM oradan "
-            "alınmaz." % float(kat)),
+            "d_SV = %.3f·sqrt(R·t); R and t are the mean radius and "
+            "thickness of the CONSTRAINED end section itself. The "
+            "edge-decay length of a shell is l_d ≈ 0.78·sqrt(R·t) (ν=0.3), "
+            "so this band is ≈3.2·l_d and the edge effect falls to "
+            "e^(-3.2)≈4 %% (placement of the stress classification line in "
+            "ASME BPVC VIII-2 Part 5). The stresses inside the band are "
+            "NOT DELETED, only the VERDICT is not taken from there." % float(kat)),
     }
     if not gecerli:
         beyan["red_gerekcesi"] = (
-            "Saint-Venant bandı gövdenin %%%.1f'ini yutuyor (üst sınır "
-            "%%%.1f) — yapay kısıttan bağımsız hüküm alanı KALMADI; "
-            "hüküm ham tepeye döner ve köprü hükmü geri çeker."
+            "the Saint-Venant band covers %.1f %% of the body (upper limit "
+            "%.1f %%) — NO verdict domain independent of the artificial "
+            "constraint is left; the verdict falls back to the raw peak "
+            "and the bridge withholds it."
             % (oran * 100.0, SAINT_VENANT_MAKS_DISLAMA_ORANI * 100.0)
             if bantlar else
-            "Kısıtlanan uç kesit kurulamadı (boş düğüm kümesi ya da "
-            "sıfır yarıçap/kalınlık) — Saint-Venant bandı ölçülemedi.")
+            "The constrained end section could not be built (empty node "
+            "set or zero radius/thickness) — the Saint-Venant band could "
+            "not be measured.")
         maske = np.ones(n, dtype=bool)
     return maske, beyan
 
@@ -1458,26 +1471,28 @@ def scl_lineerlestirme(mesh: AxisymMesh, stress_nodal: np.ndarray,
     nodes = np.asarray(mesh.nodes, dtype=float)
     S = np.asarray(stress_nodal, dtype=float)
     beyan = {
-        "yontem": "ASME BPVC VIII-2 Bölüm 5 / Ek 5-A 5-A.4.1.2 "
-                  "(gerilme integrasyonu ile lineerleştirme)",
+        "yontem": "ASME BPVC VIII-2 Part 5 / Annex 5-A 5-A.4.1.2 "
+                  "(linearisation by stress integration)",
         "egilme_uygulanan_bilesenler": list(SCL_EGILME_BILESENLERI),
         "_basis": (
-            "σ_m = (1/t)∫σ dx, σ_b = (6/t²)∫σ(t/2-x) dx; hüküm büyüklüğü "
-            "max(P_L+P_b) = SCL uçlarında (σ_m ± σ_b) tensörünün von Mises "
-            "eşdeğeridir. TEPE (F) bileşeni ASME Tablo 5.6 gereği plastik "
-            "çökme hükmünden DIŞLANIR ve yalnız yorulma içindir; ham tepe "
-            "``max_von_mises_nodal`` alanında SİLİNMEDEN durur."),
+            "σ_m = (1/t)∫σ dx, σ_b = (6/t²)∫σ(t/2-x) dx; the verdict "
+            "quantity max(P_L+P_b) is the von Mises equivalent of the "
+            "tensor (σ_m ± σ_b) at the ends of the SCL. By ASME Table 5.6 "
+            "the PEAK (F) component is EXCLUDED from the plastic collapse "
+            "verdict and serves fatigue only; the raw peak stays in "
+            "``max_von_mises_nodal`` WITHOUT BEING DELETED."),
     }
     if grid is None or S.ndim != 2 or S.shape[1] != 4:
         beyan.update(gecerli=False, red_gerekcesi=(
-            "yapısal ızgara ya da (N,4) gerilme alanı yok — SCL kurulamadı"))
+            ("no structured grid or (N,4) stress field — the SCL could not "
+             "be built")))
         return None, None, beyan
     grid = np.asarray(grid, dtype=int)
     n_st, n_kat = grid.shape                       # (n_axial+1, n_radial+1)
     if n_kat - 1 < SCL_MIN_ELEMAN:
         beyan.update(gecerli=False, red_gerekcesi=(
-            f"cidar boyu {n_kat - 1} eleman var; lineerleştirme için en az "
-            f"{SCL_MIN_ELEMAN} gerekli"))
+            f"there are {n_kat - 1} elements through the wall; the linearisation "
+            f"needs at least {SCL_MIN_ELEMAN}"))
         return None, None, beyan
 
     P = nodes[grid]                                # (n_st, n_kat, 2)
@@ -1487,7 +1502,7 @@ def scl_lineerlestirme(mesh: AxisymMesh, stress_nodal: np.ndarray,
     t = x[:, -1]                                   # SCL uzunluğu (cidar)
     if not np.all(np.isfinite(t)) or np.any(t <= 0.0):
         beyan.update(gecerli=False, red_gerekcesi=(
-            "en az bir istasyonda SCL uzunluğu sıfır/sonlu değil"))
+            "the SCL length is zero/not finite at at least one station"))
         return None, None, beyan
 
     # SCL birim vektörü (iç → dış); meridyenel teğet 90° dönüğüdür.
@@ -1534,8 +1549,8 @@ def scl_lineerlestirme(mesh: AxisymMesh, stress_nodal: np.ndarray,
         gecerli_st = hm[grid].all(axis=1)
     if not gecerli_st.any():
         beyan.update(gecerli=False, red_gerekcesi=(
-            "Saint-Venant bandı dışında tam bir SCL kalmadı — hüküm alanı "
-            "kazanılamadı"))
+            "no complete SCL is left outside the Saint-Venant band — the "
+            "verdict domain could not be earned"))
         return None, None, beyan
 
     P_m = np.where(gecerli_st, P_m, np.nan)
@@ -1570,8 +1585,9 @@ def arka_govde_istasyonu(mesh: AxisymMesh) -> int:
     son = int(disari[0] - 1) if disari.size else int(r_ic.size - 1)
     if son < 1 or son >= r_ic.size - 1:
         raise ValueError(
-            "arka_govde kipi tanımsız: ağın önünde düzgün bir silindir yok "
-            "ya da silindir ağın tamamı (birleşim istasyonu bulunamadı).")
+            "the arka_govde mode is undefined: there is no plain cylinder "
+            "at the front of the mesh, or the cylinder is the whole mesh "
+            "(no junction station was found).")
     return son
 
 
@@ -1592,8 +1608,8 @@ def _axial_fix_dirichlet(mesh: AxisymMesh, axial_fix: str):
     """axial_fix kipini u_z = 0 Dirichlet listesine çevirir."""
     if axial_fix not in AXIAL_FIX_MODES + FIZIKSEL_MESNET_KIPLERI:
         raise ValueError(
-            f"axial_fix {AXIAL_FIX_MODES + FIZIKSEL_MESNET_KIPLERI} içinden "
-            "olmalı (rijit cisim kısıtı şart); verilen: {!r}".format(
+            f"axial_fix must be one of {AXIAL_FIX_MODES + FIZIKSEL_MESNET_KIPLERI} (a rigid-body constraint is "
+            "required); given: {!r}".format(
                 axial_fix))
     node_sets = _mesnet_dugum_kumeleri(mesh, axial_fix)
     dirichlet = []
@@ -1618,7 +1634,7 @@ def solve_pressure(mesh: AxisymMesh,
     result = solve_linear(mesh, material, dirichlet,
                           inner_pressure=inner_pressure,
                           outer_pressure=outer_pressure)
-    result.meta["sinir_kosulu"] = f"u_z=0 @ {axial_fix}; u_r serbest"
+    result.meta["sinir_kosulu"] = f"u_z=0 @ {axial_fix}; u_r free"
     # OH-DK-04: mesnet kipi kuvvet dengesinin yanında. z_min kipinde uç
     # kuvveti KISITLI düğümlere uygulanır ve doğrudan mesnede gider (cidarı
     # yüklemez: ön uç mesnetli motor — enjektör/itki bağlantısı kuvveti
@@ -1699,30 +1715,29 @@ def solve_pressure(mesh: AxisymMesh,
             result.min_safety_factor = None
             result.tepe_emniyet_katsayisi = None
             result.meta["safety_factor_durumu"] = (
-                f"VERİLMEDİ — Poisson oranı ν = {material.nu:g} >= "
-                f"{Q4_LOCKING_NU_MAX:g}: hacimsel kilitlenme (P8B1-04); "
-                "emniyet hükmü kazanılamadı.")
+                f"NOT GIVEN — Poisson ratio ν = {material.nu:g} >= {Q4_LOCKING_NU_MAX:g}: volumetric "
+                "locking (P8B1-04); no safety verdict could be earned.")
         elif result.min_safety_factor is None:
             result.meta["safety_factor_durumu"] = (
-                "VERİLMEDİ — hüküm gerilmesi tam sıfır (yüksüz koşum); "
-                "akma/0 sonlu bir emniyet katsayısı vermez ve 'sonsuz' "
-                "yayımlanmaz (P8B1-07).")
+                "NOT GIVEN — the verdict stress is exactly zero (unloaded "
+                "run); yield/0 gives no finite safety factor and "
+                "'infinite' is not published (P8B1-07).")
     result.meta["emniyet_katsayisi_kaynagi"] = (
-        f"akma / max({ASME_MEMBRAN_KATI}·P_m, P_L+P_b) — ASME BPVC "
-        "VIII-2 Bölüm 5 / Ek 5-A "
-        "lineerleştirmesi (OH-D24-01). Cidar boyu SCL'lerde membran ve "
-        "eğilme payları integralle ayrılır; TEPE (F) payı plastik çökme "
-        "hükmünden ASME Tablo 5.6 gereği DIŞLANIR ve yalnız yorulmaya "
-        "girer. SCL'ler ayrıca yapay kısıt bandının (d_SV = "
-        f"{SAINT_VENANT_KAT}·sqrt(R·t), OH-D16-01) DIŞINDA seçilir. Ham "
-        "tepe max_von_mises_nodal alanında SİLİNMEDEN durur ve ondan "
-        "türetilen muhafazakâr katsayı tepe_emniyet_katsayisi alanında "
-        "yayımlanır."
+        f"yield / max({ASME_MEMBRAN_KATI}·P_m, P_L+P_b) — ASME BPVC VIII-2 Part 5 / Annex "
+        "5-A linearisation (OH-D24-01). On the SCLs through the wall the "
+        "membrane and bending parts are separated by integration; the PEAK "
+        "(F) part is EXCLUDED from the plastic collapse verdict by ASME "
+        "Table 5.6 and enters fatigue only. The SCLs are also chosen "
+        f"OUTSIDE the artificial constraint band (d_SV = {SAINT_VENANT_KAT}·sqrt(R·t), "
+        "OH-D16-01). The raw peak stays in max_von_mises_nodal WITHOUT "
+        "BEING DELETED and the conservative factor derived from it is "
+        "published in tepe_emniyet_katsayisi."
         if scl_beyan.get("gecerli") else
-        "akma / Saint-Venant süzülmüş HAM tepe — ASME lineerleştirmesi "
-        "KURULAMADI (fail-closed, hüküm köprüde geri çekilir): "
+        "yield / RAW peak filtered by Saint-Venant — the ASME "
+        "linearisation COULD NOT BE BUILT (fail-closed, the verdict is "
+        "withheld in the bridge): "
         + str(scl_beyan.get("red_gerekcesi", ""))
-        + (" | Saint-Venant bandı da geçersiz: "
+        + (" | the Saint-Venant band is invalid too: "
            + str(sv_beyan.get("red_gerekcesi", ""))
            if not sv_beyan.get("gecerli") else ""))
     return result
@@ -1827,35 +1842,38 @@ def _geometri_kapisi_beyani(mesh) -> dict:
         "gecti": (None if sapma is None
                   else bool(sapma <= GEOMETRY_THICKNESS_TOL)),
         "_basis": (
-            "kapı YERLEŞİM payını yargılar: çözülen maks cidar / kapanmış "
-            "geometrinin maks cidarı − 1. Payda, yoğun (n_axial'dan "
-            "BAĞIMSIZ) örneklemede her ham dış noktanın kapanmış eğriye "
-            "(H) DİKEY kaldırılmasıyla ölçülür; bu, kapamanın üst "
-            "zarfıdır. Toplam sapma (çözülen / İSTENEN − 1) iki payın "
-            "çarpımıdır: (1+toplam) = (1+kapama_tabanı)·(1+yerleşim), tam. "
-            "Kapama tabanı, dış yüzey eğrilik tabanının konkav vadide "
-            "bilerek yaptığı kalınlaşmadır; Faz A'da hesaplanır, "
-            "inceltmeyle KÜÇÜLMEZ ve bu yüzden bir yakınsama ölçütü "
-            "değildir — ama kalın cidar emniyet katsayısını YÜKSELTTİĞİ "
-            "için (emniyetsiz yön) burada adıyla yayımlanır. Yerleşim payı "
-            "NEGATİF olabilir: istasyon ızgarası kapanmış geometrinin en "
-            "kalın noktasını örneklemiyorsa çözülen cidar üst zarfın "
-            "altında kalır; bu GÜVENLİ yöndür (ince cidar SF'yi düşürür) "
-            "ve eşik yalnız pozitif (emniyetsiz) yönü keser. İKİNCİ ÖLÇÜT "
-            "(P8B1-02): üretilen dış zincirin en küçük konkav yarıçapı / "
-            "eğrilik tabanı oranı ``ornek_taban_pay`` payı içinde kalmalı; "
-            "ölçüldü, na >= 512'de oran 0,5704 ve 0,1675'e düşüyor, yani "
-            "mesh'in dış yüzeyinde tabanın çok altında konkav kırıklar "
-            "kalıyor ve modülün köprüleme garantisi orada GEÇERSİZ. "
-            "Bu ölçüt BU kapının 'gecti' alanına girmez ama HÜKÜM "
-            "kapısına BAĞLIDIR (ÖH D26 a1): ihlalde köprü hükmü "
-            "'geometri_ornekleme_tabani_ihlali' gerekçesiyle geri çeker. "
-            "Yakınsama kabulüne bağlanmamasının sebebi, ihlalin inceltmeyle "
-            "BÜYÜMESİDİR — inceltmeyle geçilemeyen ölçüt inceltme kabul "
-            "ölçütü olamaz. Altta "
-            "örnekleme yine de bir çözünürlük sorusudur ve gerilme "
-            "yakınsama ölçütü (final_rel_change) onu ayrıca yargılar "
-            "(P8B1-03)."),
+            "the gate judges the PLACEMENT margin: solved max wall / max "
+            "wall of the closed geometry − 1. The denominator is measured "
+            "by lifting every raw outer point VERTICALLY to the closed "
+            "curve (H) in a dense sampling (INDEPENDENT of n_axial); this "
+            "is the upper envelope of the closing. The total deviation "
+            "(solved / REQUESTED − 1) is the product of two margins: "
+            "(1+total) = (1+closing_floor)·(1+placement), exactly. The "
+            "closing floor is the deliberate thickening by the outer "
+            "curvature floor in a concave valley; it is computed in phase "
+            "A, does NOT SHRINK with refinement and so is not a "
+            "convergence criterion — but because a thick wall RAISES the "
+            "safety factor (unsafe side) it is published here by name. The "
+            "placement margin can be NEGATIVE: if the station grid does "
+            "not sample the thickest point of the closed geometry, the "
+            "solved wall stays below the upper envelope; this is the SAFE "
+            "side (a thin wall lowers the SF) and the threshold cuts only "
+            "the positive (unsafe) side. SECOND CRITERION (P8B1-02): the "
+            "ratio smallest concave radius of the produced outer chain / "
+            "curvature floor must stay within the margin "
+            "``ornek_taban_pay``; measured, at na >= 512 the ratio falls "
+            "to 0.5704 and 0.1675, so concave kinks far below the floor "
+            "stay on the outer surface of the mesh and the bridging "
+            "guarantee of the module is INVALID there. This criterion does "
+            "not enter the 'gecti' field of THIS gate but it IS TIED to "
+            "the VERDICT gate (OH D26 a1): on a violation the bridge "
+            "withholds the verdict with the reason "
+            "'geometri_ornekleme_tabani_ihlali'. It is not tied to the "
+            "convergence acceptance because the violation GROWS with "
+            "refinement — a criterion that refinement cannot pass cannot "
+            "be a refinement acceptance criterion. Under-sampling is still "
+            "a resolution question and the stress convergence criterion "
+            "(final_rel_change) judges it separately (P8B1-03)."),
     }
 
 
@@ -1975,13 +1993,13 @@ def solve_with_refinement(contour,
     yok; motor köprüsü ayrı katmandır).
     """
     if not (0.0 < tol < 1.0):
-        raise ValueError("tol (0, 1) aralığında bağıl değişim olmalı.")
+        raise ValueError(("tol must be a relative change in the range (0, "
+                          "1)."))
     if max_rounds < 0:
-        raise ValueError("max_rounds >= 0 olmalı.")
+        raise ValueError("max_rounds must be >= 0.")
     if refine_policy not in REFINE_POLICIES:
         raise ValueError(
-            f"refine_policy {REFINE_POLICIES} içinden olmalı; verilen: "
-            f"{refine_policy!r}")
+            f"refine_policy must be one of {REFINE_POLICIES}; given: {refine_policy!r}")
     if ek_kip is not None and ek_kip == axial_fix:
         # Aynı kip iki kez izlenmez; sessizce yok saymak yerine söylenir.
         ek_kip = None
@@ -2188,11 +2206,11 @@ def solve_with_refinement(contour,
                                  "max_von_mises": _hedef(res_rad),
                                  "max_von_mises_gauss":
                                      float(res_rad.max_von_mises)},
-                "gerekce": (f"d_eksenel=%{100.0 * d_ax:.3f}, "
-                            f"d_radyal=%{100.0 * d_rad:.3f} → {yon} katlandı "
-                            "(büyük gösterge; eşitlikte eksenel). Yakınsama "
-                            f"ölçütü göstergelerin toplamı %{100.0 * toplam:.3f}"
-                            f" (tolerans %{100.0 * tol:.3f})."),
+                "gerekce": (f"d_axial={100.0 * d_ax:.3f} %, d_radial={100.0 * d_rad:.3f} % → the {_YON_EN[yon]} "
+                            "direction was doubled (larger indicator; "
+                            "axial on a tie). The convergence criterion is "
+                            f"the sum of the indicators {100.0 * toplam:.3f} % (tolerance "
+                            f"{100.0 * tol:.3f} %)."),
             }
             history.append(_kayit(mesh, vm, rel_change, yon, karar,
                                   res=result))
@@ -2214,87 +2232,87 @@ def solve_with_refinement(contour,
         if h["yon"] is not None:
             yon_sayaci[h["yon"]] += 1
     if refine_policy == REFINE_POLICY_JOINT:
-        yon_ozeti = (f"{yon_sayaci['eksenel+radyal']} birlikte katlama "
-                     "(eski politika)")
-        olcut_adi = "son iki tur arasında maks von Mises farkı"
+        yon_ozeti = (f"{yon_sayaci['eksenel+radyal']} joint doublings "
+                     "(old policy)")
+        olcut_adi = ("the difference in max von Mises between the last two "
+                     "rounds")
     else:
-        yon_ozeti = (f"{yon_sayaci['eksenel']} eksenel + "
-                     f"{yon_sayaci['radyal']} radyal katlama (yön-ayrışık)")
-        olcut_adi = ("son turda yön göstergelerinin toplamı "
-                     "(d_eksenel + d_radyal)")
+        yon_ozeti = (f"{yon_sayaci['eksenel']} axial + {yon_sayaci['radyal']} radial doublings (direction-resolved)")
+        olcut_adi = ("the sum of the direction indicators in the last "
+                     "round (d_axial + d_radial)")
 
     if converged:
-        beyan = (f"Mesh yakınsadı: {mesh.n_elems} eleman; {yon_ozeti}; "
-                 f"{olcut_adi} %{100.0 * rel_change:.2f} "
-                 f"(tolerans %{100.0 * tol:.2f}); ölçüt "
-                 f"{REFINE_ONAY_ARDISIK_TUR} ARDIŞIK turda tolerans altında "
-                 "kaldı (tek tur yeterli sayılmaz — OH-D15-02).")
+        beyan = (f"The mesh converged: {mesh.n_elems} elements; {yon_ozeti}; {olcut_adi} {100.0 * rel_change:.2f} % "
+                 f"(tolerance {100.0 * tol:.2f} %); the criterion stayed below the "
+                 f"tolerance in {REFINE_ONAY_ARDISIK_TUR} CONSECUTIVE rounds (one round is not "
+                 "enough — OH-D15-02).")
     elif rel_change is None:
-        beyan = (f"YAKINSAMA DENETLENEMEDİ: tek tur koşuldu "
-                 f"({mesh.n_elems} eleman); karşılaştırılacak ikinci tur yok.")
+        beyan = (f"CONVERGENCE COULD NOT BE CHECKED: one round was run ({mesh.n_elems} "
+                 "elements); there is no second round to compare with.")
     elif rel_change < tol:
         # OH-D15-02: son tur tol altında ama ONAY TURU tamamlanmadı.
         # Bu koşu eski ölçütle "yakınsadı" sayılırdı; sayılmıyor ve
         # nedeni sayıyla söyleniyor.
-        beyan = (f"YAKINSAMADI (ONAY TURU EKSİK): {len(history)} turda "
-                 f"({yon_ozeti}) {olcut_adi} son turda "
-                 f"%{100.0 * rel_change:.2f} ile tolerans "
-                 f"%{100.0 * tol:.2f} altına indi, ancak tol altında "
-                 f"ARDIŞIK {REFINE_ONAY_ARDISIK_TUR} tur tamamlanmadı "
-                 f"(sayaç {ardisik_tol_alti}). Tek turluk düşüş yerel çukur "
-                 "olabilir; asimptotik bölge tek ızgara çiftiyle "
-                 "gösterilemez (Roache 1998 §5). Sonuç bu beyanla birlikte "
-                 "değerlendirilmelidir.")
+        beyan = (f"DID NOT CONVERGE (CONFIRMATION ROUND MISSING): in {len(history)} "
+                 f"rounds ({yon_ozeti}) {olcut_adi} fell to {100.0 * rel_change:.2f} % in the last round, below "
+                 f"the tolerance {100.0 * tol:.2f} %, but {REFINE_ONAY_ARDISIK_TUR} CONSECUTIVE rounds below "
+                 f"tol were not completed (count {ardisik_tol_alti}). A drop in one round "
+                 "can be a local dip; the asymptotic region cannot be "
+                 "shown with a single pair of meshes (Roache 1998 §5). "
+                 "Evaluate the result together with this declaration.")
     else:
-        beyan = (f"YAKINSAMADI: {len(history)} turda ({yon_ozeti}) "
-                 f"{olcut_adi} %{100.0 * rel_change:.2f} tolerans "
-                 f"%{100.0 * tol:.2f} altına inmedi ({mesh.n_elems} eleman). "
-                 "Sonuç bu beyanla birlikte değerlendirilmelidir.")
+        beyan = (f"DID NOT CONVERGE: in {len(history)} rounds ({yon_ozeti}) {olcut_adi} {100.0 * rel_change:.2f} % did not "
+                 f"fall below the tolerance {100.0 * tol:.2f} % ({mesh.n_elems} elements). Evaluate "
+                 "the result together with this declaration.")
 
     if refine_policy == REFINE_POLICY_JOINT:
-        basis = ("ardışık tekdüze inceltme (birlikte-katlama, eski politika); "
-                 "hedef büyüklük maks von Mises (DÜĞÜM/SPR — hükmün "
-                 "türetildiği alan, P8B1-01; Gauss maksimumu history'de "
-                 f"max_von_mises_gauss olarak ayrıca durur), tolerans "
-                 f"{tol} bağıl değişim, çarpan {REFINE_FACTOR}")
+        basis = ("successive uniform refinement (both directions together, "
+                 "old policy); target quantity max von Mises (NODAL/SPR — "
+                 "the field from which the verdict is derived, P8B1-01; "
+                 "the Gauss maximum also stands in history as "
+                 f"max_von_mises_gauss), tolerance {tol} relative change, "
+                 f"factor {REFINE_FACTOR}")
     else:
-        basis = ("yön-ayrışık ardışık inceltme: her turda eksenel-katlanmış ve "
-                 "radyal-katlanmış sonda çözülür, büyük gösterge yönü kabul "
-                 "edilir (karar history[k]['karar'] içinde beyanlı); yakınsama "
-                 "ölçütü gösterge toplamı; hedef büyüklük maks von Mises "
-                 "(DÜĞÜM/SPR — hükmün türetildiği alan, P8B1-01; Gauss "
-                 "maksimumu history'de max_von_mises_gauss olarak ayrıca "
-                 f"durur), tolerans {tol}, çarpan {REFINE_FACTOR}, tur "
-                 f"bütçesi 2·max_rounds (eleman tavanı eski politikayla aynı)")
+        basis = ("direction-resolved successive refinement: in every round "
+                 "an axially doubled and a radially doubled probe are "
+                 "solved and the direction with the larger indicator is "
+                 "accepted (decision declared in history[k]['karar']); "
+                 "convergence criterion: sum of the indicators; target "
+                 "quantity max von Mises (NODAL/SPR — the field from which "
+                 "the verdict is derived, P8B1-01; the Gauss maximum also "
+                 "stands in history as max_von_mises_gauss), tolerance "
+                 f"{tol}, factor {REFINE_FACTOR}, round budget 2·max_rounds (same element "
+                 "ceiling as the old policy)")
 
     if sonda_hatalari:
         beyan += (
-            f" İNCELTME ERKEN DURDU: {len(sonda_hatalari)} sonda mesh'i "
-            "kurulamadı (bu kontur/kalınlık geometrisinde o incelikte "
-            "geçerli eleman üretilemiyor). Elde edilen çözüm GEÇERLİDİR "
-            "ama daha ince mesh SINANAMAMIŞTIR; ayrıntı "
-            "meta.sonda_hatalari alanındadır.")
+            f" REFINEMENT STOPPED EARLY: {len(sonda_hatalari)} probe meshes could not be "
+            "built (with this contour/thickness geometry no valid element "
+            "can be produced at that fineness). The solution obtained is "
+            "VALID but a finer mesh COULD NOT BE TESTED; details in "
+            "meta.sonda_hatalari.")
 
     _geo_kapi = _geometri_kapisi_beyani(mesh)
     _geo_sapma = _geo_kapi["sapma_orani"]
     if _geo_sapma is not None and _geo_sapma > GEOMETRY_THICKNESS_TOL:
         beyan += (
-            f" GEOMETRİ KAPISI: istasyon yerleşimi çözülen cidarı kapanmış "
-            f"geometriden %{100.0 * _geo_sapma:.2f} kalın bıraktı (eşik %"
-            f"{100.0 * GEOMETRY_THICKNESS_TOL:.0f}). Bu pay tur-bağımlıdır; "
-            "kalın cidar gerilmeyi düşürüp emniyet katsayısını YÜKSELTİR, "
-            "bu yüzden bu tur yakınsamış sayılmaz (P8B1-03).")
+            " GEOMETRY GATE: the station placement left the solved wall "
+            f"{100.0 * _geo_sapma:.2f} % thicker than the closed geometry (threshold {100.0 * GEOMETRY_THICKNESS_TOL:.0f} %). "
+            "This margin depends on the round; a thick wall lowers the "
+            "stress and RAISES the safety factor, so this round does not "
+            "count as converged (P8B1-03).")
     _geo_taban = _geo_kapi["kapama_taban_sapma_orani"]
     if _geo_taban:
         # Kapamanın kendi tabanı kapıyı DÜŞÜRMEZ (yakınsama ölçütü değil)
         # ama emniyetsiz yöndedir: beyanda her zaman görünür.
         beyan += (
-            f" DIŞ YÜZEY EĞRİLİK TABANI: kapanmış geometri, istenen cidardan "
-            f"%{100.0 * _geo_taban:.2f} kalın bir maks cidar taşıyor. Bu pay "
-            "n_axial'dan BAĞIMSIZDIR (inceltmeyle küçülmez) ve bir tur "
-            "hatası değil, iyi-konumluluk/imal edilebilirlik gereği bir "
-            "modelleme kararıdır; ama kalın cidar emniyet katsayısını "
-            "yükselttiği için okuyucu bunu bilmelidir (P8B1-03).")
+            " OUTER SURFACE CURVATURE FLOOR: the closed geometry carries a "
+            f"max wall {100.0 * _geo_taban:.2f} % thicker than the requested wall. This margin "
+            "does NOT DEPEND on n_axial (it does not shrink with "
+            "refinement) and it is not an error of a round but a modelling "
+            "decision for well-posedness/manufacturability; but because a "
+            "thick wall raises the safety factor the reader must know it "
+            "(P8B1-03).")
 
     meta = {
         "geometri_kalinlik_kapisi": _geo_kapi,
@@ -2310,12 +2328,12 @@ def solve_with_refinement(contour,
         "onay_ardisik_tur_gerekli": int(REFINE_ONAY_ARDISIK_TUR),
         "onay_ardisik_tur_sayaci": int(ardisik_tol_alti),
         "onay_kurali": (
-            f"converged ⟺ gösterge ARDIŞIK {REFINE_ONAY_ARDISIK_TUR} turda "
-            "tolerans altında kaldı. Tek turluk düşüş yerel çukur olabilir "
-            "(katı motorda ölçüldü: %1,017 → %1,603 → %0,984 iken hedef "
-            "büyüklük 8192 elemanda hâlâ %2,2/tur büyüyordu); asimptotik "
-            "bölge tek ızgara çiftiyle gösterilemez (Roache 1998 §5, "
-            "ASME V&V 20-2009 §2-4)."),
+            f"converged ⟺ the indicator stayed below the tolerance in {REFINE_ONAY_ARDISIK_TUR} "
+            "CONSECUTIVE rounds. A drop in one round can be a local dip "
+            "(measured on the solid motor: 1.017 % → 1.603 % → 0.984 % "
+            "while the target quantity still grew by 2.2 % per round at "
+            "8192 elements); the asymptotic region cannot be shown with a "
+            "single pair of meshes (Roache 1998 §5, ASME V&V 20-2009 §2-4)."),
         "refine_policy": refine_policy,
         "n_solves": n_solves,
         "yon_katlama_sayilari": yon_sayaci,
@@ -2405,7 +2423,7 @@ MESNET_KIPI_POLITIKASI = {
 def mesnet_kipi_politikasi(layout: str) -> dict:
     """Motor türünün mesnet kipi politikası (kopya). Bilinmeyen tür: ValueError."""
     if layout not in MESNET_KIPI_POLITIKASI:
-        raise ValueError(f"Mesnet politikası tanımsız motor türü: {layout!r}")
+        raise ValueError(f"Motor type without a defined support policy: {layout!r}")
     return dict(MESNET_KIPI_POLITIKASI[layout])
 
 
@@ -2584,8 +2602,8 @@ class CidarKatmani:
                        / (2.0 * np.pi * r))
             if np.any(v <= 0.0) or not np.all(np.isfinite(v)):
                 raise ValueError(
-                    f"{self.ad}: kanallar çevreye sığmıyor "
-                    "(n·w >= 2πr): kaburga oranı <= 0.")
+                    f"{self.ad}: the channels do not fit around the circumference "
+                    "(n·w >= 2πr): rib ratio <= 0.")
             return v
         if self.kaburga_orani is not None:
             return np.full(r.shape, float(self.kaburga_orani))
@@ -2593,25 +2611,27 @@ class CidarKatmani:
 
     def __post_init__(self):
         if not (np.isfinite(self.alpha) and self.alpha > 0.0):
-            raise ValueError(f"{self.ad}: alpha sonlu ve pozitif olmalı.")
+            raise ValueError(f"{self.ad}: alpha must be finite and positive.")
         if not (np.isfinite(self.kalinlik_m) and self.kalinlik_m > 0.0):
-            raise ValueError(f"{self.ad}: kalınlık pozitif olmalı.")
+            raise ValueError(f"{self.ad}: the thickness must be positive.")
         if int(self.n_radial0) < SCL_MIN_ELEMAN:
             raise ValueError(f"{self.ad}: n_radial0 >= {SCL_MIN_ELEMAN}.")
         for T in (self.T_ic_K, self.T_dis_K):
             if not (np.isfinite(T) and T > 0.0):
-                raise ValueError(f"{self.ad}: sıcaklık sonlu ve > 0 K.")
+                raise ValueError((f"{self.ad}: the temperature must be finite and "
+                                  "> 0 K."))
         if self.kaburga_orani is not None and not (
                 0.0 < self.kaburga_orani <= 1.0):
-            raise ValueError(f"{self.ad}: kaburga oranı (0, 1] olmalı.")
+            raise ValueError(f"{self.ad}: the rib ratio must be in (0, 1].")
         if (self.kanal_sayisi is None) != (self.kanal_genisligi_m is None):
-            raise ValueError(f"{self.ad}: kanal sayısı ve genişliği "
-                             "birlikte verilmeli.")
+            raise ValueError(f"{self.ad}: the number of channels and their width "
+                             "must be given together.")
         if self.kanal_sayisi is not None and not (
                 int(self.kanal_sayisi) >= 1
                 and np.isfinite(self.kanal_genisligi_m)
                 and self.kanal_genisligi_m > 0.0):
-            raise ValueError(f"{self.ad}: kanal sayısı >= 1 ve genişlik > 0.")
+            raise ValueError((f"{self.ad}: the number of channels must be >= 1 and "
+                              "the width > 0."))
 
 
 def _katman_D(k: CidarKatmani) -> np.ndarray:
@@ -2730,7 +2750,8 @@ def _katmanli_coz(mesh: AxisymMesh, katmanlar, sinirlar, axial_fix: str,
     u = np.zeros(ndof)
     u[free] = spsolve(K[free][:, free].tocsc(), F[free])
     if not np.all(np.isfinite(u)):
-        raise RuntimeError("Katmanlı çözüm sonlu değil (tekil sistem).")
+        raise RuntimeError(("The layered solution is not finite (singular "
+                            "system)."))
     R = K @ u - F
     ue = u[edof]
     sig_c = np.einsum('est,es->et', D_e,

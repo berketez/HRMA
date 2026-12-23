@@ -9102,7 +9102,12 @@
             if (!cr) return null;
             const geo = cr.motor_geometry;
             if (!geo) return null;
-            return Object.assign({}, geo, { motor_name: _liquidMotorName() });
+            // CV-8: kanal sığma hükmü geometri bloğunda yoktur; gönderilmezse
+            // CAD iki katmanlı cidarı tek parça çizer.
+            return Object.assign({}, geo, {
+                motor_name: _liquidMotorName(),
+                cooling_system: cr.cooling_system,
+            });
         }
 
         function _triggerLiquidDownload(blob, filename) {

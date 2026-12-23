@@ -10,7 +10,9 @@ etmediği için çalışıyordu; Technical/Complete çalışmıyordu.
 Bu modül üç şey yapar:
 1. Kaleido çağrısını daemon iş parçacığında zaman aşımıyla çalıştırır.
 2. İlk zaman aşımında kaleido'yu "bozuk" işaretler: sonraki grafikler hiç
-   beklemez, doğrudan matplotlib emniyet çizicisine düşer.
+   beklemez, doğrudan matplotlib emniyet çizicisine düşer. Asılan süreç
+   öldürülür ve arka planda yeniden başlatılır; küçük bir deneme çizimi
+   dönünce işaret kalkar (karar 22 Ara 22:13).
 3. matplotlib emniyet çizicisi yalnız 2B scatter/bar izlerini çizer;
    shape-temelli figürler (motor kesiti, CAD) None döner ve çağıran taraf
    "chart unavailable" notu basar — uydurma görsel üretilmez.
@@ -24,6 +26,7 @@ import base64
 import io
 import sys
 import threading
+import time
 
 import plotly.io as pio
 
@@ -33,13 +36,19 @@ import plotly.io as pio
 KALEIDO_TIMEOUT_FIRST_S = 45.0
 KALEIDO_TIMEOUT_S = 20.0
 
+# Asılan çizicinin yeniden başlatma denemeleri arasındaki bekleme (s). Hiçbiri
+# tutmazsa sonraki çizim isteği yeni bir deneme dizisi başlatır; istekler bu
+# sırada beklemez, emniyet çizicisini kullanır.
+RESTART_DELAYS_S = (5.0, 30.0, 120.0)
+
 # matplotlib emniyet çizicisinin çıktı çözünürlüğü (px başına 100 dpi taban)
 FALLBACK_DPI = 200
 
 _state_lock = threading.Lock()
 _state = {
     'broken': False,       # kaleido bir kez zaman aşımına uğradı mı?
-    'rendered_once': False  # ilk başarılı render yapıldı mı? (timeout seçimi)
+    'rendered_once': False,  # ilk başarılı render yapıldı mı? (timeout seçimi)
+    'restarting': False,    # arka planda yeniden başlatma sürüyor mu?
 }
 
 # Kaleido render'ları SERİLEŞTİRİLİR (2026-07-20 inceleme bulgusu, major):
@@ -88,6 +97,56 @@ def _kill_stuck_kaleido():
             proc.kill()
     except Exception:
         pass
+
+
+def _probe_kaleido():
+    """Yeniden başlatılan çizici cevap veriyor mu? (küçük gerçek çizim)
+
+    Öldürülen süreç yerine yenisini kaleido'nun kendisi açar
+    (``_ensure_kaleido``); burada yalnız çizim istenir ve beklenir."""
+    bitti = threading.Event()
+    sonuc = {}
+
+    def _ciz():
+        try:
+            sonuc['png'] = pio.to_image(
+                {'data': [{'x': [0, 1], 'y': [0, 1]}]}, format='png',
+                width=64, height=64, scale=1)
+        except BaseException:   # çizici hâlâ yok: işaret kalır
+            pass
+        finally:
+            bitti.set()
+    threading.Thread(target=_ciz, daemon=True,
+                     name='hrma-kaleido-probe').start()
+    if not bitti.wait(KALEIDO_TIMEOUT_FIRST_S):
+        _kill_stuck_kaleido()
+        return False
+    return bool(sonuc.get('png'))
+
+
+def _restart_in_background():
+    """Bozuk işaretli çiziciyi arka planda yeniden başlatır (tek dizi)."""
+    with _state_lock:
+        if _state['restarting'] or not _state['broken']:
+            return
+        _state['restarting'] = True
+
+    def _dene():
+        try:
+            for bekleme in RESTART_DELAYS_S:
+                time.sleep(bekleme)
+                with _render_lock:
+                    calisiyor = _probe_kaleido()
+                if calisiyor:
+                    with _state_lock:
+                        _state['broken'] = False
+                    print('Chart renderer (kaleido) restarted.')
+                    return
+        finally:
+            with _state_lock:
+                _state['restarting'] = False
+    threading.Thread(target=_dene, daemon=True,
+                     name='hrma-kaleido-restart').start()
 
 
 def _kaleido_png_with_timeout(fig, width, height, scale, fmt='png'):
@@ -587,6 +646,8 @@ def figure_png(fig, width, height, scale=2, fmt='png', allow_fallback=True):
                                                      scale, fmt)
                 except Exception as exc:
                     print('Chart render via kaleido failed: %s' % exc)
+    if kaleido_marked_broken():
+        _restart_in_background()
     # Emniyet çizicisi yalnız PNG üretir; svg/pdf istenmişse yanlış etiketli
     # bayt döndürmek yerine None döner.
     if not allow_fallback or fmt != 'png':

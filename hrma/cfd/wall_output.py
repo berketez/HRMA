@@ -58,6 +58,7 @@ import numpy as np
 
 # Kurtarma faktörü/sıcaklığı bağıntısının TEK kaynağı (kopya yasak —
 # parametre tutarlılığı kuralı; üsler orada künyeli sabittir).
+from hrma.cfd.euler_core import extrapolate_face_states
 from hrma.flow.boundary_layer import recovery_factor, recovery_temperature
 
 # Yarı-1B zincirin defter sabiti: BURADA DEĞİŞTİRİLMEZ, yalnız yan yana
@@ -690,10 +691,13 @@ def friction_thrust_loss(result, grid):
         raise ValueError('result[\'fields\'] yok: itki referansı çıkış '
                          'düzleminden ölçülür.')
     S = np.asarray(grid.face_i[-1], dtype=float)
-    rho = np.asarray(fields['rho_kg_m3'], dtype=float)[-1]
-    uz = np.asarray(fields['u_z_m_s'], dtype=float)[-1]
-    ur = np.asarray(fields['u_r_m_s'], dtype=float)[-1]
-    p = np.asarray(fields['pressure_Pa'], dtype=float)[-1]
+    w = np.stack([np.asarray(fields[k], dtype=float)[-2:] for k in (
+        'rho_kg_m3', 'u_z_m_s', 'u_r_m_s', 'pressure_Pa')], axis=-1)
+    # boundary_order = 2: çıkış YÜZÜ durumu (çözücünün kendi yüz akısının sol
+    # durumu); 1: son hücre (bugünkü, bit-aynı).
+    ikinci = (result.get('inputs') or {}).get('boundary_order') == 2
+    b = extrapolate_face_states(w[-1], w[-2]) if ikinci else w[-1]
+    rho, uz, ur, p = (b[:, k] for k in range(4))
     if S.shape[0] != rho.size:
         raise ValueError(
             f'Izgara çıkış yüzü sayısı {S.shape[0]} ile alan sütunu '

@@ -36,6 +36,8 @@ import warnings
 
 import pytest
 
+from tests.support.kimlik import kimliksiz
+
 KOK = pathlib.Path(__file__).resolve().parents[1]
 ADV_HTML = KOK / 'hrma' / 'templates' / 'advanced.html'
 I18N_ADV = KOK / 'hrma' / 'static' / 'js' / 'i18n_advanced.js'
@@ -83,7 +85,7 @@ def _ok(anahtar, govde):
 
 def _md5(j):
     import hashlib
-    return hashlib.md5(json.dumps(j, sort_keys=True, default=str)
+    return hashlib.md5(json.dumps(kimliksiz(j), sort_keys=True, default=str)
                        .encode('utf-8')).hexdigest()
 
 
