@@ -142,7 +142,14 @@ class TestA2Slosh:
         h = blok['fill_height']
         omega2 = (LAMBDA_1 * blok['g_eff'] / R) * math.tanh(LAMBDA_1 * h / R)
         f1_el = math.sqrt(omega2) / (2.0 * math.pi)
-        assert blok['f1_hz'] == pytest.approx(f1_el, rel=1e-9)
+        # 3.1.0 A1 (CV-9): silindir formülü eşdeğer silindirin frekansıdır;
+        # yayımlanan f1 gerçek profilin (2:1 elips başlık) sayısal çözümüdür.
+        # Tasarım doluluğunda yüzey üst başlıkta daraldığı için f1 büyüktür;
+        # fark küçüktür (birim hatası burada yine yakalanır).
+        assert blok['equivalent_cylinder']['f1_hz'] == pytest.approx(
+            f1_el, rel=1e-9)
+        assert blok['f1_hz'] == blok['tank_profile']['f1_hz']
+        assert f1_el < blok['f1_hz'] < 1.05 * f1_el
 
     @pytest.mark.parametrize('tank_adi', ['oxidizer_tank', 'fuel_tank'])
     def test_geometri_tank_kartinin_kendisi(self, wired, tank_adi):
@@ -377,21 +384,87 @@ class TestA6WaterHammer:
         assert blok['mass_flow_kg_s'] == pytest.approx(
             rho * blok['flow_velocity_m_s'] * alan, rel=1e-9)
 
+    @staticmethod
+    def _vana_kapanma_tepesi(rho, a, v0, boy, t_kap, dp_hat, dp_vana,
+                             dp_arka, p_oda, bolen=200):
+        """Vana kesitinde Allievi zinciri + orifis yasası; kaynağın üstündeki
+        en büyük basınç [Pa]. Ürün işlevi kullanılmaz (kök: brentq).
+
+        Dalga: V = V0 - (F + F')/(rho*a), p = p_k + F - F' - dp_hat*x^2,
+        F' = F(t - 2L/a). Vana ve arkası: p = p_oda*x + (dp_vana/tau^2 +
+        dp_arka)*x^2; x = V/V0, tau = 1 - t/t_kap (açıklık doğrusal kapanır).
+        """
+        from scipy.optimize import brentq
+        gidis = 2.0 * boy / a
+        dt = gidis / bolen
+        w = rho * a * v0
+        p_k = dp_hat + dp_vana + dp_arka + p_oda
+        dalga = [0.0]
+        tepe, k = 0.0, 0
+        while k * dt < t_kap + 4.0 * gidis:
+            k += 1
+            eski = dalga[k - bolen] if k >= bolen else 0.0
+            x = 0.0
+            if k * dt < t_kap:
+                tau = 1.0 - k * dt / t_kap
+                x = brentq(lambda y: (
+                    p_k + w * (1.0 - y) - 2.0 * eski - dp_hat * y * y
+                    - p_oda * y - (dp_vana / tau ** 2 + dp_arka) * y * y),
+                    0.0, 3.0, xtol=1e-15, rtol=1e-14)
+            dalga.append(w * (1.0 - x) - eski)
+            tepe = max(tepe, dalga[k] - eski - dp_hat * x * x)
+        return tepe
+
+    #: 50 ms kapanmada basınç artışı [bar]; eski (Michaud) -> yeni, SAYI 5
+    YAVAS_KAPANMA_BAR = {
+        'oxidizer_line': 53.94853,      # 6,44388 -> 53,94853 (SAYI 5)
+        'fuel_line': 69.63703,          # 6,06563 -> 69,63703 (SAYI 5)
+    }
+
     def test_yavas_kapanma_michaud(self, wired):
-        """50 ms kapanma kritik süreden uzun -> yavaş rejim; Michaud
-        indirgemesi dP_slow = dP * (t_c / t_close) el hesabıyla aynı."""
-        blok = wired[1]['detailed_feed_system']['water_hammer']['oxidizer_line']
-        assert blok['closure_regime'] == 'slow'
-        assert blok['valve_closure_time_ms'] == pytest.approx(50.0)
-        beklenen = (blok['joukowsky_pressure_rise_Pa']
-                    * blok['critical_closure_time_ms'] / 50.0)
-        assert blok['applied_pressure_rise_Pa'] == pytest.approx(beklenen,
-                                                                 rel=1e-9)
-        assert blok['peak_pressure_bar'] == pytest.approx(
-            blok['working_pressure_bar']
-            + blok['applied_pressure_rise_bar'], rel=1e-9)
-        assert blok['valve_closure_time_source'] == (
-            'user input (valve closure time)')
+        """50 ms kapanma 2L/a'dan uzun -> yavaş rejim; artış orifis yasasıyla
+        (düğüm adı izleme listeleri için korundu).
+
+        SAYI 5: eski beklenti Michaud'nun doğrusal HIZ varsayımıydı (dP·t_c/
+        t_close). Vana hızı değil AÇIKLIĞI yönetir; bu motorda vana düşümü
+        0,03 bar, arkası 20-26 bar olduğundan debi son anda kesilir, artış
+        tam Joukowsky'nin %96-98'idir. Dört düşüm motorun yayımladığı basınç
+        bütçesinden okunur, artış burada bağımsız kurulur.
+        """
+        sonuc = wired[1]
+        for hat, capa_bar in self.YAVAS_KAPANMA_BAR.items():
+            blok = sonuc['detailed_feed_system']['water_hammer'][hat]
+            assert blok['closure_regime'] == 'slow'
+            assert blok['valve_closure_time_ms'] == pytest.approx(50.0)
+            butce = sonuc['feed_system']['pressure_drops'][hat]
+            rho = blok['fluid_properties']['density_kg_m3']
+            a, v0 = blok['wave_speed_m_s'], blok['flow_velocity_m_s']
+            boy = blok['inputs']['line_length_m']
+            dp_hat = (butce['friction_factor'] * boy
+                      / (blok['inputs']['line_id_mm'] / 1e3) * 0.5 * rho * v0 ** 2)
+            dp_vana = butce['main_valve'] * 1e5
+            dp_arka = (butce['injector']
+                       + float(butce.get('regen_jacket') or 0.0)) * 1e5
+            p_oda = (blok['working_pressure_bar'] * 1e5
+                     - dp_hat - dp_vana - dp_arka)
+            assert p_oda > 0.0
+            beklenen = self._vana_kapanma_tepesi(rho, a, v0, boy, 0.050, dp_hat,
+                                                 dp_vana, dp_arka, p_oda)
+            assert blok['applied_pressure_rise_Pa'] == pytest.approx(beklenen,
+                                                                     rel=1e-9)
+            assert blok['applied_pressure_rise_bar'] == pytest.approx(capa_bar,
+                                                                      abs=1e-4)
+            # Eski kuralın verdiği sayı (Michaud) bunun çok altındaydı; üst sınır
+            # ani kapanmanın tam Joukowsky artışıdır.
+            michaud = (blok['joukowsky_pressure_rise_Pa']
+                       * blok['critical_closure_time_ms'] / 50.0)
+            assert 5.0 * michaud < blok['applied_pressure_rise_Pa'] \
+                < blok['joukowsky_pressure_rise_Pa']
+            assert blok['peak_pressure_bar'] == pytest.approx(
+                blok['working_pressure_bar']
+                + blok['applied_pressure_rise_bar'], rel=1e-9)
+            assert blok['valve_closure_time_source'] == (
+                'user input (valve closure time)')
 
     def test_calisma_basinci_pompa_basmasi(self, wired):
         """Turbopompalı çevrimde hat çalışma basıncı pompa basma

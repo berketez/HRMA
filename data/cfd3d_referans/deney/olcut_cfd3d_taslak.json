@@ -1,0 +1,122 @@
+{
+ "_sema": "hrma.cfd3d.olcut_taslak/1",
+ "kimlik": "olcut_cfd3d_taslak",
+ "baslik": "C1 — 3B Euler lüle sektörü ⟷ 2B (DK C1/C3/C7 girdileri) ölçüt TASLAĞI",
+ "taslak_notu": "BU DOSYA KİLİT DEĞİLDİR. C-2b (S32a-4) Opus kilit ajanı 'data/cfd3d_referans/euler/olcut_cfd3d.json' kilidini bu taslaktan türetir ve koşumdan ÖNCE md5'ler (B3 v5.1 S32a-4 kalem 1). Kilitli dosyaya sonradan EKLEME YAPILMAZ; plume zarfı C-3b'nin ayrı dosyasıdır (plume_alt_vakalar.json bu taslağa girmez). 'oneri' imli bantlar kaynaksız mühendislik seçimidir ve kilitte son hâlini alır.",
+ "kaynaklar": {
+  "DK_CFD": {
+   "kunye": "ÖH D37 doğrulama kampanyası — CFD ölçüt kilidi (surum 1, 24 Eyl 2026)",
+   "dosya": "docs/scofield/raw/OH/D37/dogrulama/cfd/olcut.json",
+   "md5": "a6946ac20b32e1ea100df76f2e64b00d",
+   "kullanilan": "vakalar.C1 (izantropik kosinüs kontur, γ 1,2), vakalar.C3 (Back-Massier-Gier 262/268, Euler, γ 1,345), vakalar.C7 (uçtan uca hibrit 3 kN); gci.yontem (Celik ve ark. 2008)"
+  },
+  "B2v4": {
+   "kunye": "T-2 B2 plan v4 §5.2 satır C1 ve §2.3.2 A2 satırı (dal dalga37/t2v2-3b-2627, docs/tasarim/3b-yol-haritasi/B2_plan_2627.md)",
+   "kullanilan": "V-3D-1a…1d adları; bant = max(GCI_2B, GCI_3B) + eşleşen çözünürlük farkı; kütle korunumu ≤ 1e-8; duvar p/Mach için kilit yok → öneri %0,5"
+  },
+  "B3v5": {
+   "kunye": "B3_kulvar_kartlari_v5.md S32a-4 (C-2b) ve S32a-5 (C-0) kartları",
+   "kullanilan": "GCI tek tanım hrma/utils/gci.py (G-1 sonrası), C++'a kopya yok; açısal inceltme N_θ 4/8/16 + GCI 3 seviye integrallerde, şok içi noktasal yok"
+  }
+ },
+ "kalemler": {
+  "V-3D-1a": {
+   "ad": "kütle debisi ṁ",
+   "tanim": "3B sektör çıkış düzlemi kütle akısı × (2π / sektör açısı) ⟷ aynı girdiyle (kontur, P0, T0, γ, R, Pb) 2B eksenel simetrik koşumun çıkış debisi",
+   "bant": "|ṁ_3B − ṁ_2B| / ṁ_2B ≤ max(GCI_2B, GCI_3B) + eşleşen çözünürlük farkı",
+   "ek_kosul": "2B koşumun kendi DK kilidi (C1 mdot ⟷ 1B ≤ %0,5; C7 mdot ⟷ 1B ≤ %1) geçerli olmalı; 2B kilidi tutmayan vakada 3B kıyas yapılmaz",
+   "vakalar": ["DK_C1", "DK_C3", "DK_C7"],
+   "durum": "taslak",
+   "kaynak": ["B2v4 §5.2 C1", "DK_CFD vakalar.C1.buyuklukler.mdot", "DK_CFD vakalar.C7.buyuklukler.mdot"]
+  },
+  "V-3D-1b": {
+   "ad": "itki F (ve C_F)",
+   "tanim": "çıkış düzleminde F = Σ [ρ u_x (u·n) + (p − p_a) n_x] A (yüzey vektörüyle; 3B'de sektör toplamı × 2π/sektör açısı) ⟷ 2B aynı tanım; C_F = F / (P0 A_t)",
+   "bant": "|F_3B − F_2B| / F_2B ≤ max(GCI_2B, GCI_3B) + eşleşen çözünürlük farkı",
+   "vakalar": ["DK_C1", "DK_C7"],
+   "durum": "taslak",
+   "kaynak": ["B2v4 §5.2 C1", "DK_CFD vakalar.C7.buyuklukler.C_F (tanım)"]
+  },
+  "V-3D-1c": {
+   "ad": "duvar statik basıncı istasyonları",
+   "tanim": "duvara komşu hücre merkezi basıncı, istasyonlarda çevresel ortalama ve çevresel en büyük sapma ayrı; istasyonlar: DK C3 için B-2 tap konumları (ayrılmış ve '—' taplar dışarıda, DK ile aynı dışlama), DK C1/C7 için kilitte sabitlenecek z/L listesi",
+   "bant": "|p_3B − p_2B| / P0 ≤ max(GCI_2B, GCI_3B) + eşleşen çözünürlük farkı; GCI hesaplanamayan istasyonda öneri %0,5 (B2v4 §5.2: duvar p/Mach için kilit yok)",
+   "oneri": {
+    "deger": 0.005,
+    "birim": "1 (P0'a bağıl)",
+    "durum": "HRMA_SECIMI",
+    "kaynak": ["B2v4 §5.2 C1 ('öneri %0,5, C-2b kilidinde')"],
+    "gerekce": "kaynaksız mühendislik seçimi; kilitte son hâli"
+   },
+   "cevresel_simetri": "eksenel simetrik girdide çevresel en büyük sapma / P0 ayrıca raporlanır (yapay asimetri göstergesi); kabul değil",
+   "vakalar": ["DK_C1", "DK_C3", "DK_C7"],
+   "durum": "taslak",
+   "kaynak": ["B2v4 §5.2 C1", "DK_CFD vakalar.C3.buyuklukler.p_pt_taplar (istasyon ve dışlama)"]
+  },
+  "V-3D-1d": {
+   "ad": "şok konumu",
+   "tanim": "yalnız şok içeren vakada: eksen ve kesit ortalamasında basınç sıçramasının orta noktası (p = (p_önce + p_sonra)/2 kesişimi, doğrusal ara değer); integral/ayrık büyüklük olarak — şok içi noktasal Richardson YOK",
+   "bant": "|x_s,3B − x_s,2B| ≤ max(GCI_2B, GCI_3B) + 1 eksenel hücre (eşleşen çözünürlük farkı)",
+   "vakalar_notu": "DK C1 ve C3 tam süpersonik çıkışlı (şoksuz) → 1d uygulanmaz; şoklu vaka (DK C2 tipi ıraksak normal şok ya da C7 deniz seviyesi aşırı genleşme şoku) kilitte seçilir",
+   "durum": "taslak",
+   "kaynak": ["B2v4 §2.3.1 (şok içi noktasal Richardson YOK)", "B3v5 S32a-4 kalem 4"]
+  }
+ },
+ "bant_kurali": {
+  "metin": "bant = max(GCI_2B, GCI_3B) + eşleşen çözünürlük farkı; 'bit yakınlığı' YOK (2B ⟷ 3B farklı ağ, farklı toplama sırası)",
+  "gci_tek_tanim": "hrma/utils/gci.py (gci, p_isaretli, ucu_gecerli) — G-1 (S31b-7) sonrası iki GCI (Fs 1,25 / 3) ve U_IT; C++'a kopya yazılmaz",
+  "gci_seviye": "açısal inceltme N_θ 4/8/16 ve eksenel-radyal 3 seviye; yalnız integral ve ayrık büyüklüklerde",
+  "gecersiz_gci": "salınımlı yakınsama ya da asimptotik oran dışı → GCI 'tanımsız', bant yerine DEĞERLENDİRİLMEDİ (sayı uydurulmaz — DK gci.yontem)",
+  "kaynak": ["B2v4 §5.2 C1", "B3v5 S32a-4", "DK_CFD gci"]
+ },
+ "korunum": {
+  "kutle": {
+   "tanim": "|ṁ_giriş − ṁ_çıkış| / ṁ_giriş (3B sektör, periyodik yüzler dahil)",
+   "esik": {
+    "deger": 1e-08,
+    "birim": "1",
+    "durum": "KAYNAKLI",
+    "kaynak": ["B2v4 §5.2 C1 (CFD B1 Euler bütçesiyle uyumlu; v2'nin 1e-6'sı düzeltildi)"]
+   }
+  },
+  "periyodik": "periyodik yüz çiftlerinde akı eşitliği ve momentum dönüşümü — N3-1/N3-2 kod doğrulamasında (C4'), bu taslakta yalnız atıf"
+ },
+ "zarf": {
+  "aciklama": "3B lüle alanının (1a) boyanabileceği girdi aralığı; dışında amber 'doğrulama zarfı dışı' (B2v4 §2.3.5). Aralık, 3B ⟷ 2B kıyasının yapıldığı vakalar ile DLR-TIC'in birleşimidir (B2v4 §2.3.2 (1a)).",
+  "vakalar": {
+   "DK_C1": {
+    "gamma": {"deger": 1.2, "birim": "1", "durum": "KAYNAKLI", "kaynak": ["DK_CFD vakalar.C1.kurgu"]},
+    "epsilon": {"deger": 2.56, "birim": "1", "durum": "KAYNAKLI", "kaynak": ["DK_CFD vakalar.C1.kurgu"]},
+    "npr": {"deger": 2000.0, "birim": "1", "durum": "TURETILMIS", "kaynak": ["DK C1 P0 4 MPa / Pb 2 kPa"]}
+   },
+   "DK_C3": {
+    "gamma": {"deger": 1.345, "birim": "1", "durum": "KAYNAKLI", "kaynak": ["DK_CFD vakalar.C3.kurgu"]},
+    "epsilon": {"deger": 2.68, "birim": "1", "durum": "KAYNAKLI", "kaynak": ["DK_CFD vakalar.C3.kurgu", "data/validation/nozzle_back_massier_gier_1964.json inputs.geometry.expansion_area_ratio"]},
+    "npr": {"deger": null, "birim": "1", "durum": "KAYNAK_VERMIYOR", "kaynak": ["DK C3: Pb = None (süpersonik çıkış; Euler p/p_t P0'dan bağımsız)"]}
+   },
+   "DK_C7": {
+    "gamma": {"deger": null, "birim": "1", "durum": "OLCULMEDI", "kaynak": ["DK C7: motor.gamma koşum anında motor sonucundan (sabit değil)"]},
+    "epsilon": {"deger": null, "birim": "1", "durum": "OLCULMEDI", "kaynak": ["DK C7: kontur motor sonucundan"]},
+    "npr": {"deger": null, "birim": "1", "durum": "OLCULMEDI", "kaynak": ["DK C7: P0 motor.chamber_pressure / P_ambient 1,013 bar"]}
+   },
+   "DLR_TIC": {
+    "gamma": {"deger": null, "birim": "1", "durum": "KAYNAK_VERMIYOR", "kaynak": ["dlr_tic_2007.json vaka.gamma (N₂; HRMA gaz modülünden)"]},
+    "epsilon": {"deger": 14.0175, "birim": "1", "durum": "TURETILMIS", "kaynak": ["dlr_tic_2007.json geometri.alan_orani"]},
+    "npr": {"deger": 25.25, "birim": "1", "durum": "KAYNAKLI", "kaynak": ["dlr_tic_2007.json vaka.npr"]}
+   }
+  },
+  "kural": "Kilit, eksen başına [min, max] aralığını bu vakaların KAYNAKLI/TURETILMIS değerlerinden kurar; OLCULMEDI değerler kilitten önce C-2b koşum girdisinden doldurulur (koşum öncesi bilinir; sonuç değildir). γ ekseninde 1,2-1,4 dışı amber."
+ },
+ "yasaklar": [
+  "Kilitlenmiş olcut_cfd3d.json'a koşumdan sonra ekleme ya da bant gevşetme.",
+  "2B ⟷ 3B için bit/makine hassasiyeti yakınlığı iddiası (farklı ağ ve toplama sırası).",
+  "Şok içinde noktasal Richardson/GCI.",
+  "Eksenel kuvvet ya da itki vekiliyle 3B ağ bağımsızlığını yan yük ya da duvar basıncı için kanıt saymak (A-13 ruhu).",
+  "2B kendi DK kilidini tutmazken 3B kıyası 'geçti' saymak."
+ ],
+ "acik_kalemler": [
+  "DK C1/C7 duvar p istasyon listesi (z/L) — C-2b kilidinde sabitlenir.",
+  "1d için şoklu vaka seçimi — C-2b kilidinde.",
+  "G-1 (S31b-7) sonrası GCI iki Fs ve U_IT alan adları — kilit G-1'in son API'siyle yazılır."
+ ]
+}

@@ -60,6 +60,7 @@ Sayısal çözüm: açık çevrimde ṁ_bleed sabit-nokta iterasyonu, kapalı
 ``not_modelled`` listesine etiket ekler — sahte sayı döndürmez.
 """
 
+import math
 from dataclasses import dataclass, field, asdict
 from typing import Dict, List, Optional
 
@@ -488,6 +489,55 @@ def _turbine_specific_work(gas: Dict, tit_K: float, pr: float,
     return eta_turbine * gas['cp_J_kgK'] * tit_K * (1.0 - pr ** (-x))
 
 
+#: SAYI/K2 (karar 22 Ara 2026) — oksitleyicice zengin türbinin iş künyesi.
+OX_RICH_REAL_GAS_BASIS = (
+    'turbine work = perfect-gas isentropic work x real_gas_work_factor. The '
+    'factor is the isentropic enthalpy drop of pure oxygen at the turbine '
+    'inlet state and pressure ratio divided by the drop of dilute oxygen at '
+    'the same temperature and pressure ratio (CoolProp, Schmidt & Wagner '
+    '1985). The drive gas of a LOX/hydrocarbon ox-rich preburner is ~93 % '
+    'oxygen by mass at O/F 50; the deviation of the CO2 and H2O share is '
+    'neglected. Checked against Sutton & Biblarz 9th ed. Table 11-3: oxidizer '
+    'pump discharge pressure RD-170 +22.2 % -> -0.2 %, RD-120 +15.3 % -> '
+    '+7.4 %; RD-120 turbine pressure ratio +3.0 % -> -4.0 %')
+OX_RICH_REAL_GAS_MISSING_BASIS = (
+    'NOT applied: the oxygen property library could not evaluate this turbine '
+    'state, so the perfect-gas work is used; at 250-550 bar it is too low and '
+    'the pump discharge pressures come out too high')
+
+
+def ox_rich_real_gas_factor(tit_K: float, p_in_bar: float,
+                            pr: float) -> Optional[float]:
+    """Oksitleyicice zengin türbinde gerçek gaz iş oranı (boyutsuz) | None.
+
+    LOX/RP-1 ön yakıcı gazı O/F ≈ 50'de kütlece ~%93 O2'dir; RD-170'te 772 K
+    ve 509 bar'dadır (Sutton & Biblarz 9. baskı Tablo 11-3), orada Z = 1,16.
+    Mükemmel gaz izentropik işi düşük kalır. Oran = saf O2'nin bu durumdaki
+    izentropik entalpi düşümü / aynı T ve PR'de seyreltik (p_çıkış = 1 bar)
+    düşümü (CoolProp; Schmidt & Wagner 1985). ``None``: özellik kütüphanesi
+    bu durumu çözemedi (çağıran bunu adıyla yayımlar, 1 varsayıp susmaz).
+    """
+    try:
+        dh, _ = _turbine_work_real_gas('Oxygen', tit_K,
+                                       p_in_bar * PA_PER_BAR, pr, 1.0)
+        dh0, _ = _turbine_work_real_gas('Oxygen', tit_K,
+                                        pr * PA_PER_BAR, pr, 1.0)
+    except (ImportError, ValueError):
+        return None
+    oran = dh / dh0 if dh0 > 0.0 else float('nan')
+    return float(oran) if math.isfinite(oran) and oran > 0.0 else None
+
+
+def _ox_rich_record(tit_K, p_in_bar, pr):
+    """Oksitleyicice zengin türbinin yayımlanan gerçek gaz kaydı."""
+    oran = ox_rich_real_gas_factor(tit_K, p_in_bar, pr)
+    if oran is None:
+        return {'status': 'not_evaluated', 'real_gas_work_factor': None,
+                'basis': OX_RICH_REAL_GAS_MISSING_BASIS}
+    return {'status': 'ok', 'real_gas_work_factor': oran,
+            'basis': OX_RICH_REAL_GAS_BASIS}
+
+
 def _turbine_exit_temp(gas: Dict, tit_K: float, pr: float,
                        eta_turbine: float) -> float:
     gamma = gas['gamma']
@@ -789,6 +839,13 @@ def _pump_feasibility_gate(sol: 'CycleSolution') -> 'CycleSolution':
     return sol
 
 
+def _warn_real_gas_missing(sol, kayit):
+    """Gerçek gaz oranı hesaplanamadıysa bunu uyarıyla söyler."""
+    if kayit['status'] != 'ok':
+        sol.warnings.append(_w('warn.cycle.ox_rich_real_gas_missing',
+                               'warning'))
+
+
 def _turbine_dict(mdot, tit, p_in_bar, pr, gas, eta, dh, power_w,
                   exit_temp_K=None):
     """Türbin raporu. ``exit_temp_K`` verilirse mükemmel-gaz bağıntısı yerine
@@ -1072,15 +1129,30 @@ def solve_cycle(cycle_type: str,
                 'mdot_ox_kg_s': m_ox_b, 'mdot_fuel_kg_s': m_f_b,
                 'mdot_total_kg_s': mdot_bleed, 'gas': gas}]
         mdot_main = mdot_total - mdot_bleed
+        # v3.1.0 MODEL KALEMLERİ 2 — TAP-OFF ENJEKTÖR DEBİSİ. Türbin gazı
+        # ana ODADAN alınır (NASA SP-8107 Şek. 10, "thrust-chamber-tapoff";
+        # SP-125 s. 136): o gaz önce enjektörden geçer, sonra odadan çekilir.
+        # Enjektör akışları bu yüzden pompalanan TOPLAM debidir; boğaza kalan
+        # debi türbin payı kadar azdır. Eskiden akışlar ana debiyle
+        # yazılıyordu ve pompa çıkışı ⟷ enjektör dengesi tam türbin debisi
+        # kadar (%1-3) açık kalıyordu. Gaz jeneratörü kendi odasından
+        # beslenir: onun debisi ana enjektörden geçmez (değişmedi).
+        mdot_injector = mdot_main if cycle_type == 'gas_generator' \
+            else mdot_total
+        m_ox_inj, m_f_inj = _flow_split(mdot_injector, mr)
         sol.main_chamber = {
             'mdot_kg_s': mdot_main, 'mr': mr,
             'inlet_streams': [
-                {'label': 'liquid oxidizer',
-                 'mdot_kg_s': _flow_split(mdot_main, mr)[0],
+                {'label': 'liquid oxidizer', 'mdot_kg_s': m_ox_inj,
                  'pressure_bar': pc_bar + inj_dp_liq, 'phase': 'liquid'},
-                {'label': 'liquid fuel',
-                 'mdot_kg_s': _flow_split(mdot_main, mr)[1],
+                {'label': 'liquid fuel', 'mdot_kg_s': m_f_inj,
                  'pressure_bar': pc_bar + inj_dp_liq, 'phase': 'liquid'}]}
+        if cycle_type == 'tap_off':
+            sol.main_chamber['tap_off_mdot_kg_s'] = mdot_bleed
+            sol.main_chamber['flow_basis'] = (
+                'mdot_kg_s is the THROAT flow: injected flow (sum of '
+                'inlet_streams = pumped total) minus the hot gas tapped '
+                'from the chamber for the turbine (tap_off_mdot_kg_s)')
 
         # Açık çevrim Isp kaybı: düşük Isp'li egzozla karışım ortalaması.
         t_exit = _turbine_exit_temp(gas, tit, pr, eta_turbine)
@@ -1233,6 +1305,9 @@ def solve_cycle(cycle_type: str,
                     }
                 p_avail = mdot_turb * _turbine_specific_work(gas, tit, pr,
                                                              eta_turbine)
+                if preburner_mode == 'ox_rich':
+                    p_avail *= (ox_rich_real_gas_factor(tit, p_pb, pr)
+                                or 1.0)
                 return (p_avail, p_op + p_fp, p_op, p_fp, d_ox_report,
                         d_fuel_report, p_pb)
 
@@ -1282,7 +1357,7 @@ def solve_cycle(cycle_type: str,
 
         gas = pb['gas']
         mr_pb = pb['mr']
-        dh = _turbine_specific_work(gas, tit, pr_root, eta_turbine)
+        dh = detail['p_avail'] / mdot_turb
         sol.pump_discharge_ox_bar = detail['d_ox']
         sol.pump_discharge_fuel_bar = detail['d_fuel']
         sol.pump_power_ox_W = detail['p_op']
@@ -1303,6 +1378,10 @@ def solve_cycle(cycle_type: str,
                              if preburner_mode == 'ox_rich' else None))]
         turbine = _turbine_dict(mdot_turb, tit, detail['p_pb'], pr_root, gas,
                                 eta_turbine, dh, detail['p_avail'])
+        if preburner_mode == 'ox_rich':
+            turbine['real_gas'] = _ox_rich_record(tit, detail['p_pb'],
+                                                  pr_root)
+            _warn_real_gas_missing(sol, turbine['real_gas'])
         sol.shafts = [_shaft_dict('main', pumps, turbine, detail['p_req'],
                                   detail['p_avail'])]
         sol.power_residual_rel = sol.shafts[0]['power_residual_rel']
@@ -1410,7 +1489,7 @@ def solve_cycle(cycle_type: str,
 
             def solve_shaft(gas, tit, mdot_turb, pump_mdot, rho, eta_pump,
                             inlet_bar, extra_dp_bar, cross_mdot=0.0,
-                            cross_feed_bar=0.0):
+                            cross_feed_bar=0.0, ox_rich=False):
                 """Tek milin PR kökü: türbin gücü = pompa gücü.
 
                 ``cross_mdot`` / ``cross_feed_bar`` (F103, 2026-07-25): bu
@@ -1439,6 +1518,9 @@ def solve_cycle(cycle_type: str,
                                             rho, eta_pump)
                     p_avail = mdot_turb * _turbine_specific_work(
                         gas, tit, pr, eta_turbine)
+                    if ox_rich:
+                        p_avail *= (ox_rich_real_gas_factor(tit, p_pb, pr)
+                                    or 1.0)
                     return (p_avail, p_pump + p_boost, disch, p_pb, p_boost)
 
                 def resid(pr):
@@ -1478,7 +1560,7 @@ def solve_cycle(cycle_type: str,
                                  m_ox_total, rho_ox, eta_pump_ox,
                                  pump_inlet_ox_bar, line_dp_ox_bar,
                                  cross_mdot=fpb_ox,
-                                 cross_feed_bar=fpb_feed_bar)
+                                 cross_feed_bar=fpb_feed_bar, ox_rich=True)
             if res_f['pr'] is None or res_ox['pr'] is None:
                 bad = res_f if res_f['pr'] is None else res_ox
                 # Dilsiz kod: metni frontend kurar (TF ile çevrilir).
@@ -1513,8 +1595,7 @@ def solve_cycle(cycle_type: str,
         res_f, res_ox = shaft_results['fuel'], shaft_results['ox']
         gas_f, gas_o = pb_f['gas'], pb_ox['gas']
         dh_f = _turbine_specific_work(gas_f, tit_f, res_f['pr'], eta_turbine)
-        dh_o = _turbine_specific_work(gas_o, tit_ox, res_ox['pr'],
-                                      eta_turbine)
+        dh_o = res_ox['p_avail'] / mdot_turb_ox
         sol.pump_discharge_fuel_bar = res_f['discharge_bar']
         sol.pump_discharge_ox_bar = res_ox['discharge_bar']
         sol.pump_power_fuel_W = res_f['p_pump']
@@ -1538,6 +1619,8 @@ def solve_cycle(cycle_type: str,
                 'warn.cycle.ffsc_cross_feed_boost', 'info',
                 boost_fuel_mw=round(res_f.get('p_boost', 0.0) / 1e6, 4),
                 boost_ox_mw=round(res_ox.get('p_boost', 0.0) / 1e6, 4)))
+        kayit_o = _ox_rich_record(tit_ox, res_ox['p_pb'], res_ox['pr'])
+        _warn_real_gas_missing(sol, kayit_o)
         fuel_shaft = _shaft_dict(
             'fuel',
             [_pump_dict('fuel', m_fuel_total, pump_inlet_fuel_bar,
@@ -1551,9 +1634,9 @@ def solve_cycle(cycle_type: str,
             [_pump_dict('oxidizer', m_ox_total, pump_inlet_ox_bar,
                         res_ox['discharge_bar'], res_ox['p_pump'],
                         eta_pump_ox, note=note_ox)],
-            _turbine_dict(mdot_turb_ox, tit_ox, res_ox['p_pb'],
-                          res_ox['pr'], gas_o, eta_turbine, dh_o,
-                          res_ox['p_avail']),
+            dict(_turbine_dict(mdot_turb_ox, tit_ox, res_ox['p_pb'],
+                               res_ox['pr'], gas_o, eta_turbine, dh_o,
+                               res_ox['p_avail']), real_gas=kayit_o),
             res_ox['p_pump'], res_ox['p_avail'])
         sol.shafts = [fuel_shaft, ox_shaft]
         sol.power_residual_rel = max(fuel_shaft['power_residual_rel'],

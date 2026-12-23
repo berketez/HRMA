@@ -41,7 +41,16 @@ H = {'Host': '127.0.0.1:8080'}
 #: O/F 2,0, Pc 50 bar. Bedel: Isp_vak 309,2 → 301,1 s.
 GECERLI_NOKTA = {'chamber_material': 'cucrzr', 'chamber_wall_thickness': 1.0,
                  'mixture_ratio': 2.0, 'chamber_pressure': 50,
-                 'feed_pressure': 75}
+                 'feed_pressure': 75,
+                 # Dış kabuğu HRMA boyutlandırır (örnek dosya kalınlık girse
+                 # de bu sınıfın sorusu varsayılan boyutlandırmadır).
+                 'closeout_thickness': ''}
+#: SAYI/B27 (23 Ara 2026): boş kabukta HRMA astarın hedefini de tutan 3,0 mm'yi
+#: seçer (2,55 ≥ 2,5). Marş çizilen nozulda koşunca 1,0 mm astarda birikimin
+#: döküldüğü yer 1355 K'e çıkar ve CuCrZr'nin 1349 K erimesini aşar; bütün
+#: hükümleri tutan en yakın nokta 0,8 mm astar + 3,5 mm kabuktur (paket örneği).
+HEDEFI_TUTAN_NOKTA = dict(GECERLI_NOKTA, chamber_wall_thickness=0.8,
+                          closeout_thickness=3.5)
 
 
 def _ornek_alanlari():
@@ -119,7 +128,14 @@ class TestIkiKatman:
         h = cs['channel_depth_mm']
         assert h == pytest.approx(
             gecerli['cooling_system']['channel_height_mm'], rel=1e-12)
-        yigin = astar['thickness_mm'] + h + kabuk['thickness_mm']
+        # SAYI/K13: kabuk yerel yarıçapla iner (taban 2 mm); çizilen hazne
+        # cidarı haznenin kendi kesitindedir. Elle: t_max · r_iç / r_iç,max.
+        r_ic = gecerli['chamber_diameter_mm'] / 2.0 + 1.0 + h
+        t_hazne = max(2.0, kabuk['thickness_mm'] * r_ic
+                      / kabuk['inner_radius_mm'])
+        assert kabuk['chamber_thickness_mm'] == pytest.approx(t_hazne,
+                                                              rel=1e-9)
+        yigin = astar['thickness_mm'] + h + t_hazne
         assert cs['wall_stack_thickness_mm'] == pytest.approx(yigin, rel=1e-12)
         # CAD'in çizdiği alan yığındır (tek katı gövde).
         assert cs['wall_thickness'] == pytest.approx(yigin, rel=1e-12)
@@ -148,8 +164,12 @@ class TestIkiKatman:
         assert st['bending_stress_MPa'] == pytest.approx(sig_b / 1e6, rel=1e-9)
         assert st['thermal_stress_MPa'] == pytest.approx(sig_th / 1e6, rel=1e-9)
         assert st['shear_stress_MPa'] == pytest.approx(tau / 1e6, rel=1e-9)
-        sig_eq = ((sig_b + sig_th) ** 2 + 3.0 * tau * tau) ** 0.5
-        assert st['stress_MPa'] == pytest.approx(sig_eq / 1e6, rel=1e-9)
+        # SAYI/K11: şerit + kalınlık boyunca ısıl toplamı artık hüküm değil,
+        # karşılaştırma kaydıdır (``strip_model``); hüküm zar + eğilmedir ve
+        # elle hesabı tests/test_v310_sayi_sivi_k11.py'dedir (113,78 MPa).
+        from tests.test_v310_sayi_sivi_k11 import _elle
+        assert astar['strip_model']['stress_MPa'] < st['stress_MPa']
+        assert st['stress_MPa'] == pytest.approx(_elle(gecerli), rel=1e-3)
         assert st['safety_factor'] == pytest.approx(
             st['yield_at_mean_temperature_MPa'] / st['stress_MPa'], rel=1e-9)
         # Akma astarın ORTALAMA sıcaklığında.
@@ -213,8 +233,14 @@ class TestGecerliOrnekNoktasi:
 
     def test_gecerli_nokta_kritik_yok_kapi_acik_uc_disa_aktarim(
             self, client, gecerli):
-        assert _kritik(gecerli) == []
-        md = _md(gecerli)
+        # B27: 1,0 mm astarda tek kritik, birikimin döküldüğü yerdir (uyarı,
+        # imalat kapısını kapatmaz); 0,8 mm astar + 3,5 mm kabukla kalmaz.
+        assert _kritik(gecerli) == [
+            'warn.liquid.deposit_spall_above_melting']
+        assert _kapi(_md(gecerli)) == []
+        tutan = _govde(client, HEDEFI_TUTAN_NOKTA)
+        assert _kritik(tutan) == []
+        md = _md(tutan)
         assert _kapi(md) == []
         assert self._uc_uclari(client, md) == {'step': 200, 'stl': 200,
                                                'dxf': 200}
@@ -233,7 +259,18 @@ class TestGecerliOrnekNoktasi:
         burada yazılmaz.
         """
         b = _govde(client)
+        # SAYI/B27: örnek 0,8 mm astar + 3,5 mm dış kabuk; astarın basınca
+        # dayanımı 2,60 ≥ 2,5 ve dökülmüş birikim altındaki cidar 1343 K <
+        # 1349 K.
         assert _kritik(b) == [], _kritik(b)
+        astar = b['structural_analysis']['chamber_structure'][
+            'wall_layers'][0]
+        assert astar['verdict'] == 'pass'
+        assert astar['safety_factor'] == pytest.approx(2.602, rel=5e-3)
+        bant = b['thermal_protection']['station_march']['carbon_deposit'][
+            'band']['conservative']
+        assert bant['peak_wall_hot_K'] == pytest.approx(1342.8, abs=0.5)
+        assert bant['peak_wall_hot_K'] < 1349.0
         md = _md(b)
         assert _kapi(md) == []
         assert self._uc_uclari(client, md) == {'step': 200, 'stl': 200,

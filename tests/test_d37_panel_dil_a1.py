@@ -821,18 +821,11 @@ def beyan_cumleleri(istemci=None):
     with contextlib.redirect_stdout(io.StringIO()):
         import plotly.graph_objects as go  # noqa: F401
         from plotly.subplots import make_subplots
-        from hrma.export.cad_visualization import (DetailedCADGenerator,
-                                                   MotorCADDesigner)
+        from hrma.export.cad_visualization import MotorCADDesigner
         from hrma.engines.liquid_rocket_engine import (
             BURN_TIME_NOT_SUPPLIED_REASON as SIVI_GEREKCE)
         from hrma.engines.combustion_analysis import CombustionAnalyzer
-    G = DetailedCADGenerator
-    out = {
-        'cad_sivi': G._not_drawn_block(G.LIQUID_NOT_DRAWN_PARTS,
-                                       G.LIQUID_NOT_DRAWN_REASON)['declaration'],
-        'cad_kati': G._not_drawn_block(G.SOLID_NOT_DRAWN_PARTS,
-                                       G.SOLID_NOT_DRAWN_REASON)['declaration'],
-    }
+    out = {}
     for ad, md in (('perf_suresiz', {'thrust': 1000.0}),
                    ('perf_itkisiz', {'burn_time': 5.0})):
         fig = make_subplots(rows=1, cols=1)
@@ -910,7 +903,6 @@ class TestK5BeyanCumleleri:
     def test_uretici_cumleleri_var(self, beyan):
         for ad, c in beyan.items():
             assert isinstance(c, str) and len(c) > 30, (ad, c)
-        assert beyan['cad_sivi'].startswith('Parts not drawn: ')
         assert beyan['perf_itkisiz'].startswith('Performance chart not drawn: thrust')
 
     @node_gerek
@@ -918,12 +910,7 @@ class TestK5BeyanCumleleri:
         """Denetçi 3. tur Ş2: yedi cümlenin HER BİRİ bekçinin kendi tam cümle
         tablosuna BİREBİR eşit (K5 b/c: ``K5_TR_TAM``; K5 a: ``cad_beklenen_tr``).
         Kara liste yalnız ek kemer."""
-        with contextlib.redirect_stdout(io.StringIO()):
-            from hrma.export.cad_visualization import DetailedCADGenerator as G
-        beklenen = {
-            'cad_sivi': cad_beklenen_tr(G.LIQUID_NOT_DRAWN_PARTS, G.LIQUID_NOT_DRAWN_REASON),
-            'cad_kati': cad_beklenen_tr(G.SOLID_NOT_DRAWN_PARTS, G.SOLID_NOT_DRAWN_REASON),
-        }
+        beklenen = {}
         for ad, (en, tr) in K5_TR_TAM.items():
             assert beyan[ad] == en, ('üretici K5 cümlesi bekçinin tablosundakinden '
                                      'farklı', ad, beyan[ad])
@@ -945,43 +932,8 @@ class TestK5BeyanCumleleri:
                 assert ing not in tr, (ing, tr)
             assert re.search('[çğıİöşü]', tr), tr
 
-    @node_gerek
-    def test_cad_beyani_parca_adlari_ve_neden(self, beyan, tmp_path):
-        r = _tr_en(chart=[beyan['cad_sivi'], beyan['cad_kati']], tmpdir=tmp_path, ad='cad')
-        sivi, kati = r['tr']['chart']
-        assert sivi.startswith('Çizilmeyen parçalar: enjektör kafası, ') and sivi.endswith(')'), sivi
-        assert kati.startswith('Çizilmeyen parçalar: yakıt bloğu deseni, '), kati
 
-    @node_gerek
-    def test_cad_alt_grafik_basliklari_TR(self, tmp_path):
-        """Beyanla aynı figürün alt grafik başlıkları — ÜRETİCİDEN (gerçek
-        DetailedCADGenerator figürü, sıvı + katı)."""
-        with contextlib.redirect_stdout(io.StringIO()):
-            from hrma.export.cad_visualization import DetailedCADGenerator
-        g = DetailedCADGenerator()
-        # mm girdili gövde (tests/test_d16_kati_a1.py IYI ölçüleri)
-        govde = dict(chamber_diameter=100.0, chamber_length=500.0,
-                     throat_diameter=25.0, exit_diameter=60.0, nozzle_length=150.0)
-        basliklar = []
-        for ureten in (g.generate_liquid_motor_cad, g.generate_solid_motor_cad):
-            fig = json.loads(_sessiz(ureten, dict(govde))['plot_json'])
-            basliklar += [a['text'] for a in fig['layout'].get('annotations') or []
-                          if a.get('name') != 'not_drawn_declaration']
-        assert 'External View' in basliklar and 'Grain Cross-Section' in basliklar, basliklar
-        r = _tr_en(chart=basliklar, tmpdir=tmp_path, ad='cadbas')
-        assert r['en']['chart'] == basliklar
-        tr = dict(zip(basliklar, r['tr']['chart']))
-        assert tr['External View'] == 'Dış Görünüm' and tr['Grain Cross-Section'] == 'Yakıt Bloğu Kesiti'
-        assert tr['Cross-Section View'] == 'Kesit Görünümü'
 
-    @node_gerek
-    def test_cad_beyani_bilinmeyen_parca_AYNEN(self, beyan, tmp_path):
-        """Fail-closed: tanınmayan parça adı ya da neden → cümle İngilizce AYNEN
-        (yarı Türkçe cümle üretilmez)."""
-        bozuk = [beyan['cad_sivi'].replace('sensors', 'warp coils'),
-                 beyan['cad_kati'].replace('is not modelled', 'is on holiday')]
-        r = _tr_en(chart=bozuk, server=bozuk, tmpdir=tmp_path, ad='cadb')
-        assert r['tr']['chart'] == bozuk and r['tr']['server'] == bozuk
 
     @node_gerek
     def test_guvenlik_paneli_cip_ipucu_TR(self, istemci, beyan, tmp_path):
@@ -1007,28 +959,6 @@ class TestK5BeyanCumleleri:
         assert beyan['guvenlik_sure'] not in out['tr']
         assert out['tr'].count(tr_cumle) >= 1, 'TR panelde çevrilmiş gerekçe yok'
 
-    @node_gerek
-    def test_cad_beyani_tam_cumle(self, tmp_path):
-        """Denetçi Ş2: TR cümle, üreticinin demetlerinden (LIQUID/SOLID_
-        NOT_DRAWN_PARTS + *_REASON) bekçinin kendi TR tablosuyla kurulan
-        beklenen cümleye BİREBİR eşit; demetlerdeki hiçbir İngilizce parça
-        adı ya da neden TR çıktıda kalmaz (ortadaki/sondaki parça dahil)."""
-        with contextlib.redirect_stdout(io.StringIO()):
-            from hrma.export.cad_visualization import DetailedCADGenerator as G
-        vakalar = ((G.LIQUID_NOT_DRAWN_PARTS, G.LIQUID_NOT_DRAWN_REASON),
-                   (G.SOLID_NOT_DRAWN_PARTS, G.SOLID_NOT_DRAWN_REASON))
-        en, beklenen = [], []
-        for parcalar, neden in vakalar:
-            en.append(G._not_drawn_block(parcalar, neden)['declaration'])
-            beklenen.append(cad_beklenen_tr(parcalar, neden))
-        r = _tr_en(chart=en, server=en, tmpdir=tmp_path, ad='cadtam')
-        assert r['en']['chart'] == en and r['en']['server'] == en
-        assert r['tr']['chart'] == beklenen, (r['tr']['chart'], beklenen)
-        assert r['tr']['server'] == beklenen, (r['tr']['server'], beklenen)
-        for (parcalar, neden), tr in zip(vakalar, r['tr']['chart']):
-            for _anahtar, etiket in parcalar:
-                assert etiket not in tr, (etiket, tr)
-            assert neden not in tr, (neden, tr)
 
     @node_gerek
     def test_g2_ipucu_ve_not_TR(self, tmp_path):

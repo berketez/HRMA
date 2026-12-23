@@ -114,6 +114,14 @@ ORNEK_H1 = {
     # BİT-AYNIDIR; değişimin tek kaynağı ortam girdisidir. Çapalar
     # 1,01325 bar'da yeniden ölçüldü; tolerans DEĞİŞMEDİ.
     'atmospheric_pressure': 1.01325,
+    # 3.1.0 (karar K1) — GERİLEME ÇİFTİ AÇIKÇA. Vakaların konusu enjektör
+    # mantığıdır, yakıt gerilemesi değil. Alan gönderilmeyince HTPB katalog
+    # çifti kullanılıyordu; o çift 0,132·G^0,555 -> 0,417·G^0,347 olunca kısalan
+    # kamara gerçekleşen L*'ı ve debiyi binde birkaç oynattı ve 8 düğüm
+    # (kenara 0,00002 mm kalan H22 dâhil) kırmızıya döndü. Vakaların kurulduğu
+    # çift artık girdidir: çapalar ve toleranslar DEĞİŞMEDİ. Yeni katalog
+    # çiftinin aynı motorda verdiği sayı: test_f10_yeni_htpb_cifti_capasi.
+    'regression_a': 3.68e-5, 'regression_n': 0.555,
 }
 
 #: V301/E2 (Ayberk tur 1) — ÇARPIŞMALI EKRAN BLOĞU ARTIK DEVREYİ TÜKETİR.
@@ -133,7 +141,8 @@ KANON_DISI_DP = {'pressure_drop': H1_DEVRE_DP_BAR,
 
 #: Ornek-H1 kanon planının toplam orifis alanı [m²] (yanıt: 10,5053 mm²;
 #: elle 3·π·2,1115²/4 = 10,5049 mm²). Bant testi bu alanla ürünün KENDİ
-#: planlayıcısını çağırır.
+#: planlayıcısını çağırır. (SAYI 6'dan beri yanıtın alanı 13,7920 mm²; bu sayı
+#: işlev testlerinin GİRDİSİDİR, çapa değildir, değişmedi.)
 H1_ALAN_M2 = 10.505333967843919e-6
 
 #: Bantla ilişkili ESKİ literaller — hiçbiri artık bant anahtar/argümanına
@@ -510,6 +519,78 @@ def h1_plakali():
     return cevap.get_json()
 
 
+# ---------------------------------------------------------------------------
+# SAYI 6 (72964a5a4) — N2O deliğinin BAĞIMSIZ akısı. Ürün işlevi yok; yalnız
+# CoolProp hâl denklemi ve kapalı formül.
+# ---------------------------------------------------------------------------
+#: Boğaz basıncının arandığı düğüm sayısı: ürün tepe basıncını 60 eşit aralıklı
+#: düğümden SEÇER (ara değerlemez). SPI payı bu basınca birinci mertebeden
+#: bağlıdır; sürekli tepeyle (0) çap %0,27 küçük çıkar (KUSUR, yaması:
+#: docs/scofield/raw/OH/V310/sayi-capalari/yamalar/, taslak). Düzelince 0 yapılır.
+N2O_TEPE_DUGUMU = 60
+
+
+def _n2o_deligi_akisi(t1_k, p2_bar, dugum=N2O_TEPE_DUGUMU, bogulma=True):
+    """Doymuş N2O girişinde Cd'siz kütle akısı [kg/m2s], bağımsız.
+
+    p1 = p_doyma olduğundan Dyer kappa = 1: G = (G_spi + G_hem)/2.
+    G_hem = maks_p rho(p,s1)*sqrt(2(h1 - h(p,s1))). ``bogulma=True`` (SAYI 6):
+    SPI payı tepe basıncında; ``False``: 3.0.7 kuralı, SPI arka basınçta.
+    """
+    CP = pytest.importorskip('CoolProp.CoolProp')
+    from scipy.optimize import minimize_scalar
+    al = lambda a, *g: CP.PropsSI(a, *g, 'N2O')  # noqa: E731
+    p1, rho, h1, s1 = (al(a, 'T', t1_k, 'Q', 0) for a in 'PDHS')
+    p2 = p2_bar * 1e5
+
+    def hem(p):
+        return al('D', 'P', p, 'S', s1) * np.sqrt(
+            max(2.0 * (h1 - al('H', 'P', p, 'S', s1)), 0.0))
+    if dugum:
+        p_t = max(np.linspace(p2, 0.999 * p1, dugum), key=hem)
+    else:
+        p_t = minimize_scalar(lambda p: -hem(p), bounds=(p2, 0.999 * p1),
+                              method='bounded', options={'xatol': 1.0}).x
+    assert p_t > p2, 'akış boğulmamış: vaka SAYI 6 kuralını sınamıyor'
+    return 0.5 * (np.sqrt(2.0 * rho * (p1 - (p_t if bogulma else p2)))
+                  + hem(p_t))
+
+
+def _n2o_delik_capi_mm(devre, **k):
+    """Devrenin KENDİ debisi, Cd'si ve delik sayısından bağımsız çap [mm]."""
+    g = _n2o_deligi_akisi(293.15, 20.0, **k)
+    return 1e3 * float(np.sqrt(4.0 * devre['mdot_kg_s'] / (
+        devre['cd'] * g * np.pi * devre['n_orifices'])))
+
+
+def _tapali_plaka(d_plaka, d_tapa, t, n, d_delik, r_halka, dp_bar, nu=0.28):
+    """(sigma [MPa], bağ verimi) — SAYI 2 (6988fedcd) plakasının bağımsızı.
+
+    Çevresi ankastre, ortası serbest (Mr = 0) ince plaka; ortadaki tapa kendi
+    basıncını deliğin kenarına taşır, yani her r'de kesme Q = q*r/2:
+    phi = C1*r/2 + C2/r - q*r^3/(16D). Bağ verimi (p - d')/p; p halkada komşu
+    iki deliğin kirişi, d' arkadan açılan 1,5 katlık havşa çapı.
+    """
+    a, b = d_plaka / 2.0, d_tapa / 2.0
+    c1, c2 = np.linalg.solve(
+        [[a / 2.0, 1.0 / a], [(1 + nu) / 2.0, -(1 - nu) / b ** 2]],
+        [a ** 3 / 16.0, (3 + nu) * b ** 2 / 16.0])
+    r = np.linspace(b, a, 4001)
+    mr = (1 + nu) * c1 / 2 - (1 - nu) * c2 / r ** 2 - (3 + nu) * r ** 2 / 16
+    mt = (1 + nu) * c1 / 2 + (1 - nu) * c2 / r ** 2 - (1 + 3 * nu) * r ** 2 / 16
+    m = max(np.abs(mr).max(), np.abs(mt).max()) * dp_bar * 0.1   # N (mm/mm)
+    kiris = 2.0 * r_halka * np.sin(np.pi / n)
+    bag = (kiris - 1.5 * d_delik) / kiris
+    return float(6.0 * m / t ** 2 / bag), float(bag)
+
+
+def _plaka_kahini(ps, dp_bar):
+    h = ps['hole_pattern']['rings'][0]
+    return _tapali_plaka(ps['plate_diameter_mm'], ps['centre_opening_mm'],
+                         ps['plate_thickness_mm'], h['n'], h['d_mm'],
+                         h['ring_r_mm'], dp_bar)
+
+
 def test_f10_sayi_degismedi_capasi(h1_plakali):
     """Berke önce/sonra tablosu: Ornek-H1 KANON duş başlığı yolunda
     YAYIMLANAN SAYI DEĞİŞMEZ (denetçi Ş1: bu hüküm yalnız kanon yol
@@ -536,11 +617,25 @@ def test_f10_sayi_degismedi_capasi(h1_plakali):
     # 2,1267922684092078 mm (+%0,086), plaka SF 1,193 → 1,191, eğilme
     # 201,176 → 201,442 MPa; ΔP ve η_lig aynı. Açık 1,0 bar eski sayıları
     # bit-aynı verir (k1_olcum.json 'f10_capa').
-    assert idd['orifice_diameter_mm'] == pytest.approx(2.1267922684092078, rel=1e-9)
+    # SAYI 6: 2,1267922684092078 → 2,4194059495171296 mm (alan +%29,4; boğulmuş
+    # akışta SPI payı arka basınçta değil boğulma basıncında). Bağımsız:
+    # 60 düğümlü tepeyle 2,419406 (aynı), sürekli tepeyle 2,412903 (−%0,27).
+    # SAYI 15: tepe basıncı ızgara düğümüne bırakılmaz, 2,419406 → 2,412913 mm;
+    # bağımsız sürekli tepeyle aynı (milyonda 4).
+    assert idd['orifice_diameter_mm'] == pytest.approx(2.4129128514705425, rel=1e-9)
+    devre = h1_plakali['motor']['injector_design_detail']['ox_circuit']
+    assert idd['orifice_diameter_mm'] == pytest.approx(
+        _n2o_delik_capi_mm(devre, dugum=0), rel=2e-5)
+    # 60 düğümlü eski kural bu sınırın dışındadır (bekçi körleşmesin).
+    assert idd['orifice_diameter_mm'] != pytest.approx(
+        _n2o_delik_capi_mm(devre), rel=1e-3)
+    # Aynı debi 3.0.7 kuralıyla eski çapayı verir: fark yalnız SAYI 6'dandır.
+    assert _n2o_delik_capi_mm(devre, dugum=60, bogulma=False) == pytest.approx(
+        2.1267922684092078, rel=1e-6)
     assert idd['injection_pressure_drop_bar'] == pytest.approx(30.52509283127987, rel=1e-7)
     inj = h1_plakali['injector']
     assert (inj['n_holes'], inj['hole_diameter']) == (
-        3, pytest.approx(2.1267922684092078, rel=1e-9))
+        3, pytest.approx(2.4129128514705425, rel=1e-9))   # 2,12679 → ; SAYI 6, 15
     ps = inj['plate_structural']
     # v3.0.1 port kulvarı (20 Eki): plaka çapı = kamara iç çapı 80,68 -> 54,04 mm
     # (grain dış çapı artık son port). Eğilme gerilmesi ~D²/η ile ölçeklenir:
@@ -552,8 +647,23 @@ def test_f10_sayi_degismedi_capasi(h1_plakali):
     # sayılar ORTAM-TEK'in ISA çapası (1,191 / 201,442 MPa), anahtar yolu
     # PLAKA-MARŞ'ın (load_cases.operating); ikisi aynı ΔP_inj hesabıdır.
     _op = ps['load_cases']['operating']
-    assert (_op['safety_factor'], ps['ligament_efficiency']) == (1.191, 0.9231)
-    assert _op['bending_stress_MPa'] == pytest.approx(201.442, abs=1e-3)
+    # SAYI 2 (6988fedcd): plaka eti artık gerçek delik deseninden boyutlanır;
+    # istekteki 3,0 mm ``plate_thickness_source='user'`` olmadan orifis boyudur
+    # ve plaka 3,0 → 8,0 mm seçilir. SF 1,191 → 7,284; bağ verimi 0,9231 →
+    # 0,8872 (havşalı en dar bağ); eğilme 201,442 → 32,950 MPa. Bağımsız:
+    # ankastre, ortası tapalı plaka (_tapali_plaka) → 32,9504 MPa, 0,88717.
+    assert ps['plate_thickness_mm'] == 8.0
+    assert ps['plate_thickness_source'] == 'sized_from_hole_pattern'
+    assert _op['safety_factor'] == pytest.approx(7.286, abs=5e-4)   # SAYI 15: 7,284 →
+    # SAYI 15: 0,8872 → 0,8876; 32,950 → 32,939 MPa (240 / 7,28613)
+    assert ps['ligament_efficiency'] == pytest.approx(0.8876, abs=5e-5)
+    assert _op['bending_stress_MPa'] == pytest.approx(32.939, abs=1.5e-3)
+    sigma, bag = _plaka_kahini(ps, 30.52509283127987)
+    # Ürün gereken eti mikron basamağında YUKARI yuvarlar ve gerilmeyi ondan
+    # geri yazar: ürün hep güvenli yanda, fark en çok on binde üç.
+    assert sigma <= _op['bending_stress_MPa'] <= sigma * (1 + 3e-4)
+    assert ps['ligament_efficiency'] == pytest.approx(bag, rel=1e-9)
+    assert _op['safety_factor'] == pytest.approx(240.0 / sigma, rel=3e-4)
     assert ps['safety_factor'] == min(
         k['safety_factor'] for k in ps['load_cases'].values())
 
@@ -658,6 +768,44 @@ def _cift_capi_mm(alan_mm2: float, cift: int) -> float:
     return 2.0 * float(np.sqrt(alan_mm2 / (2.0 * cift * np.pi)))
 
 
+def test_f10_yeni_htpb_cifti_capasi():
+    """3.1.0 (karar K1): Ornek-H1 katalog çiftiyle (0,417·G^0,347).
+
+    Enjektör planı aynı kalır (3 delik); çap, kısalan kamaranın gerçekleşen
+    L*'ı ve kinetik verimi üzerinden binde birkaç oynar. ΔP çifte bağlı
+    değildir. Kamara çapı büyür (54,08 → 62,42 mm). 3.0.7'de 3 mm'lik plakanın
+    çalışma emniyeti 1,191'den 0,904'e düşüyordu; SAYI 2'den beri program eti
+    kendisi seçer (8 → 10 mm) ve emniyet 7,284 → 8,987 olur.
+    """
+    from hrma.app import app
+    yuk = {k: v for k, v in ORNEK_H1.items()
+           if k not in ('regression_a', 'regression_n')}
+    app.config['TESTING'] = True
+    with app.test_client() as ist:
+        j = ist.post('/calculate', json=dict(yuk, plate_thickness=3.0)
+                     ).get_json()
+    idd = j['motor']['injector_design']
+    assert idd['number_of_orifices'] == 3
+    # SAYI 6: 2,127999212131788 → 2,420778950005479 mm; bağımsız 2,420779
+    # (sürekli tepeyle 2,414272). SAYI 15: 2,420779 → 2,414282 mm.
+    assert idd['orifice_diameter_mm'] == pytest.approx(2.4142821671589965,
+                                                       rel=1e-6)
+    devre = j['motor']['injector_design_detail']['ox_circuit']
+    assert idd['orifice_diameter_mm'] == pytest.approx(
+        _n2o_delik_capi_mm(devre, dugum=0), rel=2e-5)
+    assert _n2o_delik_capi_mm(devre, dugum=60, bogulma=False) == pytest.approx(
+        2.127999212131788, rel=1e-6)
+    assert idd['injection_pressure_drop_bar'] == pytest.approx(
+        30.52509283127987, rel=1e-7)
+    # SAYI 2: 0,904 → 8,987 (plaka 3 → 10 mm); bağımsız 240/26,7053 = 8,987.
+    ps = j['injector']['plate_structural']
+    assert ps['plate_thickness_mm'] == 10.0
+    assert ps['load_cases']['operating'][
+        'safety_factor'] == pytest.approx(8.990, abs=5e-4)   # SAYI 15: 8,987 →
+    assert ps['load_cases']['operating']['safety_factor'] == pytest.approx(
+        240.0 / _plaka_kahini(ps, 30.52509283127987)[0], rel=3e-4)
+
+
 @app_yamasi_bekleniyor
 def test_f10_t9_carpismali_cift_secimi_bandin_ust_kenarindan(carpismali):
     """3 kN: çift sayısı, çapı ``ORIFICE_D_BAND_MM[1]``i aşmayan EN KÜÇÜK çift.
@@ -718,7 +866,9 @@ def test_f10_t9_carpismali_tek_cift_istegi_bantta_karsilanir(carpismali):
     # V306/SAYI: tek N₂O doyma kaynağıyla 2,60254 mm (önce 2,6020; Kalem 4).
     # V307/ORTAM-TEK: ortam açıkça 1,01325 bar (ORNEK_H1 notu) → 2,60478 mm
     # (açık 1,0 bar'da 2,60254, bit-aynı; k1_olcum.json 'f10_t9_ep1').
-    assert d == pytest.approx(2.6048, abs=5e-4)
+    # SAYI 6: 2,6048 → 2,9632 mm; bağımsız (2 delik) 2,963155, sürekli tepeyle
+    # 2,955190. Bandın üstünde kalır, hüküm aynıdır. SAYI 15: → 2,9552 mm.
+    assert d == pytest.approx(2.9552, abs=5e-4)
     kodlar = [w.get('code') for w in inj['warnings'] if isinstance(w, dict)]
     assert 'warn.injector.fixed_n_outside_manufacturing_band' in kodlar, (
         'bant dışı tek çift planı sessiz yayımlanıyor: %r' % inj['warnings'])
@@ -1155,21 +1305,16 @@ def test_lean_teoremleri_dosyada_ve_deftere_bagli():
     benim = {e['theorem']: e for e in kayit['entries']
              if e['theorem'].split('.')[-1] in YENI_TEOREMLER}
     assert set(benim) == {f'HRMA.{ad}' for ad in YENI_TEOREMLER}
-    lean_satirlar = metin.splitlines()
+    # Satır numarası ipucudur; bugünkü satır çapadan okunur (formal/check.py).
+    from tests.test_formal_baglar import chk
     for e in benim.values():
         ad = e['theorem'].split('.')[-1]
         assert e['status'] == 'proved'
         assert e['lean_file'] == 'formal/LeanLab/HRMAInjector.lean'
-        assert re.match(rf'theorem {re.escape(ad)}\b',
-                        lean_satirlar[e['lean_line'] - 1]), (ad, e['lean_line'])
+        satir = chk.locate(e)['python_line']
         py_kaynak = _oku(KOK / e['python_file'])
-        py = py_kaynak.splitlines()
-        assert e['anchor'] in py[e['python_line'] - 1], (e['theorem'],
-                                                        e['python_line'])
-        assert (_satirin_islevi(py_kaynak, e['python_line'])
-                == TEOREM_ISLEVI[ad]), (
-            e['theorem'], e['python_line'],
-            _satirin_islevi(py_kaynak, e['python_line']))
+        assert _satirin_islevi(py_kaynak, satir) == TEOREM_ISLEVI[ad], (
+            e['theorem'], satir, _satirin_islevi(py_kaynak, satir))
 
 
 # ===========================================================================
@@ -1348,11 +1493,21 @@ def _devre_kodlari(o, out=None):
     return out
 
 
+#: İtki [N] -> ölçülen çap [mm]; hepsi bandın (0,5 mm) ALTINDA kalmalı.
+#: SAYI 6 delik alanını 1,294 katına çıkarınca eski itkiler (14 / 16 / 18 N,
+#: 0,4392 / 0,4695 / 0,4979 mm) 0,4996 / 0,5341 / 0,5664 mm verdi: 16 ve 18 N
+#: bandın içine girdi, kuralı sınamaz oldu. İtkiler aynı üç çapa çekildi.
+S5_S4_BANT_ALTI = ((10.8, 0.4377),   # 14 N idi (0,4392)
+                   (12.4, 0.4690),   # 16 N idi (0,4695)
+                   (13.9, 0.4965))   # 18 N idi (0,4979)
+
+
 @app_yamasi_bekleniyor
-@pytest.mark.parametrize('itki', (14.0, 16.0, 18.0))
-def test_s5_s4_ayni_yanitta_devre_ve_plaka_ayni_sinif(itki):
-    """Hibrit duş başlığı 14/16/18 N (denetim-4: H16 devre 0,47 mm "yakın",
-    plaka "bant dışı"). Devre sınıfı ile plaka hükmü aynı sınıflandırıcıdan:
+@pytest.mark.parametrize('itki,capa', S5_S4_BANT_ALTI,
+                         ids=[str(v[0]) for v in S5_S4_BANT_ALTI])
+def test_s5_s4_ayni_yanitta_devre_ve_plaka_ayni_sinif(itki, capa):
+    """Hibrit duş başlığı, bandın altında üç nokta (denetim-4: H16 devre
+    0,47 mm "yakın", plaka "bant dışı"; itkiler SAYI 6'yla 10,8/12,4/13,9 N). Devre sınıfı ile plaka hükmü aynı sınıflandırıcıdan:
     çap bandın altında → devre ``orifice_d_below_manufacturing_band`` ve
     plaka "outside the manufacturing band"; "yakın" kodu hiçbir yerde yok."""
     from hrma.app import app
@@ -1364,6 +1519,7 @@ def test_s5_s4_ayni_yanitta_devre_ve_plaka_ayni_sinif(itki):
     assert cevap.status_code == 200, cevap.get_json()
     j = cevap.get_json()
     d = j['injector']['hole_diameter']
+    assert d == pytest.approx(capa, abs=5e-5)
     assert d < alt
     kodlar = set(_devre_kodlari(j['motor']))
     assert kodlar == {'warn.injector.orifice_d_below_manufacturing_band'}, kodlar
@@ -1598,10 +1754,14 @@ S6_YAKINLIK_ARAMA = (
     # V307/ORTAM-TEK (19 Kas): ortam açıkça 1,01325 bar (ORNEK_H1 notu);
     # H20 0,5244 -> 0,5248 (pencerede kaldı), H24 0,5744 -> 0,5749 (dışında
     # kaldı). Açık 1,0 bar eski çapları bit-aynı verir (k1_olcum.json).
-    ('H20', '/calculate', dict(ORNEK_H1, thrust=20.0), _YOL_CALCULATE_OX,
-     1, 0.5248, True),  # port kulvarı 0,5240 -> 0,5243; V306/SAYI tek P_sat -> 0,5244; ORTAM-TEK -> 0,5248
-    ('H24', '/calculate', dict(ORNEK_H1, thrust=24.0), _YOL_CALCULATE_OX,
-     1, 0.5749, False),  # port kulvarı 0,5740 -> 0,5743; V306/SAYI tek P_sat -> 0,5744; ORTAM-TEK -> 0,5749
+    # SAYI 6: 20 N artık 0,5970, 24 N 0,6540 mm verir (ikisi de pencerenin
+    # dışı; H20 kuralı sınamaz olur). İtkiler aynı çapları verecek biçimde
+    # yeniden seçildi: 20 → 15,45 N (0,5248) ve 24 → 18,5 N (0,5742). Düğüm
+    # adları izleme listeleri için korundu.
+    ('H20', '/calculate', dict(ORNEK_H1, thrust=15.45), _YOL_CALCULATE_OX,
+     1, 0.5234, True),  # port kulvarı 0,5240 -> 0,5243; V306/SAYI tek P_sat -> 0,5244; ORTAM-TEK -> 0,5248; SAYI 15 -> 0,5234
+    ('H24', '/calculate', dict(ORNEK_H1, thrust=18.5), _YOL_CALCULATE_OX,
+     1, 0.5727, False),  # port kulvarı 0,5740 -> 0,5743; V306/SAYI tek P_sat -> 0,5744; ORTAM-TEK -> 0,5749; SAYI 6, 18,5 N -> 0,5742; SAYI 15 -> 0,5727
     ('api_0.005', '/api/injector-design', dict(_API_HIBRIT_DUS, mdot_ox=0.005),
      _YOL_API_OX, 1, 0.5198, True),
     ('api_0.00557', '/api/injector-design',
@@ -2019,8 +2179,11 @@ S7_KENAR = (
     # seçildi (ölçüldü: 0,5499800 mm, d_mm 0,54998 — eski çapayla AYNI
     # gösterim, kenara yine 0,00002; ~/HRMA-calisma araması 21,964 / 21,965).
     # Düğüm kimliği (H22) izleme listeleri için korundu.
-    ('H22', '/calculate', dict(ORNEK_H1, thrust=21.964), _YOL_CALCULATE_OX,
-     0.54998),  # port kulvarı 0,5496 -> 0,5499; V306/SAYI tek P_sat -> 0,54998 (pencere içinde, kenara 0,00002); ORTAM-TEK 21,964 N @ 1,01325 bar -> 0,54998
+    # SAYI 6: 21,964 N artık 0,625649 mm verir; kenar 16,968 N ile yeniden
+    # kuruldu (ölçüldü: 0,5499785 mm, gösterim yine 0,54998; 16,969 N'da
+    # 0,5499946).
+    ('H22', '/calculate', dict(ORNEK_H1, thrust=17.059), _YOL_CALCULATE_OX,
+     0.54997),  # port kulvarı 0,5496 -> 0,5499; V306/SAYI tek P_sat -> 0,54998 (pencere içinde, kenara 0,00002); ORTAM-TEK 21,964 N @ 1,01325 bar -> 0,54998; SAYI 15: 17,059 N -> 0,54997
     ('api_0.00557', '/api/injector-design',
      dict(_API_HIBRIT_DUS, mdot_ox=0.00557), _YOL_API_OX, 0.5486),
 )

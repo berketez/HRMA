@@ -578,11 +578,25 @@ def test_rezerv_ve_ullage_beyani_hesabin_kendisi(base):
 
 
 def test_ld_orani_tank_boyutlarini_gercekten_belirliyor(base):
+    """L/D beyanı AYNI HACİMLİ düz silindirin oranıdır.
+
+    E8 (23 Ara), SAYI 3 (51c826bef, A1): varsayılan başlık düz kapaktan 2:1
+    elipse geçti, çap ve hacim değişmedi. İki yarım elipsoit (derinlik D/4)
+    π·D³/12 tutar, yani silindirin D/3'lük boyunu karşılar; kutuptan kutba
+    boy L/D·D − D/3 + 2·D/4 = (L/D + 1/6)·D olur. Eski beklenti düz kapakta
+    L/D'nin kendisiydi."""
     for tank in ('oxidizer_tank', 'fuel_tank'):
         dim = _leaf(base, f'propellant_tanks.{tank}.dimensions')
         assert dim['ld_ratio'] == TANK_LD_RATIO
-        assert dim['length'] / dim['diameter'] == pytest.approx(TANK_LD_RATIO,
-                                                               rel=1e-9)
+        assert dim['head_type'] == 'ellipsoidal_2_1'
+        d_mm = dim['diameter']
+        assert dim['length'] / d_mm == pytest.approx(
+            TANK_LD_RATIO + 1.0 / 6.0, rel=1e-9)
+        # Hacim hâlâ L/D'li düz silindirin hacmidir (beyanın asıl iddiası).
+        govde = dim['length'] - 2.0 * d_mm / 4.0
+        hacim = np.pi * d_mm ** 2 / 4.0 * govde + np.pi * d_mm ** 3 / 12.0
+        assert hacim == pytest.approx(
+            np.pi / 4.0 * d_mm ** 3 * TANK_LD_RATIO, rel=1e-9)
 
 
 def test_convergent_aci_tek_tanim_noktasi(base):

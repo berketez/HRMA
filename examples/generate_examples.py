@@ -373,19 +373,22 @@ def aciklama_kur(motor_type, alanlar):
               "application catalogues (propellants_db, burn_rate_db regime "
               "fits).")
     elif motor_type == 'liquid':
-        # Dış kabuk alanları BOŞ olmalı: metin "HRMA'nın boyutlandırdığı dış
-        # kabuk (varsayılan malzeme)" diyor; doluysa metin yanlış olur.
-        if alanlar.get('closeout_material') or alanlar.get('closeout_thickness'):
-            raise ValueError('sıvı örnek açıklaması dış kabuk alanlarını boş '
-                             'varsayıyor; açıklamayı güncelleyin')
+        # Metin kabuğun kalınlığını yazar, malzemesine "varsayılan" der
+        # (SAYI/K11); malzeme girilir ya da kalınlık boşalırsa yanlış olur.
+        if (alanlar.get('closeout_material')
+                or not alanlar.get('closeout_thickness')):
+            raise ValueError('sıvı örnek açıklaması girilmiş dış kabuk '
+                             'kalınlığı ve varsayılan malzeme bekliyor; '
+                             'açıklamayı güncelleyin')
         tr = (f"Örnek tasarım: {a('oxidizer_type', 'tr')}/{a('fuel_type', 'tr')} "
               f"sıvı motor, {s('thrust', 'tr', 1000.0)} kN itki, "
               f"{s('chamber_pressure', 'tr')} bar oda basıncı, O/F "
               f"{s('mixture_ratio', 'tr')}, {a('engine_cycle', 'tr')}, "
               f"{a('cooling_type', 'tr')}; iki katmanlı cidar: "
               f"{s('chamber_wall_thickness', 'tr')} mm "
-              f"{a('chamber_material', 'tr')} astar + HRMA'nın boyutlandırdığı "
-              "dış kabuk (varsayılan malzeme). Yanma süresi "
+              f"{a('chamber_material', 'tr')} astar + "
+              f"{s('closeout_thickness', 'tr')} mm dış kabuk (varsayılan "
+              "malzeme). Yanma süresi "
               f"{s('max_burn_duration', 'tr')} s bir örnek girdisidir (HRMA "
               "seçimi); itici kütlesi, toplam itki ve tanklar bundan "
               "hesaplanır. Bu cidar için bu O/F ve oda basıncı geçerli "
@@ -398,8 +401,9 @@ def aciklama_kur(motor_type, alanlar):
               f"{s('mixture_ratio', 'en')}, {a('engine_cycle', 'en')}, "
               f"{a('cooling_type', 'en')}; two-layer wall: "
               f"{s('chamber_wall_thickness', 'en')} mm "
-              f"{a('chamber_material', 'en')} liner + a closeout shell sized "
-              "by HRMA (default material). The burn time of "
+              f"{a('chamber_material', 'en')} liner + "
+              f"{s('closeout_thickness', 'en')} mm closeout shell (default "
+              "material). The burn time of "
               f"{s('max_burn_duration', 'en')} s is an example input (HRMA "
               "choice); propellant mass, total impulse and tanks are computed "
               "from it. This O/F and chamber pressure are the valid point for "
@@ -572,12 +576,17 @@ def build_examples(client):
         # türetilir (d_c = d_t·√CR).
         'contraction_ratio': 4,
         'characteristic_length': 1.2,
-        # İki katmanlı cidar (V301/L-KABUK §7): astar CuCrZr 1,0 mm. Dış
-        # kabuk alanları BOŞ: varsayılan malzeme, kalınlığı HRMA boyutlandırır.
+        # İki katmanlı cidar (V301/L-KABUK §7): astar CuCrZr 0,8 mm, dış
+        # kabuğun malzemesi varsayılan, kalınlığı 3,5 mm (SAYI/B27). Soğutma
+        # marşı çizilen nozulda koşunca 1,0 mm astarda, karbon birikiminin
+        # döküldüğü yerdeki cidar 1355 K çıkıyor (CuCrZr 1349 K'de erir);
+        # 0,8 mm'de 1343 K. İnce astarın basınca dayanımı daha kalın kabuk
+        # ister: 3,2 mm ile 2,44, 3,5 mm ile 2,60 (hedef 2,5).
         # Inconel 718 astar bu noktada geçersizdir (1119 K > 977 K izin,
         # ısıl SF 1,04 < 2,5 — KRİTİK).
         'chamber_material': 'cucrzr',
-        'chamber_wall_thickness': 1.0,
+        'chamber_wall_thickness': 0.8,
+        'closeout_thickness': 3.5,
         # Lüle / soğutma (12: deniz seviyesine yakın genişleme)
         'cooling_type': 'regenerative',
         'nozzle_expansion_ratio': 12,

@@ -42,7 +42,9 @@ ORNEK_DOSYASI = {'liquid': 'Example Liquid LOX-RP1 25kN.hrma',
 DUZEN = {'liquid': {'ardisik': {'sira': ['oksitleyici', 'yakit']},
                     'govde_boyu_m': 3.6, 'govde_capi_m': 0.5, 'burun_boyu_m': 0.5},
          'hybrid': {'ardisik': {'sira': ['n2o']},
-                    'govde_boyu_m': 1.94, 'govde_capi_m': 0.218, 'burun_boyu_m': 0.5}}
+                    # 3.1.0 A1 (CV-9): türetilmiş gövdenin yeni ölçüsü; tank
+                    # başlıklarla 35 mm uzadı, cidarı 3 mm imalat etinde.
+                    'govde_boyu_m': 1.97, 'govde_capi_m': 0.219, 'burun_boyu_m': 0.5}}
 
 
 def _oku(yol):
@@ -77,6 +79,19 @@ def izdusum(sonuc, yollar):
             hedef = hedef.setdefault(k, {})
             kaynak = v
     return out
+
+
+class _Defter:
+    """Okuma defteri: motorun dış ZARFI (engine_od_m) için okunanlar ayrı
+    sayfaya yazılır. Zarf gövde çapının alt sınırıdır, çalkantıya girmez;
+    bunu ``test_zarf_calkanti_ciktisina_girmez`` ölçer."""
+
+    def __init__(self):
+        self.calkanti, self.zarf = set(), set()
+        self.etkin = self.calkanti
+
+    def add(self, yol):
+        self.etkin.add(yol)
 
 
 class _KDict(dict):
@@ -123,12 +138,29 @@ class _KDict(dict):
         return copy.deepcopy(dict(super().items()), memo)
 
 
-def okunan_yollar(tur, sonuc, duzen):
-    """Çalkantı yolunun (slosh_tanklari + içindeki normalize) okuduğu yollar."""
+def okuma_defteri(tur, sonuc, duzen):
+    """Çalkantı yolunun (slosh_tanklari + içindeki normalize) okumaları."""
+    from hrma.analysis import flight_vehicle as fv
     from hrma.analysis import slosh_motor_baglanti as k4
-    kayit = set()
-    k4.slosh_tanklari(tur, _KDict(sonuc, (), kayit), arac_duzeni=duzen)
-    return sorted(kayit)
+    defter, asil = _Defter(), fv._envelope_od_m
+
+    def zarf(*a, **k):
+        defter.etkin = defter.zarf
+        try:
+            return asil(*a, **k)
+        finally:
+            defter.etkin = defter.calkanti
+    fv._envelope_od_m = zarf
+    try:
+        k4.slosh_tanklari(tur, _KDict(sonuc, (), defter), arac_duzeni=duzen)
+    finally:
+        fv._envelope_od_m = asil
+    return defter
+
+
+def okunan_yollar(tur, sonuc, duzen):
+    """Zarf dışındaki okumalar, sıralı."""
+    return sorted(okuma_defteri(tur, sonuc, duzen).calkanti)
 
 
 def _kapsaniyor(y, yollar):
@@ -197,6 +229,32 @@ def test_olculen_her_okuma_listede(tur, dosya_kaynagi):
     assert len(okunan) > 40
     eksik = ['.'.join(y) for y in okunan if not _kapsaniyor(y, yollar)]
     assert eksik == [], eksik
+
+
+@pytest.mark.parametrize('tur', SIVI_HIBRIT)
+def test_zarf_calkanti_ciktisina_girmez(tur, dosya_kaynagi, monkeypatch):
+    """3.1.0 SAYI 12 (f0985d92f): motorun dış çapı çizilen soğutma ceketinden
+    gelir ve ceketin alanlarını okur. O okumalar köprü listesine girmez,
+    çünkü zarfı on kat değiştirmek çalkantı çıktısının tek bitini oynatmaz."""
+    from hrma.analysis import flight_vehicle as fv
+    from hrma.analysis import slosh_motor_baglanti as k4
+    ms = dosya_kaynagi[tur]['motor_result']
+    zarf = okuma_defteri(tur, ms, copy.deepcopy(DUZEN[tur])).zarf
+    kok = ('cooling_system',) if tur == 'liquid' else ('motor',
+                                                       'cooling_system')
+    assert kok in zarf                       # ayrılan okuma gerçekten var
+    cikti = lambda: json.dumps(k4.json_ozeti(k4.slosh_tanklari(
+        tur, ms, arac_duzeni=copy.deepcopy(DUZEN[tur]))), sort_keys=True)
+    once, asil = cikti(), fv._envelope_od_m
+    cagri = []
+
+    def on_kat(*a, **k):
+        od, kaynak = asil(*a, **k)
+        cagri.append(od)
+        return 10.0 * od, kaynak
+    monkeypatch.setattr(fv, '_envelope_od_m', on_kat)
+    assert cikti() == once
+    assert cagri and all(c > 0.0 for c in cagri)
 
 
 @pytest.mark.parametrize('tur', SIVI_HIBRIT)
@@ -384,7 +442,7 @@ def test_fs_oturum_kaynagini_proje_ile_ayni_bloga_koyar():
     assert ("applyVehicle(v, 'site.sessionVehicleLoaded', 'Loaded from the last motor calculation.',\n"
             "                         oturumCalkantiKaynagi(doc, v), OTURUM_KAYNAK_YOK);") in govde
     # Blok motor sayfasının ve proje kaynağının bloğuyla aynı alan.
-    assert 'return { motor_type: mt, motor_sonucu: currentMotorResult, arac_duzeni: duzen };' in saha
+    assert '{ motor_type: mt, motor_sonucu: currentMotorResult, arac_duzeni: duzen }' in saha
     # Neden metni tek yardımcıdan; oturumda yeni neden, diğer kaynaklarda eski.
     assert saha.count('= calkantiKaynakYok();') == 2
     assert "currentMotorResultYok = currentMotorResult ? null : (motorSonucuYok || null);" in saha
@@ -395,9 +453,9 @@ def test_yeni_metin_en_tr_ilgili_anahtarin_ardinda():
     assert sozluk.count("'site.sloshSessionNoSource':") == 2
     for dil_basi in ("'site.sloshNoMotorResult': 'Slosh", "'site.sloshNoMotorResult': 'Çalkantı"):
         i = sozluk.index(dil_basi)
-        sonraki = sozluk[sozluk.index('\n', i) + 1:]
-        satir = [s for s in sonraki.splitlines() if s.strip() and not s.strip().startswith('/*')][0]
-        assert satir.strip().startswith("'site.sloshSessionNoSource':"), satir
+        # Aynı dil bloğunda, ardında (aradaki satır sayısı kilitlenmez).
+        j = sozluk.index("'site.sloshSessionNoSource':", i)
+        assert "'site.sloshNoMotorResult'" not in sozluk[i + len(dil_basi):j]
     i = sozluk.index("'site.sloshSessionNoSource': 'Motor")
     tr = sozluk[i:sozluk.index('\n', i)]
     assert 'Uçuş rijit çözülür.' in tr and 'yeniden hesaplayın' in tr

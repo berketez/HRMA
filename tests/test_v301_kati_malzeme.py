@@ -413,8 +413,12 @@ class TestKutleDokumu:
         dok = js['design_summary']['masses']['inert_breakdown']
         parcalar = ('case_kg', 'nozzle_kg', 'insulation_kg', 'liner_kg',
                     'closure_kg', 'igniter_misc_kg')
-        assert sum(dok[p] for p in parcalar) == pytest.approx(
-            js['design_summary']['masses']['dry_mass_kg'], rel=1e-12)
+        # 3.1.0 (B29): flanş, tutucu ve cıvata kendi kalemindedir (joint_kg);
+        # çizilemezse boştur ve toplama girmez.
+        assert dok['source'] == 'drawn_assembly' and dok['joint_kg'] > 0.0
+        assert sum(dok[p] for p in parcalar) + dok['joint_kg'] == \
+            pytest.approx(js['design_summary']['masses']['dry_mass_kg'],
+                          rel=1e-12)
         assert "parts: ['liner_kg']" in SABLON
         assert 'id="liner_mass"' in SABLON
 

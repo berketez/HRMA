@@ -96,8 +96,19 @@ class TestMKati19LuleKutlesi:
         r = _kos(client, govde)
         mg = r['motor_geometry']
         assert mg['nozzle_material'] == govde['nozzle_material']
-        assert _dokum(r)['nozzle_kg'] == pytest.approx(_cad_lule(mg),
-                                                        rel=1e-12)
+        # 3.1.0 (B29): motor çizilebildiyse nozul, tam CAD montajının nozul
+        # parçalarıdır (metal gövde dahil); çizilemediyse ana parça katısı.
+        d = _dokum(r)
+        if d['source'] == 'drawn_assembly':
+            from hrma.export.assembly_full import build_full_assembly
+            _plan, montaj = build_full_assembly(r, 'solid')
+            beklenen = sum(k['mass_kg'] for no, k in
+                           montaj['mass']['parts'].items()
+                           if no.startswith(('S09', 'S10')))
+            assert beklenen > _cad_lule(mg)
+            assert d['nozzle_kg'] == pytest.approx(beklenen, rel=1e-9)
+        else:
+            assert d['nozzle_kg'] == pytest.approx(_cad_lule(mg), rel=1e-12)
         assert _dokum(r)['nozzle_basis']['status'] == 'computed'
 
     def test_kasa_malzemesi_luleyi_DEGISTIRMEZ(self, client):
@@ -106,7 +117,18 @@ class TestMKati19LuleKutlesi:
         celik = _dokum(_kos(client, dict(L3_GOVDE, case_material='steel_4130')))
         komp = _dokum(_kos(client, L3_GOVDE))
         assert celik['case_kg'] > 2.0 * komp['case_kg']
-        assert celik['nozzle_kg'] == komp['nozzle_kg']
+        # 3.1.0 (B29): çelik kasalı motor çizilir ve nozulun metal gövdesi de
+        # tartılır; kompozit kasada montaj çizilemez, kestirim adıyla kalır.
+        # Kasa oranı iki yolda da yoktur: gövde dışındaki parçalar çelikte de
+        # kendi malzemesindendir.
+        assert celik['source'] == 'drawn_assembly'
+        assert komp['source'] == 'estimate' and komp['source_reason']
+        eklenti = [p for p in celik['parts'] if p['item'] == 'nozzle'
+                   and p['id'] != 'S09']
+        assert eklenti and all(p['material'] != 'steel_4130'
+                               for p in eklenti)
+        assert celik['nozzle_kg'] / celik['case_kg'] != pytest.approx(
+            komp['nozzle_kg'] / komp['case_kg'], rel=0.05)
 
     def test_buyuyen_lule_AGIRLASIR(self, client):
         """Tur: test irtifası 6000 m'de çıkış 250,6 -> 298,8 mm büyürken lüle
@@ -300,7 +322,7 @@ class TestMKati10YapisalAg:
         assert float(kontur[0, 1]) == pytest.approx(r_kasa, rel=1e-12)
         assert float(kontur[1, 1]) == pytest.approx(r_kasa, rel=1e-12)
         assert g['load_model']['end_force']['r0_m'] == pytest.approx(r_kasa)
-        assert 'kasa iç boyu' in g['_basis']['kamara_uzantisi']['beyan']
+        assert 'case inner length' in g['_basis']['kamara_uzantisi']['beyan']
 
     def test_silindir_boyu_saint_venant_bandindan(self, client):
         import numpy as np

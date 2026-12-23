@@ -492,7 +492,7 @@ class TestPanel:
         # TR ekranda hiçbir rozet sayısı noktalı ondalık taşımaz
         import re
         metin = re.sub(r'<[^>]+>', ' ', b + ' ' + out['convNote'])
-        assert 'YAKINSADI' in out['convNote'] or 'YAKINSAMADI' in out['convNote']
+        assert 'CONVERGE' in out['convNote']
         assert not re.findall(r'\d\.\d', metin), \
             re.findall(r'.{30}\d\.\d.{10}', metin)
 

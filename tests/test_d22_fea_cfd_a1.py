@@ -305,7 +305,7 @@ class TestP8B103SapmaAyristirmasi:
         assert beyan['kapama_taban_sapma_orani'] is not None
         assert beyan['yerlesim_sapma_orani'] is not None
         assert beyan['sapma_orani'] == beyan['yerlesim_sapma_orani']
-        assert 'kapama' in beyan['_basis'] and 'yerleşim' in beyan['_basis']
+        assert 'closing' in beyan['_basis'] and 'placement' in beyan['_basis']
 
 
 def _kontur():

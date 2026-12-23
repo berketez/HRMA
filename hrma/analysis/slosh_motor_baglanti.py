@@ -83,6 +83,11 @@ HIBRIT_OKSITLEYICI_KIMLIGI = 'oksitleyici'
 #: Yeni sayı açılmadı — sözleşme doğrulayıcısının değişmez payı.
 TUTARLILIK_BAGIL_TOL = _tablo.DEGISMEZ_BAGIL_TOL
 
+#: 3.1.0 A1: başlıklı tankın çokgen profil hacmi ⟷ yayımlanan hacim payı.
+#: ÖLÇÜLDÜ: ``HEAD_ARC_SAMPLES`` = 48 parçada fark bağıl 3,6e-5 (çokgen eğrinin
+#: içinde kalır); pay bunun üç katıdır, fizik değil temsil artığıdır.
+PROFIL_HACIM_BAGIL_PAYI = 1e-4
+
 #: Yüklenen tank geometrisinin motorun kendi tankına göre ölçek uyarısı
 #: (M7-CALK-9): yarıçap ya da boy oranı bu katı aşarsa (ya da 1/bu kat
 #: altına inerse) uyarı yayımlanır. Birim TAHMİN EDİLMEZ; uyarı yalnız
@@ -303,13 +308,28 @@ def _ucus_tanklari(motor_type, sonuc):
 
 
 def _silindir_tanimi(kayit):
-    """UÇUŞ tank kaydından düz kapaklı dik silindir; (tanım, sebep)."""
+    """UÇUŞ tank kaydından tank tanımı; (tanım, sebep).
+
+    3.1.0 A1 (CV-9): kayıt iç profili taşıyorsa (başlıklı tank) tanım
+    PROFİLDİR — boyutlandırma, CAD ve kütleyle aynı meridyen eğrisi; hacim
+    profilin hacmiyle sınanır. Taşımıyorsa düz kapaklı dik silindir.
+    """
     if not isinstance(kayit, dict):
         return None, 'TANK_GEOMETRISI_YAYIMLANMADI'
     D, L, V = (_sayi(kayit.get('diameter_m')), _sayi(kayit.get('length_m')),
                _sayi(kayit.get('volume_m3')))
     if D is None or L is None or D <= 0.0 or L <= 0.0:
         return None, 'TANK_GEOMETRISI_YAYIMLANMADI'
+    profil = kayit.get('inner_profile_rz_m')
+    if profil is not None:
+        from hrma.analysis.tank_mass_properties import ic_hacim
+        try:
+            v_p = ic_hacim(profil)
+        except ValueError:
+            return None, 'TANK_GEOMETRISI_YAYIMLANMADI'
+        if V is not None and abs(v_p - V) > PROFIL_HACIM_BAGIL_PAYI * V:
+            return None, 'TANK_GEOMETRISI_DIK_SILINDIR_DEGIL'
+        return {'tur': _sa.TANK_TURU_PROFIL, 'profil_rz_m': profil}, None
     if V is not None and not _yakin(V, math.pi / 4.0 * D * D * L):
         return None, 'TANK_GEOMETRISI_DIK_SILINDIR_DEGIL'
     return {'tur': _sa.TANK_TURU_DIK_SILINDIR, 'R_m': D / 2.0, 'H_m': L}, None
@@ -341,7 +361,9 @@ def _sivi_adaylari(sonuc, ucus_tanklari, ucus_itki):
         aday['tank'] = tanim
         aday['tank_kaynagi'] = (
             f'motor tasarımı: propellant_tanks.{anahtar}.dimensions (iç çap '
-            've boy; düz kapaklı dik silindir, V = π/4·D²·L)')
+            've boy; ' + ('iç profil = silindir + başlıklar, CAD ile aynı '
+                          'eğri)' if (tanim or {}).get('profil_rz_m')
+                          else 'düz kapaklı dik silindir, V = π/4·D²·L)'))
         rho = _sayi(pd.get('density'))
         aday['rho'] = rho
         aday['rho_kaynagi'] = (f'propellant_tanks.{anahtar}.propellant_data.'
@@ -415,7 +437,10 @@ def _hibrit_adayi(sonuc, ucus_tanklari, ucus_itki):
     aday['tank'] = tanim
     aday['tank_kaynagi'] = (
         'motor tasarımı: motor.oxidizer_tank_slosh (tank_diameter_m, '
-        'tank_length_m; düz kapaklı dik silindir, V = π/4·D²·L)')
+        'tank_length_m; '
+        + ('iç profil = silindir + başlıklar, CAD ile aynı eğri)'
+           if (tanim or {}).get('profil_rz_m')
+           else 'düz kapaklı dik silindir, V = π/4·D²·L)'))
     rho = _sayi(blok.get('liquid_density_kg_m3'))
     aday['rho'] = rho
     aday['rho_kaynagi'] = ('motor.oxidizer_tank_slosh.liquid_density_kg_m3 '
@@ -724,10 +749,16 @@ def _olcek_karsilastirmasi(a, geo):
     if not a.get('yuklenen_geometri') or not geo or not isinstance(m, dict):
         return None
     R_m, H_m = m.get('R_m'), m.get('H_m')
+    V_m = None
+    if m.get('profil_rz_m'):          # 3.1.0 A1: motorun tankı başlıklı
+        from hrma.analysis.tank_mass_properties import ic_hacim
+        p = m['profil_rz_m']
+        R_m, H_m = max(q[0] for q in p), p[-1][1] - p[0][1]
+        V_m = ic_hacim(p)
     if not (R_m and H_m):
         return None
     oran = {'R': geo['R_ref_m'] / R_m, 'H': geo['H_ic_m'] / H_m,
-            'V': geo['V_ic_m3'] / (math.pi * R_m * R_m * H_m)}
+            'V': geo['V_ic_m3'] / (V_m or math.pi * R_m * R_m * H_m)}
     k = TANK_GEOMETRISI_OLCEK_UYARI_KATI
     uyari = any(v > k or v < 1.0 / k for v in (oran['R'], oran['H']))
     return {'R_orani': oran['R'], 'H_orani': oran['H'],
@@ -740,6 +771,25 @@ def _tablo_kur(aday, tank_geometrisi, yontem):
     sivi = {'ad': aday['sivi_adi'], 'rho_kg_m3': aday['rho'],
             'sigma_N_m': sivi_sigmasi(aday['sivi_adi']), 'nu_m2_s': aday['nu']}
     aday['yuklenen_geometri'] = tank_geometrisi is not None
+    if (tank_geometrisi is None and isinstance(tank, dict)
+            and tank.get('profil_rz_m')
+            and yontem != _sa.YONTEM_SECIMI_KAPALI_BICIM):
+        # 3.1.0 A1: motorun başlıklı tankı. Biçim bir kez çözülür, yarıçapla
+        # ölçeklenir (``tank_mass_properties.slosh_table_for_profile``; tam
+        # çözücüyle bağıl fark 1,1e-10, tablo 5,6 s → 0,02 s).
+        from hrma.analysis.tank_mass_properties import slosh_table_for_profile
+        tablo = slosh_table_for_profile(aday['tank_id'], tank['profil_rz_m'],
+                                        sivi, kaynak)
+        sayim = {'GECERLI': 0, 'BEYANLI': 0, 'RET': 0}
+        for s in tablo.sozluk()['satirlar']:
+            sayim[s['durum']] += 1
+        aday.update(tablo_yolu=_sa.YOL_PROFIL_SAYISAL_SE,
+                    geometri_girdisi=None, oneri_yontem=None,
+                    satir_durumlari=sayim, tablo=tablo)
+        if aday['m0'] / aday['rho'] > tablo.geometri['V_ic_m3'] * (
+                1.0 + TUTARLILIK_BAGIL_TOL):
+            aday['sebep'].append('TANK_HACMI_YETERSIZ')
+        return
     try:
         r = _sa.esdeger_model_tablosu(aday['tank_id'], tank, sivi,
                                       yontem=yontem, kaynak=kaynak)
@@ -764,7 +814,7 @@ def _tablo_kur(aday, tank_geometrisi, yontem):
 # ---------------------------------------------------------------------------
 def slosh_tanklari(motor_type, motor_sonucu, *, arac_duzeni=None,
                    tank_geometrileri=None,
-                   yontem=_sa.YONTEM_SECIMI_OTOMATIK):
+                   yontem=_sa.YONTEM_SECIMI_OTOMATIK, perde_dizileri=None):
     """Motor sonucu + araç düzeni → 6-DOF çalkantı tank listesi.
 
     Parameters
@@ -783,6 +833,13 @@ def slosh_tanklari(motor_type, motor_sonucu, *, arac_duzeni=None,
         Verilmezse motorun düz kapaklı dik silindiri.
     yontem : str
         ``esdeger_model_tablosu`` yol seçimi.
+    perde_dizileri : dict | None
+        V310/UZAY-ONARIM: {tank_id: halka perde dizisi}, biçim
+        ``six_dof_slosh.bafl_kapisi`` (``width_ratio``,
+        ``halka_yukseklikleri_m`` tank iç tabanından, isteğe bağlı
+        ``halka_sayisi`` ve ``genlik_orani``). Hükmün önerisi
+        ``six_dof_slosh.bafl_girdisi_oneriden`` ile bu biçime çevrilir.
+        None: perde yok, sonuç bit-aynı.
 
     Returns
     -------
@@ -810,6 +867,9 @@ def slosh_tanklari(motor_type, motor_sonucu, *, arac_duzeni=None,
             _ret('TANK_YOK', 'arac_duzeni',
                  'katı motorun sıvı tankı yok; tank yeri ve geometrisi '
                  'verilemez')
+        if perde_dizileri is not None:
+            _ret('TANK_YOK', 'perde_dizileri',
+                 'katı motorun sıvı tankı yok; perde verilemez')
         return dict(temel, durum=DURUM_UYGULANMAZ, sebep=['TANK_YOK'],
                     slosh_tanks=[], tanklar=[])
 
@@ -833,6 +893,13 @@ def slosh_tanklari(motor_type, motor_sonucu, *, arac_duzeni=None,
         for tid in tank_geometrileri:
             if tid not in kimlikler:
                 _ret('TANK_KIMLIGI', 'tank_geometrileri',
+                     f'{tid!r} bu motorun tanklarından değil ({kimlikler})')
+    if perde_dizileri is not None:
+        if not isinstance(perde_dizileri, dict):
+            _ret('TIP', 'perde_dizileri', '{tank_id: perde dizisi} olmalı')
+        for tid in perde_dizileri:
+            if tid not in kimlikler:
+                _ret('TANK_KIMLIGI', 'perde_dizileri',
                      f'{tid!r} bu motorun tanklarından değil ({kimlikler})')
     # Tablo: yalnız motor alanları okunabilen tankta.
     for a in adaylar:
@@ -870,6 +937,9 @@ def slosh_tanklari(motor_type, motor_sonucu, *, arac_duzeni=None,
                 # K2 isteğe bağlı alanı (ρ(t)); yoksa anahtar HİÇ konmaz
                 # (sıvı motorda tank girişi 3.0.7 K4 biçimiyle aynı kalır).
                 giris['rho_t'] = a['rho_t']
+            if (perde_dizileri or {}).get(a['tank_id']) is not None:
+                # Biçim ve aralık kapısı bağlamada (tek yer: bafl_kapisi).
+                giris['bafl'] = perde_dizileri[a['tank_id']]
             slosh_tanks.append(giris)
         tanklar.append(_tank_raporu(a, bagli))
     n = len(slosh_tanks)
@@ -893,6 +963,12 @@ def _yuklu_doluluk(a):
     d_kutle = tablo.doluluk_kutleden(a['m0'])
     d_tas = a.get('tasarim_dolulugu')
     if d_tas is not None and d_tas > 0.0 and _yakin(d_tas, d_kutle):
+        return d_tas
+    # 3.1.0 A1: başlıklı motor tankında V_iç çokgen profilin hacmidir (kapalı
+    # biçimden bağıl 3,6e-5 küçük); tasarım doluluğu yine motorunkidir.
+    if (d_tas is not None and d_tas > 0.0 and not a.get('yuklenen_geometri')
+            and (a.get('tank') or {}).get('profil_rz_m')
+            and abs(d_tas - d_kutle) <= PROFIL_HACIM_BAGIL_PAYI * d_tas):
         return d_tas
     return d_kutle
 

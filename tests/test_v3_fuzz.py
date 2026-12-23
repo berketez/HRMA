@@ -150,7 +150,11 @@ class TestFuzzKipi:
             cwd=str(tmp_path), env=_child_env(), capture_output=True,
             text=True, timeout=300)
         result = json.loads(out.read_text(encoding='utf-8'))
-        assert [b['tur'] for b in result['bulgular']] == ['butce']
+        # Sınanan kesmedir. İlk istek yüklü makinede 2 s'yi aşabilir (23 Ara,
+        # yük 33); o ölçüt ``test_bulgu_yok``undur, burada sayılmaz.
+        turler = [b['tur'] for b in result['bulgular']]
+        assert turler.count('butce') == 1
+        assert set(turler) <= {'butce', 'kararlilik_sure'}
         assert result['_meta']['kesildi'] is True
         assert result['_meta']['plan_tamam'] is False
         assert len(result['uclar']) < len(result['plan'])
@@ -482,3 +486,353 @@ class TestF04F12UcTipKapilari:
         g = _json_400(_gonder(istemci, '/api/analysis/combustion-stability',
                               govde), kod=422)
         assert g['error'] == 'not_numerically_evaluable'
+
+
+# ---------------------------------------------------------------------------
+# 4) İş uçları (``hrma/api_*.py``): derinlik tavanı ve biçim kapısı (3.1.0, E11)
+# ---------------------------------------------------------------------------
+# ÖNCE (23 Ara 2026, 16 uca 1701 istek): 8 uçta 10 seçim alanına liste ya da
+# nesne yazılınca HTML 500 (``unhashable type``). Fuzz bunu 1000 düzeylik
+# gövdeyle bulmuştu; tek düzeylik ``{"a": 1}`` de aynı sonucu veriyordu.
+
+def _is_uclari():
+    """(kural, modül) — görünümü ``hrma.api_*`` olan, gövde alan her uç."""
+    uygulama = app_module.app
+    return sorted(
+        (kural.rule, uygulama.view_functions[kural.endpoint].__module__)
+        for kural in uygulama.url_map.iter_rules()
+        if 'POST' in kural.methods
+        and uygulama.view_functions[kural.endpoint].__module__.startswith(
+            app_module._api_govde.JOB_MODULE_PREFIX))
+
+
+#: Gövdesini okumayan iş uçları: iptal yalnız adresteki kimliğe bakar.
+IPTAL_SONEKI = '/cancel'
+
+
+class _SurecAcmayanIs:
+    """``ProcessJob`` yerine: bitmiş görünen, süreç açmayan iş. Sınanan şey
+    uçların girdi kapısıdır; hesap burada koşmaz."""
+    state = 'done'
+
+    def __init__(self, _hedef, _girdi=None, *, timeout_s=None, **_):
+        self.timeout_s = timeout_s
+
+    def report(self):
+        return {'state': self.state, 'elapsed_s': 0.0, 'progress': None,
+                'timeout_s': self.timeout_s, 'peak_memory_bytes': None,
+                'message': None}
+
+    def progress(self):
+        return None
+
+    def wait(self, *_):
+        return True
+
+    def cancel(self):
+        return False
+
+    def result(self):
+        return {'result': {'status': 'ok', 'feasible': []},
+                'http_status': 200, 'interferences': []}
+
+
+@pytest.fixture(scope='module')
+def is_tohumlari():
+    """Her iş ucunun geçerli gövdesi; motorlar ürünün kendi uçlarından."""
+    from tests.test_v310_api_jet3b import istek
+    from tests.test_v310_api_kararlilik import BASLATMA
+    from tests.test_v310_api_yanma import PORT
+    istemci, motor, girdi = app_module.app.test_client(), {}, {}
+    for tur, yol in (('hybrid', '/calculate'), ('solid', '/calculate_solid'),
+                     ('liquid', '/calculate_liquid')):
+        girdi[tur] = json.loads((ROOT / 'tests' / 'ui' / 'veri'
+                                 / f'govde_{tur}.json').read_text('utf-8'))
+        r = istemci.post(yol, json=girdi[tur], headers={'Host': SELF_HOST})
+        assert r.status_code == 200, r.get_data()[:200]
+        motor[tur] = r.get_json()
+    sivi, kati = motor['liquid'], motor['solid']
+    kimlik, jet = sivi['identity'], istek(sivi, 'liquid')
+    pompa = {'motor_data': sivi, 'motor_type': 'liquid', 'mount': {},
+             'source_identity': kimlik}
+    return {
+        '/api/parametric-sweeps': {
+            'motor_type': 'solid', 'request': girdi['solid'],
+            'axes': [{'field': 'chamber_pressure', 'start': 30, 'end': 50,
+                      'steps': 3}],
+            'hold': None, 'limits': None, 'source_identity': kati['identity']},
+        '/api/analysis-jobs': {
+            'kind': 'flow3d', 'source_identity': kimlik,
+            'request': dict(jet['request'], domain='full', model='inviscid')},
+        '/api/stress-jobs/parts': {'motor_type': 'solid', 'results': kati},
+        '/api/stress-jobs': {
+            'part': 'flange', 'level': 'coarse', 'motor_type': 'solid',
+            'results': kati, 'inputs': {}, 'plan_signature': 'eski'},
+        '/api/stress-results': {'source_identity': kimlik},
+        '/api/stress-results/<name>/open': {'source_identity': kimlik},
+        '/api/cad/assembly': {
+            'motor_type': 'liquid', 'motor_data': sivi, 'injector': {},
+            'mount': {}, 'extra_groups': False, 'reuse': False,
+            'project_name': 'a'},
+        '/api/combustion-jobs': {'request': PORT, 'source_identity': kimlik},
+        '/api/tasarim-uzayi': {
+            'requirement': {
+                'ambient_pressure_bar': 1.01325, 'safety_factor': 2.0,
+                'thrust_n': 1300.0, 'burn_time_s': 2.3,
+                'motor_classes': ['solid'], 'propellants': ['kndx']},
+            'stage': 'wide', 'architectures': None, 'start_points': None,
+            'objectives': None, 'weights': None, 'seed': 1},
+        '/api/tasarim-uzayi/<job_id>/motor': {'candidate_id': 'yok'},
+        '/api/stability-jobs': {
+            'analysis': 'transient', 'motor_type': 'liquid', 'results': sivi,
+            'inputs': dict(BASLATMA), 'source_identity': kimlik},
+        '/api/chamber-flow-jobs': {
+            'results': sivi, 'level': 'coarse', 'time_point': 'start',
+            'schmidt': 0.7},
+        '/api/plume-jobs/estimate': jet, '/api/plume-jobs': jet,
+        '/api/turbopump-design': pompa,
+        '/api/turbopump-design/jobs': dict(pompa, weigh_solids=False),
+    }
+
+
+@pytest.fixture
+def is_istemcisi(istemci, monkeypatch, tmp_path):
+    """Süreç açmayan istemci; iş kayıtları ve geçici dizin sınamaya özel."""
+    import tempfile
+    from hrma.utils import job_process
+    gercek = job_process.ProcessJob
+    for ad, modul in list(sys.modules.items()):
+        if not ad.startswith('hrma'):
+            continue
+        if getattr(modul, 'ProcessJob', None) is gercek:
+            monkeypatch.setattr(modul, 'ProcessJob', _SurecAcmayanIs)
+        if ad.startswith(app_module._api_govde.JOB_MODULE_PREFIX):
+            for kayit in ('_jobs', '_isler', '_entries'):
+                if isinstance(getattr(modul, kayit, None), dict):
+                    monkeypatch.setattr(modul, kayit, {})
+    monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path))
+    return istemci
+
+
+def _alan_yollari(govde):
+    """Üst düzey alanlar + seçim taşıyan alt nesnelerin alanları."""
+    for ad, deger in govde.items():
+        yield (ad,)
+        if ad in ('request', 'inputs', 'mount', 'motor', 'requirement') \
+                and isinstance(deger, dict):
+            yield from ((ad, ic) for ic in deger)
+
+
+def _degistir(govde, yol, deger):
+    govde = dict(govde)
+    govde[yol[0]] = (deger if len(yol) == 1
+                     else _degistir(govde[yol[0]], yol[1:], deger))
+    return govde
+
+
+def _adres(kural):
+    return kural.replace('<name>', 'yok').replace('<job_id>', 'yok')
+
+
+class TestIsUclariBicimKapisi:
+
+    #: Yanlış biçimler; derin olan ayrıştırıcının sınırının altındadır.
+    BICIMLER = {'nesne': {'a': 1}, 'liste': [1], 'ic_liste': [[1]],
+                'nesne_listesi': [{'a': {}}], 'metin': 'abc', 'dogru': True,
+                'sayi': 3}
+
+    def test_her_is_ucunun_tohumu_var(self, is_tohumlari):
+        """Yeni uç tohumsuz giremez: tohumu olmayan uç taranmamış demektir."""
+        govdeli = {k for k, _ in _is_uclari() if not k.endswith(IPTAL_SONEKI)}
+        assert govdeli == set(is_tohumlari)
+
+    def test_okunan_her_ust_alan_tohumda(self, is_tohumlari):
+        """Uç modülünün gövdeden okuduğu ad hiçbir tohumda yoksa o alan
+        taranmıyordur. Adlar kaynaktan (``body.get('x')``, ``body['x']``)."""
+        import ast
+        eksik = {}
+        for modul in sorted({m for _, m in _is_uclari()}):
+            agac = ast.parse(pathlib.Path(
+                sys.modules[modul].__file__).read_text('utf-8'))
+            okunan = set()
+            for d in ast.walk(agac):
+                if isinstance(d, ast.Call) and isinstance(
+                        d.func, ast.Attribute) and d.func.attr == 'get' \
+                        and getattr(d.func.value, 'id', '') == 'body' \
+                        and d.args and isinstance(d.args[0], ast.Constant):
+                    okunan.add(d.args[0].value)
+                elif isinstance(d, ast.Subscript) and getattr(
+                        d.value, 'id', '') == 'body' and isinstance(
+                        d.slice, ast.Constant):
+                    okunan.add(d.slice.value)
+            tohumlu = {ad for kural, m in _is_uclari() if m == modul
+                       for yol in _alan_yollari(is_tohumlari.get(kural, {}))
+                       for ad in yol}
+            if okunan - tohumlu:
+                eksik[modul] = sorted(okunan - tohumlu)
+        assert not eksik, eksik
+
+    def test_yanlis_bicim_hicbir_iste_500_vermez(self, is_istemcisi,
+                                                 is_tohumlari):
+        """Her alan × her biçim. 501 (çekirdek kurulu değil) ve 503 (meşgul)
+        ucun kendi adlı yanıtıdır, arıza değildir."""
+        bulgu, sayi = [], 0
+        for kural, tohum in is_tohumlari.items():
+            for yol in _alan_yollari(tohum):
+                for ad, deger in self.BICIMLER.items():
+                    r = _gonder(is_istemcisi, _adres(kural),
+                                _degistir(tohum, yol, deger))
+                    sayi += 1
+                    if r.status_code == 500 or not r.is_json:
+                        bulgu.append((kural, '.'.join(yol), ad,
+                                      r.status_code))
+        assert sayi > 1000, sayi
+        assert not bulgu, bulgu
+
+    @pytest.mark.parametrize('kural,alan', [
+        ('/api/parametric-sweeps', 'motor_type'),
+        ('/api/stress-jobs/parts', 'motor_type'),
+        ('/api/combustion-jobs', 'request.level'),
+        ('/api/chamber-flow-jobs', 'level'),
+        ('/api/plume-jobs', 'request.level')])
+    def test_ret_alani_adiyla_soyler(self, is_istemcisi, is_tohumlari, kural,
+                                     alan):
+        g = _json_400(_gonder(is_istemcisi, kural, _degistir(
+            is_tohumlari[kural], tuple(alan.split('.')), {'a': 1})))
+        assert (g['error'], g['field']) == ('invalid_input', alan)
+        assert g['invalid_fields'] == [{
+            'field': alan, 'reason': 'not_a_single_value',
+            'received_type': 'dict'}]
+
+    @pytest.mark.parametrize('alan,deger,ret', [
+        ('architectures', [['x']], 'architectures[0]'),
+        ('objectives', ['isp_s', {}], 'objectives[1]'),
+        ('start_points', [{}, 3], 'start_points[1]')])
+    def test_liste_ogesi_adiyla(self, is_istemcisi, is_tohumlari, alan, deger,
+                                ret):
+        yol = '/api/tasarim-uzayi'
+        g = _json_400(_gonder(is_istemcisi, yol, dict(
+            is_tohumlari[yol], **{alan: deger})))
+        assert g['field'] == ret
+
+    @pytest.mark.parametrize('kural,kap', [
+        ('/api/chamber-flow-jobs', ('results',)),
+        ('/api/plume-jobs', ('motor', 'results')),
+        ('/api/turbopump-design/jobs', ('motor_data',))])
+    def test_bozuk_motor_blogu_adiyla(self, is_istemcisi, is_tohumlari,
+                                      kural, kap):
+        """Motor yanıtının bozuk kopyası: blok metin ya da liste. Oda içi
+        akış ve jet uçları burada 500 veriyordu (2784 istek, 12 vaka)."""
+        bloklar = app_module._api_govde.RESULT_OBJECTS
+        for ad in (*bloklar, 'port_count'):
+            for bozuk in ('abc', [1]):
+                g = _json_400(_gonder(is_istemcisi, kural, _degistir(
+                    is_tohumlari[kural], (*kap, ad), bozuk)))
+                assert g['field'] == '.'.join((*kap, ad))
+        # Hibritte motor bir düzey içeridedir; boş blok (``null``) ret değildir.
+        kapi = app_module._api_govde.shape_error
+        ic = {'results': {'motor': {'port_history': [1]}}}
+        assert kapi(ic)[0]['field'] == 'results.motor.port_history'
+        assert kapi({'results': {'motor': dict.fromkeys(bloklar)}}) is None
+
+    def test_urunun_kendi_motorlari_kapidan_gecer(self, is_tohumlari):
+        for kural, tohum in is_tohumlari.items():
+            assert app_module._api_govde.shape_error(tohum) is None, kural
+
+    def test_kapi_yeni_uca_kendiliginden_uygulanir(self):
+        """Kapı kayıt istemez: ``hrma.api_*`` modülündeki her görünüm
+        kapsamdadır, öteki görünümler değildir."""
+        def yeni_uc():
+            """yarın yazılacak uç"""
+        yeni_uc.__module__ = 'hrma.api_yarin'
+        ret = app_module._api_govde.job_body_refusal(yeni_uc, {'level': []})
+        assert ret is not None and ret[1] == 400
+        yeni_uc.__module__ = 'hrma.app'
+        assert app_module._api_govde.job_body_refusal(
+            yeni_uc, {'level': []}) is None
+
+
+def test_montaj_ucu_hatali_istekte_cad_cekirdegini_yuklemez():
+    """``/api/cad/assembly``e gelen ilk istek build123d'yi sunucu sürecine
+    yüklüyordu: boş ``extra_groups`` reddi 5,7 s sürdü (fuzz süre kâhini).
+    Taze süreçte sınanır; ölçüt süre değil, yüklenen modüldür."""
+    kod = (
+        "import json, sys\n"
+        "import hrma.app as m\n"
+        "c = m.app.test_client()\n"
+        "out = []\n"
+        "for g in ({'extra_groups': ''}, {'motor_type': 'jet'},\n"
+        "          {'motor_type': 5}, {'motor_type': ' Solid '},\n"
+        "          {'motor_type': 'solid', 'injector': [1]}):\n"
+        "    r = c.post('/api/cad/assembly', json=g,\n"
+        "               headers={'Host': '127.0.0.1'})\n"
+        "    out.append([r.status_code, (r.get_json() or {}).get('error')])\n"
+        "print('SONUC' + json.dumps([out, 'build123d' in sys.modules]))\n")
+    p = subprocess.run([sys.executable, '-c', kod], cwd=ROOT,
+                       env=_child_env(), capture_output=True, text=True,
+                       timeout=300)
+    satir = [x for x in p.stdout.splitlines() if x.startswith('SONUC')]
+    assert satir, p.stderr[-800:]
+    yanit, yuklu = json.loads(satir[-1][5:])
+    assert [k for k, _ in yanit[:3]] == [422] * 3
+    assert {h for _, h in yanit[:3]} == {'invalid_motor_type'}
+    # Tanınan tür (boşluk ve büyük harf dâhil) tür denetiminden geçer.
+    assert yanit[3][0] == 422 and yanit[3][1] != 'invalid_motor_type'
+    assert yanit[4] == [422, 'invalid_export_inputs']
+    assert not yuklu, 'hatalı istek CAD çekirdeğini sunucuya yükledi'
+
+
+class TestDerinlikTavani:
+    """Ayrıştırıcının geçirdiği ama Python'un gezemediği derinlik (1000)."""
+
+    @staticmethod
+    def _govde_alan_kurallar():
+        kapisiz = app_module._NON_JSON_BODY_ENDPOINTS
+        return sorted({
+            (k.rule, m) for k in app_module.app.url_map.iter_rules()
+            for m in ('POST', 'PUT', 'PATCH') if m in k.methods
+            and k.endpoint not in kapisiz})
+
+    def test_kayitli_her_uc_1000_duzeyi_adiyla_reddeder(self, istemci):
+        """Uç listesi uygulamadan okunur: yarın eklenen uç da sınanır."""
+        kurallar = self._govde_alan_kurallar()
+        assert len(kurallar) > 80, len(kurallar)
+        govde = fuzz._deep_text(fuzz.DEEP_JSON_LEVELS, 'dict')
+        import re
+        kacan = []
+        for kural, metod in kurallar:
+            r = istemci.open(re.sub(r'<[^>]+>', '1', kural), method=metod,
+                             data=govde, content_type='application/json',
+                             headers={'Host': SELF_HOST})
+            hata = (r.get_json(silent=True) or {}).get('error')
+            if (r.status_code, hata) != (400, 'json_nesting_too_deep'):
+                kacan.append((kural, metod, r.status_code, hata))
+        assert not kacan, kacan
+
+    @pytest.mark.parametrize('yol', ['/api/import/ork',
+                                     '/api/import/motor-file',
+                                     '/api/projects/save'])
+    def test_kendi_boyut_kapili_uc_buyuk_govdede_de_reddeder(self, istemci,
+                                                             yol):
+        """Gövde kapısının okumadığı > 1 MiB gövde ``app.json``dan geçer."""
+        dolgu = 'x' * app_module._JSON_BODY_GATE_MAX_BYTES
+        govde = '{"dolgu": "%s", "derin": %s}' % (
+            dolgu, fuzz._deep_text(fuzz.DEEP_JSON_LEVELS, 'dict'))
+        g = _json_400(_gonder(istemci, yol, govde))
+        assert isinstance(g.get('error'), str) and g['error']
+
+    @pytest.mark.parametrize('tur', ['list', 'dict'])
+    def test_sinirin_iki_yani(self, tur):
+        """Tavan düzeyinde gövde okunur, bir fazlası okunmaz."""
+        sinir = app_module.JSON_BODY_MAX_DEPTH
+        oku = app_module.app.json.loads
+        assert oku(fuzz._deep_text(sinir, tur))
+        with pytest.raises(json_parse.JSONNestingTooDeep):
+            oku(fuzz._deep_text(sinir + 1, tur))
+
+    def test_mesru_govdeler_tavanin_cok_altinda(self, is_tohumlari):
+        """En derin meşru gövde (motor yanıtını taşıyan iş isteği) tavanın
+        yarısını bile bulmaz; tavan ürünün kendi istemcisini kesemez."""
+        yarim = app_module.JSON_BODY_MAX_DEPTH // 2
+        for kural, tohum in is_tohumlari.items():
+            assert not app_module._json_too_deep(tohum, yarim), kural

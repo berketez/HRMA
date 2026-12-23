@@ -567,7 +567,7 @@
             + U.statCard(T('panel.feed.cardJoukowsky', 'JOUKOWSKY RISE'), fmtL(w.joukowsky_pressure_rise_bar, 1), 'bar', 'dim',
                 T('panel.feed.cardJoukowskyTip', 'Instantaneous-closure rise ρ·a·Δv (Joukowsky 1898)'))
             + U.statCard(T('panel.feed.cardApplied', 'APPLIED RISE'), fmtL(w.applied_pressure_rise_bar, 1), 'bar', 'info',
-                T('panel.feed.cardAppliedTip', 'Rise for the actual closure time (Michaud reduction if slow)'))
+                T('panel.feed.cardAppliedTip', 'Rise for the actual closure time. If the closure is slow, it follows the valve opening (orifice law)'))
             + U.statCard(T('panel.feed.cardWave', 'WAVE SPEED'), fmtL(w.wave_speed_m_s, 0), 'm/s', 'dim',
                 T('panel.feed.cardWaveTip', 'Elastic-pipe corrected (Wylie & Streeter Eq. 1-10)'))
             + U.statCard(T('panel.feed.cardCritTime', 'CRITICAL TIME 2L/a'), fmtL(w.critical_closure_time_ms, 1), 'ms', 'dim',

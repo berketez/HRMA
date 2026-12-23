@@ -660,6 +660,14 @@ class TestK4Tablo:
             sayac['n'] += 1
             return asil(*a, **k)
         monkeypatch.setattr(sa, 'esdeger_model_tablosu', say)
+        # 3.1.0 A1 (CV-9): başlıklı motor tankının tablosu biçimden ölçeklenir.
+        from hrma.analysis import tank_mass_properties as tmp
+        hizli = tmp.slosh_table_for_profile
+
+        def say_profil(*a, **k):
+            sayac['n'] += 1
+            return hizli(*a, **k)
+        monkeypatch.setattr(tmp, 'slosh_table_for_profile', say_profil)
         gorunum, tablolar = ca.tank_modeli(
             {'motor_type': 'liquid', 'motor_sonucu': sivi})
         assert gorunum['durum'] == 'HESAPLANDI'

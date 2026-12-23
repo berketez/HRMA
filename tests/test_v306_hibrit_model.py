@@ -792,9 +792,15 @@ def test_cizilen_lule_kutlesi_iki_malzemeyle_tek_sayi(ornek):
     pts, _meta = sample_nozzle_inner_contour(m)
     beklenen = drawn_nozzle_insert_housing_mass_kg(
         pts, geo['nozzle_construction'])
-    assert geo['estimated_mass'] == pytest.approx(beklenen, rel=1e-12)
+    # 3.1.0 (B29): ana parça katısının kütlesi kendi alanındadır; yayımlanan
+    # nozul kütlesi tam motorun nozul parçalarının toplamıdır (CAD ile aynı).
+    assert geo['single_shell_mass_kg'] == pytest.approx(beklenen, rel=1e-12)
+    parca = m['structural_analysis']['weight_analysis']['drawn_assembly'][
+        'parts']
+    assert geo['estimated_mass'] == pytest.approx(sum(
+        p['mass_kg'] for p in parca if p['item'] == 'nozzle'), rel=1e-12)
     assert ornek['cad_design']['performance_summary']['mass_breakdown'][
-        'nozzle_mass'] == pytest.approx(beklenen, rel=1e-12)
+        'nozzle_mass'] == pytest.approx(geo['estimated_mass'], rel=1e-12)
 
 
 def test_motor_zarfi_kasa_ile_ayni_ve_ana_sayfada(ornek):

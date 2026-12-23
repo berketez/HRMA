@@ -52,6 +52,7 @@ import pytest
 
 from hrma.fea import mesh_axisym as MA
 from hrma.fea import structural_axisym as SA
+from tests.support.sayi_kahinleri import eski_htpb_cifti
 
 
 def _sessiz(fn, *a, **k):
@@ -127,9 +128,18 @@ def motorlar():
             # yakınsama bandı. Bu iki alanla köprü girdisi (cidar
             # 0,013127827075655596 m, kontur toplamı 1,1219162663557958)
             # H-termal öncesi c7776576f ağacının isteğiyle BİT-AYNI (ölçüldü).
+            # E8 (23 Ara), SAYI 1 (karar K1): yedinci koşul gerileme çiftidir.
+            # Yeni HTPB çifti odayı büyütüp taneyi kısaltır (min SF 38,45 →
+            # 34,44); çapanın konusu FEA yakınsama bandı olduğundan ölçüm
+            # geometrisi eski çiftle kurulur. Yeni çiftin motoru ayrıca
+            # ``hibrit_yeni_cift`` ile bağımsız ağa karşı sınanır.
+            **eski_htpb_cifti(),
             'combustion_efficiency': 100.0,
             'wall_thickness': 13.127827075655596}),
     }
+    istek['hibrit_yeni_cift'] = (istek['hibrit'][0], {
+        k: v for k, v in istek['hibrit'][1].items()
+        if k not in eski_htpb_cifti()})
     cikti = {}
     for ad, (yol, yuk) in istek.items():
         veri = _sessiz(c.post, yol, json=yuk).get_json() or {}
@@ -345,7 +355,7 @@ class TestD27IcKoseTabaniVarsayilan:
 
     def test_HAM_OTELEME_dejenerasyonu_TABAN_ACIKKEN_DOGMUYOR(self):
         """tol=0'da ValueError atan tur, taban açıkken sorunsuz kurulur."""
-        with pytest.raises(ValueError, match='ters dönmüş|dejenere'):
+        with pytest.raises(ValueError, match='ters dönmüş|dejenere|inverted or degenerate'):
             MA.build_wall_mesh(V_KONTUR, V_T, 64, 4,
                                outer_curvature_floor=0.0,
                                inner_kink_tol_rad=0.0)
@@ -505,6 +515,22 @@ class TestD27UrunSayilariYenidenCapalandi:
         teyit = self._sabit_ag_kotumser(motorlar['hibrit']['girdi'])
         assert abs(yeni - teyit) / teyit < SA.DEFAULT_REFINE_TOL, (
             f'ürün {yeni} ⟷ sabit ağ {teyit}: bağımsız teyit tutmuyor')
+
+    def test_HIBRIT_yeni_ciftle_de_bagimsiz_agla_tutar(self, motorlar):
+        """3.1.0'ın HTPB çiftiyle (SAYI 1) aynı motor: donmuş sayı yok,
+        ürün sabit 1024×16 ağın iki kipli kötümseriyle kıyaslanır.
+
+        Cidar aynı, oda çapı büyüdüğü için çember gerilmesi (∝ r) artar ve
+        emniyet eski çiftin altında kalır."""
+        yeni, eski = motorlar['hibrit_yeni_cift'], motorlar['hibrit']
+        sf = float(yeni['kopru']['min_safety_factor'])
+        teyit = self._sabit_ag_kotumser(yeni['girdi'])
+        assert abs(sf - teyit) / teyit < SA.DEFAULT_REFINE_TOL, (
+            f'ürün {sf} ⟷ sabit ağ {teyit}: bağımsız teyit tutmuyor')
+        assert yeni['girdi']['thickness_m'] == eski['girdi']['thickness_m']
+        assert yeni['motor']['chamber_diameter'] > \
+            eski['motor']['chamber_diameter']
+        assert sf < float(eski['kopru']['min_safety_factor'])
 
 
 # ===========================================================================

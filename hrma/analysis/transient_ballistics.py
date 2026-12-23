@@ -1571,6 +1571,9 @@ class TransientBallistics:
                     'thrust because neither was carried.'),
             },
             'end_event': event,
+            # Yüklenen yakıt: son adım yakıtın bittiği anda kesilsin diye
+            # yayımlama kuralı (``blowdown_published_series``) buradan okur.
+            'fuel_available_kg': float(fuel_available),
             'burn_duration': float(t_arr[-1]) if len(t_arr) else 0.0,
             'total_impulse': total_impulse,
             'average_thrust': (total_impulse / float(t_arr[-1])

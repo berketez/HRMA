@@ -152,14 +152,6 @@
  "/api/correlation-report": {
   "refresh": true
  },
- "/api/detailed-cad/<motor_type>": {
-  "motor_name": "S7-DUZ",
-  "chamber_diameter": 100.0,
-  "chamber_length": 500.0,
-  "throat_diameter": 25.0,
-  "exit_diameter": 60.0,
-  "nozzle_length": 150.0
- },
  "/api/export-cad": {
   "motor_data": {
    "chamber_diameter": 0.1,
@@ -300,7 +292,13 @@
    "thrust": 1000.0,
    "burn_time": 5.0,
    "propellant_mass": 2.0,
-   "total_impulse": 5000.0
+   "total_impulse": 5000.0,
+   "structural_analysis": {
+    "case_analysis": {
+     "wall_thickness_mm": 6.0,
+     "safety_factor": 2.4
+    }
+   }
   }
  },
  "/api/export-stl-zip": {
@@ -553,6 +551,16 @@
   "latitude": 39.9,
   "longitude": 32.85,
   "elevation_m": 1500.0
+ },
+ "/api/n2o-tank-check": {
+  "thrust": 1000.0,
+  "burn_time": 8.0,
+  "of_ratio": 7.0,
+  "chamber_pressure": 30.0,
+  "expansion_ratio": 0,
+  "fuel_type": "htpb",
+  "oxidizer_type": "n2o",
+  "outlet_height_m": 0.0
  },
  "/api/oxidizer-properties": {
   "oxidizer_type": "n2o",

@@ -16,13 +16,19 @@ döndüğü ÖLÇÜLMÜŞTÜR (kanıt: ``docs/scofield/raw/OH/D20/app-api/a1/``,
   uydurma sayıdan üretiliyordu.
 """
 
+import itertools
 import json
+import math
 import os
 import re
 
 import pytest
 
+from hrma.analysis.part_injector_plate import standard_series
 from hrma.app import app
+from hrma.data.materials_db import get_material
+from tests.support.sayi_kahinleri import (n2o_deligi_akisi,
+                                          tapali_plaka_gerilmesi)
 
 DEPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NSI = os.path.join(DEPO, 'packaging', 'hrma.nsi')
@@ -221,9 +227,34 @@ class TestP15B1_02PlakaKalinligi:
         temel = inj.get('plate_thickness_basis')
         assert temel, ('plaka kalınlığının nereden geldiği YAZMIYOR — '
                        f'yayımlanan anahtarlar: {sorted(inj)[:40]}')
-        assert 'module default' in temel.lower(), temel
-        assert inj.get('plate_thickness_earned') is False, inj.get(
+        # E8 (23 Ara), SAYI 2 (6988fedcd): verilmeyen plaka artık 3,0 mm modül
+        # varsayılanı değil, bu enjektörün gerçek delik deseninden
+        # boyutlanmış plakadır; künyesi bunu söyler ve sayı kazanılmıştır.
+        assert temel.startswith('sized from the actual hole pattern'), temel
+        assert inj.get('plate_thickness_earned') is True, inj.get(
             'plate_thickness_earned')
+        # Bağımsız denetim (çevresi ankastre, ortası tapalı ince plaka):
+        # yayımlanan et hedef emniyeti tutar, bir alt standart sac tutmaz.
+        ps = inj['plate_structural']
+        halka = ps['hole_pattern']['rings'][0]
+        yuk = ps['load_cases']['startup_shutdown']
+        izin = yuk['yield_strength_MPa'] / yuk['target_safety_factor']
+
+        def _gerilme(t_mm):
+            return tapali_plaka_gerilmesi(
+                ps['plate_diameter_mm'], ps['centre_opening_mm'], t_mm,
+                halka['n'], halka['d_mm'], halka['ring_r_mm'],
+                yuk['delta_P_bar'],
+                nu=get_material(ps['material_key'])['poisson_ratio'])[0]
+        t = inj['plate_thickness']
+        # Seri katalogdur, hesap değil; ürünün kendi listesinden okunur.
+        saclar = list(itertools.takewhile(lambda s: s <= 100.0,
+                                          standard_series(1.0)))
+        assert t in saclar
+        assert _gerilme(t) <= izin < _gerilme(
+            max(s for s in saclar if s < t))
+        assert yuk['bending_stress_MPa'] == pytest.approx(_gerilme(t),
+                                                          rel=3e-4)
 
     def test_kazanilmamis_plakadan_hukum_uretilmiyor(self, istemci):
         """L/D KAZANILMAMIŞ bir sayıdan türetilmişse öyle bildirilir."""
@@ -284,11 +315,28 @@ class TestP15B1_02PlakaKalinligi:
             f'hükmü tamamen öldürmüş olur: {u_var}')
 
     def test_kullanici_verince_kazanilmis_olur(self, istemci):
-        inj = self._inj(istemci, plate_thickness=8.0)
+        """E8 (23 Ara), SAYI 2 (6988fedcd): ``plate_thickness`` tek başına
+        orifis boyudur (L/D ondan kazanılır), plaka yine desenden boyutlanır.
+        ``plate_thickness_source='user'`` ile gönderilen et ise plakanın
+        kendisidir: olduğu gibi denetlenir, yeniden boyutlandırılmaz."""
+        boy = self._inj(istemci, plate_thickness=8.0)
+        assert boy['orifice_length_mm'] == pytest.approx(8.0)
+        assert boy.get('l_d_ratio_earned') is True
+        assert 'caller' in (boy.get('l_d_ratio_basis') or '').lower()
+        assert boy['plate_thickness_basis'].startswith(
+            'sized from the actual hole pattern')
+        assert boy['plate_thickness'] >= 8.0       # orifis plakaya sığar
+        inj = self._inj(istemci, plate_thickness=8.0,
+                        plate_thickness_source='user')
         assert inj['plate_thickness'] == pytest.approx(8.0)
         assert inj.get('plate_thickness_earned') is True
         assert inj.get('l_d_ratio_earned') is True
-        assert 'caller' in (inj.get('plate_thickness_basis') or '').lower()
+        assert 'user' in (inj.get('plate_thickness_basis') or '').lower()
+        # Verilen et yetmiyorsa hüküm bunu söyler (sayı büyütülmez).
+        yuk = inj['plate_structural']['load_cases']['startup_shutdown']
+        assert yuk['meets_target'] is (
+            yuk['safety_factor'] >= yuk['target_safety_factor'])
+        assert yuk['meets_target'] is False
 
     def test_sayi_degismedi(self, istemci):
         """Onarım BEYAN ekler, sayıyı oynatmaz (çapa bit-aynı kalsın).
@@ -370,12 +418,15 @@ class TestP15B1_02PlakaKalinligi:
         # docs/scofield/raw/OH/V307/ortam-tek/olcum/form_ortam.json).
         ortam = {'atmospheric_pressure': 1.01325}
         bos = self._inj(istemci, combustion_efficiency=100, **ortam)
-        assert bos['plate_thickness'] is None and bos['L_D_ratio'] is None, (
-            bos['plate_thickness'], bos['L_D_ratio'])
-        inj = self._inj(istemci, plate_thickness=3.0, combustion_efficiency=100,
-                        **ortam)
+        assert bos['L_D_ratio'] is None, bos['L_D_ratio']
+        yanit = istemci.post('/calculate', json=dict(
+            _HIB, plate_thickness=3.0, combustion_efficiency=100, **ortam))
+        assert yanit.status_code == 200, yanit.status_code
+        govde = yanit.get_json()
+        inj = govde['injector']
         assert inj['hole_diameter'] == pytest.approx(bos['hole_diameter'], rel=1e-12)
-        assert inj['plate_thickness'] == pytest.approx(3.0)
+        assert inj['orifice_length_mm'] == pytest.approx(3.0)
+        assert inj['plate_thickness'] == bos['plate_thickness']
         # ÇAPA YENİLENDİ — kitap p1a B16 (karar §28-18 (a)): N₂O 293,15 K
         # doymuş SIVI giriş entalpisi. Kâhin: CEA kök denetimi
         # (docs/scofield/raw/OH/KITAP/p1a/kanit/tur2b/kahin_cea.json) +
@@ -400,8 +451,6 @@ class TestP15B1_02PlakaKalinligi:
         # BİT-AYNI verir; ortamsız istek açık 1,01325 ile BİT-AYNI. Isp
         # 222,9540 -> 222,5671 s, ṁ ↑, delik çapı ↑, L/D ↓. Tolerans DEĞİŞMEDİ.
         #   L/D 1,440440220781379 -> 1,439190122717241
-        assert inj['L_D_ratio'] == pytest.approx(1.439190122717241,
-                                                 rel=1e-9)
         # Çapa TEK sayı değil: L/D = plaka / delik çapı özdeşliği de
         # kilitlenir, yoksa iki sayı sessizce ayrışabilir.
         # ÇAPA YENİLENDİ — kitap p1a B16: delik çapı 2,0678110891284276 ->
@@ -412,10 +461,22 @@ class TestP15B1_02PlakaKalinligi:
         # çapasıyla aynı ölçüm): 2,0822468545350783 -> 2,0826966344862443 mm.
         # V307/ORTAM-TEK (ortam açıkça 1,01325 bar; L/D ile aynı ölçüm):
         # 2,0826966344862443 -> 2,0845056901418246 mm.
-        assert inj['hole_diameter'] == pytest.approx(2.0845056901418246,
+        # E8 (23 Ara) — SAYI 6 (72964a5a4) ve SAYI 2 (6988fedcd): boğulmuş
+        # N2O'da SPI payı boğulma basıncında alınır, delik 2,0845 → 2,3657 mm
+        # büyür; 3,0 mm artık plaka değil orifis boyudur. Donmuş çapa kalktı:
+        # çap devrenin debisi, Cd'si ve delik sayısından bağımsız akıyla
+        # (CoolProp + Dyer/HEM) kurulur; L/D = orifis boyu / çap özdeşliği
+        # aynen kilitli.
+        devre = govde['motor']['injector_design_detail']['ox_circuit']
+        cap_mm = 1e3 * math.sqrt(4.0 * devre['mdot_kg_s'] / (
+            devre['cd'] * n2o_deligi_akisi(293.15, _HIB['chamber_pressure'])
+            * math.pi * devre['n_orifices']))
+        assert inj['hole_diameter'] == pytest.approx(cap_mm, rel=1e-5)
+        # Plaka bloğu ile devre TEK çözümden okur (D35'in iddiası).
+        assert inj['hole_diameter'] == pytest.approx(devre['orifice_d_mm'],
                                                      rel=1e-9)
         assert inj['L_D_ratio'] == pytest.approx(
-            inj['plate_thickness'] / inj['hole_diameter'], rel=1e-12)
+            inj['orifice_length_mm'] / inj['hole_diameter'], rel=1e-12)
 
     def test_ai_yuku_isareti_tasiyor(self, istemci):
         """Dışa taşınan belgede sayı KÜNYESİZ yaşayamaz.

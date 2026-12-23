@@ -2895,7 +2895,7 @@ function grainDesignSection(grainDesign) {
 // Tasarım özeti (backend: motor.design_summary).
 // NOT: design_summary.recommendation alanı motor tarafında Türkçe üretiliyor;
 // arayüz metinleri İngilizce olduğu için o alan BİLİNÇLİ olarak basılmıyor.
-function designSummarySection(designSummary) {
+function designSummarySection(designSummary, motor) {
     if (!designSummary || typeof designSummary !== 'object') return '';
 
     const dims = designSummary.key_dimensions || {};
@@ -2935,6 +2935,12 @@ function designSummarySection(designSummary) {
         [T('app.rep.dryMass', 'Dry Mass (estimate)'), reportNum(dims.dry_mass_estimate_kg, 2), 'kg'],
         [T('app.rep.totalMass', 'Total Mass (estimate)'), reportNum(dims.total_mass_kg, 2), 'kg'],
         [T('app.rep.totalImpulse', 'Total Impulse'), reportNum(perf.total_impulse_Ns, 0), 'N&middot;s'],
+    ]).concat((motor && typeof motor.liquid_feed_time_s === 'number') ? [
+        // 3.1.0 (karar K9): manşet sıvı besleme süresi; toplam ve kuyruk ayrı.
+        [T('app.rep.liquidFeed', 'Liquid Feed Time'), reportNum(motor.liquid_feed_time_s, 2), 's'],
+        [T('app.rep.gasTail', 'Gas Tail'), reportNum(motor.gas_tail_time_s, 2), 's'],
+        [T('app.rep.totalBurn', 'Total Burn Time'), reportNum(perf.burn_time_s, 2), 's']
+    ] : [
         [T('common.burnTime', 'Burn Time'), reportNum(perf.burn_time_s, 2), 's']
     ]);
     // P11B2-08 — "Total Mass" ile "Total Propellant Mass" arasındaki
@@ -3061,7 +3067,7 @@ ${loadedMassRows(motorData)}
     const topLevel = window.currentResults || {};
     html += nozzleAnglesSection(motorData.nozzle_angles || topLevel.nozzle_angles);
     html += grainDesignSection(motorData.grain_design || topLevel.grain_design);
-    html += designSummarySection(motorData.design_summary || topLevel.design_summary);
+    html += designSummarySection(motorData.design_summary || topLevel.design_summary, motorData);
 
     html += `
         <div class="report-section">
@@ -5284,7 +5290,9 @@ function displayInjectorTable(injectorData, yalnizSatirlar) {
         injectorRows.push([T('app.rep.plateGoverning', 'Plate Governing Load Case'),
                            plk.governing_load_case === 'startup_shutdown'
                                ? T('app.rep.plateCaseStartup', 'start/shutdown')
-                               : T('app.rep.plateCaseOperating', 'operating'), '-']);
+                               : plk.governing_load_case === 'start_ram'
+                                   ? T('app.rep.plateCaseRam', 'start ram')
+                                   : T('app.rep.plateCaseOperating', 'operating'), '-']);
         injectorRows.push([T('app.rep.plateLoadStartup',
                              'Plate Load, Start/Shutdown (feed pressure against vacuum)'),
                            fmt(plkSt.delta_P_bar, 2), 'bar']);

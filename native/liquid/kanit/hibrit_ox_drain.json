@@ -1,0 +1,30 @@
+{
+ "name": "ox_drain",
+ "propellant": "N₂O",
+ "cells": [
+  1,
+  150,
+  77
+ ],
+ "steps": 19455,
+ "g_m_s2": 9.80665,
+ "hrma_time_at_start_s": 7.3662120702301355,
+ "rho_l": 871.1811019886604,
+ "rho_g": 104.0434935200785,
+ "flow_start_m3_s": 0.001170611373363274,
+ "flow_end_m3_s": 0.0010095128832211496,
+ "drain_diameter_m": 0.025,
+ "start_level_m": 0.09666131972760228,
+ "dome_height_m": 0.0,
+ "clip": 1.1423580302170755e-19,
+ "ingestion_cfd_time_s": 2.4807898760642204,
+ "residual_volume_m3": 0.000807882016750623,
+ "level_at_ingestion_m": 0.0235461933614622,
+ "lubin_springer_m": 0.028798437036726948,
+ "hrma_time_at_ingestion_s": 9.623759331486644,
+ "residual_mass_kg": 0.7238035294366981,
+ "residual_fraction_of_load": 0.057892629695402896,
+ "hrma_burnout_s": 10.414278830711584,
+ "before_burnout": true,
+ "hrma_liquid_at_burnout_kg": 0.0
+}

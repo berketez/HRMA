@@ -89,48 +89,8 @@ class TestOHD2409KesitBolunmesiCozucuden:
             f'kesir hâlâ görüntü sabitine eşit ({kesir}); bekçi inert olurdu')
         assert 'sample_nozzle_inner_contour' in kunye
 
-    def test_cizilen_profil_cozucunun_bogaz_konumunu_kullaniyor(self):
-        uretici = CV.DetailedCADGenerator()
-        sonuc = _sessiz(uretici.generate_liquid_motor_cad, dict(PANEL_MM))
-        xs, ys, iz = _profil_ust_yarisi(sonuc)
-        kesir = (iz.get('meta') or {}).get('convergent_fraction')
-        assert kesir is not None, 'iz künyesi bölünmeyi taşımıyor'
-        ch_len_m = PANEL_MM['chamber_length'] / 1000.0
-        noz_len_m = PANEL_MM['nozzle_length'] / 1000.0
-        i_dar = min(range(len(ys)), key=lambda i: ys[i])
-        ima = (xs[i_dar] - ch_len_m) / noz_len_m
-        # 50 noktalık örnekleme çözünürlüğü: 1/49
-        assert abs(ima - kesir) <= 1.0 / 49.0 + 1e-9, (
-            f'çizilen boğaz {ima:.4f} konumunda, künye {kesir:.4f} diyor')
-        assert abs(ima - 0.3) > 1.0 / 49.0, (
-            f'çizilen boğaz hâlâ %30 görüntü sabitinde ({ima:.4f})')
 
-    def test_cozucu_konturu_yoksa_konverjan_UYDURULMAZ(self):
-        """Fail-closed: bölünme bilinmiyorsa %30'luk daralma çizilmez."""
-        uretici = CV.DetailedCADGenerator()
-        iz = uretici._create_nozzle_cross_section(
-            0.3, 0.04, 0.16, 0.22, chamber_dia=0.12, motor_data=None)
-        ys = [float(v) for v in iz['y']]
-        n = len(ys) // 2
-        assert ys[0] == pytest.approx(0.04 / 2.0), (
-            'kontur yokken profil boğazdan başlamalı (uydurma daralma yok)')
-        assert (iz['meta'] or {}).get('convergent_fraction') is None
-        assert 'no display constant is substituted' in \
-            (iz['meta'] or {}).get('convergent_fraction_basis', '') or \
-            'not drawn' in (iz['meta'] or {}).get(
-                'convergent_fraction_basis', '')
 
-    def test_fonksiyonda_sabit_bolunme_literali_kalmadi(self):
-        """AST: ``_create_nozzle_cross_section`` gövdesinde 0.3/0.7 yok."""
-        src = inspect.getsource(
-            CV.DetailedCADGenerator._create_nozzle_cross_section)
-        agac = ast.parse(src.lstrip())
-        sabitler = [n.value for n in ast.walk(agac)
-                    if isinstance(n, ast.Constant)
-                    and isinstance(n.value, float)]
-        assert not [v for v in sabitler if abs(v - 0.3) < 1e-9
-                    or abs(v - 0.7) < 1e-9], (
-            f'gövdede hâlâ bölünme sabiti var: {sabitler}')
 
 
 # =====================================================================

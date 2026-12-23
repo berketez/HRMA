@@ -1795,6 +1795,8 @@
             const el = $(ORK_FIELD_MAP[key]);
             if (!el) return;
             el.value = v;
+            // dosyadaki kanat, önceki koşunun kural damgasıyla ezilmesin
+            if (el.dataset) delete el.dataset.finRule;
             applied += 1;
         });
         if (aero && typeof aero.nose_type === 'string' && aero.nose_type) {

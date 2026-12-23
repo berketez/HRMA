@@ -394,6 +394,12 @@ BANTSIZ_ALANLAR = {
     # taşır.
     'pintle_diameter', 'annular_gap', 'pintle_radial_hole_count',
     'pintle_radial_hole_diameter', 'skip_distance',
+    # V310/E10 GEREKÇE: B16'nın bağlantı ve besleme hattı girdileri. Motor
+    # hesabı okumaz, bu yüzden ``_override_val`` bandı yoktur; turbopompa
+    # ucu (api_turbopompa) pozitif ve 1e6'dan küçük sayı ister (ofset 0
+    # olabilir), tam motor montajı aynı kapıyı yamalar/04 ile alır. Araca
+    # bağlı büyüklüklerdir: yayımlanmış bir üst sınır bulunmadı.
+    'line_load_factor_g', 'slew_acceleration_deg_s2', 'thrust_offset_mm',
 }
 
 
