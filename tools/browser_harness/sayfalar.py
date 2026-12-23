@@ -674,6 +674,56 @@ STATIK_SAYFALAR: Dict[str, Sayfa] = {
                 'istek attığı için ağ sessizliği beklenmeyebilir; tur bunu '
                 'zaten hüküm değil NOT olarak kaydeder.'),
     ),
+    'yeni-acilis': Sayfa(
+        ad='yeni-acilis',
+        yol='/yeni',
+        hesapla_secici='',
+        sonuc_kosulu='',
+        hesap_var=False,
+        notlar=('3.1.0 açılışı: Hibrit / Katı / Sıvı seçimi. Tur yalnız yüzeyi '
+                'ölçer; akışı tests/ui/ sınar.'),
+    ),
+    'yeni-hibrit': Sayfa(
+        ad='yeni-hibrit',
+        yol='/yeni/hibrit',
+        hesapla_secici='',
+        sonuc_kosulu='',
+        hesap_var=False,
+        notlar=('3.1.0 hibrit ekranı, hesaptan önceki hâli. Form ve sonuç akışı '
+                'tests/ui/ altında gerçek tarayıcıyla sınanır.'),
+    ),
+    'yeni-kati': Sayfa(
+        ad='yeni-kati',
+        yol='/yeni/kati',
+        hesapla_secici='',
+        sonuc_kosulu='',
+        hesap_var=False,
+        notlar=('3.1.0 katı ekranı, hesaptan önceki hâli (akış: tests/ui/).'),
+    ),
+    'yeni-sivi': Sayfa(
+        ad='yeni-sivi',
+        yol='/yeni/sivi',
+        hesapla_secici='',
+        sonuc_kosulu='',
+        hesap_var=False,
+        notlar=('3.1.0 sıvı ekranı, hesaptan önceki hâli (akış: tests/ui/).'),
+    ),
+    'yeni-analiz': Sayfa(
+        ad='yeni-analiz',
+        yol='/yeni/analiz',
+        hesapla_secici='',
+        sonuc_kosulu='',
+        hesap_var=False,
+        notlar=('3.1.0 analiz ekranı, motor yokken (akış: tests/ui/).'),
+    ),
+    'yeni-ucus': Sayfa(
+        ad='yeni-ucus',
+        yol='/yeni/ucus',
+        hesapla_secici='',
+        sonuc_kosulu='',
+        hesap_var=False,
+        notlar=('3.1.0 uçuş ekranı, motor yokken (akış: tests/ui/test_ui_ucus_*).'),
+    ),
 }
 
 SAYFALAR.update(STATIK_SAYFALAR)

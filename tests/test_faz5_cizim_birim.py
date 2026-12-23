@@ -341,7 +341,9 @@ class TestH4_1SiviMotordaGrainYok:
         assert 'fuel_grain' not in files, (
             'sıvı motor STEP montajında yakıt grain parçası var: '
             f'{sorted(files)}')
-        assert {'chamber', 'nozzle', 'injector', 'assembly'} <= set(files)
+        # CV-8: kanallı astar nozul çıkışına dek tek parçadır; nozul ayrı
+        # dosya değildir.
+        assert {'chamber', 'injector', 'assembly'} <= set(files)
 
     def test_liquid_step_has_no_grain_even_with_default_motor_type(
             self, liquid_results, tmp_path):

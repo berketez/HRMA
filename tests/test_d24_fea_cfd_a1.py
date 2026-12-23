@@ -90,10 +90,10 @@ class TestOHD1502OnayTuru:
         m = ref.meta
         assert m['onay_ardisik_tur_gerekli'] == REFINE_ONAY_ARDISIK_TUR
         assert m['onay_ardisik_tur_sayaci'] >= REFINE_ONAY_ARDISIK_TUR
-        assert 'ARDIŞIK' in m['onay_kurali']
+        assert 'CONSECUTIVE' in m['onay_kurali']
         assert 'Roache' in m['onay_kurali'], (
             'ölçütün literatür dayanağı beyandan düşmüş')
-        assert 'ARDIŞIK' in m['beyan']
+        assert 'CONSECUTIVE' in m['beyan']
 
     def test_yerel_cukur_yakinsama_sayilmaz(self):
         """OH-D15-02'nin ÖLÇÜLEN kusuru: çukura düşen dizi kabul EDİLMEZ.
@@ -171,8 +171,8 @@ class TestOHD1502OnayTuru:
             f'oysa aranan hâl "tol altında ama onaysız": '
             f'{kisa.final_rel_change}')
         assert kisa.meta['onay_ardisik_tur_sayaci'] == 1
-        assert 'ONAY TURU EKSİK' in kisa.meta['beyan'], kisa.meta['beyan']
-        assert 'YAKINSAMADI' in kisa.meta['beyan']
+        assert 'CONFIRMATION ROUND MISSING' in kisa.meta['beyan'], kisa.meta['beyan']
+        assert 'DID NOT CONVERGE' in kisa.meta['beyan']
 
     def test_olcut_gevsemedi_tolerans_yerinde(self, ref):
         """ÖK-22: sıkılaştırma tolerans gevşetilerek satın alınmadı."""
@@ -394,4 +394,4 @@ class TestOHD1502KapiIkiBuyukluk:
             f'{h["geri_cekme_gerekceleri"]}')
         # Sayı SİLİNMEZ (P17B1-02 sözleşmesi).
         assert h['min_safety_factor'] is not None
-        assert 'GERİ ÇEKİLDİ' in h['beyan']
+        assert 'WITHHELD' in h['beyan']

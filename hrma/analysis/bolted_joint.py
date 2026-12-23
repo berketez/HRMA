@@ -143,6 +143,171 @@ BOLT_CLEARANCE_HOLE_DIAMETER_MM = {
 }
 
 
+#: Sıkma konisinin yarım tepe açısı [derece]: Shigley §8-5 (kesik koni
+#: rijitliği, Denk. 8-19…8-22; "alpha = 30 deg" önerisi, sayfa doğrulanmadı).
+FRUSTUM_HALF_ANGLE_DEG: float = 30.0
+
+#: Yük giriş düzlemi ve kaldıraç seçeneklerinin künyeleri.
+LOAD_PATH_SOURCES: Dict[str, str] = {
+    'load_introduction': (
+        'NASA-STD-5020B (2021-08-06) App. A.4: P_tb = P_p + n*phi*P_t '
+        '(Eq. 47), phi = k_b/(k_b + k_c) (Eq. 49), geometric n = L_lp/L '
+        '(Eq. 37), stiffness-based n = integral of dx/(E A) between the '
+        'loading planes / over the grip (Eq. 56); loading planes at half the '
+        'local member thickness (Figure 3a) unless given; compression zone '
+        'A(x): 30 deg frusta (Shigley Sec. 8-5)'),
+    'prying': (
+        'heel contact at the flange outer edge; B = T + Q and the moment '
+        'balance about the bolt line (Struik & de Back model as given by '
+        'Thornton, AISC Eng. Journal 1985 Q2 pp. 67-68); ring rotation '
+        'theta = M_t D^2/(4 E I) (NASA SP-125 Eq. 9-17); bolt elongation '
+        'from k_b and k_m (Shigley Sec. 8-4...8-7)'),
+}
+
+
+def frustum_flexibility(z0_m: float, z1_m: float, grip_m: float,
+                        head_diameter_m: float, hole_diameter_m: float,
+                        members) -> float:
+    """Sıkma bölgesinin z0…z1 arasındaki esnekliği ∫ dz/(E A) [m/N].
+
+    İki uçtan 30° ile açılıp sıkma boyunun ortasında buluşan kesik koniler
+    (Shigley §8-5). ``members``: sırayla ``(kalınlık [m], E [Pa])``. Kapalı
+    form: D(z) = d_w + 2 z tan(alpha) için
+    ∫ 4 dz/(pi E (D² − d²)) = ln[((D1−d)(D0+d))/((D1+d)(D0−d))]
+    / (pi E d tan(alpha)).
+    """
+    if not 0.0 <= z0_m <= z1_m <= grip_m * (1.0 + 1e-12):
+        raise ValueError('loading planes must satisfy 0 <= z0 <= z1 <= grip')
+    if not head_diameter_m > hole_diameter_m > 0.0:
+        raise ValueError('bearing diameter must exceed the hole diameter')
+    tan_a = float(np.tan(np.radians(FRUSTUM_HALF_ANGLE_DEG)))
+    d = hole_diameter_m
+    sinir = [0.0]
+    for t, _e in members:
+        sinir.append(sinir[-1] + t)
+    if abs(sinir[-1] / grip_m - 1.0) > 1e-9:
+        raise ValueError('member thicknesses must add up to the grip length')
+    kes = sorted({z0_m, z1_m, min(max(grip_m / 2.0, z0_m), z1_m)}
+                 | {z for z in sinir if z0_m < z < z1_m})
+    toplam = 0.0
+    for a, b in zip(kes[:-1], kes[1:]):
+        orta = 0.5 * (a + b)
+        e = next(m[1] for m, u in zip(members, sinir[1:])
+                 if orta <= u * (1.0 + 1e-12))
+        # uca en yakın yüzden ölçülen derinlik (alt ya da üst koni)
+        u, v = (a, b) if orta <= grip_m / 2.0 else (grip_m - b, grip_m - a)
+        D0 = head_diameter_m + 2.0 * u * tan_a
+        D1 = head_diameter_m + 2.0 * v * tan_a
+        toplam += float(np.log((D1 - d) * (D0 + d) / ((D1 + d) * (D0 - d)))
+                        / (np.pi * e * d * tan_a))
+    return toplam
+
+
+def load_introduction_factor(member_thicknesses_m, head_diameter_m: float,
+                             hole_diameter_m: float, moduli_pa=None,
+                             loading_planes_m=None,
+                             method: str = 'stiffness') -> Dict:
+    """Yük giriş katsayısı n (NASA-STD-5020B Ek A.4).
+
+    ``method``: ``'stiffness'`` (Denk. 56) | ``'geometric'`` (Denk. 37) |
+    ``'envelope'``: cıvata kuvveti için ikisinin büyüğü (``n_bolt``), ayrılma
+    için küçüğü (``n_separation``). Standart rijitlik tabanlı n'in cıvataya
+    daha az yük verdiğini, geometrik n'in fazla verdiğini yazar (A.4, A.4.3);
+    zarf iki hükümde de güvenli yandadır.
+    ``loading_planes_m``: ``(l2, l4)`` baş altından ölçülür; verilmezse
+    Şekil 3a kabulü (dıştaki iki parçanın yarı kalınlığı). ``(0, L)``: yük
+    baş ve somun altından girer, n = 1.
+    """
+    t = [float(v) for v in member_thicknesses_m]
+    if not t or min(t) <= 0.0:
+        raise ValueError('member thicknesses must be positive')
+    L = float(sum(t))
+    E = [1.0] * len(t) if moduli_pa is None else [float(v) for v in moduli_pa]
+    if len(E) != len(t) or min(E) <= 0.0:
+        raise ValueError('one positive modulus per member is required')
+    declared = loading_planes_m is None
+    if declared:
+        if len(t) < 2:
+            raise ValueError('a single member has no default loading planes; '
+                             'pass loading_planes_m')
+        l2, l4 = t[0] / 2.0, L - t[-1] / 2.0
+    else:
+        l2, l4 = (float(v) for v in loading_planes_m)
+        if not 0.0 <= l2 <= l4 <= L * (1.0 + 1e-12):
+            raise ValueError('loading planes must satisfy 0 <= l2 <= l4 <= L')
+    n_g = (l4 - l2) / L
+    uye = list(zip(t, E))
+    n_s = frustum_flexibility(l2, min(l4, L), L, head_diameter_m,
+                              hole_diameter_m, uye) / frustum_flexibility(
+        0.0, L, L, head_diameter_m, hole_diameter_m, uye)
+    if method == 'geometric':
+        n_b = n_a = n_g
+    elif method == 'stiffness':
+        n_b = n_a = n_s
+    elif method == 'envelope':
+        n_b, n_a = max(n_g, n_s), min(n_g, n_s)
+    else:
+        raise ValueError("method must be 'stiffness', 'geometric' or "
+                         "'envelope'")
+    return {'n_bolt': float(n_b), 'n_separation': float(n_a),
+            'n_stiffness': float(n_s), 'n_geometric': float(n_g),
+            'method': method,
+            'loading_planes_m': [l2, l4], 'grip_m': L,
+            'loading_planes_assumed': declared,
+            'source': LOAD_PATH_SOURCES['load_introduction']}
+
+
+def ring_flange_prying(tension_per_bolt_n: float, preload_n: float,
+                       k_bolt_n_per_m: float, k_member_n_per_m: float,
+                       bolt_count: int, load_radius_m: float,
+                       bolt_radius_m: float, outer_radius_m: float,
+                       rings) -> Dict:
+    """Halka flanşta kaldıraç (prying) kuvveti Q, cıvata başına [N].
+
+    Yük T cıvata çemberinin b kadar İÇİNDEN girer; flanş döner ve dış kenar
+    (a kadar dışarıda) karşı yüze dayanır. Denge: B = T + Q, halkaya kalan
+    moment T b − Q a. Uyum: dış kenar etrafında dönen halkanın cıvata
+    çemberindeki açılması = cıvatanın ayrılma yükünden sonraki uzaması,
+
+        a (T b − Q a) S = (T + Q − B_0)/k_b,   S = sum(R²/(E I)) n/(2 pi R)
+        B_0 = F_i (1 + k_b/k_m)
+
+    ``rings``: ``(net genişlik, kalınlık, E, ağırlık merkezi yarıçapı)``
+    [m, Pa]; I = w t³/12. Q, 0 ile rijit halka sınırı T b/a arasındadır.
+    Boru cidarının dönmeyi tutması ve cıvata eğilmesi SAYILMAZ (Q büyük çıkar,
+    güvenli yan). Yük dışarıdan giriyorsa (b <= 0) bu model uygulanmaz.
+    """
+    T, Fi, kb, km = (float(v) for v in (tension_per_bolt_n, preload_n,
+                                        k_bolt_n_per_m, k_member_n_per_m))
+    if not (np.isfinite([T, Fi, kb, km]).all() and T >= 0.0 and Fi >= 0.0
+            and kb > 0.0 and km > 0.0 and int(bolt_count) >= 1):
+        raise ValueError('tension, preload >= 0 and stiffnesses > 0 required')
+    b = float(bolt_radius_m) - float(load_radius_m)
+    a = float(outer_radius_m) - float(bolt_radius_m)
+    if not a > 0.0:
+        raise ValueError('outer_radius_m must exceed bolt_radius_m')
+    S = 0.0
+    for w, t, e, r_c in rings:
+        if not (w > 0.0 and t > 0.0 and e > 0.0 and r_c > 0.0):
+            raise ValueError('ring width, thickness, modulus and radius must '
+                             'be positive')
+        S += r_c ** 2 / (e * w * t ** 3 / 12.0) * bolt_count \
+            / (2.0 * np.pi * r_c)
+    out = {'load_offset_m': b, 'heel_arm_m': a,
+           'source': LOAD_PATH_SOURCES['prying']}
+    if b <= 0.0 or T == 0.0:
+        return dict(out, status='not_applicable' if b < 0.0 else 'ok',
+                    prying_force_n=None if b < 0.0 else 0.0,
+                    rigid_limit_n=0.0, bolt_force_n=None if b < 0.0 else T,
+                    flange_factor=None if b < 0.0 else 0.0)
+    B0 = Fi * (1.0 + kb / km)
+    Q = (T * b * a * S - (T - B0) / kb) / (1.0 / kb + a * a * S)
+    rijit = T * b / a
+    Q = float(min(max(Q, 0.0), rijit))
+    return dict(out, status='ok', prying_force_n=Q, rigid_limit_n=rijit,
+                bolt_force_n=T + Q, flange_factor=Q / (T + Q))
+
+
 def _pozitif_sonlu(alan: str, deger) -> float:
     """Sonlu ve kesin pozitif sayı; değilse ``ValueError`` (alan adıyla)."""
     if isinstance(deger, bool):
@@ -227,7 +392,9 @@ class BoltedJointAnalyzer:
     def __init__(self, size: str = 'M8', property_class: str = '8.8',
                  bolt_count: int = 8, grip_length_mm: float = 20.0,
                  member_material: Optional[str] = None,
-                 lubricated: bool = False, reusable: bool = True):
+                 lubricated: bool = False, reusable: bool = True,
+                 load_introduction: Optional[Dict] = None,
+                 prying: Optional[Dict] = None):
         """
         Args:
             size: metrik kaba diş boyutu, 'M4'…'M24' (ISO 898-1 Table A.1)
@@ -249,6 +416,15 @@ class BoltedJointAnalyzer:
                 için hüküm KAZANILAMAZ. None -> ValueError.
             lubricated: True → K = 0.15, False → K = 0.20
             reusable: True → F_i = 0.75·F_p, False (kalıcı) → 0.90·F_p
+            load_introduction: yük giriş düzlemi (isteğe bağlı; verilmezse
+                n = 1, bugünkü sonuç). ``member_thicknesses_mm`` (zorunlu),
+                ``method`` ('stiffness' | 'geometric' | 'envelope'),
+                ``loading_planes_mm``, ``bearing_diameter_mm`` (rondela dış
+                çapı; verilmezse baş altı d_w).
+            prying: halka flanş kaldıracı (isteğe bağlı; verilmezse Q = 0,
+                bugünkü sonuç). ``load_radius_mm``, ``bolt_radius_mm``,
+                ``outer_radius_mm``, ``rings`` [(net genişlik mm, kalınlık
+                mm, ağırlık merkezi yarıçapı mm), ...].
         """
         size_key = str(size).strip().upper()
         if size_key not in THREAD_STRESS_AREA_MM2:
@@ -291,6 +467,53 @@ class BoltedJointAnalyzer:
         # 'steel' kaydı; A2-70 → 'ss_304' (östenitik paslanmaz) kaydı.
         bolt_mat_key = 'ss_304' if self.props['stainless'] else 'steel'
         self._bolt_E = float(get_material(bolt_mat_key)['elastic_modulus'])
+        self._lif = None if load_introduction is None else \
+            self._load_introduction(dict(load_introduction))
+        self._prying = None if prying is None else dict(prying)
+
+    def _load_introduction(self, spec: Dict) -> Dict:
+        """``load_introduction`` girdisinden n (NASA-STD-5020B Ek A.4)."""
+        t = [float(v) * 1e-3 for v in spec.pop('member_thicknesses_mm')]
+        plane = spec.pop('loading_planes_mm', None)
+        yontem = spec.pop('method', 'stiffness')
+        d_w = float(spec.pop('bearing_diameter_mm', None)
+                    or BOLT_BEARING_FACE_DIAMETER_MM[self.size]) * 1e-3
+        if spec:
+            raise ValueError(f'unknown load_introduction keys {sorted(spec)}')
+        if abs(sum(t) * 1e3 / self.grip_length_mm - 1.0) > 1e-6:
+            raise ValueError('load_introduction.member_thicknesses_mm must '
+                             'add up to grip_length_mm')
+        return load_introduction_factor(
+            t, d_w, BOLT_CLEARANCE_HOLE_DIAMETER_MM[self.size] * 1e-3,
+            loading_planes_m=None if plane is None else
+            [float(v) * 1e-3 for v in plane], method=yontem)
+
+    def bolt_force_with_prying(self, tension_per_bolt_n: float,
+                               preload_n: float, load_share: float,
+                               stiffness: Optional[Dict] = None) -> Dict:
+        """Cıvata kuvveti: ön yük doğrusu ile kaldıraç dengesinin BÜYÜĞÜ.
+
+        ``load_share``: n·phi (ya da phi). Kaldıraç verilmemişse yalnız
+        doğru: ``F_i + C P``."""
+        dogru = float(preload_n) + float(load_share) * float(
+            tension_per_bolt_n)
+        if self._prying is None:
+            return {'bolt_force_n': dogru, 'governing': 'preload_line',
+                    'prying': None}
+        s = stiffness or self.stiffness()
+        p = self._prying
+        E = float(self._member['elastic_modulus'])
+        q = ring_flange_prying(
+            tension_per_bolt_n, preload_n, s['k_bolt_N_per_m'],
+            s['k_member_N_per_m'], self.bolt_count,
+            p['load_radius_mm'] * 1e-3, p['bolt_radius_mm'] * 1e-3,
+            p['outer_radius_mm'] * 1e-3,
+            [(w * 1e-3, t * 1e-3, E, rc * 1e-3) for w, t, rc in p['rings']])
+        if q['status'] != 'ok':
+            return {'bolt_force_n': None, 'governing': None, 'prying': q}
+        return {'bolt_force_n': max(dogru, q['bolt_force_n']),
+                'governing': 'prying' if q['bolt_force_n'] > dogru
+                else 'preload_line', 'prying': q}
 
     # ------------------------------------------------------------------
     # Alt hesaplar
@@ -424,13 +647,18 @@ class BoltedJointAnalyzer:
         st = self.stiffness()
 
         F_i = pre['preload_N']
-        C = st['joint_constant_C']
+        # Yük giriş düzlemi verildiyse cıvata payı n·phi (NASA-STD-5020B
+        # Denk. 47); verilmediyse n = 1. Cs: ayrılma hükmünün payı (zarfta
+        # cıvatanınkinden küçük; öteki kiplerde aynı).
+        C = Cs = st['joint_constant_C']
+        if self._lif is not None:
+            C, Cs = C * self._lif['n_bolt'], C * self._lif['n_separation']
         A_t = self.A_t_mm2 * 1e-6
         S_p = self.props['S_p']
 
         P_bolt = total_load / self.bolt_count          # cıvata başına dış yük
         F_bolt = F_i + C * P_bolt                      # Shigley Eq. 8-24
-        F_member = F_i - (1.0 - C) * P_bolt            # Shigley Eq. 8-25
+        F_member = F_i - (1.0 - Cs) * P_bolt           # Shigley Eq. 8-25
 
         # --- FİZİK DENETİMİ F031 (2026-07-25): ÖN-YÜK SAÇILIMI ------------
         # Tork kontrollü sıkmada gerçekleşen ön-yük ±%25 saçılır. Eski sürüm
@@ -447,7 +675,20 @@ class BoltedJointAnalyzer:
         F_i_max = (1.0 + u) * F_i
         F_i_min = (1.0 - u) * F_i
         F_bolt_max = F_i_max + C * P_bolt              # kritik: akma/proof
-        F_member_min = F_i_min - (1.0 - C) * P_bolt    # kritik: ayrılma
+        F_member_min = F_i_min - (1.0 - Cs) * P_bolt   # kritik: ayrılma
+        pry = None
+        if self._prying is not None:
+            # Üç ön yükün her birinde ön yük doğrusu ⟷ kaldıraç, büyüğü.
+            pry = {ad: self.bolt_force_with_prying(P_bolt, f, C, st)
+                   for ad, f in (('nominal', F_i), ('max', F_i_max),
+                                 ('min', F_i_min))}
+            if pry['nominal']['bolt_force_n'] is None:
+                raise ValueError(
+                    'the ring-flange prying model needs the load to enter '
+                    'inside the bolt circle (load_radius_mm < '
+                    'bolt_radius_mm)')
+            F_bolt = pry['nominal']['bolt_force_n']
+            F_bolt_max = max(v['bolt_force_n'] for v in pry.values())
 
         sigma_bolt = F_bolt / A_t
         n_proof = S_p / sigma_bolt if sigma_bolt > 0 else float('inf')
@@ -462,9 +703,9 @@ class BoltedJointAnalyzer:
         else:
             n_overload = float('inf')
             n_overload_min = float('inf') if S_p * A_t > F_i_max else 0.0
-        if P_bolt * (1.0 - C) > 0:
-            n_separation = F_i / (P_bolt * (1.0 - C))       # Eq. 8-30
-            n_separation_min = F_i_min / (P_bolt * (1.0 - C))
+        if P_bolt * (1.0 - Cs) > 0:
+            n_separation = F_i / (P_bolt * (1.0 - Cs))      # Eq. 8-30
+            n_separation_min = F_i_min / (P_bolt * (1.0 - Cs))
         else:
             n_separation = float('inf')
             n_separation_min = float('inf')
@@ -573,7 +814,7 @@ class BoltedJointAnalyzer:
                 'Bolt exceeds proof strength under external load at maximum '
                 'preload — increase bolt size/class')
 
-        return {
+        out = {
             'bolt': {
                 'size': self.size,
                 'property_class': self.property_class,
@@ -602,7 +843,7 @@ class BoltedJointAnalyzer:
             'stiffness': {
                 'k_bolt_N_per_m': st['k_bolt_N_per_m'],
                 'k_member_N_per_m': st['k_member_N_per_m'],
-                'joint_constant_C': C,
+                'joint_constant_C': st['joint_constant_C'],
                 'member_material': self.member_material,
                 'model': ('k_b = A_t*E_b/l (fully threaded, simple); '
                           'k_m = Wileman exponential fit '
@@ -640,9 +881,9 @@ class BoltedJointAnalyzer:
                 'separated': separated,
                 'separated_nominal_preload': separated_nominal,
                 'separation_load_per_bolt_N': (
-                    F_i_min / (1.0 - C) if C < 1.0 else float('inf')),
+                    F_i_min / (1.0 - Cs) if Cs < 1.0 else float('inf')),
                 'separation_load_per_bolt_nominal_N': (
-                    F_i / (1.0 - C) if C < 1.0 else float('inf')),
+                    F_i / (1.0 - Cs) if Cs < 1.0 else float('inf')),
                 'margin': n_separation_min,
                 'margin_nominal': n_separation,
             },
@@ -667,6 +908,24 @@ class BoltedJointAnalyzer:
                        'Ch. 8; ISO 898-1:2013; ISO 3506-1; Wileman et al. '
                        '(1991) J. Mech. Design 113'),
         }
+        if self._lif is not None or pry is not None:
+            out['load_path'] = {
+                'load_introduction': self._lif,
+                'bolt_load_share': C,
+                'separation_load_share': Cs,
+                'prying': pry,
+                'bolt_overload_note': (
+                    None if pry is None else
+                    'overload_factor_nL follows the preload line only; with '
+                    'prying use proof_SF_min'),
+                'sources': [LOAD_PATH_SOURCES[k] for k, v in (
+                    ('load_introduction', self._lif), ('prying', pry))
+                    if v is not None]}
+            if pry is not None:
+                out['assumptions'][0] = (
+                    'Axial loading inside the bolt circle; heel contact at '
+                    'the flange outer edge (prying) is included')
+        return out
 
 
 def analyze_bolted_joint(pressure_bar: float, seal_diameter_mm: float,
@@ -676,7 +935,9 @@ def analyze_bolted_joint(pressure_bar: float, seal_diameter_mm: float,
                          member_material: Optional[str] = None,
                          lubricated: bool = False,
                          reusable: bool = True,
-                         external_axial_load_n: Optional[float] = None) -> Dict:
+                         external_axial_load_n: Optional[float] = None,
+                         load_introduction: Optional[Dict] = None,
+                         prying: Optional[Dict] = None) -> Dict:
     """Tek çağrılık kolaylık sarmalayıcısı (gelecekteki endpoint için).
 
     BoltedJointAnalyzer kurar ve analyze() sonucunu döndürür.
@@ -684,7 +945,8 @@ def analyze_bolted_joint(pressure_bar: float, seal_diameter_mm: float,
     analyzer = BoltedJointAnalyzer(
         size=size, property_class=property_class, bolt_count=bolt_count,
         grip_length_mm=grip_length_mm, member_material=member_material,
-        lubricated=lubricated, reusable=reusable)
+        lubricated=lubricated, reusable=reusable,
+        load_introduction=load_introduction, prying=prying)
     return analyzer.analyze(pressure_bar=pressure_bar,
                             seal_diameter_mm=seal_diameter_mm,
                             external_axial_load_n=external_axial_load_n)

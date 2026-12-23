@@ -66,6 +66,10 @@ SAGLIKLI_KATI = {
     'motor_type': 'solid', 'chamber_diameter': 0.1, 'chamber_length': 0.4,
     'throat_diameter': 0.02, 'exit_diameter': 0.04,
 }
+#: CV-8: STL de STEP gibi yalnız yayımlanan cidardan çıkar.
+CIDAR = {'structural_analysis': {'chamber_analysis': {
+    'wall_thickness_used_mm': 5.0, 'recommended_thickness': 5.0,
+    'hoop_safety_factor': 4.0}}}
 
 
 # =====================================================================
@@ -110,7 +114,7 @@ class TestP7B335IsaretKapisiPortCapi:
     def test_saglikli_govde_hala_STL_uretiyor(self, istemci):
         """ÖK-22: kapı sağlıklı envanteri daraltmaz."""
         r = _sessiz(istemci.post, '/api/export-stl',
-                    json={'motor_data': dict(SAGLIKLI_HIBRIT)})
+                    json={'motor_data': dict(SAGLIKLI_HIBRIT, **CIDAR)})
         assert r.status_code == 200
         assert len(r.get_data()) > 100_000
 
@@ -195,7 +199,7 @@ class TestP7B335IsaretKapisiPortCapi:
                     json={'motor_data': {
                         'motor_type': 'solid', 'chamber_diameter': 100.0,
                         'chamber_length': 400.0, 'throat_diameter': 20.0,
-                        'exit_diameter': 40.0}})
+                        'exit_diameter': 40.0, **CIDAR}})
         assert r.status_code == 200
         assert r.get_data()[:2] == b'PK'
 

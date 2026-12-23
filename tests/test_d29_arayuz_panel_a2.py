@@ -299,6 +299,12 @@ def test_p12bb412_iki_faz_kutusu_model_farkini_beyan_ediyor(formulas):
 def test_p12bb412_urun_hala_phi_xi_kullanmiyor():
     """Beyan BAYATLAYAMAZ: ürün bir gün φ/ξ'ye geçerse bekçi kırmızı olur."""
     kaynak = _oku('hrma/analysis/two_phase_loss.py')
+    # 3.1.0 (23 Ara 2026, A11): solve_particle_nozzle yoğun faz YÜKLEMESİNİ
+    # phi = β/(1−β) diye yazar; kutunun φ'si (Isp verim çarpanı) değildir.
+    # Yalnız o işlevin gövdesi sayımdan çıkar, dosyanın kalanı sınanır.
+    kaynak, n = re.subn(r'(?ms)^def solve_particle_nozzle\(.*?(?=^def |\Z)', '',
+                        kaynak)
+    assert n == 1
     for ad in ('phi', 'xi'):
         n = len(re.findall(r'(?<![A-Za-z0-9_])' + ad + r'(?![A-Za-z0-9_])',
                            kaynak))

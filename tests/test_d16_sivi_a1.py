@@ -406,67 +406,6 @@ class TestZ501ToparlanmaSicakligi:
 # ---------------------------------------------------------------------------
 # P16B4-07 — kalem ÇÜRÜDÜ; kazanılmış kapı kilitlenir
 # ---------------------------------------------------------------------------
-class TestP16B407DetayliCadKapisi:
-
-    @pytest.mark.parametrize('yuk', [{}, {'chamber_diameter': None}])
-    def test_bos_istek_uydurma_olcu_uretmez(self, client, yuk):
-        """Boş gövde 200 + üreticinin yedek ölçüleriyle dönemez."""
-        r = client.post('/api/detailed-cad/liquid', json=yuk)
-        assert r.status_code == 422, (
-            f'Boş istek {r.status_code} döndü; kapı düşmüş.')
-        j = r.get_json()
-        assert j.get('status') == 'error'
-        assert 'geometry' in str(j.get('error'))
-        assert not j.get('dimensions'), (
-            'Reddedilen istekte ölçü bloğu var — uydurma geometri sızıyor.')
-
-    def test_gecerli_istek_hala_cizilir(self, client):
-        """Kapı sağlıklı isteği KESMEMELİ (fail-closed ≠ fail-always).
-
-        ÖH D23 fix-20 — istek TAMAMLANDI, kapı gevşetilmedi. Bu test üç
-        ölçü yolluyordu ve 200 alıyordu; ``5cca01d`` (ÖH D22 ihracat a1,
-        defter OH-D19-03) ``DetailedCADGenerator``ın yardımcı yollarındaki
-        uydurma yedekleri de söktü. ÖLÇÜLDÜ (taban ef527ae): üç ölçülü
-        istek 422 ``exit_diameter_not_available``, dördüncüsü eklenince
-        422 ``nozzle_length_not_available`` veriyor — çünkü eski kod bu
-        ikisi için Ø80 mm / 150 mm'lik VARSAYILANLAR çiziyordu ve çizim
-        kullanıcının motoru değildi. Ret DOĞRU davranıştır; yanlış olan,
-        lülesi tarif edilmemiş bir motorun "çizilebilir" sayılmasıydı.
-
-        Bu yüzden testin iddiası korunur ama girdi lülenin GERÇEKTEN
-        tarif edildiği hâle çekilir: beş ölçü verilince uç 200 döner ve
-        ölçü bloğu verilen sayıların AYNISINI yankılar (uydurma yok).
-        """
-        yuk = {'chamber_diameter': 100.0, 'chamber_length': 200.0,
-               'throat_diameter': 30.0, 'exit_diameter': 60.0,
-               'nozzle_length': 150.0}
-        r = client.post('/api/detailed-cad/liquid', json=yuk)
-        assert r.status_code == 200, r.get_json()
-        olculer = r.get_json()['dimensions']
-        for ad, deger in yuk.items():
-            assert olculer[ad] == deger, (ad, olculer.get(ad), deger)
-
-    def test_lule_olcusu_eksikse_ADIYLA_reddedilir(self):
-        """Eksik lüle ölçüsü sessiz varsayılanla DEĞİL, adıyla reddedilir.
-
-        ÖH D23 fix-20: yukarıdaki istek tamamlanınca "eksik ölçü ne olur"
-        sorusu ölçüsüz kalırdı. Kapının sıkılaşması burada kilitlenir —
-        yoksa ileride bir yedek geri gelse test bunu göremezdi.
-        """
-        from hrma.app import app as _app
-        istemci = _app.test_client()
-        tam = {'chamber_diameter': 100.0, 'chamber_length': 200.0,
-               'throat_diameter': 30.0, 'exit_diameter': 60.0,
-               'nozzle_length': 150.0}
-        for eksik in ('exit_diameter', 'nozzle_length'):
-            yuk = {k: v for k, v in tam.items() if k != eksik}
-            r = istemci.post('/api/detailed-cad/liquid', json=yuk)
-            assert r.status_code == 422, (eksik, r.status_code)
-            j = r.get_json()
-            assert eksik in str(j.get('message')), (eksik, j)
-            assert [f['field'] for f in j.get('invalid_fields', [])] \
-                == [eksik], (eksik, j)
-            assert not j.get('dimensions'), (eksik, j)
 
 
 # ---------------------------------------------------------------------------

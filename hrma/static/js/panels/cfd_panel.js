@@ -528,6 +528,22 @@
     // ------------------------------------------------------------------
     // HÜKÜM ROZETİ (çerçeve kural 4)
     // ------------------------------------------------------------------
+    //: SUNUCUNUN GEÇERLİLİK KARARI (hrma/cfd_validity.py). Yakınsamış alan da
+    //: kullanılamaz olabilir (çıkışta geri akış, uygulanmayan ortam basıncı).
+    //: Karar panelde yeniden hesaplanmaz; neden metni sunucudan gelir ve
+    //: çağıran onu kaçırarak basar. Kaydı olmayan eski yanıtta null.
+    function diagnosticOnly(cfd) {
+        const k = cfd && cfd.result_validity;
+        if (!k || k.verdict === 'usable') return null;
+        const dil = window.I18N && window.I18N.lang === 'tr' ? 'tr' : 'en';
+        const why = (k.reasons || []).map(function (r) {
+            return (r.text || {})[dil] || r.fallback || r.code;
+        }).join(' ');
+        return { kind: 'warn', code: 'diagnostic_only',
+                 key: 'panel.cfd.verdictDiagnostic', params: { why: why },
+                 fallback: 'FOR DIAGNOSIS ONLY — {why}' };
+    }
+
     function verdictOf(data) {
         const cfd = data && data.cfd;
         if (!cfd || typeof cfd !== 'object') return null;   // hüküm beyan edilmez
@@ -558,6 +574,8 @@
                                    + 'SEPARATION IS PREDICTED over {frac}% of '
                                    + 'the divergent length' };
             }
+            const tani = diagnosticOnly(cfd);
+            if (tani) return tani;
             return { kind: 'ok', key: 'panel.cfd.verdictConverged',
                      params: { iters: txt(cfd.iterations) },
                      fallback: 'CONVERGED ({iters} iterations)' };
@@ -2778,7 +2796,8 @@
         let metin = reason.key
             ? T(reason.key, reason.fallback || kod)
             : String(reason.fallback || kod);
-        if (VIZ3D_REASON_CODES.indexOf(kod) < 0) {
+        // 'diagnostic_only' sahnenin değil sunucunun kararıdır; metni hazır gelir.
+        if (kod !== 'diagnostic_only' && VIZ3D_REASON_CODES.indexOf(kod) < 0) {
             metin = TF('panel.cfd.viz3dUnknownCode', { code: kod || '?' },
                 'The 3D scene returned a refusal code this panel does not '
                 + 'know ({code}); its own text follows.') + ' ' + metin;
@@ -2891,7 +2910,11 @@
     //: mantığı yazılmaz.
     function sendToViz3d(cfd, vm) {
         const V = window.MotorViz3D;
-        let res = V.setCfdField(cfd);
+        const tani = diagnosticOnly(cfd);
+        let res = tani
+            ? { ok: false, reason: { code: tani.code,
+                fallback: TF(tani.key, tani.params, tani.fallback) } }
+            : V.setCfdField(cfd);
         if (res && res.ok) {
             const istenen = activeMetric(vm);
             if (res.metric !== istenen) {

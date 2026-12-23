@@ -132,7 +132,7 @@ class TestOHD2607BaglamVarsayilanlariTekKaynak:
              'injector_pressure_drop'),
             ('hrma/engines/solid_rocket_engine.py',
              'pressure_fraction_default'),
-            ('hrma/utils/injector_design.py', 'INJECTOR_PLATE_MIN_LIGAMENT'),
+            ('hrma/engines/injector_design.py', 'INJECTOR_PLATE_MIN_LIGAMENT'),
             ('hrma/engines/cycle_power_balance.py',
              'INJECTOR_DP_FRAC_HOT_GAS_BAND_LOW'),
         }

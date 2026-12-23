@@ -256,8 +256,8 @@ def _point_B_planar(X: np.ndarray, xi: float, eta: float):
     detJ = J[:, 0, 0] * J[:, 1, 1] - J[:, 0, 1] * J[:, 1, 0]
     if np.any(detJ <= 0.0):
         raise ValueError(
-            "İntegrasyon noktasında det J <= 0: mesh ters dönmüş/dejenere "
-            "eleman içeriyor.")
+            "det J <= 0 at an integration point: the mesh contains an "
+            "inverted/degenerate element.")
     invJ = np.empty_like(J)
     invJ[:, 0, 0] = J[:, 1, 1]
     invJ[:, 0, 1] = -J[:, 0, 1]
@@ -418,16 +418,17 @@ def _check_well_posed(mesh: PlanarSectionMesh, outer_bc: str) -> None:
         return
     if mesh.is_full:
         raise ValueError(
-            "outer_bc='free' tam halkada tekildir: dönme rijit cisim modu "
-            "hiçbir kısıtla tutulmaz. Serbest dış yüzey yalnız dilim "
-            "kipinde (simetri kenarları dönmeyi tutar) çözülebilir.")
+            "outer_bc='free' is singular on a full ring: no constraint "
+            "holds the rigid-body rotation. A free outer surface can be "
+            "solved only in the slice mode (the symmetry edges hold the "
+            "rotation).")
     span = mesh.sym_end_angle - mesh.sym_start_angle
     if abs(abs(span) - np.pi) < 1e-12:
         raise ValueError(
-            "outer_bc='free' ve 180 derecelik dilim (N = 2) tekildir: iki "
-            "simetri düzleminin normalleri paraleldir, düzlem boyu ötelenme "
-            "rijit cisim modu serbest kalır. N >= 3 dilim ya da "
-            "outer_bc='bonded_rigid' kullanılmalıdır.")
+            "outer_bc='free' with a 180-degree slice (N = 2) is singular: "
+            "the normals of the two symmetry planes are parallel, so the "
+            "rigid-body translation along the plane stays free. Use a "
+            "slice with N >= 3 or outer_bc='bonded_rigid'.")
 
 
 def _nodal_stress_spr_planar(mesh: PlanarSectionMesh, sig_cent: np.ndarray,
@@ -543,70 +544,76 @@ def _result_meta_planar(outer_bc: str, thermal_strain: float = 0.0) -> dict:
     """Varsayım/NOT_MODELLED beyanı (sahte veri yasağı gereği)."""
     if outer_bc == "bonded_rigid":
         dis_beyan = (
-            "u = 0 @ dış yüzey — RİJİT kasaya yapışık tane (case-bonded). "
-            "Kasa esnemesi modellenmedi; esneyen kasa port gerinimini "
-            "BÜYÜTÜR, bu seçim port gerinimi için alt-taraflı olabilir. "
-            "Kasa esnemesini içeren analitik çözüm motorun "
-            "grain_structural bloğundadır; ikisi birlikte okunmalıdır.")
+            "u = 0 @ outer surface — grain bonded to a RIGID case "
+            "(case-bonded). Case expansion was not modelled; an expanding "
+            "case INCREASES the port strain, so this choice can "
+            "underestimate the port strain. The analytic solution that "
+            "includes the case expansion is in the grain_structural block "
+            "of the motor; read the two together.")
     else:
-        dis_beyan = ("dış yüzey SERBEST (traction-free) — Lamé doğrulama "
-                     "kipi; gerçek case-bonded tane için 'bonded_rigid' "
-                     "kullanılır.")
+        dis_beyan = ("outer surface FREE (traction-free) — Lamé "
+                     "verification mode; for a real case-bonded grain use "
+                     "'bonded_rigid'.")
     return {
         "_source": "hrma.fea.planar_grain",
-        "_basis": ("2B düzlem şekil değiştirme lineer elastik FEM; 4 düğümlü "
-                   "bilineer quad + B-bar (ortalama dilatasyon, Hughes 1980 "
-                   "— ν → 0.5 kilitlenme önlemi), 2x2 Gauss, scipy.sparse "
-                   "doğrudan çözüm; birim kalınlık (1 m)"),
-        "max_von_mises_kaynagi": "Gauss noktaları üzerinden maksimum",
+        "_basis": ("2D plane-strain linear elastic FEM; 4-node bilinear "
+                   "quad + B-bar (mean dilatation, Hughes 1980 — prevents "
+                   "locking at ν → 0.5), 2x2 Gauss, scipy.sparse direct "
+                   "solution; unit thickness (1 m)"),
+        "max_von_mises_kaynagi": "maximum over the Gauss points",
         "bore_strain_kaynagi": (
-            "port yüzeyi kenarlarının lif boy değişimi, doğrudan yer "
-            "değiştirme alanından (gerilme geri kazanım hatasından "
-            "bağımsız); kabul ölçütü NASA SP-8073 gereği GERİNİMDİR"),
+            "change of fibre length along the port surface edges, directly "
+            "from the displacement field (independent of the stress "
+            "recovery error); by NASA SP-8073 the acceptance criterion is "
+            "STRAIN"),
         "sinir_kosullari": {
-            "port": "sabit oda basıncı P_c (tutarlı kenar kuvvetleri)",
+            "port": "constant chamber pressure P_c (consistent edge forces)",
             "isil_yuk": (
-                f"üniform serbest ısıl gerinim α·ΔT = {thermal_strain:.6g} "
-                "ilk gerinim olarak (ε₀ = (1+ν)·α·ΔT düzlem içi, ε_z = 0)"
+                f"uniform free thermal strain α·ΔT = {thermal_strain:.6g} as initial strain "
+                "(ε₀ = (1+ν)·α·ΔT in the plane, ε_z = 0)"
                 if thermal_strain != 0.0 else
-                "yok (α·ΔT = 0: yalnız port basıncı)"),
+                "none (α·ΔT = 0: port pressure only)"),
             "dis_yuzey": dis_beyan,
-            "simetri": ("dilim kenarlarında kayar mesnet (ayna simetrisi; "
-                        "eğik düzlemde RᵀKR dönüşümüyle)"),
+            "simetri": ("roller support on the slice edges (mirror "
+                        "symmetry; on an inclined plane with the RᵀKR "
+                        "transformation)"),
         },
         "birimler": {"uzunluk": "m", "gerilme_basinc": "Pa",
-                     "yer_degistirme": "m", "gerinim": "birim (m/m)"},
+                     "yer_degistirme": "m", "gerinim": "unit (m/m)"},
         "not_modelled": [
-            "VİSKOELASTİSİTE — katı yakıt gerçekte viskoelastiktir (NASA "
-            "SP-8073); bu kip lineer elastik ÖN BOYUTLANDIRMADIR, kabul "
-            "analizi değildir",
+            "VISCOELASTICITY — a solid propellant is viscoelastic in "
+            "reality (NASA SP-8073); this mode is a linear elastic "
+            "PRELIMINARY SIZING, not an acceptance analysis",
             # NR-16: ısıl yük artık çözücüde; modellenmeyen kısım ısıl
             # GRADYAN ve kasanın kendi ısıl büzülmesidir.
-            ("sıcaklık gradyanı (tane içinde üniform sıcaklık varsayılır) ve "
-             "gövdenin kendi ısıl büzülmesi (gövde ısıl gerinimsiz tutulur)"),
-            "kasa esnemesi (dış yüzey rijit tutulur)" if
+            ("temperature gradient (uniform temperature in the grain is "
+             "assumed) and the thermal shrinkage of the case itself (the "
+             "case is held free of thermal strain)"),
+            "case expansion (the outer surface is held rigid)" if
             outer_bc == "bonded_rigid" else
-            "kasa desteği (dış yüzey serbest bırakıldı — doğrulama kipi)",
-            "uç etkileri / 3B eksenel değişim (düzlem şekil değiştirme: "
-            "uzun tane, uçlar tutulu varsayımı)",
-            "tane-kasa yapıştırma (bond) gerilmeleri",
-            "yanma ile port büyümesi (t = 0 geometrisi çözülür)",
+            ("case support (the outer surface was left free — verification "
+             "mode)"),
+            "end effects / 3D axial variation (plane strain: assumption of "
+            "a long grain with held ends)",
+            "grain-case bond stresses",
+            "port growth by burning (the geometry at t = 0 is solved)",
             # P8B2-08: kabul payı bir ÇEKME ölçütüdür; basma tarafının
             # kabiliyeti (ezilme/akma) modellenmiyor ve pay ondan
             # hesaplanmıyor.
-            ("BASMA KABİLİYETİ — kopma uzaması yalnız ÇEKME tarafının "
-             "kabiliyetidir; port çevresindeki basma gerinimi ölçülüp "
-             "meta['port_lif_gerinimi']['maks_basma'] alanında yayımlanır "
-             "ama ona karşı bir kabul ölçütü YOKTUR (P8B2-08)"),
+            ("COMPRESSION CAPABILITY — the elongation at break is a "
+             "capability of the TENSION side only; the compressive strain "
+             "around the port is measured and published in "
+             "meta['port_lif_gerinimi']['maks_basma'], but there is NO "
+             "acceptance criterion against it (P8B2-08)"),
             # P8B2-07: listede küçük gerinim/geometrik lineerlik kalemi HİÇ
             # yoktu; sınırın sayısal yeri modül sabitlerindedir ve her
             # sonuçta meta['kucuk_gerinim_siniri'] içinde yayımlanır.
-            ("GEOMETRİK LİNEERLİK — küçük gerinim + küçük yer değiştirme "
-             "varsayılır: denge deforme olmamış geometride kurulur ve "
-             "basınç yükü deforme yüzeyi TAKİP ETMEZ (follower değil). "
-             f"Uyarı eşiği %{100.0 * SMALL_STRAIN_WARN:.0f}, hüküm eşiği "
-             f"%{100.0 * SMALL_STRAIN_LIMIT:.0f} port lif gerinimi; hüküm "
-             "eşiği aşılırsa kabul payı yayımlanmaz"),
+            ("GEOMETRIC LINEARITY — small strain + small displacement are "
+             "assumed: equilibrium is written on the undeformed geometry "
+             "and the pressure load does NOT FOLLOW the deformed surface "
+             f"(not a follower load). Warning threshold {100.0 * SMALL_STRAIN_WARN:.0f} %, verdict "
+             f"threshold {100.0 * SMALL_STRAIN_LIMIT:.0f} % port fibre strain; above the verdict "
+             "threshold no acceptance margin is published"),
         ],
     }
 
@@ -640,22 +647,22 @@ def solve_plane_strain_section(mesh: PlanarSectionMesh,
         Yalnız "bonded_rigid" ile geçerlidir.
     """
     if outer_bc not in OUTER_BC_MODES:
-        raise ValueError(f"outer_bc {OUTER_BC_MODES} içinden olmalı.")
+        raise ValueError(f"outer_bc must be one of {OUTER_BC_MODES}.")
     p = float(bore_pressure_pa)
     if not np.isfinite(p) or p < 0.0:
-        raise ValueError("bore_pressure_pa sonlu ve >= 0 olmalı.")
+        raise ValueError("bore_pressure_pa must be finite and >= 0.")
     if strain_capability is not None:
         strain_capability = float(strain_capability)
         if not np.isfinite(strain_capability) or strain_capability <= 0.0:
-            raise ValueError("strain_capability verilirse sonlu ve > 0 "
-                             "olmalı.")
+            raise ValueError("strain_capability, if supplied, must be "
+                             "finite and > 0.")
     eps_T = float(thermal_strain)
     if not np.isfinite(eps_T):
-        raise ValueError("thermal_strain sonlu olmalı.")
+        raise ValueError("thermal_strain must be finite.")
     if abs(eps_T) >= 1.0:
         raise ValueError(
-            "thermal_strain birim gerinimdir (α·ΔT); |α·ΔT| >= 1 fiziksel "
-            "değil — birim (yüzde?) hatası.")
+            "thermal_strain is a unit strain (α·ΔT); |α·ΔT| >= 1 is not "
+            "physical — unit (percent?) error.")
     _check_well_posed(mesh, outer_bc)
 
     D = elasticity_matrix_plane_strain(material.E, material.nu)
@@ -683,8 +690,8 @@ def solve_plane_strain_section(mesh: PlanarSectionMesh,
         fixed[2 * mesh.outer_nodes + 1] = True
     if not np.any(fixed):
         raise ValueError(
-            "Hiç kısıt kalmadı (tam halka + serbest dış yüzey?): sistem "
-            "tekil, çözüm denenmez.")
+            "No constraint is left (full ring + free outer surface?): the "
+            "system is singular, no solution is attempted.")
 
     free = ~fixed
     u_hat = np.zeros(ndof)
@@ -694,11 +701,11 @@ def solve_plane_strain_section(mesh: PlanarSectionMesh,
     # düzlemindedir, düzleme dik yerel bileşeni sıfırdır). 0'da dal koşmaz.
     u_r_dis = float(outer_radial_displacement)
     if not np.isfinite(u_r_dis):
-        raise ValueError("outer_radial_displacement sonlu olmalı.")
+        raise ValueError("outer_radial_displacement must be finite.")
     if u_r_dis != 0.0:
         if outer_bc != "bonded_rigid":
-            raise ValueError("outer_radial_displacement yalnız "
-                             "'bonded_rigid' dış sınır koşuluyla verilir.")
+            raise ValueError("outer_radial_displacement is given only with "
+                             "the 'bonded_rigid' outer boundary condition.")
         dis = np.asarray(mesh.outer_nodes, dtype=int)
         xy = mesh.nodes[dis]
         rr = np.hypot(xy[:, 0], xy[:, 1])
@@ -712,8 +719,9 @@ def solve_plane_strain_section(mesh: PlanarSectionMesh,
     u_free = spsolve(K_ff.tocsc(), F_hat[free])
     if not np.all(np.isfinite(u_free)):
         raise RuntimeError(
-            "Doğrusal sistem çözümü sonlu değil (tekil/kötü koşullu K); "
-            "sınır koşulları ve mesh gözden geçirilmeli.")
+            "The solution of the linear system is not finite "
+            "(singular/ill-conditioned K); review the boundary conditions "
+            "and the mesh.")
     u_hat[free] = u_free
     u = np.asarray(R @ u_hat)
 
@@ -741,14 +749,16 @@ def solve_plane_strain_section(mesh: PlanarSectionMesh,
 
     stress_nodal = _nodal_stress_spr_planar(mesh, sig_cent, cache["cent_xy"])
     if stress_nodal is not None:
-        yontem = ("Zienkiewicz-Zhu SPR: iç köşe yamalarında 4 eleman merkezi "
-                  "(Barlow noktası) değerine lineer EKK; sınır düğümleri en "
-                  "yakın iç yamadan (ZZ 1992). Tam halkada seam sütunu sınır "
-                  "gibi ele alınır (çevresel yama sarımı yok).")
+        yontem = ("Zienkiewicz-Zhu SPR: linear least squares to the values "
+                  "at 4 element centres (Barlow point) on the inner corner "
+                  "patches; boundary nodes from the nearest inner patch "
+                  "(ZZ 1992). On a full ring the seam column is treated as "
+                  "a boundary (no circumferential patch wrap).")
     else:
         stress_nodal = _nodal_stress_extrapolation_planar(mesh, sig_gauss)
-        yontem = ("Gauss→köşe sqrt(3) ekstrapolasyonu + düğüm ortalaması "
-                  "(SPR yaması kurulamadı: n_theta < 2 ya da n_radial < 2)")
+        yontem = ("Gauss→corner sqrt(3) extrapolation + nodal average (the "
+                  "SPR patch could not be built: n_theta < 2 or n_radial < "
+                  "2)")
 
     vm_gauss = von_mises_plane_strain(sig_gauss)
     vm_nodal = von_mises_plane_strain(stress_nodal)
@@ -787,12 +797,13 @@ def solve_plane_strain_section(mesh: PlanarSectionMesh,
     elif max_bore_tensile is None:
         margin = None
         margin_geri_cekme = (
-            "KABUL PAYI HESAPLANMADI: port yüzeyinde hiçbir istasyonda "
-            f"ÇEKME lif gerinimi yok (en büyük gerinim {eps_cekme:.6g}, "
-            f"en küçük {eps_basma:.6g} — hepsi basma). Kopma uzaması "
-            "(strain_capability) bir ÇEKME kabiliyetidir; basma gerinimini "
-            "ona bölmek farklı iki büyüklüğü oranlar. Basma kabiliyeti "
-            "modellenmiyor, bu yüzden sayı yayımlanmaz (P8B2-08).")
+            "ACCEPTANCE MARGIN NOT COMPUTED: no station on the port "
+            f"surface has a TENSILE fibre strain (largest strain {eps_cekme:.6g}, "
+            f"smallest {eps_basma:.6g} — all compressive). The elongation at break "
+            "(strain_capability) is a TENSILE capability; dividing the "
+            "compressive strain by it relates two different quantities. "
+            "The compression capability is not modelled, so no number is "
+            "published (P8B2-08).")
     elif max_bore_tensile > 0.0:
         margin = float(strain_capability / max_bore_tensile)
     else:                                    # tam sıfır çekme
@@ -802,12 +813,13 @@ def solve_plane_strain_section(mesh: PlanarSectionMesh,
     if u_r_dis != 0.0:
         # V306/KATI-MODEL (M-KATI-16): dış yüzey artık rijit DEĞİL.
         meta["sinir_kosullari"]["dis_yuzey"] = (
-            f"u_r = {u_r_dis:.6g} m @ dış yüzey — kasaya oturan tane, kasa "
-            "basınç altında bu kadar genişler (motorun analitik bloğunun "
-            "dış sınır koşuluyla AYNI sayı: P·b²/(E_kasa·t)).")
+            f"u_r = {u_r_dis:.6g} m @ outer surface — the grain seated in the case "
+            "follows the expansion of the case under pressure (the SAME "
+            "number as the outer boundary condition of the analytic block "
+            "of the motor: P·b²/(E_case·t)).")
         meta["not_modelled"] = [
             k for k in meta["not_modelled"]
-            if not k.startswith("kasa esnemesi")]
+            if not k.startswith("case expansion")]
         meta["outer_radial_displacement_m"] = u_r_dis
     meta["stress_nodal_kaynagi"] = yontem
     meta["malzeme"] = {"E_Pa": material.E, "nu": material.nu,
@@ -821,26 +833,27 @@ def solve_plane_strain_section(mesh: PlanarSectionMesh,
         "maks_basma": eps_basma,
         "mutlak_maksimum_isaretli": max_bore,
         "pay_hangi_gerinimden": ("cekme" if max_bore_tensile is not None
-                                 else "YOK — çekme gerinimi bulunmadı"),
+                                 else "NONE — no tensile strain was found"),
         "_basis": (
-            "kopma uzaması (strain_capability) bir ÇEKME kabiliyetidir "
-            "(NASA SP-8073 tane gerinim kabulü); kabul payı bu yüzden "
-            "yalnız en büyük ÇEKME lif geriniminden hesaplanır. Basma "
-            "ucu ayrı alanda durur; basma kabiliyeti MODELLENMİYOR "
+            "the elongation at break (strain_capability) is a TENSILE "
+            "capability (NASA SP-8073 grain strain acceptance); the "
+            "acceptance margin is therefore computed only from the largest "
+            "TENSILE fibre strain. The compressive end stands in a "
+            "separate field; the compression capability is NOT MODELLED "
             "(P8B2-08)."),
     }
     if strain_capability is None:
         meta["strain_margin_durumu"] = (
-            "HESAPLANMADI — kopma uzaması (strain_capability) verilmedi; "
-            "yerine başka değer konmaz")
+            "NOT COMPUTED — the elongation at break (strain_capability) "
+            "was not supplied; no other value is put in its place")
     elif margin_geri_cekme is not None:
         meta["strain_margin_durumu"] = margin_geri_cekme
     else:
         meta["strain_margin_temeli"] = (
-            "strain_capability / maks port ÇEKME lif gerinimi — kopma "
-            "uzaması çağıranın verdiği SOLID_GRAIN_MECHANICS kaydından; "
-            "basma ucu meta['port_lif_gerinimi']['maks_basma'] alanında "
-            "ayrıca durur (P8B2-08)")
+            "strain_capability / max port TENSILE fibre strain — the "
+            "elongation at break comes from the SOLID_GRAIN_MECHANICS "
+            "record supplied by the caller; the compressive end also "
+            "stands in meta['port_lif_gerinimi']['maks_basma'] (P8B2-08)")
 
     # --- P8B2-07: KÜÇÜK GERİNİM SINIRI DENETLENİR VE BEYAN EDİLİR --------
     # Sınırın sayısal yeri modül sabitlerindedir (SMALL_STRAIN_WARN /
@@ -854,22 +867,22 @@ def solve_plane_strain_section(mesh: PlanarSectionMesh,
         "hukum_esigi": SMALL_STRAIN_LIMIT,
         "olculen_maks_port_gerinimi": max_bore,
         "_basis": (
-            "denge deforme OLMAMIŞ geometride kurulur, basınç yükü deforme "
-            "yüzeyi takip etmez ve bünye bağıntısı lineerleştirilmiş "
-            "gerinim ölçüsüyle yazılır; mühendislik ⟷ logaritmik gerinim "
-            "farkı ε²/2 mertebesindedir"),
+            "equilibrium is written on the UNDEFORMED geometry, the "
+            "pressure load does not follow the deformed surface and the "
+            "constitutive relation uses the linearised strain measure; the "
+            "difference between engineering and logarithmic strain is of "
+            "order ε²/2"),
     }
     if eps_abs > SMALL_STRAIN_LIMIT:
         meta["kucuk_gerinim_durumu"] = "asildi"
         meta["strain_margin_geri_cekme"] = (
-            f"KABUL PAYI GERİ ÇEKİLDİ: maks port lif gerinimi "
-            f"%{100.0 * eps_abs:.2f}, küçük-gerinim hüküm eşiği "
-            f"%{100.0 * SMALL_STRAIN_LIMIT:.2f}'in üstünde. Yer değiştirme "
-            "ve gerilme alanları çözücünün gerçek çıktısıdır ve SİLİNMEZ, "
-            "ancak geometrik lineerlik varsayımı kırıldığı için bu "
-            "gerinimden 'tane kabul edilir/edilmez' hükmü çıkarılamaz. "
-            "Büyük yer değiştirme + takip eden basınç yükü içeren bir "
-            "çözüm gerekir.")
+            f"ACCEPTANCE MARGIN WITHHELD: the max port fibre strain {100.0 * eps_abs:.2f} % "
+            f"is above the small-strain verdict threshold {100.0 * SMALL_STRAIN_LIMIT:.2f} %. The "
+            "displacement and stress fields are the real output of the "
+            "solver and are NOT DELETED, but because the geometric "
+            "linearity assumption broke, no verdict 'the grain is accepted "
+            "/ not accepted' can be drawn from this strain. A solution "
+            "with large displacement + a follower pressure load is needed.")
         uyarilar.append({
             "code": "warn.fea.planar_grain_small_strain_exceeded",
             "params": {"strain_pct": round(100.0 * eps_abs, 4),
@@ -900,12 +913,14 @@ def solve_plane_strain_section(mesh: PlanarSectionMesh,
                 "kapasitedeki_maks_gerinim": float(eps_at_cap),
                 "hukum_esigi": SMALL_STRAIN_LIMIT,
                 "_basis": (
-                    "lineer çözümde gerinim yükle orantılıdır; kopma "
-                    "uzamasına yükün yuk_orani_kapasitede katında ulaşılır "
-                    "ve o anda en büyük port gerinimi küçük-gerinim hüküm "
-                    "eşiğinin altındaysa (geçerlilik aralığı) kapasite tam "
-                    "yükten önce aşılır. Pay sayısı yayımlanmaz; yalnız "
-                    "aşılıyor/belirlenemedi hükmü."),
+                    "in the linear solution the strain is proportional to "
+                    "the load; the elongation at break is reached at "
+                    "yuk_orani_kapasitede times the load, and if the "
+                    "largest port strain at that moment is below the "
+                    "small-strain verdict threshold (range of validity) "
+                    "the capability is exceeded before full load. No "
+                    "margin number is published; only the verdict exceeded "
+                    "/ could not be determined."),
             }
     elif eps_abs > SMALL_STRAIN_WARN:
         meta["kucuk_gerinim_durumu"] = "uyari_bandi"
@@ -982,9 +997,10 @@ def solve_grain_with_refinement(r_inner: Union[float, Callable],
     kusur değil, modelin dürüst sınırıdır.
     """
     if not (0.0 < tol < 1.0):
-        raise ValueError("tol (0, 1) aralığında bağıl değişim olmalı.")
+        raise ValueError(("tol must be a relative change in the range (0, "
+                          "1)."))
     if max_rounds < 0:
-        raise ValueError("max_rounds >= 0 olmalı.")
+        raise ValueError("max_rounds must be >= 0.")
 
     history = []
     prev_vm = None
@@ -1050,45 +1066,47 @@ def solve_grain_with_refinement(r_inner: Union[float, Callable],
     # Beyan İKİ metriklidir ve KABUL ÖLÇÜTÜ ÖNCE gelir: kullanıcı kabul
     # kararını gerinimden okur, vM yalnız kontur çözünürlüğünün durumudur.
     if rel_change is None:
-        beyan = (f"YAKINSAMA DENETLENEMEDİ: tek tur koşuldu "
-                 f"({mesh.n_elems} eleman); karşılaştırılacak ikinci tur yok "
-                 "— ne kabul ölçütü (port lif gerinimi) ne tepe von Mises "
-                 "için değişim ölçülebilir.")
+        beyan = (f"CONVERGENCE COULD NOT BE CHECKED: one round was run ({mesh.n_elems} "
+                 "elements); there is no second round to compare with — "
+                 "the change can be measured neither for the acceptance "
+                 "criterion (port fibre strain) nor for the peak von Mises "
+                 "stress.")
     else:
         if acceptance["converged"]:
-            kabul = (f"KABUL ÖLÇÜTÜ YAKINSADI: port lif gerinimi "
-                     f"(NASA SP-8073) son iki tur arasında "
-                     f"%{_yuzde(rel_change_bore)} değişti (tolerans "
-                     f"%{_yuzde(tol)}).")
+            kabul = ("THE ACCEPTANCE CRITERION CONVERGED: the port fibre "
+                     f"strain (NASA SP-8073) changed by {_yuzde(rel_change_bore)} % between the "
+                     f"last two rounds (tolerance {_yuzde(tol)} %).")
         else:
-            kabul = (f"KABUL ÖLÇÜTÜ YAKINSAMADI: port lif gerinimi "
-                     f"(NASA SP-8073) son iki tur arasında "
-                     f"%{_yuzde(rel_change_bore)} değişti, tolerans "
-                     f"%{_yuzde(tol)} altına inmedi.")
+            kabul = ("THE ACCEPTANCE CRITERION DID NOT CONVERGE: the port "
+                     f"fibre strain (NASA SP-8073) changed by {_yuzde(rel_change_bore)} % between "
+                     "the last two rounds and did not fall below the "
+                     f"tolerance {_yuzde(tol)} %.")
         if converged:
-            vm_metni = (f"Kontur alanı da oturdu: maks von Mises (SPR düğüm "
-                        f"alanı) son farkı %{_yuzde(rel_change)} "
-                        f"({mesh.n_elems} eleman).")
+            vm_metni = ("The contour field settled too: last difference of "
+                        f"the max von Mises stress (SPR nodal field) {_yuzde(rel_change)} % "
+                        f"({mesh.n_elems} elements).")
         else:
-            vm_metni = (f"Tepe von Mises YAKINSAMADI: {max_rounds + 1} "
-                        f"turda son fark %{_yuzde(rel_change)} tolerans "
-                        f"%{_yuzde(tol)} altına inmedi ({mesh.n_elems} "
-                        "eleman) — kabul ölçütü BU DEĞİL, yalnız kontur "
-                        "tepe değeri bu beyanla okunmalıdır. Keskin iç "
-                        "köşeli kesitte (star ucu kökü) tepe gerilme lineer "
-                        "elastisitede TEKİLDİR ve mesh ile büyümeye devam "
-                        "eder.")
+            vm_metni = ("The peak von Mises stress DID NOT CONVERGE: after "
+                        f"{max_rounds + 1} rounds the last difference {_yuzde(rel_change)} % did not fall "
+                        f"below the tolerance {_yuzde(tol)} % ({mesh.n_elems} elements) — this "
+                        "is NOT the acceptance criterion, only the contour "
+                        "peak value must be read with this declaration. In "
+                        "a section with a sharp inner corner (root of a "
+                        "star point) the peak stress is SINGULAR in linear "
+                        "elasticity and keeps growing with the mesh.")
         beyan = f"{kabul} {vm_metni}"
 
     meta = {
         "_source": "hrma.fea.planar_grain.solve_grain_with_refinement",
-        "_basis": ("ardışık tekdüze inceltme; hedef büyüklük maks von Mises "
-                   "(SPR DÜĞÜM alanı — tepe port sınırında, Gauss maksimumu "
-                   "sınıra O(h) yaklaştığı için hedef olamaz; ölçüm modül "
-                   f"docstring'inde), tolerans {tol} bağıl değişim, çarpan "
-                   f"{REFINE_FACTOR} (structural_axisym ile ortak politika); "
-                   "KABUL ÖLÇÜTÜ (port lif gerinimi, NASA SP-8073) ayrı "
-                   "izlenir ve acceptance bloğunda beyan edilir"),
+        "_basis": ("successive uniform refinement; target quantity max von "
+                   "Mises (SPR NODAL field — the peak is at the port "
+                   "boundary, the Gauss maximum approaches the boundary "
+                   "with O(h) and cannot be the target; measurement in the "
+                   f"module docstring), tolerance {tol} relative change, "
+                   f"factor {REFINE_FACTOR} (policy shared with structural_axisym); the "
+                   "ACCEPTANCE CRITERION (port fibre strain, NASA SP-8073) "
+                   "is followed separately and declared in the acceptance "
+                   "block"),
         "beyan": beyan,
         "converged": converged,
         "n_elems_final": mesh.n_elems,

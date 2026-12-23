@@ -314,7 +314,33 @@ ANLAR = ('kalkis', 'ray_cikisi', 'en_buyuk_q', 'yanma_sonu')
 _TANK_ALANLARI = ('tank_id', 'x_tank_taban_m', 'tablo', 'm_t', 'zeta_ek')
 #: İsteğe bağlı tank alanları (3.0.7 V307/ÇALKANTI-KARARLILIK): ``rho_t`` sıvı
 #: yoğunluğu zaman serisi ``{"t": [...], "rho": [...]}`` [s], [kg/m³].
-_TANK_SECMELI_ALANLAR = ('rho_t',)
+_TANK_SECMELI_ALANLAR = ('rho_t', 'bafl')
+
+# ---------------------------------------------------------------------------
+# V310/UZAY-ONARIM (kalem 4) — TANKA İŞLENEN HALKA PERDE DİZİSİ
+# ---------------------------------------------------------------------------
+# ÖLÇÜLDÜ (22 Ara 2026 uzay denemesi): program LOX tankına 9 halka öneriyor
+# (``bafl_dizisi_onerisi``) ama öneriyi tanka işleyip YENİDEN UÇMAK için bir
+# girdi yoktu; ``zeta_ek`` tek sabit sayıdır, oysa halka sönümü yüzeyin o
+# anki yüksekliğine bağlıdır. ``bafl`` alanı önerinin KENDİ adlarını taşır
+# (``width_ratio``, ``halka_yukseklikleri_m``, ``halka_sayisi``); sönüm her
+# RHS çağrısında o anki sıvı yüksekliğinde ``slosh_analysis.
+# halka_bafl_dizisi_sonumu`` ile (Miles 1958; Dodge 2000 (2.16)) hesaplanıp
+# çeper sönümüne eklenir. Alan verilmezse hiçbir sayı değişmez.
+_BAFL_ALANLARI = ('width_ratio', 'halka_yukseklikleri_m')
+_BAFL_SECMELI_ALANLAR = ('halka_sayisi', 'genlik_orani')
+#: Bir tankta en çok halka (girdi boyu sınırı, HRMA seçimi).
+BAFL_HALKA_SINIRI = 64
+BAFL_KUNYESI = (
+    'Ring baffles applied to this tank: damping of every ring from Miles '
+    '(1958) as given in Dodge 2000 Eq. (2.16) at the liquid height of each '
+    'instant, summed over the rings and added to the wall damping. The '
+    'relation is evaluated at a FIXED design wave amplitude (genlik_orani = '
+    'wave amplitude / tank radius); the real damping falls with the square '
+    'root of the amplitude, so waves smaller than the design amplitude are '
+    'damped less and a closed window means the oscillation stays bounded '
+    'near or below that amplitude, not that it dies out. Ring mass, ring '
+    'strength and the liquid volume they displace are not modelled.')
 
 
 class SloshBaglamaHatasi(ValueError):
@@ -348,6 +374,77 @@ def _capraz(a):
 # ---------------------------------------------------------------------------
 # Girdi normalleştirme
 # ---------------------------------------------------------------------------
+def bafl_kapisi(bafl, alan, silindir, H_ic):
+    """``bafl`` tank girdisini doğrular (adlı ret); normalleşmiş sözlük.
+
+    ``{'width_ratio': w/R (0, 1], 'halka_yukseklikleri_m': [z...] tank iç
+    tabanından (0, H_ic), 'halka_sayisi': int | yok, 'genlik_orani': η/R |
+    yok}``. ``halka_sayisi`` verilirse yükseklik listesinin uzunluğuyla aynı
+    olmalıdır (çelişen iki sayıdan biri sessizce seçilmez).
+    """
+    if not isinstance(bafl, dict):
+        _ret('TIP', alan, 'sözlük olmalı')
+    fazla = set(bafl) - set(_BAFL_ALANLARI) - set(_BAFL_SECMELI_ALANLAR)
+    if fazla:
+        _ret('ALAN_BILINMEYEN', alan, f'bilinmeyen alan {sorted(map(str, fazla))}')
+    eksik = set(_BAFL_ALANLARI) - set(bafl)
+    if eksik:
+        _ret('ALAN_EKSIK', alan, f'eksik alan {sorted(eksik)}')
+    if not silindir:
+        _ret('GEOMETRI_SILINDIR_DEGIL', alan,
+             'halka perde sönümü bağıntısı (Dodge 2000 (2.16)) düz tabanlı '
+             'dik silindir içindir; bu tankın geometrisi değil')
+    w = _sonlu(bafl['width_ratio'], alan + '.width_ratio')
+    if not 0.0 < w <= 1.0:
+        _ret('ARALIK', alan + '.width_ratio',
+             f'halka genişliği / tank yarıçapı (0, 1] içinde olmalı ({w:g})')
+    zs = bafl['halka_yukseklikleri_m']
+    if not isinstance(zs, (list, tuple, np.ndarray)) or not (
+            1 <= len(zs) <= BAFL_HALKA_SINIRI):
+        _ret('BOYUT', alan + '.halka_yukseklikleri_m',
+             f'1..{BAFL_HALKA_SINIRI} yükseklikli liste olmalı')
+    zs = sorted((_sonlu(z, alan + '.halka_yukseklikleri_m') for z in zs),
+                reverse=True)
+    if not (zs[-1] > 0.0 and zs[0] < H_ic):
+        _ret('BAFL_TANK_DISI', alan + '.halka_yukseklikleri_m',
+             f'halkalar tankın içinde olmalı (0, {H_ic:g}) m')
+    if any(a == b for a, b in zip(zs, zs[1:])):
+        _ret('BAFL_YUKSEKLIK_TEKRAR', alan + '.halka_yukseklikleri_m',
+             'aynı yükseklikte iki halka')
+    adet = bafl.get('halka_sayisi')
+    if adet is not None and (isinstance(adet, bool)
+                             or _sonlu(adet, alan + '.halka_sayisi')
+                             != len(zs)):
+        _ret('BAFL_SAYI_CELISKISI', alan + '.halka_sayisi',
+             f'halka_sayisi = {adet!r} ama {len(zs)} yükseklik verildi')
+    eta = bafl.get('genlik_orani')
+    eta = (_sa._MILES_DEFAULT_AMPLITUDE_RATIO if eta is None
+           else _sonlu(eta, alan + '.genlik_orani'))
+    if not 0.0 < eta <= _tablo.GENLIK_DOGRUSAL_SINIR_ORANI:
+        _ret('ARALIK', alan + '.genlik_orani',
+             f'(0, {_tablo.GENLIK_DOGRUSAL_SINIR_ORANI:g}] içinde olmalı '
+             f'({eta:g}); üstü doğrusal kuramın dışında')
+    return {'width_ratio': w, 'halka_yukseklikleri_m': zs,
+            'halka_sayisi': len(zs), 'genlik_orani': eta}
+
+
+def bafl_girdisi_oneriden(bafl_onerisi, duzey='nominal'):
+    """Hükmün ``bafl_onerisi``ni tank girdisine çevirir: ``{tank_id: bafl}``.
+
+    ``duzey``: 'nominal' ya da 'tutucu' (bandın alt ucu hedefi sağlar).
+    Önerisi olmayan tank sözlükte YOKTUR; öneri yoksa boş sözlük.
+    """
+    if duzey not in ('nominal', 'tutucu'):
+        raise ValueError(f"duzey 'nominal' ya da 'tutucu' olmalı ({duzey!r})")
+    blok = (bafl_onerisi or {}).get(duzey) or {}
+    return {t['tank_id']: {
+        'width_ratio': t['oneri']['width_ratio'],
+        'halka_yukseklikleri_m': list(t['oneri']['halka_yukseklikleri_m']),
+        'halka_sayisi': t['oneri']['halka_sayisi'],
+        'genlik_orani': bafl_onerisi['genlik_orani']}
+        for t in blok.get('tanklar') or [] if t.get('oneri')}
+
+
 class SloshBaglama:
     """Doğrulanmış tank listesi + RHS parçaları (``SixDOFTrajectory`` sahibi).
 
@@ -371,6 +468,9 @@ class SloshBaglama:
       dışdeğerleme yok (``TANK_YOGUNLUK_SERISI_DISI``, kapanma). Çalkantı
       kütlesi m1 = (m1/m_sıvı)(doluluk)·m(t) kütleden kurulur; yoğunluk
       yalnız doluluğu (ve Bond sayısını) değiştirir.
+    - ``bafl`` (isteğe bağlı; V310/UZAY-ONARIM): tanka işlenen halka perde
+      dizisi (:func:`bafl_kapisi`, künye ``BAFL_KUNYESI``). Sönümü o anki
+      sıvı yüksekliğinde hesaplanır ve çeper + ``zeta_ek`` sönümüne eklenir.
     """
 
     def __init__(self, slosh_tanks, cozucu):
@@ -486,7 +586,11 @@ class SloshBaglama:
             silindir = geo['tur'] == _tablo.GEOMETRI_DIK_SILINDIR
             if nu is None or not silindir:
                 beyan.append('CEPER_SONUMU_HESAPLANAMADI')
-            if zeta_ek and (nu is not None and silindir):
+            bafl = g.get('bafl')
+            if bafl is not None:
+                bafl = bafl_kapisi(bafl, alan + '.bafl', silindir,
+                                   float(geo['H_ic_m']))
+            if (zeta_ek or bafl) and (nu is not None and silindir):
                 beyan.append('SONUM_TOPLANABILIRLIGI')
             tanklar.append({
                 'tank_id': tid, 'x_taban': x_taban, 'tablo': tablo,
@@ -496,6 +600,7 @@ class SloshBaglama:
                 't_m': t_arr, 'm_m': m_arr,
                 't_rho': t_rho, 'rho_rho': rho_rho,
                 'zeta_ek': 0.0 if zeta_ek is None else zeta_ek,
+                'bafl': bafl,
                 'beyan': beyan,
             })
         self.tanklar = tanklar
@@ -586,6 +691,19 @@ class SloshBaglama:
             zeta = tk['zeta_ek']
             if tk['nu'] is not None and tk['silindir']:
                 zeta = zeta + _sa.duz_ceper_sonumu(tk['R'], s['h_m'], tk['nu'], f_x)
+            if tk['bafl'] is not None:
+                bf = tk['bafl']
+                zeta = zeta + _sa.halka_bafl_dizisi_sonumu(
+                    tk['R'], s['h_m'], bf['halka_yukseklikleri_m'],
+                    bf['width_ratio'], bf['genlik_orani'])
+                # Bağıntının beyanlı aralığı (Dodge s. 32: h/R > 2; halka
+                # genlikten derin): en yakın BATIK halka denetlenir.
+                derin = [s['h_m'] - z for z in bf['halka_yukseklikleri_m']
+                         if s['h_m'] >= z]
+                if (s['h_m'] / tk['R'] <= _tablo.BAFL_HR_ALT_SINIRI
+                        or not derin
+                        or min(derin) / tk['R'] < bf['genlik_orani']):
+                    p['kod'].append('BAFL_GECERLILIK_DISI')
             w1sq = s['kappa1_1m'] * f_x
             p.update(acik=True, m1=s['m1_oran'] * m_k, xi=x_cg - p['x1'],
                      w1sq=w1sq, c=2.0 * zeta * math.sqrt(w1sq), zeta=zeta,
@@ -1771,6 +1889,14 @@ def cozum_ciktilari(cozucu, sol_t, sol_y, out, t_max, max_step):
                               else 'verilen_seri'),
             'zeta_ek': tk['zeta_ek'],
             'kodlar': sorted(kodlar[k] | set(tk['beyan'])),
+            # Perde verilmediyse anahtar HİÇ konmaz (yanıt bit-aynı).
+            **({} if tk['bafl'] is None else {'perdeler': dict(
+                tk['bafl'], width_m=tk['bafl']['width_ratio'] * tk['R'],
+                zeta_min_yanma=(float(np.nanmin(zeta_s[k]))
+                                if np.isfinite(zeta_s[k]).any() else None),
+                zeta_max_yanma=(float(np.nanmax(zeta_s[k]))
+                                if np.isfinite(zeta_s[k]).any() else None),
+                basis=BAFL_KUNYESI)}),
         })
     return {
         'slosh_tank_ids': [tk['tank_id'] for tk in bag.tanklar],

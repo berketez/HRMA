@@ -4431,6 +4431,12 @@
         }
 
         async function updateOxidizerProperties() {
+            // YANIT SIRASI: iki istek art arda çıkınca (tür seçimi 293,0 K,
+            // ardından projenin 293,15 K'i) yanıtlar ters sırada dönebiliyor
+            // ve ESKİ sıcaklığın yoğunluğu alanda kalıyordu (786,3 ⟷ 785,1
+            // kg/m³; 23 Ara 2026). Yalnız SON isteğin yanıtı yazılır.
+            const istekSirasi = updateOxidizerProperties.sira =
+                (updateOxidizerProperties.sira || 0) + 1;
             const oxType = document.getElementById('oxidizer_type').value;
             const densityInput = document.getElementById('oxidizer_density');
             const viscosityInput = document.getElementById('oxidizer_viscosity');
@@ -4498,6 +4504,7 @@
 
                 // H3-B9: geçersiz JSON gövdesi sessizce yutulmaz
                 const result = await readJsonBodyStrict(response);
+                if (istekSirasi !== updateOxidizerProperties.sira) return;
 
                 // D16 · OH-D15-10: bant hangi daldan gelirse gelsin uygulanır
                 // (başarıda `liquid_band_K`, reddedişte `accepted_range`).
@@ -4573,6 +4580,7 @@
                 }
                 
             } catch (error) {
+                if (istekSirasi !== updateOxidizerProperties.sira) return;
                 console.error('Oxidizer properties error:', error);
                 // V301/H-PANEL (NK-55): çözülemeyen oksitleyicide önceki
                 // oksitleyicinin sayısı ekranda kalmaz (sayı uydurulmaz).

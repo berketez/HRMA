@@ -384,7 +384,7 @@ def test_fs_oturum_kaynagini_proje_ile_ayni_bloga_koyar():
     assert ("applyVehicle(v, 'site.sessionVehicleLoaded', 'Loaded from the last motor calculation.',\n"
             "                         oturumCalkantiKaynagi(doc, v), OTURUM_KAYNAK_YOK);") in govde
     # Blok motor sayfasının ve proje kaynağının bloğuyla aynı alan.
-    assert 'return { motor_type: mt, motor_sonucu: currentMotorResult, arac_duzeni: duzen };' in saha
+    assert '{ motor_type: mt, motor_sonucu: currentMotorResult, arac_duzeni: duzen }' in saha
     # Neden metni tek yardımcıdan; oturumda yeni neden, diğer kaynaklarda eski.
     assert saha.count('= calkantiKaynakYok();') == 2
     assert "currentMotorResultYok = currentMotorResult ? null : (motorSonucuYok || null);" in saha
@@ -395,9 +395,9 @@ def test_yeni_metin_en_tr_ilgili_anahtarin_ardinda():
     assert sozluk.count("'site.sloshSessionNoSource':") == 2
     for dil_basi in ("'site.sloshNoMotorResult': 'Slosh", "'site.sloshNoMotorResult': 'Çalkantı"):
         i = sozluk.index(dil_basi)
-        sonraki = sozluk[sozluk.index('\n', i) + 1:]
-        satir = [s for s in sonraki.splitlines() if s.strip() and not s.strip().startswith('/*')][0]
-        assert satir.strip().startswith("'site.sloshSessionNoSource':"), satir
+        # Aynı dil bloğunda, ardında (aradaki satır sayısı kilitlenmez).
+        j = sozluk.index("'site.sloshSessionNoSource':", i)
+        assert "'site.sloshNoMotorResult'" not in sozluk[i + len(dil_basi):j]
     i = sozluk.index("'site.sloshSessionNoSource': 'Motor")
     tr = sozluk[i:sozluk.index('\n', i)]
     assert 'Uçuş rijit çözülür.' in tr and 'yeniden hesaplayın' in tr

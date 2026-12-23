@@ -1470,6 +1470,36 @@
                     </label>
                     <input type="number" id="film_cooling_percent" value="0" step="0.5" min="0" max="30">
                 </div>
+                <div class="form-group" data-cooling-only="dump_cooling">
+                    <label for="dump_coolant_percent">
+                        <span data-i18n="liq.ui.dump_coolant">Dumped Coolant Share</span> <span class="unit">(%)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="liq.ui.dump_coolant_tip">Fuel diverted through the cooling channels and discharged overboard at the nozzle exit, as a percentage of the TOTAL fuel flow (core + film + dumped). There is no default: with the field empty the jacket and the wall temperature are not solved. The dumped flow is added to the propellant budget and lowers the delivered Isp; its own thrust is listed separately. Accepted 0-60 %.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="dump_coolant_percent" value="" step="0.5" min="0" max="60">
+                </div>
+                <div class="form-group" data-cooling-only="dump_cooling">
+                    <label for="dump_channel_height">
+                        <span data-i18n="liq.ui.dump_height">Dump Channel Height</span> <span class="unit">(mm)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="liq.ui.dump_height_tip">Depth of the dump-cooling channels, mm. A small dumped flow needs a shallow channel to keep its velocity. Empty: the same channel as regenerative cooling (2 mm, deepened if the coolant uses up its pressure). A value you enter is not changed. Accepted 0.2-10 mm.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="dump_channel_height" value="" step="0.1" min="0.2" max="10">
+                </div>
+                <div class="form-group" data-cooling-only="dump_cooling">
+                    <label for="dump_nozzle_area_ratio">
+                        <span data-i18n="liq.ui.dump_eps">Dump Outlet Area Ratio</span> <span class="unit">(-)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="liq.ui.dump_eps_tip">Area ratio of the outlet nozzle of the dumped coolant (exit area / throat area). Empty: sonic outlet without a divergent part. Used only for the thrust of the dumped coolant. Accepted 1-100.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="dump_nozzle_area_ratio" value="" step="0.5" min="1" max="100">
+                </div>
                 <div class="form-group">
                     <label for="coolant_inlet_temp">
                         <span data-i18n="liq.ui.coolant_inlet_temperature">Coolant Inlet Temperature</span> <span class="unit">(K)</span>
@@ -1972,9 +2002,6 @@
                             <div style="text-align: center; margin: 15px 0;">
                                 <button type="button" onclick="generateBasicCAD()" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 10px 20px; border: none; border-radius: 5px; margin: 0 10px; cursor: pointer;" data-i18n="liq.ui.basic_cad_view">
                                     Basic CAD View
-                                </button>
-                                <button type="button" onclick="generateDetailedCAD()" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; padding: 10px 20px; border: none; border-radius: 5px; margin: 0 10px; cursor: pointer;" data-i18n="liq.ui.engineering_cad_view">
-                                    Engineering CAD View
                                 </button>
                             </div>
                             
@@ -6462,6 +6489,12 @@
                 // künyesinde söyler (film tipinde %5 literatür varsayılanı,
                 // başka tipte 'no film coolant').
                 film_cooling_percent: liqOptNum('film_cooling_percent'),
+                // v3.1.0 A33: yalnız dışarı atmalı soğutmada; boşsa gönderilmez.
+                ...(document.getElementById('cooling_type').value === 'dump_cooling' ? {
+                    dump_coolant_percent: liqOptNum('dump_coolant_percent'),
+                    dump_channel_height: liqOptNum('dump_channel_height'),
+                    dump_nozzle_area_ratio: liqOptNum('dump_nozzle_area_ratio')
+                } : {}),
                 coolant_inlet_temp: liqOptNum('coolant_inlet_temp'),
                 max_wall_temp: liqOptNum('max_wall_temp'),
                 
@@ -9102,7 +9135,12 @@
             if (!cr) return null;
             const geo = cr.motor_geometry;
             if (!geo) return null;
-            return Object.assign({}, geo, { motor_name: _liquidMotorName() });
+            // CV-8: kanal sığma hükmü geometri bloğunda yoktur; gönderilmezse
+            // CAD iki katmanlı cidarı tek parça çizer.
+            return Object.assign({}, geo, {
+                motor_name: _liquidMotorName(),
+                cooling_system: cr.cooling_system,
+            });
         }
 
         function _triggerLiquidDownload(blob, filename) {
@@ -9854,117 +9892,9 @@
             }
         }
         
-        async function generateDetailedCAD() {
-            try {
-                // Show loading message
-                ensureCadContainerVisible();
-                const cadContainer = document.getElementById('cad_visualization');
-                cadContainer.innerHTML = '<div style="display: flex; align-items: center; justify-content: center; height: 100%; font-size: 18px; color: #666;">' + T('liq.js.generating_detailed_engineering_cad', 'Generating detailed engineering CAD...') + '</div>';
-                
-                // v2.6.27 (ÖH D15 · P12bB1-03): panel geometriyi UYDURUYORDU.
-                // Ölçüldü: boğaz çapı ÖLÜ form alanından (50,0 mm ⟷ çözücü
-                // 30,811 mm, +%62,3 — üstelik alan çözücünün kendi beyanında
-                // `reported_for_comparison`), lüle boyu `chamber_length × 0,75`
-                // uydurma kuralından (−%35,5), enjektör deseni ve delik sayısı
-                // SABİT (unlike_impinging / 24), hesap yokken de itki 5000 N ve
-                // Isp 320 s uydurulup üç boyutlu bir motor çiziliyordu.
-                // Artık: (a) kardeş düğmeyle (generateBasicCAD) aynı kapı —
-                // hesap yoksa çizim yok; (b) her ölçü çözücünün yayımladığı
-                // sayıdır; (c) kesit sözlükleri (injector_design/cooling_system)
-                // olduğu gibi geçirilir, böylece _cross_section_basis kendi
-                // künyesini ÇÖZÜCÜDEN kurar (arayüz sabiti okumadığını kendisi
-                // yazıyor). Birim: uç mm bekler; cr.throat/exit METRE.
-                const cr = window.currentResults || {};
-                if (!(typeof cr.thrust === 'number' && cr.thrust > 0)) {
-                    const uyari = T('liq.msg.please_run_motor_analysis_first_to',
-                        'Please run motor analysis first to generate CAD visualization.');
-                    cadContainer.innerHTML =
-                        '<p style="text-align:center; color:#7d97a5; padding:40px;">'
-                        + uyari + '</p>';
-                    showWarning(uyari);
-                    return;
-                }
-                const injTypeEl = document.getElementById('injector_type');
-                const motorData = {
-                    motor_name: _liquidMotorName(),
-                    chamber_diameter: cr.chamber_diameter,
-                    chamber_length: cr.chamber_length,
-                    throat_diameter: (typeof cr.throat_diameter === 'number')
-                        ? cr.throat_diameter * 1000 : undefined,
-                    exit_diameter: (typeof cr.exit_diameter === 'number')
-                        ? cr.exit_diameter * 1000 : undefined,
-                    nozzle_length: liquidNozzleLengthMm(cr),
-                    injector_type: (injTypeEl && injTypeEl.value) || undefined,
-                    injector_design: cr.injector_design || undefined,
-                    cooling_system: cr.cooling_system || undefined,
-                    structural_analysis: cr.structural_analysis || undefined,
-                    chamber_pressure: cr.chamber_pressure,
-                    thrust: cr.thrust,
-                    isp: cr.isp_vacuum
-                };
-                
-                // Make API call for detailed CAD
-                const response = await fetch('/api/detailed-cad/liquid', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify(motorData)
-                });
-                
-                if (response.ok) {
-                    const result = await response.json();
-                    
-                    // Parse and display the detailed CAD
-                    const plotData = JSON.parse(result.cad_data);
-                    
-                    if (typeof Plotly !== 'undefined') {
-                        liquidPlot(cadContainer, plotData.data, plotData.layout);
-                        updateCadDescription('detailed', result.component_details);
-                    } else {
-                        cadContainer.innerHTML = '<div style="padding: 20px; text-align: center;">' + T('liq.js.plotly_library_required_for_detailed_cad', 'Plotly library required for detailed CAD visualization') + '</div>';
-                    }
-                    
-                } else {
-                    const errorData = await response.json();
-                    cadContainer.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--hd-red, #ff5d73);">${(globalThis.escapeNoticeText || String)(TF('liq.js.detailed_cad_generation_failed', { error: errorData.error }, 'Detailed CAD generation failed: {error}'))}</div>`;
-                }
-                
-            } catch (error) {
-                console.error(T('liq.msg.detailed_cad_error', 'Detailed CAD error:'), error);
-                const cadContainer = document.getElementById('cad_visualization');
-                cadContainer.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--hd-red, #ff5d73);">Error: ${(globalThis.escapeNoticeText || String)(error.message)}</div>`;
-            }
-        }
-        
         function updateCadDescription(cadType, componentDetails) {
             const explanationDiv = document.querySelector('#thrust_time_traj_content .chart-explanation');
             
-            if (cadType === 'detailed' && componentDetails) {
-                explanationDiv.innerHTML = `
-                    <p><strong>${T('liq.js.engineering_cad_view', 'Engineering CAD View:')}</strong>${T('liq.js.detailed_engineering_visualization_with_cross_se', 'Detailed engineering visualization with cross-section')}</p>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin: 15px 0;">
-                        <div>
-                            <h4>${T('liq.js.component_details', 'Component Details:')}</h4>
-                            <ul>
-                                <li><strong>${T('liq.js.injector', 'Injector:')}</strong> ${((typeof _liqAdi === 'function') ? _liqAdi('injector_type', componentDetails.injector.type) : (componentDetails.injector.type))} (${TF('liq.js.n_holes', { n: componentDetails.injector.hole_count }, '{n} holes')})</li>
-                                <li><strong>${T('liq.js.cooling', 'Cooling:')}</strong> ${((typeof _liqAdi === 'function') ? _liqAdi('cooling_type', componentDetails.cooling.type) : (componentDetails.cooling.type))} (${TF('liq.js.n_channels', { n: componentDetails.cooling.channel_count }, '{n} channels')})</li>
-                                <li><strong>${T('liq.js.coolant', 'Coolant:')}</strong> ${((typeof _liqAdi === 'function') ? _liqAdi('fuel_type', componentDetails.cooling.coolant) : (componentDetails.cooling.coolant))}</li>
-                            </ul>
-                        </div>
-                        <div>
-                            <h4>${T('liq.js.materials', 'Materials:')}</h4>
-                            <ul>
-                                <li><strong>${T('liq.js.chamber', 'Chamber:')}</strong> ${componentDetails.materials.chamber}</li>
-                                <li><strong>${T('liq.ui.nozzle', 'Nozzle:')}</strong> ${componentDetails.materials.nozzle}</li>
-                                <li><strong>${T('liq.js.injector', 'Injector:')}</strong> ${componentDetails.materials.injector}</li>
-                            </ul>
-                        </div>
-                    </div>
-                    <div style="background: var(--hd-inset, #0a1524); padding: 10px; border-radius: 5px; margin: 10px 0;">
-                        <strong>${T('liq.js.views', 'Views:')}</strong>${T('liq.js.left_external_assembly_right_internal_cross', 'Left - External Assembly | Right - Internal Cross-Section')}</div>
-                `;
-            } else {
                 explanationDiv.innerHTML = `
                     <p><strong>${T('liq.js.basic_cad_view', 'Basic CAD View:')}</strong>${T('liq.ui.3d_cad_visualization_of_liquid_rocket', '3D CAD visualization of liquid rocket engine assembly')}</p>
                     <ul>
@@ -9975,7 +9905,6 @@
                         <li><strong>${T('liq.ui.interactive', 'Interactive:')}</strong>${T('liq.ui.rotate_drag_zoom_scroll_pan_shift', 'Rotate (drag), zoom (scroll), pan (shift+drag)')}</li>
                     </ul>
                 `;
-            }
         }
         
         // ==================================================================

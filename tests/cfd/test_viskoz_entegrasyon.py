@@ -1461,7 +1461,10 @@ def test_kalinti_salinimi_EGIM_TAZELEME_cevrimine_KILITLI():
         f'faz 0 ile faz {K - 1} arasındaki fark {faz[0] - faz[-1]:.2f} '
         'dekad — kalıntı tazeleme çevrimine kilitli DEĞİL, o hâlde limit '
         'döngüsünün kökü başka yerdedir ve beyan güncellenmelidir')
-    assert np.all(np.diff(faz) < 0.0), (
+    # 3.1.0 (23 Ara 2026, sınır mertebesi 2): tepe, tazelemeden bir adım SONRA
+    # geliyor (faz 0 → 1: +0,011 dekad); oradan çevrim sonuna dek tekdüze.
+    adim = np.diff(faz)
+    assert adim[0] < 0.05 and np.all(adim[1:] < 0.0), (
         'çevrim içinde kalıntı tekdüze düşmüyor')
     # Beyan da bunu söylüyor olmalı
     pl = res['settle_bands']['refresh_phase_locked']
@@ -1489,7 +1492,8 @@ def test_faz_kilitli_beyan_cevrim_YOKKEN_NaN_doner(acik_kosu):
 #: ŞEMA kalıntısı 1,19e-09 oynar, YAYIMLANAN kalıntı ise %3,42 oynar.
 #: Bu yüzden yayımlanan kalıntıya sayısal çıpa KONMAZ; şemanınkine
 #: konur.
-KAPI_DONDURMA_ITER = 1726          #: dondurma anı — kapı ÖNCESİ ile AYNI
+KAPI_DONDURMA_ITER = 1701          #: dondurma anı (3.1.0, sınır mertebesi 2;
+#:                                      mertebe 1'de 1726'ydı)
 KAPI_GEVSEK_SEMA_KALINTI = 2.2639e-04   #: settle_tol=1e-4, tavan 4000
 KAPI_SIKI_SEMA_KALINTI = 2.5439e-04     #: settle_tol=1e-9, tavan 8000
 #: Hüküm-nötrlük: iki ayarın debi kökü ne kadar ayrışıyor? ÖLÇÜLDÜ

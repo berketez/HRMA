@@ -527,7 +527,7 @@ class TestP9B228EksenSozlesmesi:
     def test_tablo_sozlesmeyi_yazar(self, hibrit_sonuc):
         tablo = _tablo(hibrit_sonuc)
         assert 'Axis convention' in tablo
-        assert '+Z' in tablo['Axis convention']
+        assert '+X' in tablo['Axis convention']      # STL de +X'te
 
 
 # ---------------------------------------------------------------------------
@@ -643,7 +643,8 @@ class TestP9B230OlmayanParcaninYapragi:
                     for p in pypdf.PdfReader(path).pages]
         toplam = len(sayfalar)
         for index, metin in enumerate(sayfalar):
-            assert f'SHEET {index + 1}/{toplam}' in metin, (
+            assert f'SHEET {index + 1}/{toplam}' in ' '.join(
+                    metin.split()), (
                 f'{index + 1}. yaprağın anteti yanlış: '
                 f'SHEET {index + 1}/{toplam} bekleniyordu')
 
@@ -652,11 +653,13 @@ class TestP9B230OlmayanParcaninYapragi:
                                                  tmp_path):
         """Aşırı düzeltme bekçisi: hibritte yaprak DÜŞMEMELİ."""
         import pypdf
-        path = _quiet(drawing_generator.generate_drawing_pdf, hibrit_sonuc,
+        # CV-8: plaka kalınlığı yayımlanmadan enjektör yaprağı çizilmez.
+        path = _quiet(drawing_generator.generate_drawing_pdf,
+                      _panel_plakali(hibrit_sonuc),
                       out_path=str(tmp_path / 'h.pdf'))
         birlesik = '\n'.join(p.extract_text() or ''
                              for p in pypdf.PdfReader(path).pages)
-        assert 'INJECTOR FACE PATTERN' in birlesik
+        assert 'DETAIL B: INJECTOR FACE' in birlesik
 
 
 # ---------------------------------------------------------------------------

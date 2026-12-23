@@ -896,8 +896,11 @@ _SOLID_OWN_PROPELLANT_KEYS = (
     "molecular_weight_equivalent_gpmol",
 )
 
-#: Olculen "etki suresi" tabanlari. HRMA etki suresi URETMEZ; bunlar yalniz
-#: adiyla ayri bir capraz-tanim kiyasina girer (bkz. _run_solid).
+#: Olculen "etki suresi" tabanlari. V310/A11'den beri motor etki suresini
+#: AYRI uretir (``action_time`` blogu, tepe basincin %10 esigi); yalniz
+#: ``action_time`` olcumu (web suresini de AYRI veren profesyonel kayit) onunla
+#: es tanimlidir. ``action_time_5pct`` (Kappa: itkinin %5'i, egriden okunmus)
+#: es tanimli DEGILDIR ve ayri adla capraz kiyaslanir (bkz. _run_solid).
 _SOLID_ACTION_TIME_BASES = ("action_time", "action_time_5pct")
 
 #: Capraz-tanim kiyasinin adi: tahmin = HRMA web tukenme suresi, olcum =
@@ -1145,6 +1148,20 @@ def _run_solid(record: Dict[str, Any]) -> Dict[str, Any]:
                            * (curve_time[i + 1] - curve_time[i])
                            for i in range(len(curve_time) - 1))
                 predictions["chamber_pressure_avg"] = float(alan / sure) * 1e5
+
+    # V310/A11: es tanimli etki suresi. Kuyruk dagilimi delta bu BATES
+    # kosularindan AYARLANDI -> 'in_sample' (bagimsiz beceri kaniti degil;
+    # birak-bir-itici sinamasi: docs/scofield/raw/OH/V310/kati-dogruluk).
+    etki_blok = res.get("action_time") or {}
+    if ("action_time" in meas["si"] and "web_burn_time" in meas["si"]
+            and etki_blok.get("status") == "ok"):
+        predictions["action_time"] = float(etki_blok["action_time_s"])
+        result.setdefault("quantity_flags", {}).setdefault(
+            "action_time", []).append("in_sample")
+        result["adapter_notes"].append(
+            "Etki suresi motorun 'action_time' blogundan (tepe basincin %10 "
+            "esigi). Kuyruk modelinin tek parametresi BATES kosularindan "
+            "ayarlandigi icin 'in_sample' bayraklidir.")
 
     # Sure: yalniz es tanimli kiyas skorlanir; etki suresi AYRI adla.
     if "web_burn_time" not in meas["si"]:

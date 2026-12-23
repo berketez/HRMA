@@ -249,6 +249,8 @@ def _leaves(obj, prefix='$'):
     out = {}
     if isinstance(obj, dict):
         for key, value in obj.items():
+            if key == 'identity':   # girdinin özeti (3.1.0): her girdiyle değişir, sayı değil
+                continue
             out.update(_leaves(value, '%s.%s' % (prefix, key)))
     elif isinstance(obj, list):
         for index, value in enumerate(obj):

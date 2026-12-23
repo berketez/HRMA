@@ -1,0 +1,21 @@
+gradients.hpp: fast yapısında sahte FE_INVALID (22 Ara 2026, SÜRÜCÜ kulvarı)
+
+Belirti: fast'ta viskoz kalıntı, u_r'nin tam sıfır olduğu alanda (izantropik
+başlangıç) FloatingPointError atıyor; ref ve debug temiz. Kök: 705. satırdaki
+koşullu bölme vektörleştiricide koşulsuz çalışıyor (0/0). Sayıyı değiştirmez.
+Uygulama: git apply native/cfd/tools/yamalar/gradients_fast_sahte_istisna.patch
+
+--- a/native/cfd/src/gradients.hpp
++++ b/native/cfd/src/gradients.hpp
+@@ -702,7 +702,10 @@
+         }
+         const double value = from_bits(n.value), update = from_bits(n.update);
+         const double scale = value > floor ? value : floor;
+-        info.last_update_rel = scale > 0.0 ? update / scale : 0.0;
++        // Bölen hiç 0 değil: `scale > 0 ? update / scale : 0` yazılınca fast
++        // yapısında bölme öne çekiliyor, sıfır alanda (u_r ≡ 0) sahte 0/0
++        // bayrağı kalkıyordu (ölçüldü: FE_INVALID). scale = 0 → update = 0.
++        info.last_update_rel = update / (scale > 0.0 ? scale : 1.0);
+         info.sweeps = k;
+         std::swap(cz, nz);
+         std::swap(cr, nr);

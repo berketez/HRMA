@@ -1324,13 +1324,20 @@ class TestDurustluk:
                                                   yanit_yakinsamayan):
         """Köprü hükmü 'suspect' ise ayrılma rozeti KABUL rengi alamaz."""
         sep = yanit_yakinsamayan['cfd']['separation']
-        assert sep['judgment_confidence'] == 'suspect', 'vaka değişmiş'
+        # 3.1.0 (23 Ara 2026): sınır mertebesi 2'de oturmamış alanın duvar
+        # basıncı negatife inebiliyor; köprü o zaman HÜKÜM VERMEYİ reddeder
+        # (bridge_refused). İki hâlde de ayrılma rozeti kabul rengi alamaz.
+        reddetti = sep.get('bridge_refused') is True
+        assert reddetti or sep['judgment_confidence'] == 'suspect', \
+            'vaka değişmiş'
         for sinif, metin in rozetler(gorunum(kotu)):
             if 'SEPARATION' in metin.upper() and 'SUSPECT' not in metin.upper():
                 assert sinif != 'ok', (
                     f'oturmamış alana verilmiş hüküm yeşil basılmış: {metin!r}')
-        assert any('SUSPECT' in t.upper() for _k, t in rozetler(gorunum(kotu))), (
-            'şüphe etiketi ekranda görünmüyor')
+        if not reddetti:
+            assert any('SUSPECT' in t.upper()
+                       for _k, t in rozetler(gorunum(kotu))), (
+                'şüphe etiketi ekranda görünmüyor')
 
     def test_butce_uyarisi_gorunur_ve_hukum_degil(
             self, tmp_path, motor_hibrit_butce, yanit_hibrit_butce):

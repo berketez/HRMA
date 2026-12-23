@@ -279,7 +279,11 @@ class TestP7B104GammaGasConstant:
 # ===========================================================================
 STL = {'motor_type': 'hybrid', 'chamber_diameter': 0.15,
        'chamber_length': 0.4, 'port_diameter': 0.05,
-       'throat_diameter': 0.03, 'exit_diameter': 0.08}
+       'throat_diameter': 0.03, 'exit_diameter': 0.08,
+       # 3.1.0: oda cidarı yapısal hesaptan okunur; çıplak gövde 422 alır
+       # (cidar uydurulmaz). Sağlıklı isteğin cidarı ve emniyeti yazılıdır.
+       'structural_analysis': {'case_analysis': {
+           'wall_thickness_mm': 6.0, 'safety_factor': 2.4}}}
 
 
 def _stl(client, **ek):

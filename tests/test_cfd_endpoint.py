@@ -700,13 +700,15 @@ class TestIcTutarlilik:
         cfd = yanit_iyi['cfd']
         alan = cfd['field']
         assert alan['radial_indices'] == list(range(cfd['grid']['nj']))
-        # Duvara komşu hücre basıncı, duvar basıncı dizisiyle aynı olmalı
-        # (ikisi de aynı hücrenin ham değeri — uç ikisini ayrı ÜRETMİYOR).
+        # Yayımlanan duvar basıncı duvar YÜZÜNÜN değeridir (boundary_order = 2):
+        # duvara komşu iki hücreden doğrusal dışdeğer. Uç onu ayrı ÜRETMİYOR.
+        assert cfd['inputs']['boundary_order'] == 2
         duvar_p = np.asarray(cfd['wall_pressure']['pressure_Pa'], dtype=float)
-        alan_p = np.asarray([satir[-1] for satir in alan['pressure_Pa']],
-                            dtype=float)
+        p1, p2 = (np.asarray([satir[k] for satir in alan['pressure_Pa']],
+                             dtype=float) for k in (-1, -2))
+        alan_p = np.maximum(1.5 * p1 - 0.5 * p2, 0.5 * p1)
         secilen = np.asarray(alan['axial_indices'], dtype=int)
-        assert np.allclose(alan_p, duvar_p[secilen], rtol=0, atol=0)
+        assert np.allclose(alan_p, duvar_p[secilen], rtol=1e-12, atol=0)
 
     def test_kalinti_gecmisi_inceltmesi_beyanli(self, yanit_iyi):
         from hrma.app import CFD_RESIDUAL_MAX_POINTS
@@ -796,7 +798,8 @@ class TestIcTutarlilik:
         _r_final, aux = residual_axisym(
             U, grid, GAZ['gamma'], GAZ['R_J_per_kgK'], GAZ['P0_Pa'],
             GAZ['T0_K'], Pb=None, second_order=True,
-            geom=precompute_geometry(grid))
+            geom=precompute_geometry(grid),
+            boundary_order=cfd['inputs']['boundary_order'])
         m_in, m_out = aux['mass_flow_in_kg_s'], aux['mass_flow_out_kg_s']
         e_in, e_out = aux['energy_flux_in_W'], aux['energy_flux_out_W']
         sema_mass = abs(m_in - m_out) / max(abs(m_in), 1e-300)
@@ -2155,6 +2158,9 @@ class TestViskozKopruleri:
         beklenen = sanitize_json_values(thermal_axial_profile(yerel))
         alinan = dict(cfd['viscous']['thermal_profile'])
         assert alinan.pop('available') is True
+        # SK-3: profil kendi kullanıcı kararını yanında taşır (yeni alan).
+        assert alinan.pop('result_validity')['verdict'] in (
+            'usable', 'diagnostic_only')
         assert set(alinan) == set(beklenen)
         # runtime_s İKİ KOŞUMUN DUVAR SAATİDİR ve eşit olması BEKLENMEZ;
         # bit-tutarlılığın konusu taşınan SAYILAR ve BEYANLARDIR.

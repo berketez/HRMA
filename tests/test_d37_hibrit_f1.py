@@ -1155,21 +1155,16 @@ def test_lean_teoremleri_dosyada_ve_deftere_bagli():
     benim = {e['theorem']: e for e in kayit['entries']
              if e['theorem'].split('.')[-1] in YENI_TEOREMLER}
     assert set(benim) == {f'HRMA.{ad}' for ad in YENI_TEOREMLER}
-    lean_satirlar = metin.splitlines()
+    # Satır numarası ipucudur; bugünkü satır çapadan okunur (formal/check.py).
+    from tests.test_formal_baglar import chk
     for e in benim.values():
         ad = e['theorem'].split('.')[-1]
         assert e['status'] == 'proved'
         assert e['lean_file'] == 'formal/LeanLab/HRMAInjector.lean'
-        assert re.match(rf'theorem {re.escape(ad)}\b',
-                        lean_satirlar[e['lean_line'] - 1]), (ad, e['lean_line'])
+        satir = chk.locate(e)['python_line']
         py_kaynak = _oku(KOK / e['python_file'])
-        py = py_kaynak.splitlines()
-        assert e['anchor'] in py[e['python_line'] - 1], (e['theorem'],
-                                                        e['python_line'])
-        assert (_satirin_islevi(py_kaynak, e['python_line'])
-                == TEOREM_ISLEVI[ad]), (
-            e['theorem'], e['python_line'],
-            _satirin_islevi(py_kaynak, e['python_line']))
+        assert _satirin_islevi(py_kaynak, satir) == TEOREM_ISLEVI[ad], (
+            e['theorem'], satir, _satirin_islevi(py_kaynak, satir))
 
 
 # ===========================================================================

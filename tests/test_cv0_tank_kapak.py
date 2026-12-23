@@ -127,15 +127,31 @@ def client(tmp_path_factory):
 
 @pytest.fixture(scope='module')
 def ornek_tanklar(client):
-    """Örnek sıvı + ``max_burn_duration`` (kartın vakası): tank bloğu."""
+    """Örnek sıvı + ``max_burn_duration`` (kartın vakası): tank bloğu.
+
+    3.1.0 A1 (CV-9): motor artık 2:1 elipsoidal başlık boyutlandırır ve kapağı
+    kapıdan geçer (``tests/test_cv9_tank.py``). Bu dosya 3.0.7 KARTININ
+    kapısını bekler: başlık tipi yazmayan, düz kapağı gövde cidarıyla (3 mm)
+    çizilen kart. Kullanıcı kayıtlarında bu kart durur; kapı onu reddetmeyi
+    sürdürmelidir. Kart, aynı örneğin düz uçlu ölçüleridir (çap, boy, hacim
+    ve cidar 3.0.7 ile bit-aynı), başlık alanları çıkarılmıştır.
+    """
     from tests.test_v3_cad_duzeltme import SART_TANK_YANMA_SURESI_S
     doc = load_example_doc('liquid')
     f = dict(doc['inputs']['fields'])
     f['max_burn_duration'] = SART_TANK_YANMA_SURESI_S
+    f['tank_head_type'] = 'flat'
     r = _sessiz(client.post, ENDPOINTS['liquid'],
                 json=calculate_payload('liquid', f), headers=HEADERS)
     assert r.status_code == 200, r.get_data(as_text=True)[:300]
-    return r.get_json()['propellant_tanks']
+    pt = r.get_json()['propellant_tanks']
+    for ad in TANKLAR:
+        for alan in ('head_type', 'head_type_source', 'head_thickness_mm',
+                     'head_thickness_basis', 'overall_length_mm'):
+            pt[ad]['dimensions'].pop(alan)
+        # 3.0.7 kartında kap analizi elips başlığı değerlendiriyordu.
+        pt[ad]['pressure_vessel']['head_type'] = 'ellipsoidal_2_1'
+    return pt
 
 
 def _uc(client, govde):

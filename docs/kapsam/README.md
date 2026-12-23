@@ -1,20 +1,20 @@
 # HRMA — Kapsam Belgeleri
 
-**Son güncelleme: 2026-08-14**
+**Son güncelleme: 2026-12-23**
 **Kapsam:** Bu dizin, HRMA'nın *ne yaptığını, ne yapmadığını, nerede geçerli
 olduğunu ve nerede kullanılmaması gerektiğini* tanımlar. Kurulum, mimari ve
 geliştirme süreci başka belgelerin konusudur.
 
-**Ölçüm tabanı:** Bu dizindeki her sayı ve her iddia, `2e2375d` commit'indeki
-çalışma ağacı üzerinde ölçülmüştür. Ölçülemeyen hiçbir yetenek burada
-yazılmamıştır; yazılan her yetenek `dosya:satır` referansı taşır.
+**Sayılar:** `ne-yapar.md` ve `ne-yapmaz.md` içindeki sayımlar koddan üretilir
+(`python3 tools/belge_sayilari.py`). Öteki üç belgenin kod atıfları 14 Ağustos
+2026 tabanındandır; satır numaraları kaymış olabilir, sembol adıyla arayın.
 
 ---
 
 ## Tek cümlelik kapsam
 
-HRMA; katı, sıvı ve hibrit roket motorları için **ön tasarım ve eğitim
-amaçlı** bir analiz platformudur. Uçuş kalifikasyonu, sertifikasyon,
+HRMA; katı, sıvı ve hibrit roket motorları için **ön tasarım ve analiz**
+programıdır. Uçuş kalifikasyonu, sertifikasyon,
 uygunluk denetimi veya işletme emniyeti hükmü **vermez** ve veremez.
 
 ---
@@ -37,7 +37,7 @@ uygunluk denetimi veya işletme emniyeti hükmü **vermez** ve veremez.
 | [`docs/VALIDATION_SOURCES.md`](../VALIDATION_SOURCES.md) | Doğrulama veri kümelerinin kaynak künyesi (Claim / Evidence / Confidence / Date checked biçiminde). |
 | [`docs/STANDART_ATIFLARI.md`](../STANDART_ATIFLARI.md) | Kodda kullanılan standart atıflarının tam adları ve doğrulanma durumu. `DOĞRULANMADI` etiketli satırların başlığı doğru varsayılmamalıdır. |
 | [`docs/USER_MANUAL.md`](../USER_MANUAL.md) | Arayüz kullanımı. |
-| [`LICENSE`](../../LICENSE) | MIT lisansı ve garanti reddi. |
+| [`LICENSE`](../../LICENSE) | GPL-3.0-or-later lisansı ve garanti reddi. |
 
 ---
 

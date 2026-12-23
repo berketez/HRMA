@@ -56,6 +56,14 @@ başlamadan 8 ile çıkar; günlükler `dist/paket_gunluk/` (ya da `PAKET_GUNLUK
 
 1. Yayın commit'i aday dalına push edilir; `tests` iş akışı o SHA'da yeşil biter.
 2. Paket ağacının üst akışı o aday dalıdır (kapı 2/10 `HEAD == @{u}` ister).
+   İmzalı manifest (3.1.0): `IMZA_ANAHTARI=zincir:hrma-yayin bash
+   packaging/publish_release.sh` manifesti üretir, imzalar ve yükler. Anahtar
+   başka makinedeyse `tools/manifest_imzala.py` `uret` → `mesaj` → `imza-ekle`
+   ile hazırlanır ve `dist/HRMA-release-manifest.json` olarak konur. Kapı 8/10
+   manifest, iki SBOM (`dist/HRMA-X.Y.Z-{macOS,Windows}.sbom.json`; derleme
+   betikleri yazar) ve kaynaktaki açık anahtar olmadan açılmaz. Gizli anahtar
+   GitHub'a (Actions secret dahil) konmaz: korunan şey hesabın ele geçmesidir.
+   Taslağı GitHub arayüzünden elle yayına çevirmek bu adımı atlar.
 3. `publish_release.sh` kapıyı koşturur, HEAD SHA'sını kapıdan önce okur ve
    `gh release create --target <SHA>` ile etiketi TAM O commit'e açar. Uzakta
    aynı adlı etiket başka bir commit'i gösteriyorsa yayın yapılmaz (gh o durumda
