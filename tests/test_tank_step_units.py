@@ -104,6 +104,41 @@ def tank_files(tmp_path_factory):
         out_dir=str(out))
 
 
+@pytest.fixture(scope='module')
+def tank_cards(tmp_path_factory):
+    """Motorun YAYIMLADIĞI tank kartı (2:1 elips başlık) ve STEP dosyaları.
+
+    3.1.0 A1 (CV-9): iki kilitli ailenin kâhini kodun sabiti değil, tank
+    kartının alanlarıdır (B1 §4.5). Başlık istekte adıyla seçilir.
+    """
+    import contextlib
+    import io
+    import os
+    os.environ.setdefault('HRMA_PROJECTS_DIR',
+                          str(tmp_path_factory.mktemp('projeler')))
+    os.environ.setdefault('BROWSER', 'echo')
+    from hrma.app import app
+    from tests.test_example_projects import (
+        ENDPOINTS, HEADERS, calculate_payload, load_example_doc)
+    alanlar = dict(load_example_doc('liquid')['inputs']['fields'])
+    alanlar.update({'max_burn_duration': 30,
+                    'tank_head_type': 'ellipsoidal_2_1'})
+    with contextlib.redirect_stdout(io.StringIO()):
+        r = app.test_client().post(
+            ENDPOINTS['liquid'], json=calculate_payload('liquid', alanlar),
+            headers=HEADERS)
+    assert r.status_code == 200, r.get_data(as_text=True)[:300]
+    kart = {k: r.get_json()['propellant_tanks'][k] for k in TANK_INPUT_MM}
+    from hrma.export.cad_visualization import tank_head_assessment
+    girdi = {k: dict({a: v['dimensions'][a] for a in (
+        'diameter', 'length', 'wall_thickness', 'volume', 'head_type',
+        'head_thickness_mm', 'overall_length_mm')},
+        head_assessment=tank_head_assessment(k, v)) for k, v in kart.items()}
+    dosya = step_export.generate_tank_step(
+        girdi, out_dir=str(tmp_path_factory.mktemp('tank_kart_step')))
+    return kart, dosya
+
+
 class TestTankStepGeometry:
     def test_files_are_not_empty(self, tank_files):
         """Boş katı üretilmemeli — asıl regresyon buydu."""
@@ -135,7 +170,7 @@ class TestTankStepGeometry:
 
     @pytest.mark.parametrize('key', sorted(TANK_INPUT_MM))
     def test_axial_envelope_difference_is_reported_and_understood(
-            self, tank_files, key):
+            self, tank_files, tank_cards, key):
         """Katı zarfı ile analiz boyu arasındaki fark ÖLÇÜLÜR ve açıklanır.
 
         Ölçüldü (HEAD a7ff1e7): fuel_tank X zarfı 1100.0 mm, analiz gövde boyu
@@ -154,7 +189,22 @@ class TestTankStepGeometry:
         ESKİ katınındı. Karar §28-21 (b): CAD, boyutlandırmanın DÜZ UÇLU
         modelini çizer (boşluk Ø D × L, cidar t gövdeye ve iki düz kapağa
         dışarıdan eklenir). Kâhin bu tanım ve girdinin L, t'sidir: X − L = 2t.
+
+        3.1.0 A1 · CV-9 — ÇEVRİLDİ (23 Ara 2026; kart CV-9 kalem 6, dört
+        koşul; ``docs/scofield/raw/OH/V310/tank-baslik/``). Boyutlandırma
+        artık 2:1 elips başlığı sayar. Kâhin motorun tank kartıdır: fark
+        silindirik gövdeye göre iki başlığın derinliği + eti (2·(R/2 + t_b)),
+        iç boya göre 2·t_b'dir. Başlık alanı taşımayan 3.0.7 kartı (aşağıdaki
+        ikinci ölçüm) düz uçlu çizilmeyi sürdürür: X − L = 2t.
         """
+        kart, dosya = tank_cards
+        d = kart[key]['dimensions']
+        x, _y, _z = _solid_size_mm(dosya[key])
+        r = d['diameter'] / 2
+        assert x - d['cylinder_length_mm'] == pytest.approx(
+            2 * (r / 2 + d['head_thickness_mm']), rel=1e-6)
+        assert x - d['length'] == pytest.approx(
+            2 * d['head_thickness_mm'], rel=1e-6)
         x, _y, _z = _solid_size_mm(tank_files[key])
         body_mm = TANK_INPUT_MM[key]['length']
         wall_mm = TANK_INPUT_MM[key]['wall_thickness']
@@ -172,29 +222,44 @@ class TestTankStepGeometry:
 
 
 class TestAcikBorcTankTekGeometri:
-    """AÇIK BORÇ — analiz ile katı model AYNI tankı anlatmıyor (A11).
+    """KAPANAN BORÇ — analiz ile katı model AYNI tankı anlatır (A11 → CV-9).
 
-    Analiz düz kapaklı silindir kabul eder (gövde boyu = toplam boy); STEP
-    modeli silindire iki TAM küre ekler. Ölçüldü: fuel_tank analiz 800.0 mm,
-    STEP 1100.0 mm (%37,5 fark); oxidizer_tank 900.0 / 1200.0 (%33,3).
-    Hacim de aynı sebeple ayrışır.
-
-    Aşağıdaki test DOĞRU sözleşmeyi yazar: katının eksenel zarfı analizin
-    verdiği boya eşit olmalıdır. Bugün geçmiyor, bu yüzden ``xfail`` ile
-    AÇIK BORÇ olarak işaretli — atlanmıyor, her koşuda GERÇEKTEN çalışıyor.
-    Tank tek-geometri işi bitince test geçecek ve ``strict=True`` sayesinde
-    XPASS raporlanıp KIRMIZI verecek: o an bu işaretin kaldırılması gerekir.
-    Yani borç kapanınca kimse bunu unutamaz.
+    Eski sözleşme "katının zarfı = analizin boyu" idi ve ``strict xfail``
+    altında duruyordu; gerekçesi ("STEP iki tam küre ekliyor") 12 Ekim'den
+    beri bayattı ve sözleşmenin kendisi yanlıştı (cidar dışarı eklenir).
+    3.1.0 A1 (CV-9) tek tank geometrisini kurdu; işaret söküldü ve düğüm B1
+    §4.5'in dört sözleşmesiyle yazıldı. Kâhin tank kartının alanlarıdır.
     """
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason='A11 açık borç: tank tek geometri işi henüz yapılmadı — STEP '
-               'silindire iki tam küre ekliyor, analiz düz kapak varsayıyor')
     @pytest.mark.parametrize('key', sorted(TANK_INPUT_MM))
-    def test_solid_axial_envelope_equals_analysis_length(self, tank_files, key):
-        x, _y, _z = _solid_size_mm(tank_files[key])
-        assert x == pytest.approx(TANK_INPUT_MM[key]['length'], rel=1e-3)
+    def test_solid_axial_envelope_equals_analysis_length(
+            self, tank_cards, key):
+        from build123d import Cylinder, Pos, Rotation, import_step
+        kart, dosya = tank_cards
+        d = kart[key]['dimensions']
+        kati = import_step(dosya[key])
+        x, _y, _z = _solid_size_mm(dosya[key])
+        # 1) İç boşluk hacmi = yayımlanan hacim. Boşluk, katının içinde
+        #    kaldığı bir silindirden katı çıkarılınca ayrı kalan kapalı parça.
+        zarf = Pos(d['length'] / 2, 0, 0) * Rotation(0, 90, 0) * Cylinder(
+            radius=d['diameter'], height=2 * d['length'])
+        parcalar = sorted((zarf - kati).solids(), key=lambda p: p.volume)
+        assert len(parcalar) == 2, 'katının kapalı bir iç boşluğu yok'
+        assert parcalar[0].volume / 1e6 == pytest.approx(d['volume'],
+                                                         rel=1e-6)
+        # 2) Eksenel zarf = yayımlanan dış toplam boy.
+        assert x == pytest.approx(d['overall_length_mm'], abs=1e-3)
+        # 3) Başlık tipi: çizilen = basınçlı kap analizinin değerlendirdiği.
+        assert kart[key]['pressure_vessel']['head_type'] == d['head_type']
+        metin = open(dosya[key], encoding='utf-8', errors='replace').read()
+        assert '2:1ellipsoidalheads' in ''.join(metin.split())
+        # 4) Kapı açık ve çizilen başlığın emniyet katsayısı ≥ 1.
+        from hrma.export.cad_visualization import (
+            tank_head_assessment, tank_manufacturing_safety_refusals)
+        assert tank_manufacturing_safety_refusals(kart) == []
+        h = tank_head_assessment(key, kart[key])
+        assert h['computed'] and h['safety_factor'] >= 1.0
+        assert h['drawn_head_mm'] == pytest.approx(d['head_thickness_mm'])
 
 
 class TestUnitEnvelopeGuard:

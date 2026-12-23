@@ -271,7 +271,7 @@ class TestProfilMotordanUydurulmuyor:
                        ambient_temperature_K=293.15)
         assert kod == RED_HTTP_KODU
         assert fea['status'] == 'NOT_MODELLED'
-        assert any('uyuşmuyor' in str(m) or 'ekseni' in str(m)
+        assert any('does not match' in str(m) or 'axis' in str(m)
                    for m in fea['missing']), fea['missing']
 
     def test_fiziksel_olmayan_profil_reddediliyor(self, client, motor,
@@ -304,7 +304,7 @@ class TestSinirKosullari:
         """``outer_ambient`` verilmedi: dışarı ısı ÇIKMAZ ve bu yazılır."""
         assert kosu['energy']['Q_outer_J'] == pytest.approx(0.0, abs=1e-6)
         dis = kosu['meta']['sinir_kosullari_koprusu']['dis_yuzey']
-        assert 'adyabat' in dis.lower(), (
+        assert 'adiabatic' in dis.lower(), (
             'Adyabatik dış yüzey varsayımı beyan edilmiyor: ' + str(dis))
         assert 'outer_ambient' in dis, (
             'Kullanıcıya gerçek dış koşulu nasıl vereceği söylenmiyor')

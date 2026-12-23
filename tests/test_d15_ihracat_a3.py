@@ -241,7 +241,8 @@ class TestB326CozucuBeyanlari:
         # sapma uyarısı belgede durur, ama ham kodla değil ekranın
         # sözlüğündeki cümlesiyle (ham anahtar belgeye basılmaz).
         duz = ' '.join(hibrit_pdf_metni.split())
-        assert 'regression coefficients are biased' in duz
+        # K1 (3.1.0): kayıtlı motor yanıtı eski kodu taşıyor, cümle bugünkü sözlükten.
+        assert 'built-in HTPB regression pair predicts a somewhat higher regression rate' in duz
         assert 'htpb_coeff_bias' not in duz
 
 

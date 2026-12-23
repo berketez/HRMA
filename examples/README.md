@@ -76,8 +76,11 @@ kaydettiği belge). Yani örneği açıp **Calculate**'e basan kullanıcı, dosy
 
 ## Girdi değerlerinin kaynağı
 
-- **Hibrit:** HTPB regresyon katsayıları (a = 3.68e-5, n = 0.555)
-  uygulamanın HTPB/N2O varsayılanıdır (Doran et al., AIAA 2007-5352);
+- **Hibrit:** HTPB regresyon katsayıları (a = 6.399e-5, n = 0.554)
+  Carmicino ve ark. saf HTPB/N2O ateşlemelerine log-log uyarlamadır
+  (`generate_examples.py`), uygulamanın varsayılanı değildir. Varsayılan
+  3.1.0'dan beri a = 1.876e-4, n = 0.347'dir (Doran ve ark. 2007, Rezaei ve
+  ark. 2018 Şekil 11 üzerinden);
   N2O yoğunluk/viskozitesi uygulamanın oksitleyici kataloğundan
   (`/api/oxidizer-properties`, 293 K) alınmıştır.
 - **Katı:** KNDX termokimyası (yoğunluk, alev sıcaklığı, gama, molekül

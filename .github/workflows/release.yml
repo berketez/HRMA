@@ -277,6 +277,11 @@ jobs:
           # x0,90-x1,04. Yayın kapısı tam süit koşar, o yüzden kapsam kapısı
           # BURADA da geçerlidir: kapsam gerilemesiyle sürüm çıkamaz.
           COVERAGE_CORE: sysmon
+          # Yerel C++ derlemesi isteyen dosyalar tests.yml cfd-native-*
+          # işlerinde koşar; bu SHA'da yeşil oldukları `ci-durumu` işinde
+          # (kapı 4/10) aranır.
+          PYTEST_ADDOPTS: "-p tools.cfd_native_platform_olcum"
+          HRMA_NATIVE_TESTLERI: haric
         run: |
           pytest tests/ -q -rs --junitxml=pytest-report.xml \
             --cov --cov-report=term-missing:skip-covered
@@ -730,10 +735,47 @@ jobs:
   #   - makensis Debian/Ubuntu'da paketli ve hrma.nsi POSIX makensis yolunu
   #     zaten ele alıyor (NSIS_WIN32_MAKENSIS ifdef'i).
   # ==========================================================================
+  # 5a) WINDOWS ÇEKİRDEKLERİ — etiketlenen ağaçtan MSVC tekerleği. win-paket
+  # ubuntu'da koşar ve C++ eklentisini derleyemez; tekerlek buradan gelir.
+  # Kaynak özeti win-paket'te bu ağaçla yeniden karşılaştırılır.
+  win-cekirdek:
+    name: Windows C++ çekirdekleri (MSVC tekerleği)
+    if: github.event_name != 'release'
+    needs: surum-baglantisi
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Derleme ve üç kısa vaka
+        run: |
+          python -m pip install --upgrade pip
+          pip install numpy==1.26.4 scipy==1.13.1 -r native/cfd/requirements-build.txt
+          python tools/cfd_native_platform_olcum.py olc --out cekirdek_olcum --yapilar dagitilan
+
+      - name: Tekerlek yapıtı
+        uses: actions/upload-artifact@v4
+        with:
+          name: hrma-cekirdek-windows
+          path: |
+            cekirdek_olcum/platform_olcum.json
+            cekirdek_olcum/tekerlek/*.whl
+          if-no-files-found: error
+
   win-paket:
     name: Windows paketi (payload + .exe)
     if: github.event_name != 'release'
-    needs: surum-baglantisi
+    needs: [surum-baglantisi, win-cekirdek]
     runs-on: ubuntu-latest
     timeout-minutes: 180   # NSIS /SOLID lzma, 1,2 GB payload — uzun sürer
     env:
@@ -804,7 +846,16 @@ jobs:
       - name: Derleme girdisi bekçisi (symlink kalmadı mı)
         run: bash packaging/restore_build_inputs.sh
 
+      - name: Windows C++ çekirdek tekerlekleri
+        uses: actions/download-artifact@v4
+        with:
+          name: hrma-cekirdek-windows
+          path: cekirdek_indirilen
+
       - name: Windows payload derle
+        env:
+          HRMA_WIN_TEKERLEK_DIZINI: ${{ github.workspace }}/cekirdek_indirilen/tekerlek
+          HRMA_CEKIRDEK_ZORUNLU: "1"
         run: bash packaging/build_win_payload.sh
 
       # KAPI 3/10 AYNASI — Windows tarafı.

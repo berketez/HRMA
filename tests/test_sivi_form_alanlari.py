@@ -68,6 +68,15 @@ YENI_SECIM_ALANLARI = ('closure_bolt_size', 'closure_bolt_class',
 #: Motorun okuduğu ama formda BİLEREK alanı olmayan anahtarlar.
 #: Her satır gerekçelidir; gerekçesiz genişletmek bu bekçiyi anlamsızlaştırır.
 BILINCLI_ISTISNALAR = {
+    # 3.1.0 (A1, 23 Ara 2026): tank başlığı tipi ve kullanıcının çizdiği tank
+    # geometrisi API'de okunur; ekran alanı henüz yok (varsayılan 2:1 elips,
+    # yanıtta head_type olarak yazar). Yeni sıvı formuna alan eklenince sil.
+    'tank_head_type',
+    'tank_geometries',
+    # 3.1.0 (C13): soğutma kanalı genişliği ve hız hedefi; boşken motorun
+    # kendi seçimi sürer. Aynı form adımında eklenecek.
+    'cooling_channel_width',
+    'coolant_velocity_target',
     # V301/L-D (SV-09): motor ``fuel_thermal_conductivity``yi bant
     # kapısından okuyup ``k_coolant_input``a yazıyor ama HİÇBİR hesap onu
     # kullanmıyor (istasyon marşı kendi özellik tablosunu kullanır; motorun

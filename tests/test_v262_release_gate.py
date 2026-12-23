@@ -779,10 +779,11 @@ class TestInputGuardCagriEnvanteri:
     # V307/ÇALKANTI-ARAYÜZ (16 Kas, ölçüldü): 64 -> 67, app.py 50 -> 53 —
     # tank geometrisi yükleme ucu (birim choice + burun yönü text) ve
     # aktarım tablosu ucu (tank_id/bicim choice) değer kapısına bağlandı.
-    TABAN_DEGER = 67
+    # 3.1.0 (23 Ara 2026, bu sınıfın AST envanteri): 67 -> 68, app.py 53 -> 54.
+    TABAN_DEGER = 68
     TABAN_DEGER_DOSYA = {'hrma/engines/hybrid_rocket_engine.py': 7,
                          'hrma/utils/common_fixes.py': 7,
-                         'hrma/app.py': 53}
+                         'hrma/app.py': 54}
     TABAN_AD = 23
     TABAN_AD_DOSYALARI = {'hrma/app.py',
                           'hrma/export/step_export.py',

@@ -1,0 +1,56 @@
+{
+ "sema": "hrma-reaktif-deney/1",
+ "vaka": "Penn State GO2/GH2 tek eleman, 1,5 inç kamara",
+ "durum": "NOT_RECONSTRUCTIBLE",
+ "neden": "Boğaz çapı, ayrı itici debileri, ön yakıcı gaz sıcaklıkları ve basınç profili erişilebilen kaynakta yok; basınç kapanışı bu yüzden doğrulanamadı. Vaka koşulmaz.",
+ "bilinen": {
+  "kamara_capi_inc": 1.5,
+  "basinc_psia": [
+   750,
+   600,
+   450,
+   300
+  ],
+  "toplam_debi_750psia_lbm_s": [
+   0.27,
+   0.29
+  ],
+  "O_F_genel": {
+   "on_yakicili": 6.6,
+   "ortam": 6.0
+  },
+  "O_F_on_yakici": {
+   "oksitleyicice": 1.65,
+   "yakitca": 1.09
+  },
+  "kaynak": "Marshall, Pal, Woodward, Santoro, Benchmark Wall Heat Flux Data for a GO2/GH2 Single Element Combustor, AIAA 2005-3572; NTRS 20050209932 özet sayfası (23 Ara 2026 okundu). Oksitleyicice zengin ön yakıcı için 1,65 sayfada \"l65\" diye geçer: 165 de olabilir, birimsiz ve belirsiz"
+ },
+ "kapanis": {
+  "yontem": "p = mdot c*/A_t; c* Cantera denge, sabit entropi, soğuk itici entalpisi (yalıtılmış ön yakıcı)",
+  "p_Pa": 5171067.969876,
+  "ortam_sicakligi_O_F_6.0": {
+   "c_yildiz_denge_m_s": 2353.0,
+   "gereken_bogaz_capi_mm": {
+    "0.27 lbm/s": 8.424,
+    "0.29 lbm/s": 8.73
+   }
+  },
+  "on_yakicili_O_F_6.6": {
+   "c_yildiz_denge_m_s": 2300.5,
+   "gereken_bogaz_capi_mm": {
+    "0.27 lbm/s": 8.329,
+    "0.29 lbm/s": 8.632
+   }
+  },
+  "bellekten_bogaz": {
+   "cap_mm": 8.166,
+   "uyari": "kaynak doğrulanmadı; hüküm bundan çıkarılmaz",
+   "bu_capla_basinc_bar": {
+    "0.27 lbm/s": 53.8,
+    "0.29 lbm/s": 57.78
+   },
+   "olculen_bar": 51.71
+  }
+ },
+ "dis_uyari": "[TUM-08] §4.3 s. 111: verilen sınır koşullarıyla ölçülen kamara basıncına ulaşılamadığı söylenir (künyesiz, tek kaynak)"
+}

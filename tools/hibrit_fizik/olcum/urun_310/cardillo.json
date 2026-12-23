@@ -1,0 +1,587 @@
+{
+ "hyb-cardillo2023-paraffin-gox-1mu": {
+  "anomaly": true,
+  "confidence": "high",
+  "converged": false,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1382.1043682846266,
+   "chamber_pressure": 922978.7742982684,
+   "isp": 162.91780538929055,
+   "port_diameter_final": 0.029677283359700442,
+   "regression_rate": 0.0017462305541433275,
+   "thrust": 97.45208626595947,
+   "thrust_mean": 97.45208626595947,
+   "total_impulse": 409.2987623170298
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 6.715493292922448,
+    "measured_si": 1295.13,
+    "predicted_si": 1382.1043682846266,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 7.9507338360547655,
+    "measured_si": 855000.0000000001,
+    "predicted_si": 922978.7742982684,
+    "status": "scored"
+   },
+   "isp": {
+    "error_pct": 12.333865675577844,
+    "measured_si": 145.03,
+    "predicted_si": 162.91780538929055,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -23.410940607748792,
+    "measured_si": 0.00228,
+    "measurement_u_pct": 2.192982456140351,
+    "predicted_si": 0.0017462305541433275,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-cardillo2023-paraffin-gox-1s": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": false,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1717.6225418163544,
+   "chamber_pressure": 942782.5660195316,
+   "isp": 208.04734191800438,
+   "port_diameter_final": 0.029770156738056545,
+   "regression_rate": 0.001756397603147404,
+   "thrust": 82.60087596525199,
+   "thrust_mean": 82.60087596525199,
+   "total_impulse": 346.92367905405837
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 39.68272057449656,
+    "measured_si": 1229.66,
+    "predicted_si": 1717.6225418163544,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 42.84584333629266,
+    "measured_si": 660000.0,
+    "predicted_si": 942782.5660195316,
+    "status": "scored"
+   },
+   "isp": {
+    "error_pct": 54.50972292462263,
+    "measured_si": 134.65,
+    "predicted_si": 208.04734191800438,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -13.049623606564161,
+    "measured_si": 0.00202,
+    "measurement_u_pct": 2.4752475247524752,
+    "predicted_si": 0.001756397603147404,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-cardillo2023-paraffin-gox-2mu": {
+  "anomaly": true,
+  "confidence": "high",
+  "converged": false,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1403.7206419307186,
+   "chamber_pressure": 1223583.9254059442,
+   "isp": 176.40683085014197,
+   "port_diameter_final": 0.03163713641727198,
+   "regression_rate": 0.001980532847963723,
+   "thrust": 137.8858997316534,
+   "thrust_mean": 137.8858997316534,
+   "total_impulse": 579.1207788729444
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 10.047402076791261,
+    "measured_si": 1275.56,
+    "predicted_si": 1403.7206419307186,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 12.152513786062716,
+    "measured_si": 1091000.0,
+    "predicted_si": 1223583.9254059442,
+    "status": "scored"
+   },
+   "isp": {
+    "error_pct": 14.327174886676577,
+    "measured_si": 154.3,
+    "predicted_si": 176.40683085014197,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -25.822739776639597,
+    "measured_si": 0.00267,
+    "measurement_u_pct": 1.8726591760299627,
+    "predicted_si": 0.001980532847963723,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-cardillo2023-paraffin-gox-2s": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": false,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1711.3484169798496,
+   "chamber_pressure": 1264475.3951347335,
+   "isp": 220.92000292079203,
+   "port_diameter_final": 0.03186048160815415,
+   "regression_rate": 0.0020070322211870892,
+   "thrust": 118.30798874154773,
+   "thrust_mean": 118.30798874154773,
+   "total_impulse": 496.8935527145005
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 35.93566150728784,
+    "measured_si": 1258.94,
+    "predicted_si": 1711.3484169798496,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 38.64861788758045,
+    "measured_si": 911999.9999999999,
+    "predicted_si": 1264475.3951347335,
+    "status": "scored"
+   },
+   "isp": {
+    "error_pct": 41.533732411296064,
+    "measured_si": 156.09,
+    "predicted_si": 220.92000292079203,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -15.670915076172712,
+    "measured_si": 0.0023799999999999997,
+    "measurement_u_pct": 2.100840336134454,
+    "predicted_si": 0.0020070322211870892,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-cardillo2023-paraffin-gox-3mu": {
+  "anomaly": true,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1500.4674505975831,
+   "chamber_pressure": 1368445.866970112,
+   "isp": 195.21935707048345,
+   "port_diameter_final": 0.03243499620261717,
+   "regression_rate": 0.0020755692659694615,
+   "thrust": 159.6618426050447,
+   "thrust_mean": 159.6618426050447,
+   "total_impulse": 670.5797389411878
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 12.85868106276622,
+    "measured_si": 1329.51,
+    "predicted_si": 1500.4674505975831,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 15.189046041255224,
+    "measured_si": 1188000.0,
+    "predicted_si": 1368445.866970112,
+    "status": "scored"
+   },
+   "isp": {
+    "error_pct": 14.69323604399474,
+    "measured_si": 170.21,
+    "predicted_si": 195.21935707048345,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -26.39825297980633,
+    "measured_si": 0.00282,
+    "measurement_u_pct": 1.773049645390071,
+    "predicted_si": 0.0020755692659694615,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-cardillo2023-paraffin-gox-3s": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": false,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1679.2209399060605,
+   "chamber_pressure": 1441278.3542655744,
+   "isp": 221.6417885697486,
+   "port_diameter_final": 0.033149525678196845,
+   "regression_rate": 0.0021606025405136726,
+   "thrust": 137.89660233130192,
+   "thrust_mean": 137.89660233130192,
+   "total_impulse": 579.165729791468
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 30.08141141111321,
+    "measured_si": 1290.9,
+    "predicted_si": 1679.2209399060605,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 32.71439726202342,
+    "measured_si": 1086000.0,
+    "predicted_si": 1441278.3542655744,
+    "status": "scored"
+   },
+   "isp": {
+    "error_pct": 38.206515289485935,
+    "measured_si": 160.37,
+    "predicted_si": 221.6417885697486,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -13.92021750941542,
+    "measured_si": 0.0025099999999999996,
+    "measurement_u_pct": 1.9920318725099604,
+    "predicted_si": 0.0021606025405136726,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-cardillo2023-paraffin-gox-4m": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": false,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1431.230265458633,
+   "chamber_pressure": 890925.3389576904,
+   "isp": 167.48314623483972,
+   "port_diameter_final": 0.029597065940861204,
+   "regression_rate": 0.001736333924759863,
+   "thrust": 93.34820890097524,
+   "thrust_mean": 93.34820890097524,
+   "total_impulse": 392.062477384096
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 8.818115602253037,
+    "measured_si": 1315.25,
+    "predicted_si": 1431.230265458633,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 11.226634077114907,
+    "measured_si": 801000.0,
+    "predicted_si": 890925.3389576904,
+    "status": "scored"
+   },
+   "isp": {
+    "error_pct": 11.782117222745583,
+    "measured_si": 149.83,
+    "predicted_si": 167.48314623483972,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -19.2402825693087,
+    "measured_si": 0.00215,
+    "measurement_u_pct": 2.3255813953488373,
+    "predicted_si": 0.001736333924759863,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-cardillo2023-paraffin-gox-4s": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1621.0269870402853,
+   "chamber_pressure": 1537071.087846953,
+   "isp": 216.1714237452047,
+   "port_diameter_final": 0.034537536280902593,
+   "regression_rate": 0.002325869710158609,
+   "thrust": 154.77433525405021,
+   "thrust_mean": 154.77433525405021,
+   "total_impulse": 650.052208067011
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 24.552585290614175,
+    "measured_si": 1301.48,
+    "predicted_si": 1621.0269870402853,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 27.03066841710355,
+    "measured_si": 1210000.0,
+    "predicted_si": 1537071.087846953,
+    "status": "scored"
+   },
+   "isp": {
+    "error_pct": 29.5448095794359,
+    "measured_si": 166.87,
+    "predicted_si": 216.1714237452047,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -6.214931041991575,
+    "measured_si": 0.00248,
+    "measurement_u_pct": 2.0161290322580645,
+    "predicted_si": 0.002325869710158609,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-cardillo2023-paraffin-gox-5m": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": false,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1770.0821770338014,
+   "chamber_pressure": 1244753.1321823667,
+   "isp": 229.51945983670512,
+   "port_diameter_final": 0.03160345618402875,
+   "regression_rate": 0.001976440572827528,
+   "thrust": 144.71730280851747,
+   "thrust_mean": 144.71730280851747,
+   "total_impulse": 607.8126717957734
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 13.803840671334417,
+    "measured_si": 1555.38,
+    "predicted_si": 1770.0821770338014,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 16.00681567403231,
+    "measured_si": 1073000.0,
+    "predicted_si": 1244753.1321823667,
+    "status": "scored"
+   },
+   "isp": {
+    "error_pct": 22.85593610786058,
+    "measured_si": 186.82,
+    "predicted_si": 229.51945983670512,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -15.896145837126474,
+    "measured_si": 0.00235,
+    "measurement_u_pct": 2.127659574468085,
+    "predicted_si": 0.001976440572827528,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-cardillo2023-paraffin-gox-5s": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": false,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1610.0612843104282,
+   "chamber_pressure": 1415527.4736227123,
+   "isp": 212.0701562915961,
+   "port_diameter_final": 0.0344842313505356,
+   "regression_rate": 0.0023195002079592496,
+   "thrust": 150.04135531931252,
+   "thrust_mean": 150.04135531931252,
+   "total_impulse": 630.1736923411125
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 22.823871498350584,
+    "measured_si": 1310.87,
+    "predicted_si": 1610.0612843104282,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 24.278092504188965,
+    "measured_si": 1139000.0,
+    "predicted_si": 1415527.4736227123,
+    "status": "scored"
+   },
+   "isp": {
+    "error_pct": 33.16807302455015,
+    "measured_si": 159.25,
+    "predicted_si": 212.0701562915961,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -6.847381206455856,
+    "measured_si": 0.0024900000000000005,
+    "measurement_u_pct": 2.008032128514056,
+    "predicted_si": 0.0023195002079592496,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-cardillo2023-paraffin-gox-6m": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": false,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1722.0429217891156,
+   "chamber_pressure": 460287.15046163293,
+   "isp": 161.0229980530254,
+   "port_diameter_final": 0.02573937644870327,
+   "regression_rate": 0.0012495102022835856,
+   "thrust": 37.374558498163644,
+   "thrust_mean": 37.374558498163644,
+   "total_impulse": 156.97314569228732
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 21.84898191338576,
+    "measured_si": 1413.26,
+    "predicted_si": 1722.0429217891156,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 28.571829737886294,
+    "measured_si": 358000.0,
+    "predicted_si": 460287.15046163293,
+    "status": "scored"
+   },
+   "isp": {
+    "error_pct": 31.748484743107014,
+    "measured_si": 122.22,
+    "predicted_si": 161.0229980530254,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -21.414452686566946,
+    "measured_si": 0.00159,
+    "measurement_u_pct": 3.1446540880503147,
+    "predicted_si": 0.0012495102022835856,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-cardillo2023-paraffin-gox-7m": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1745.4975672851838,
+   "chamber_pressure": 1913407.005754616,
+   "isp": 240.57780852329066,
+   "port_diameter_final": 0.034840648882355926,
+   "regression_rate": 0.0023619928364890636,
+   "thrust": 236.50404396535845,
+   "thrust_mean": 236.50404396535845,
+   "total_impulse": 993.3169846545055
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 13.86823540098138,
+    "measured_si": 1532.91,
+    "predicted_si": 1745.4975672851838,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 16.10479403850826,
+    "measured_si": 1648000.0,
+    "predicted_si": 1913407.005754616,
+    "status": "scored"
+   },
+   "isp": {
+    "error_pct": 46.336866498351974,
+    "measured_si": 164.4,
+    "predicted_si": 240.57780852329066,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -15.03622890327109,
+    "measured_si": 0.00278,
+    "measurement_u_pct": 1.798561151079137,
+    "predicted_si": 0.0023619928364890636,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-cardillo2023-paraffin-gox-8mu": {
+  "anomaly": true,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1676.4400413953756,
+   "chamber_pressure": 1888280.0629485403,
+   "isp": 230.14622915705613,
+   "port_diameter_final": 0.03409118079687994,
+   "regression_rate": 0.0023863757738542693,
+   "thrust": 232.46724237079357,
+   "thrust_mean": 232.46724237079357,
+   "total_impulse": 929.8689694831743
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 22.12185971294149,
+    "measured_si": 1372.76,
+    "predicted_si": 1676.4400413953756,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 24.556732384468358,
+    "measured_si": 1516000.0,
+    "predicted_si": 1888280.0629485403,
+    "status": "scored"
+   },
+   "isp": {
+    "error_pct": 59.85707380499835,
+    "measured_si": 143.97,
+    "predicted_si": 230.14622915705613,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -18.553727854803103,
+    "measured_si": 0.0029300000000000003,
+    "measurement_u_pct": 1.7064846416382253,
+    "predicted_si": 0.0023863757738542693,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ }
+}

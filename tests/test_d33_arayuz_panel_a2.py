@@ -602,6 +602,11 @@ class TestP12bB412IkiFazKutusu:
     def test_urun_hala_phi_xi_KOSMUYOR(self):
         """Beyan bayatlayamaz: ürün φ/ξ'ye geçerse düzen yalana döner."""
         kaynak = _oku('hrma', 'analysis', 'two_phase_loss.py')
+        # 3.1.0 (A11): solve_particle_nozzle'ın phi'si yoğun faz yüklemesidir
+        # (β/(1−β)), kutudaki Isp çarpanı değil; o gövde sayımdan çıkar.
+        kaynak, n = re.subn(r'(?ms)^def solve_particle_nozzle\(.*?(?=^def |\Z)',
+                            '', kaynak)
+        assert n == 1
         for ad in ('phi', 'xi'):
             n = len(re.findall(r'(?<![A-Za-z0-9_])' + ad + r'(?![A-Za-z0-9_])',
                                kaynak))

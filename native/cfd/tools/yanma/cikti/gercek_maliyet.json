@@ -1,0 +1,62 @@
+{
+ "h2o2_gri30 soguk": {
+  "bolmeli_us": 4.754041666666662,
+  "tasinim_us": 1.0592500000000025,
+  "kimya_us": 3.69479166666666,
+  "ic_adim": 2.0,
+  "ipucsuz_us": 4.926291666666657,
+  "ipucsuz_ic": 2.0,
+  "kararli_viskoz_J1_us": 11.678791666666653,
+  "kararli_viskoz_J5_us": 9.23395833333333
+ },
+ "h2o2_gri30 alev": {
+  "bolmeli_us": 16.83908333333334,
+  "tasinim_us": 1.008958333333328,
+  "kimya_us": 15.83012500000001,
+  "ic_adim": 2.234833333333333,
+  "ipucsuz_us": 20.408499999999975,
+  "ipucsuz_ic": 2.6679166666666667,
+  "kararli_viskoz_J1_us": 12.211875000000019,
+  "kararli_viskoz_J5_us": 9.46791666666665
+ },
+ "ch4o2_skeletal17 soguk": {
+  "bolmeli_us": 9.697333333333336,
+  "tasinim_us": 1.3398749999999906,
+  "kimya_us": 8.357458333333346,
+  "ic_adim": 2.0,
+  "ipucsuz_us": 10.21441666666667,
+  "ipucsuz_ic": 2.0,
+  "kararli_viskoz_J1_us": 23.176416666666665,
+  "kararli_viskoz_J5_us": 18.118875000000017
+ },
+ "ch4o2_skeletal17 alev": {
+  "bolmeli_us": 40.92633333333332,
+  "tasinim_us": 1.2543750000000298,
+  "kimya_us": 39.671958333333286,
+  "ic_adim": 2.455208333333333,
+  "ipucsuz_us": 56.338791666666665,
+  "ipucsuz_ic": 3.349875,
+  "kararli_viskoz_J1_us": 24.129499999999986,
+  "kararli_viskoz_J5_us": 18.860125000000004
+ },
+ "n2o_c2h4_skeletal21 soguk": {
+  "bolmeli_us": 10.088041666666657,
+  "tasinim_us": 1.499249999999952,
+  "kimya_us": 8.588791666666705,
+  "ic_adim": 2.0,
+  "ipucsuz_us": 10.525708333333364,
+  "ipucsuz_ic": 2.0,
+  "kararli_viskoz_J1_us": 29.103791666666623,
+  "kararli_viskoz_J5_us": 22.46858333333335
+ },
+ "n2o_c2h4_skeletal21 alev": {
+  "bolmeli_us": 41.98954166666669,
+  "tasinim_us": 1.4710833333332711,
+  "kimya_us": 40.51845833333342,
+  "ic_adim": 2.383916666666667,
+  "ipucsuz_us": 68.37908333333333,
+  "ipucsuz_ic": 3.8497500000000002,
+  "kararli_viskoz_J1_us": 30.598166666666742,
+  "kararli_viskoz_J5_us": 23.02237500000004
+ }
+}

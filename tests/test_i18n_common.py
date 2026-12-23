@@ -645,9 +645,7 @@ def _ayrintili(anahtarlar):
 #: İM DEĞİL ENVANTER: liste ``test_sablon_ceviri_borcu_tam_kume`` ile TAM
 #: KÜME olarak kilitlenir — yeni bir sözlüksüz anahtar da, ödenmiş bir
 #: borcun listede unutulması da KIRMIZI verir. Sessiz geçiş yok.
-SABLON_CEVIRI_BORCU = (
-    'fx.toc.modelGapNotice',
-)
+SABLON_CEVIRI_BORCU = ()     # 22 Ara 2026: kalan tek kalem ödendi
 
 
 #: ÖH D34 · kulvar ``kabuk-erisilebilirlik`` — SÖZLÜĞE DEVREDİLEN ANAHTARLAR.

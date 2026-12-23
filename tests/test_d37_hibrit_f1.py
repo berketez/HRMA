@@ -114,6 +114,14 @@ ORNEK_H1 = {
     # BİT-AYNIDIR; değişimin tek kaynağı ortam girdisidir. Çapalar
     # 1,01325 bar'da yeniden ölçüldü; tolerans DEĞİŞMEDİ.
     'atmospheric_pressure': 1.01325,
+    # 3.1.0 (karar K1) — GERİLEME ÇİFTİ AÇIKÇA. Vakaların konusu enjektör
+    # mantığıdır, yakıt gerilemesi değil. Alan gönderilmeyince HTPB katalog
+    # çifti kullanılıyordu; o çift 0,132·G^0,555 -> 0,417·G^0,347 olunca kısalan
+    # kamara gerçekleşen L*'ı ve debiyi binde birkaç oynattı ve 8 düğüm
+    # (kenara 0,00002 mm kalan H22 dâhil) kırmızıya döndü. Vakaların kurulduğu
+    # çift artık girdidir: çapalar ve toleranslar DEĞİŞMEDİ. Yeni katalog
+    # çiftinin aynı motorda verdiği sayı: test_f10_yeni_htpb_cifti_capasi.
+    'regression_a': 3.68e-5, 'regression_n': 0.555,
 }
 
 #: V301/E2 (Ayberk tur 1) — ÇARPIŞMALI EKRAN BLOĞU ARTIK DEVREYİ TÜKETİR.
@@ -658,6 +666,32 @@ def _cift_capi_mm(alan_mm2: float, cift: int) -> float:
     return 2.0 * float(np.sqrt(alan_mm2 / (2.0 * cift * np.pi)))
 
 
+def test_f10_yeni_htpb_cifti_capasi():
+    """3.1.0 (karar K1): Ornek-H1 katalog çiftiyle (0,417·G^0,347).
+
+    Enjektör planı aynı kalır (3 delik); çap, kısalan kamaranın gerçekleşen
+    L*'ı ve kinetik verimi üzerinden binde birkaç oynar. ΔP çifte bağlı
+    değildir. Kamara çapı büyüdüğü için 3 mm'lik plakanın çalışma emniyeti
+    1,191'den 0,904'e düşer: kullanıcı daha kalın plaka seçmelidir. Sayılar
+    22 Ara 2026'da ölçüldü.
+    """
+    from hrma.app import app
+    yuk = {k: v for k, v in ORNEK_H1.items()
+           if k not in ('regression_a', 'regression_n')}
+    app.config['TESTING'] = True
+    with app.test_client() as ist:
+        j = ist.post('/calculate', json=dict(yuk, plate_thickness=3.0)
+                     ).get_json()
+    idd = j['motor']['injector_design']
+    assert idd['number_of_orifices'] == 3
+    assert idd['orifice_diameter_mm'] == pytest.approx(2.127999212131788,
+                                                       rel=1e-6)
+    assert idd['injection_pressure_drop_bar'] == pytest.approx(
+        30.52509283127987, rel=1e-7)
+    assert j['injector']['plate_structural']['load_cases']['operating'][
+        'safety_factor'] == pytest.approx(0.904, abs=5e-4)
+
+
 @app_yamasi_bekleniyor
 def test_f10_t9_carpismali_cift_secimi_bandin_ust_kenarindan(carpismali):
     """3 kN: çift sayısı, çapı ``ORIFICE_D_BAND_MM[1]``i aşmayan EN KÜÇÜK çift.
@@ -1155,21 +1189,16 @@ def test_lean_teoremleri_dosyada_ve_deftere_bagli():
     benim = {e['theorem']: e for e in kayit['entries']
              if e['theorem'].split('.')[-1] in YENI_TEOREMLER}
     assert set(benim) == {f'HRMA.{ad}' for ad in YENI_TEOREMLER}
-    lean_satirlar = metin.splitlines()
+    # Satır numarası ipucudur; bugünkü satır çapadan okunur (formal/check.py).
+    from tests.test_formal_baglar import chk
     for e in benim.values():
         ad = e['theorem'].split('.')[-1]
         assert e['status'] == 'proved'
         assert e['lean_file'] == 'formal/LeanLab/HRMAInjector.lean'
-        assert re.match(rf'theorem {re.escape(ad)}\b',
-                        lean_satirlar[e['lean_line'] - 1]), (ad, e['lean_line'])
+        satir = chk.locate(e)['python_line']
         py_kaynak = _oku(KOK / e['python_file'])
-        py = py_kaynak.splitlines()
-        assert e['anchor'] in py[e['python_line'] - 1], (e['theorem'],
-                                                        e['python_line'])
-        assert (_satirin_islevi(py_kaynak, e['python_line'])
-                == TEOREM_ISLEVI[ad]), (
-            e['theorem'], e['python_line'],
-            _satirin_islevi(py_kaynak, e['python_line']))
+        assert _satirin_islevi(py_kaynak, satir) == TEOREM_ISLEVI[ad], (
+            e['theorem'], satir, _satirin_islevi(py_kaynak, satir))
 
 
 # ===========================================================================

@@ -616,7 +616,9 @@
     //: Kapsam künyesi makine kodu taşımıyor; köprünün sabit kapsam metninin
     //: ÖNEKİ okunur (bridge.py ``_yuk_modeli_kur`` ``kapsam``). Önek tutmazsa
     //: kapsam satırı basılmaz (uydurma kapsam iddiası yok).
-    const YUK_KAPSAMI_YALNIZ_BASINC_ONEKI = 'YALNIZ BASINÇ YÜKLEMESİ';
+    //: A24: API dili İngilizce; eski gövde (kayıtlı sonuç) Türkçe önek taşır.
+    const YUK_KAPSAMI_YALNIZ_BASINC_ONEKLERI = ['PRESSURE LOAD ONLY',
+        'YALNIZ BASINÇ YÜKLEMESİ'];
     const MM_PER_M = 1000;
     const N_PER_KN = 1000;
 
@@ -631,7 +633,9 @@
             gamma: isNum(lm.gamma) ? lm.gamma : null,
             end_force_n: isNum(uc.force_n) ? uc.force_n : null,
             pressure_only: typeof lm.scope === 'string'
-                && lm.scope.indexOf(YUK_KAPSAMI_YALNIZ_BASINC_ONEKI) === 0,
+                && YUK_KAPSAMI_YALNIZ_BASINC_ONEKLERI.some(function (o) {
+                    return lm.scope.indexOf(o) === 0;
+                }),
             balance: null,
         };
         const fb = lm.force_balance;

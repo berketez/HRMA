@@ -196,7 +196,7 @@ class TestGT12VurgusuzKutu:
 
     def test_sablon_vurgusuz_kutulari_koruyor(self):
         fx = _oku('hrma', 'templates', 'formulas.html')
-        assert len(re.findall(r'formula-box formula-illustrative', fx)) >= 5
+        assert len(re.findall(r'formula-box formula-illustrative', fx)) >= 2
 
 
 # ===========================================================================

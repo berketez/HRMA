@@ -109,11 +109,11 @@ class TestP8B208GerinimIsareti:
         assert blok["maks_cekme"] > 0.0
         assert blok["maks_basma"] < 0.0
         assert blok["pay_hangi_gerinimden"] == "cekme"
-        assert "ÇEKME" in blok["_basis"]
+        assert "TENSILE capability" in blok["_basis"]   # uç İngilizce (3.1.0)
 
     def test_basma_kabiliyeti_not_modelled_listesinde(self):
         res = _basma_baskin_kesit()
-        assert any("BASMA KABİLİYETİ" in str(x)
+        assert any("COMPRESSION CAPABILITY" in str(x)
                    for x in res.meta["not_modelled"]), (
             "basma tarafının kabul ölçütü olmadığı beyan edilmiyor")
 
@@ -132,7 +132,7 @@ class TestP8B208GerinimIsareti:
             assert res.strain_margin is not None
         else:                                        # pragma: no cover
             assert res.strain_margin is None
-            assert "ÇEKME" in res.meta["strain_margin_durumu"]
+            assert "TENSILE" in res.meta["strain_margin_durumu"].upper()
 
 
 # ---------------------------------------------------------------------------
@@ -373,7 +373,7 @@ class TestP8B110UzamsalYakinsama:
         blok = res.meta["uzamsal_yakinsama"]
         assert blok["denetlendi"] is False
         assert blok["converged"] is None and blok["rel_change"] is None
-        assert "DENETLENMEDİ" in blok["beyan"]
+        assert "WAS NOT CHECKED" in blok["beyan"]
 
     def test_refiner_varsa_OLCULUR(self):
         res, _ = _termal_auto(refiner=True)
@@ -448,9 +448,9 @@ class TestP8B214HukumKapsami:
         out, _ = _kati_yapisal
         k = out["hukum_kapsami"]
         assert k["kamara_uzantisi_eklendi"] is False
-        assert any("kasa" in str(x) or "silindir" in str(x)
+        assert any("chamber/case cylinder" in str(x)
                    for x in k["kapsanmayan"]), k["kapsanmayan"]
-        assert "güvenli" in k["_basis"], (
+        assert "'safe' verdict" in k["_basis"], (
             "kapsam dışı bölgenin 'güvenli' DEMEK OLMADIĞI söylenmiyor")
 
     def test_alan_gercekten_lule_konturu_kadar(self, _kati_yapisal):
@@ -467,7 +467,7 @@ class TestP8B214HukumKapsami:
         tane = out["hukum_kapsami"]["tane"]
         assert tane is not None
         assert tane["grain_length_m"] > tane["fea_alani_uzunlugu_m"]
-        assert "dışında" in tane["beyan"]
+        assert "outside the domain" in tane["beyan"]
 
 
 # ---------------------------------------------------------------------------

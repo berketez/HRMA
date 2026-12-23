@@ -5,17 +5,15 @@
 
 A comprehensive desktop tool for designing and analyzing hybrid, solid, and liquid rocket motors. Input your parameters, get optimized motor geometry, performance metrics, and an interactive 3D model of your motor built live from the solver output.
 
-> **Current stable release: v3.0.7 (20 November 2026).** Tank slosh coupled
-> to the 6-DOF stability of the vehicle, one number per quantity across tabs
-> and an independent solid-motor validation; recommended for all users.
+> **Current stable release: v3.0.7 (20 November 2026).**
 > [Download](#just-want-to-use-hrma-download-the-installer) ·
 > [Release notes](https://github.com/berketez/HRMA/releases/tag/v3.0.7) ·
-> [What changed](#whats-new-in-v307)
+> [What is new in v3.1.0](#whats-new-in-v310)
 
 ![HRMA hybrid motor results](docs/user_guide/img/en-02-results.png)
 
-*Solver output for a hybrid motor: performance, geometry and warnings — every
-number on this page is computed, and anything that is not computed says so.*
+*Solver output for a hybrid motor: performance, geometry and warnings. A quantity
+that is not computed is shown empty, with the reason.*
 
 | | |
 |---|---|
@@ -42,42 +40,32 @@ its own native window and notifies you automatically when a new version is
 available. All the folders and files below are **source code for developers**;
 you can ignore them entirely.
 
-## What's New in v3.0.7
+## What's New in v3.1.0
 
-- **Tank slosh (requested by Roketsan engineers).** A new Slosh tab models the
-  first slosh mode of each liquid or hybrid tank over the fill range (frequency
-  map, NASA SP-8009 loads, ring baffle recommendation) and exports hand-off
-  files for the vehicle team. The tank geometry can be loaded from a point
-  cloud, STL, STEP or an (r, z) profile.
-- **Slosh in 6-DOF stability.** Liquid and hybrid flights are solved coupled
-  with tank slosh. When the slosh amplitude passes the linear limit, or when
-  an instability window during the burn makes it depend on the initial
-  disturbance, the coupled whole-flight numbers are not published and a
-  labelled slosh-free reference run is shown.
-- **Vehicle derived from the motor.** The airframe carries the motor's tanks,
-  the centre of gravity is built from the components, and the fins are sized
-  by a static-margin rule on a windless reference flight; the stability
-  section shows the rail exit speed and the thrust-to-weight at ignition.
-- **One quantity, one number.** The Analysis Dock tabs evaluate the motor's
-  own values, every Isp names its ambient, and an altitude you enter is a
-  geometric altitude on every path.
-- **Liquid engine:** design at sea level, an altitude, an ambient pressure or
-  in vacuum; a 3D Isp surface for liquid engines; the injector face plate is
-  checked at start and shutdown.
-- **Solid motor validation** against six NASA BATES static firings, with the
-  statistics separated by propellant family.
-- **Launch Site:** offline map packs, flight to the ground with parachute,
-  Coriolis and mission tracking; the flight summary also works without WebGL.
-- **Update window:** while an update installs, a window shows the stages.
+- **New interface.** A new opening page and new hybrid, solid and liquid screens,
+  each with the complete engine in 3D: a filled cutaway, selectable parts and a
+  step-by-step assembly. The 3D model, STEP, STL, DXF and the drawings come from
+  the same solids.
+- **Flow through the nozzle in 2D and 3D.** The 3D result is drawn inside the
+  cut-open engine, and only when it agrees with the 2D solution. Long analyses run
+  in a separate process with the solver's own progress counter and a Stop button
+  that stops the calculation.
+- **Combustion view (preliminary study).** Reacting flow in the port of a hybrid
+  engine; it changes no number of the engine result.
+- **Parametric sweeps** in one or two variables for all three engine types; every
+  point is the engine's own calculation.
+- **3D stress and natural frequencies** of selected parts (cooling channel,
+  injector plate, bolted flange, gimbal lug), next to the value of the closed-form
+  check, and the firing life of a cooled copper liner.
+- **Assistant panel.** Ask questions about the open engine and change it with your
+  own Claude or ChatGPT subscription; nothing changes without your approval.
+- **Corrections that change published numbers.** HTPB regression rate, hybrid
+  injector plate thickness, wall temperature and heat load of film-, ablative- and
+  radiation-cooled liquid engines, and others: the before and after values are in
+  the release notes.
 
-**How this release was verified.** An engineering review of the new features
-(67 findings) was closed in two repair waves before release. The published
-commit passed the regression suite on Linux CI (16 slices) and the macOS-only
-and browser tests on macOS, and the installers passed the 10-step release
-gate: version and provenance checks, a live computation on a non-default port,
-package signature and content manifest, and a browser tour of the application
-pages. Projects saved with v3.0.0 to v3.0.6 open in v3.0.7; some published
-numbers change — see [CHANGELOG.md](CHANGELOG.md) for the list.
+What each new analysis was compared with, and what did not meet its criterion, is
+in [VALIDATION_STATUS.md](docs/VALIDATION_STATUS.md#new-analyses-in-310-evidence-and-open-items).
 
 ## Features
 
@@ -85,31 +73,35 @@ numbers change — see [CHANGELOG.md](CHANGELOG.md) for the list.
 - **Optimal Design Output**: Nozzle angles, grain geometry, injector sizing, wall thickness, all calculated from first principles
 - **Interactive 3D Model (Three.js/WebGL)**: Parametric motor visualization built live from solver output: cutaway view, burn animation driven by the computed port regression history, exploded view, dimension labels, and exhaust plume
 - **Interactive Design Mode**: Chamber diameter / L* / expansion ratio sliders with ~1 s geometry recompute (`/api/quick-geometry`); 3D model and 2D cross-section update live
-- **Grain Port Cross-Sections**: Circular, star, multi-port, and finocyl port shapes (area-equivalent visualization; ballistics solved with the circular-equivalent port)
+- **Solid Grain Sections**: <!--s:tane_tipi-->6<!--/s--> grain types (BATES, star, wagon wheel, finocyl, slotted, end burner); the port area of star, slotted and wagon-wheel grains comes from the offset section, BATES and finocyl use an equivalent circle
 - **Wall Heat-Flux Map**: Chamber/nozzle surface colored by Bartz-distributed heat flux with real q and T_wall anchors from the heat transfer module
-- **Real-Geometry CAD Export**: STL solids revolved from the same nozzle contour used by the solver and the 2D drawing (single source of truth; each part solid is a closed mesh, but the combined assembly STL is not a single closed solid, so use STEP for CAD work); injector orifices actually drilled (manifold3d booleans)
-- **STEP / DXF / Drawing PDF**: true parametric STEP solids (build123d/OpenCascade), layered DXF manufacturing profiles (ezdxf), and multi-page dimensioned technical-drawing PDFs, plus a one-click complete design package ZIP (STL+STEP+DXF+PDF+.eng+geometry)
+- **CAD from Real Solids**: STEP, STL and layered DXF profiles come from one CAD plan and the same OpenCascade solids (build123d), with the drilled injector pattern; the full-engine assembly (`/api/cad/assembly`) includes seals, bolts, insulation, manifolds and the igniter
+- **Drawings and Package**: multi-page dimensioned drawing PDFs and a one-click design package ZIP (STL + STEP + DXF + PDF + `.eng` + geometry); a motor whose structural safety factor is below 1 or whose solution did not converge gets no manufacturing files
 - **Transient Ballistics Panel**: time-resolved Pc(t)/F(t) with regulated or self-pressurizing N₂O blowdown feed and injector ΔP/Pc chug-stability margins (Sutton & Biblarz 9th ed. Ch. 8; NASA SP-194 Ch. 5-6); the OpenRocket `.eng` export uses the real computed thrust curve
 - **Full Feature Parity Across Motor Types**: motor design tables, engineering cross-section drawings, working CAD/PDF/.eng exports, trajectory and safety reports on the hybrid, solid **and** liquid pages
-- **Solid Motor Monte Carlo**: manufacturing-tolerance uncertainty analysis (burn-rate a/n, density, C*; 300 samples in <1 s) with success rate, statistics and thrust/Isp histograms
-- **Uncertainty Quantification (v2.5.0 Confidence Release)**: full-design Monte Carlo with Latin Hypercube sampling, reported as the P50 median and the P5-P95 spread per output (the spread produced by the sampled input distributions alone, not a confidence interval on true motor performance: model-form error is not sampled), plus a Spearman rank-correlation sensitivity tornado that ranks which input uncertainties drive each result; three explicit effort levels (`fast` / `engineering` / `high_fidelity`, 200 / 1000 / 3000 samples) and a configurable random seed (default 42) for reproducibility (`/api/uncertainty-analysis`, available on the hybrid, solid and liquid pages)
-- **Real-Experiment Validation Database (v2.5.0 Confidence Release)**: a git-tracked JSON database of published, fully-cited real firing data (hybrid, solid and liquid static-fire points plus published engine specs and strand burn-rate data) with a hard `inputs`/`measured` separation that structurally prevents circular validation; an automatic correlation report (`/api/correlation-report`, cached by database content hash) scores HRMA predictions against the measurements and writes the summary into VALIDATION_STATUS.md
+- **Solid Motor Monte Carlo**: manufacturing-tolerance uncertainty analysis (burn-rate a/n, density, C*; <!--s:kati_mc-->300<!--/s--> samples) with success rate, statistics and thrust/Isp histograms
+- **Uncertainty Quantification (v2.5.0 Confidence Release)**: full-design Monte Carlo with Latin Hypercube sampling, reported as the P50 median and the P5-P95 spread per output (the spread produced by the sampled input distributions alone, not a confidence interval on true motor performance: model-form error is not sampled), plus a Spearman rank-correlation sensitivity tornado that ranks which input uncertainties drive each result; three explicit effort levels (`fast` / `engineering` / `high_fidelity`, <!--s:uq_fast-->200<!--/s--> / <!--s:uq_engineering-->1,000<!--/s--> / <!--s:uq_high-->3,000<!--/s--> samples) and a configurable random seed (default 42) for reproducibility (`/api/uncertainty-analysis`, available on the hybrid, solid and liquid pages)
+- **Real-Experiment Validation Database**: <!--s:dogrulama_kaydi-->226<!--/s--> git-tracked JSON records of published, fully-cited real firing data (hybrid, solid and liquid static-fire points plus published engine specs and strand burn-rate data) with a hard `inputs`/`measured` separation that structurally prevents circular validation; an automatic correlation report (`/api/correlation-report`, cached by database content hash) scores HRMA predictions against the measurements and writes the summary into VALIDATION_STATUS.md
 - **Exact Star Grain Regression**: burning perimeter computed by geometric offset of the true star profile (Huygens principle, validated against the analytic circular-port solution). Point count and depth feed directly into the thrust curve
 - **Liquid Engine Flow Schematic**: feed-system diagram (tanks → turbopump/pressure-fed → injector → chamber → nozzle) generated from computed flow rates and pressures
 - **6-DOF Flight Panel** (all three motor pages): Barrowman stability (CN_α/CP, static margin), weathercocking and apogee, chained directly onto the computed thrust curve
-- **Analysis Deck (13 panels)**: tabbed engineering-analysis deck that pre-fills from the current motor result: Structural Safety (Lamé/SP-8007/fatigue), Thermal Safety (Bartz + axial wall profile), Comprehensive Safety, Advanced Performance (3D surface, Mach contour), Pressure Vessel (MAWP/burst), Thermal Protection (ablative/heat-sink/radiation-cooled), Bolted Joint (Shigley), Nozzle Flow (quasi-1D), User Data Validation (static-fire CSV), Regenerative Cooling (liquid), Feed System (slosh/pressurant/water hammer), Injector Design, and Comparative Analysis
-- **Quasi-1D Nozzle Flow**: compressible quasi-1D solver with regime detection, P(x)/M(x) profiles and CF, replacing the former placeholder CFD panel
-- **Staged Combustion Kinetics**: three explicit fidelity levels (Fast Screening / Engineering / High-Fidelity finite-rate Cantera integration) with honest `fidelity_used` reporting and graceful fallback when Cantera is absent
-- **Materials Database**: 24 engineering materials (steels, aluminium alloys, titanium, Inconel, coppers, refractories, graphite, carbon-carbon, ablative liner) with temperature-derated properties feeding the structural and thermal panels
+- **Analysis Deck**: tabbed engineering-analysis deck that pre-fills from the current motor result: Structural Safety (Lamé/SP-8007/fatigue), Thermal Safety (Bartz + axial wall profile), Comprehensive Safety, Advanced Performance (3D surface, Mach contour), Pressure Vessel (MAWP/burst), Thermal Protection (ablative/heat-sink/radiation-cooled), Bolted Joint (Shigley), Nozzle Flow (quasi-1D), User Data Validation (static-fire CSV), Regenerative Cooling (liquid), Feed System (slosh/pressurant/water hammer), Injector Design, and Comparative Analysis
+- **Quasi-1D Nozzle Flow**: compressible quasi-1D solver with regime detection, P(x)/M(x) profiles and CF
+- **2D and 3D Nozzle Flow**: axisymmetric finite-volume solver (inviscid, laminar, Spalart–Allmaras) and a native C++ 3D solver on the engine's own contour; mass flow, thrust and wall pressure are published, wall heat flux is not
+- **Finite Elements**: axisymmetric structural and thermal analysis, plane-strain grain sections, and a 3D solver for selected parts and natural frequencies
+- **Tank Slosh**: equivalent mechanical model over the fill range, loaded tank geometry (STEP, STL, point cloud), coupling to the 6-DOF flight
+- **Staged Combustion Kinetics**: three explicit levels (fast screening, engineering, finite-rate Cantera integration); the result reports the level that ran
+- **Materials Database**: <!--s:malzeme-->24<!--/s--> engineering materials (steels, aluminium alloys, titanium, Inconel, coppers, refractories, graphite, carbon-carbon, ablative liner) with temperature-derated properties feeding the structural and thermal panels
 - **Material Verdicts (v2.6.26)**: the selected nozzle material gets a throat thermal margin (Bartz axial profile at the throat station vs its allowable temperature) and, where a published coefficient band exists, an erosion recession rate and throat growth — tungsten has no published band and is reported as "no published data" rather than given an invented coefficient; the selected injector material sizes the injector plate (stress, safety factor, required thickness, mass) from an edge-fixed circular plate with an ASME ligament efficiency
-- **Injector Design Module**: eight element types with the Dyer NHNE two-phase model for self-pressurizing N₂O (not the optimistic single-phase orifice equation)
+- **Injector Design Module**: <!--s:enjektor_tipi-->8<!--/s--> element types with the Dyer NHNE two-phase model for self-pressurizing N₂O (not the optimistic single-phase orifice equation)
 - **Gas Radiation (Leckner)**: chamber radiation uses Leckner H₂O/CO₂ gas emissivity correlations instead of a black-body assumption
 - **Native Desktop App**: opens in its own window (macOS WKWebView / Windows WebView2, no Chrome required), splash screen appears in ~1 s while engines load in the background; closing the window closes the app
 - **Automatic Updates**: checks GitHub Releases at startup and offers one-click download & install of new versions
 - **Fully Offline**: all JS libraries (Plotly, Three.js, MathJax) are bundled, so there is no CDN dependency and no internet needed after installation
 - **NASA CEA Integration**: Real thermochemical data via RocketCEA; hybrid thermochemistry computed by the built-in Cantera equilibrium solver
 - **Performance Analysis**: Thrust curves, Isp, trajectory simulation, heat transfer, structural analysis
-- **Export**: STL files, OpenRocket .eng files, PDF reports
+- **Assistant Access (MCP)**: <!--s:mcp_arac-->6<!--/s--> tools over the Model Context Protocol (`python -m hrma.mcp`)
+- **Export**: STEP, STL, DXF, drawing and report PDF, Excel, OpenRocket `.eng`; **import**: <!--s:bicim_ice_aktarma-->.eng, .rse, .ork, .xml, .step, .stp<!--/s-->
 
 ## Validation
 
@@ -124,17 +116,18 @@ thermochemistry is CEA itself, so agreement with CEA there is not an
 independent check. The test suite runs on a clean machine on every push — see
 the badge at the top of this page for the current count and result.
 
-**How to read the liquid-engine numbers (correlation run of 21 October
-2026).** Across fourteen published engine operating points from six countries,
-the median absolute error in vacuum specific impulse is about 1.0 % (bias
-+0.8 %). That figure supports one specific
+**How to read the liquid-engine numbers (correlation run of
+<!--s:kor_tarih-->2026-12-23<!--/s-->).** Across <!--s:kor:liquid/isp_vac/main:n-->14<!--/s-->
+published engine operating points, the median absolute error in vacuum specific
+impulse is <!--s:kor:liquid/isp_vac/main:medape-->0.9<!--/s--> % (bias
+<!--s:kor:liquid/isp_vac/main:bias-->+0.7<!--/s--> %). That figure supports one specific
 claim and no more: *given the real operating point (chamber pressure, mixture
 ratio) and the real published expansion ratio, HRMA reproduces the published
 specific impulse.* It does not demonstrate accuracy when the nozzle geometry is
 not yet known, which is the situation in actual preliminary design. Three
-caveats are stated explicitly rather than buried:
+caveats:
 
-- **The sample is still small (n = 14)** and the engines are not a random or
+- **The sample is still small (n = <!--s:kor:liquid/isp_vac/main:n-->14<!--/s-->)** and the engines are not a random or
   representative sample. No claim about typical accuracy, error distribution,
   variance, or any sigma-level reliability can be made from it. A
   distribution-free demonstration that 99.73 % of results stay inside an error
@@ -155,27 +148,13 @@ pressure and Isp errors, which remain much larger) are machine-generated — see
 the `AUTO-CORRELATION` block in
 [VALIDATION_STATUS.md](docs/VALIDATION_STATUS.md), never hand-edited numbers
 here. That block is **generated by an explicit command, not live**: it carries
-the run date, the runner and adapter version and the content hash of the
-experiment database (the commit it was produced from is named in the provenance
-paragraph at the top of that document), and a guard test re-runs the
-correlation and fails if it has drifted from what the current code produces. It was in fact 9 days stale once — it still
-listed a `hybrid | thrust` row that the runner had deliberately stopped
-producing — which is why the guard test exists. Read the provenance line at the
-top of that document before quoting a number from it.
-
-As of the **v2.5.0 Confidence Release**, HRMA also carries a git-tracked
-database of real, fully-cited firing data (hybrid, solid and liquid), and an
-automated correlation runner scores the predictions against it. The current
-correlation statistics (bias, median absolute percent error, RMS, per-quantity
-sample counts and worst-case tests) are machine-generated and move whenever the
-physics changes, so they are **not duplicated here**. See the auto-generated
-correlation block in [VALIDATION_STATUS.md](docs/VALIDATION_STATUS.md) (the
-section "Automated correlation snapshot", between the `AUTO-CORRELATION`
-markers) for the current numbers — the block states which commit and which
-runner version produced them. The signed-error convention there is
-`(predicted − measured) / measured
-× 100`; outliers are flagged but never dropped, and anomaly-flagged records are
-aggregated separately from the main statistics.
+the run date, the runner version and the content hash of the experiment database,
+and a guard test re-runs the correlation and fails if it has drifted from what the
+current code produces. The other counts in this README come from the code as well:
+`python3 tools/belge_sayilari.py --denetle` fails on a stale one. The signed-error
+convention is `(predicted − measured) / measured × 100`; outliers are flagged but
+never dropped, and anomaly-flagged records are aggregated separately from the main
+statistics.
 
 HRMA is a **preliminary-design and analysis tool**, not a flight-qualification
 tool. Results should be verified by physical testing before firing any motor.
@@ -228,7 +207,7 @@ Open http://localhost:8080 in your browser.
 HRMA/
 ├── start.sh / start.bat    # Developer launch scripts
 ├── hrma/                   # Main package
-│   ├── app.py              # Flask web application (~73 routes)
+│   ├── app.py              # Flask web application
 │   ├── run.py              # Launcher (waitress on port 8080)
 │   ├── constants.py        # Shared physical constants & parameters
 │   ├── engines/            # Motor calculations
@@ -236,7 +215,7 @@ HRMA/
 │   │   ├── solid_rocket_engine.py
 │   │   ├── liquid_rocket_engine.py
 │   │   ├── combustion_analysis.py
-│   │   ├── injector_design.py      # 7 element types, Dyer NHNE two-phase
+│   │   ├── injector_design.py      # Element types, Dyer NHNE two-phase
 │   │   └── nozzle_design.py
 │   ├── analysis/           # Engineering analysis
 │   │   ├── nozzle_flow_1d.py       # Quasi-1D compressible nozzle flow
@@ -252,9 +231,14 @@ HRMA/
 │   │   ├── six_dof_trajectory.py / trajectory_analysis.py
 │   │   ├── safety_analysis.py / safety_limits.py
 │   │   └── ...
+│   ├── flow/ cfd/ cfd3d/   # Nozzle flow: quasi-1D, 2D axisymmetric, 3D
+│   ├── fea/ fea3d/         # Finite elements: axisymmetric and 3D
+│   ├── stability/          # Combustion stability
+│   ├── design_space/       # From a mission to candidate engines
+│   ├── ai_bridge/ mcp/     # Assistant panel and MCP server
 │   ├── data/               # Data sources & databases
 │   │   ├── propellant_database.py
-│   │   ├── materials_db.py         # 24 engineering materials
+│   │   ├── materials_db.py         # Engineering materials
 │   │   ├── chemical_database.py
 │   │   └── ...
 │   ├── export/             # Output generation
@@ -269,9 +253,17 @@ HRMA/
 │   └── static/             # Dark theme CSS + JS (Three.js viz, Analysis Deck panels)
 ├── data/                   # Runtime databases & cache
 ├── packaging/              # Installer build scripts (dmg / exe) & release tooling
-├── tests/                  # Test suite (27,000+ automated tests)
+├── native/                 # C++ cores (gas flow, tank liquid)
+├── formal/                 # Lean proofs of solver assumptions
+├── tests/                  # Test suite (pytest)
 └── docs/                   # Documentation
 ```
+
+The application serves <!--s:rota-->172<!--/s--> URL routes. The test suite holds
+<!--s:test_islevi taban=1000-->24,000+<!--/s--> test functions in
+<!--s:test_dosyasi taban=100-->1,200+<!--/s--> files, and
+<!--s:lean_teorem-->64<!--/s--> Lean theorems back the mathematical assumptions of the
+solvers ([formal/](formal/README.md)).
 
 ## Requirements
 
@@ -300,7 +292,7 @@ HRMA/
 - Idea & Testing: Ayberk Cem Aksoy
 - A preliminary-design and analysis tool for rocket propulsion
   (not a flight-qualification tool — see the scope note above)
-- Last Updated: November 2026
+- Last Updated: December 2026
 
 **v3.0.0 publishes every number with its validity limits and withholds a
 verdict the model cannot support, with the reason, instead of showing it as

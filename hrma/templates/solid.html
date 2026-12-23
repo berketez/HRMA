@@ -2744,6 +2744,24 @@
             });
         }
 
+        // V310/A11 (kalem 3) — KAYNAKLI VERİM VARSAYILANI. Alüminyumlu
+        // kompozitte nozul ve kinetik verim kutusu BOŞ gelir: çözücü itici
+        // tablosunun nozul verimini ve yerleşik iki fazlı tahmini uygular
+        // (Isp / kuramsal ≈ 0,90; NASA-CR-158815 BATES ölçümü 0,872-0,926).
+        // Öteki iticilerde bugünkü 0,95 / 0,97 kalır (KN-şekerde KDX-002
+        // ölçümüne en yakın zincir odur). Kullanıcının yazdığı değer ezilmez;
+        // kayıtlı projenin değerleri kendi değerleridir.
+        var SOLID_SOURCED_EFFICIENCY_KEYS = ['apcp', 'htpb_ap_al', 'pban_ap_al'];
+        function syncSolidEfficiencyDefaults(key) {
+            var kaynakli = SOLID_SOURCED_EFFICIENCY_KEYS.indexOf(key) !== -1;
+            ['nozzle_efficiency', 'cf_efficiency', 'kinetic_efficiency'].forEach(function (id) {
+                var el = document.getElementById(id);
+                if (!el || el.dataset.userTyped === 'true') return;
+                if (el.value !== '' && el.value !== el.defaultValue) return;
+                el.value = kaynakli ? '' : el.defaultValue;
+            });
+        }
+
         // Seçici değişti. Kullanıcı seçtiyse kayıt forma uygulanır; proje geri
         // yüklemesinde (dosyanın kendi değerleri gelecek) yalnız künye tazelenir.
         function onPropellantTypeChange(ev) {
@@ -2888,6 +2906,7 @@
         // Kaydı form alanlarına yazar. Override'lı alanlar ATLANIR (ezilmez),
         // ama katalog değeri geri alma için saklanır.
         function applyPropellantRecord(rec) {
+            syncSolidEfficiencyDefaults(rec.key);
             var skipped = 0;
             var applied = 0;
             PROPELLANT_FIELD_MAP.forEach(function (f) {
@@ -4081,7 +4100,7 @@
             // Kaynak: Sutton & Biblarz, Rocket Propulsion Elements 9. baskı,
             // c* = sqrt(R·Tc/gamma)·((gamma+1)/2)^((gamma+1)/(2(gamma-1))); bu
             // biçim aşağıdaki pay/payda ayrımıyla cebirsel olarak özdeştir.
-            const R = 8314.4621; // J/(kmol·K)
+            const R = 8314.462618; // J/(kmol·K), hrma/constants.py R_UNIVERSAL
             const numerator = Math.sqrt(gamma * R * tc / M);
             const exponent = (gamma + 1) / (2 * (gamma - 1));
             const denominator = gamma * Math.pow(2 / (gamma + 1), exponent);
@@ -5553,6 +5572,13 @@
             syncSolidCoeffSource('temp_coeff');
             syncSolidThermoSource();
             syncPropellantBasis();
+            ['nozzle_efficiency', 'cf_efficiency', 'kinetic_efficiency'].forEach(function (id) {
+                var el = document.getElementById(id);
+                if (el) el.addEventListener('input', function (e) {
+                    if (e.isTrusted) el.dataset.userTyped = 'true';
+                });
+            });
+            if (!solidProjectRestoring()) syncSolidEfficiencyDefaults(currentPropellantKey());
             primeCatalogValues();
             // Dil değişince bu kulvarın JS ile yazılan satırları yeniden çizilir.
             if (window.I18N && typeof window.I18N.onChange === 'function') {

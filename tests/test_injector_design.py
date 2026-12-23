@@ -80,8 +80,13 @@ class TestNHNE:
         psat = d['ox_circuit']['nhne']['p_sat_bar']
         r = nhne_mass_flow(0.66, area, psat, 30.0, psat, N2O_T)
         assert r['kappa'] == pytest.approx(1.0, abs=1e-12)
-        mid = 0.5 * (r['mdot_spi_kg_s'] + r['mdot_hem_kg_s'])
-        assert r['mdot_kg_s'] == pytest.approx(mid, rel=1e-12)
+        # V310: boğulmuş akışta SPI payı boğulma basıncında değerlendirilir
+        # (arka basınç debiyi etkilemez); yayımlanan mdot_spi arka basınçtadır.
+        assert r['choked'] is True
+        p_ist = r['flow_station_pressure_bar']
+        spi_ist = r['mdot_spi_kg_s'] * np.sqrt((psat - p_ist) / (psat - 30.0))
+        mid = 0.5 * (spi_ist + r['mdot_hem_kg_s'])
+        assert r['mdot_kg_s'] == pytest.approx(mid, rel=1e-9)
         assert r['mdot_hem_kg_s'] < r['mdot_kg_s'] < r['mdot_spi_kg_s']
         # Ö2 mertebe kontrolü: SPI ~0.065 kg/s civarı (tablo psat'ına bağlı)
         assert r['mdot_spi_kg_s'] == pytest.approx(0.0654, rel=0.05)

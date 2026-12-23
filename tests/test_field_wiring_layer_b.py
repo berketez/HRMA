@@ -53,6 +53,9 @@ from tests.support import inventory, shake
 # içe aktarır. Kopyalanmaz, buradan import edilir.
 # ---------------------------------------------------------------------------
 HYBRID_BASE = {
+    # 3.1.0 (A1): varsayılan başlık açıkça yazılır; yazılmazsa sarsım seçenek
+    # listesinin ilk ögesini, yani varsayılanın kendisini dener ve alanı ölü sanır.
+    'tank_head_type': 'ellipsoidal_2_1',
     'motor_type': 'hybrid', 'motor_name': 'LAYER-B', 'motor_description': '',
     'thrust': 5000, 'burn_time': 10, 'chamber_pressure': 20,
     'tank_pressure': 50, 'of_ratio': 2.5, 'atmospheric_pressure': 1.013,
@@ -369,6 +372,11 @@ NOT_IN_CALCULATE = {
 #: genişletmek uydurmayı gizlemenin en kolay yoludur. Her giriş bir
 #: GEREKÇE taşır ve gerekçe "sonra bakarız" olamaz.
 LEGITIMATE_CONSTANTS = (
+    # 3.1.0 (C11): verim bandının dayanağı olan ateşleme kaydının sayıları
+    # (kaç kampanya, kaç ateşleme, kapsama düzeyi). Veri kümesi, hesap değil.
+    'combustion_efficiency_band.confidence',
+    'combustion_efficiency_band.n_campaigns',
+    'combustion_efficiency_band.n_tests',
     # Sabit irtifa ızgarası: standart atmosferden gelir, motordan değil.
     'altitude_performance',
     # Malzeme kaydı: veritabanı tablosu, hesap değil.

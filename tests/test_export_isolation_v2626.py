@@ -60,6 +60,9 @@ def _solved(client, itki_carpani: float, name: str):
 
 
 def _stl_hash(client, motor):
+    # 3.1.0: birleşik STL parçaları tek kapalı gövdede birleştirir; bunun için
+    # CAD çekirdeği gerekir (CI'da `step-export` işi).
+    pytest.importorskip('build123d')
     resp = client.post('/api/export-stl', json={'motor_data': motor},
                        headers=HEADERS)
     assert resp.status_code == 200, resp.get_data(as_text=True)[:300]

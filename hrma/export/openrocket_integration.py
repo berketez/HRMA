@@ -2047,7 +2047,24 @@ class OpenRocketExporter:
             l_mm = _finite_positive(dim.get('length'))
             if d_mm is None or l_mm is None:
                 continue
-            geo_m3 += math.pi / 4.0 * (d_mm / 1000.0) ** 2 * (l_mm / 1000.0)
+            # 3.1.0 A1 (CV-9): ``length`` boşluğun uçtan uca iç boyudur;
+            # başlıklı tankta iki başlık silindirin hacminden (2/3)·h'lik
+            # payları eksiltir (V = π/4·D²·(L − 2h/3), h başlık derinliği).
+            from hrma.analysis import tank_mass_properties as _tmp
+            tip = dim.get('head_type')
+            if tip == _tmp.HEAD_PROFILE:
+                try:
+                    geo_m3 += _tmp.ic_hacim(
+                        [[float(p[0]) / 1000.0, float(p[1]) / 1000.0]
+                         for p in dim.get('profile_rz_mm') or []])
+                except (TypeError, ValueError, IndexError):
+                    return None, None
+                adlar.append(ad)
+                continue
+            h_mm = (_tmp.HEAD_DEPTH_TO_RADIUS.get(tip, 0.0)
+                    if isinstance(tip, str) else 0.0) * d_mm / 2.0
+            geo_m3 += (math.pi / 4.0 * (d_mm / 1000.0) ** 2
+                       * ((l_mm - 2.0 * h_mm / 3.0) / 1000.0))
             adlar.append(ad)
         if not adlar or geo_m3 <= 0.0:
             return None, None

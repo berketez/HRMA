@@ -11,6 +11,7 @@ from scipy.optimize import fsolve, newton
 from scipy.interpolate import interp1d
 from typing import Dict
 import json
+import math
 import re
 import warnings
 
@@ -190,7 +191,7 @@ def _cached_slot_quads(r_port, n_slots, width, depth):
 from hrma.constants import (G_0, ISA_LAYERS, M_AIR,
                             R_STAR_ICAO, R_UNIVERSAL,
                             ISA_TABLE_TOP_M, isa_temperature, isa_pressure,
-                            geometric_to_geopotential)
+                            geometric_to_geopotential, PSIA_PER_BAR)
 # Yayımlanan eğrinin seyreltmesi: katı ve hibrit AYNI algoritmayı kullanır,
 # tanımı ortak modüldedir (bkz. SOLID_THRUST_CURVE_MAX_POINTS yorumu).
 from hrma.analysis.curve_sampling import (
@@ -1076,6 +1077,23 @@ TWO_PHASE_STATUS_OUT_OF_ENVELOPE = 'outside_anchor_envelope_unverified'
 #: KAYNAK_nasa_sp8039_sekil7_8.md. "Doğrulandı" DENMEZ: sağlama AN ağırlıklı
 #: iticilerdendir, AP/HTPB/Al için bağımsız ateşleme kaydı yoktur.
 TWO_PHASE_STATUS_MODULE_APPLIED = 'module_estimate_applied'
+
+# ---------------------------------------------------------------------------
+# V310 / A11 — etki süresi modelinin sabitleri (bkz. _action_time_model)
+# ---------------------------------------------------------------------------
+#: Eşik: tepe basıncın kesri. AEDC-TR-74-83 Tablo 4 dipnotu (%10).
+SOLID_ACTION_TIME_PRESSURE_FRACTION = 0.10
+#: Web dağınıklığı δ = e/W (kuyruk modeli). AYARLANMIŞ sayılardır: ölçüm ve
+#: bırak-bir-itici sınaması docs/scofield/raw/OH/V310/kati-dogruluk/
+#: etki_suresi.json. Ortanca: NASA-CR-158815'in 12 BATES koşusu (0,0155 …
+#: 0,0495); en büyük: Kappa KDX-002 (63 mm KN-şeker motoru). Bırak-bir-itici:
+#: etki/web oranı ortalama %1,7, en çok %4,5 sapar; KDX-002'de ortanca δ
+#: etki süresini %13 kısa verir (küçük motorda üst uç geçerlidir).
+SOLID_WEB_NONUNIFORMITY_MEDIAN = 0.0255
+SOLID_WEB_NONUNIFORMITY_MAX = 0.117
+#: Damlacıklı nozulun hız istasyonu sayısı. 210 ⟷ 840 farkı 0,03 puan
+#: (docs/.../damla_nozul.json 'ag'); motor yanıtına ~10 ms'lik çözüm.
+PARTICLE_NOZZLE_STATIONS = 210
 
 
 def _two_phase_anchor_envelope():
@@ -4325,7 +4343,8 @@ class SolidRocketEngine:
             float(getattr(self, '_burn_rate_lot_scale', 1.0)),
             float(getattr(self, '_burn_rate_lot_exponent_shift', 0.0)),
             self.overrides.get('grain_count'), self.overrides.get('n_segments'),
-            str(getattr(self, 'propellant_type', '')))
+            str(getattr(self, 'propellant_type', '')),
+            bool(getattr(self, '_particle_band_wanted', False)))
         onbellek = getattr(self, '_two_phase_module_cache', None)
         if onbellek is not None and onbellek[0] == anahtar:
             return onbellek[1]
@@ -4340,9 +4359,45 @@ class SolidRocketEngine:
                 'loss_percent': float(kayip),
                 'band_percent': blok.get('two_phase_loss_band_pct'),
                 'efficiency': float(1.0 - float(kayip) / 100.0),
+                'model': 'sp8039_correlation',
             }
+        else:
+            durum = self._small_throat_particle_estimate(blok)
         self._two_phase_module_cache = (anahtar, durum)
         return durum
+
+    def _small_throat_particle_estimate(self, blok):
+        """Boğaz 25,4 mm'nin altındaki ALÜMİNYUMLU motorda iki faz kaybı.
+
+        V310/A11 (KARAR, ayrı commit). SP-8039 bağıntısının boğaz penceresi
+        1-60 inçtir; altında bağıntı sayı üretmiyor ve kayıp SIFIR
+        sayılıyordu (küçük motor en çok kaybeden motordur). Burada aynı
+        kaybı gecikmeli damlacıklı nozul akışı verir. Al2O3 için sınandı:
+        SP-8039 Şekil 7 (R_t 12 mm, 2,8 µm: %3-5) ve 10 BATES koşusu
+        (0,985·(1 − kayıp) ⟷ ölçülen nozul verimi, ortalama fark +0,1 puan;
+        docs/scofield/raw/OH/V310/kati-dogruluk/damla_nozul.json). K2CO3 (KN-
+        şeker) KDX-002 sınamasını tutmadığı için BU YOLA GİRMEZ.
+        Tek ihlal boğaz çapı değilse None (öteki pencereler geçerli kalır).
+        """
+        if (not isinstance(blok, dict)
+                or blok.get('status') != 'OUT_OF_PUBLISHED_RANGE'
+                or self._condensed_species_key() != 'al2o3'):
+            return None
+        ihlal = (blok.get('validity') or {}).get('violations') or []
+        alt = float(self._estimate_throat_diameter())
+        if (len(ihlal) != 1 or not str(ihlal[0]).startswith('throat_diameter_m=')
+                or alt >= 0.0254):
+            return None
+        r = self._particle_nozzle_report(
+            alt, self._estimate_expansion_ratio(),
+            with_band=bool(getattr(self, '_particle_band_wanted', False)))
+        k = r.get('isp_loss_percent')
+        if r.get('status') != 'ok' or not 0.0 < float(k) < 100.0:
+            return None
+        return {'loss_percent': float(k),
+                'band_percent': r.get('isp_loss_band_percent'),
+                'efficiency': float(1.0 - float(k) / 100.0),
+                'model': 'particle_nozzle'}
 
     def _two_phase_applied_efficiency(self):
         """İtki katsayısına FİİLEN giren iki fazlı verim çarpanı.
@@ -5410,6 +5465,23 @@ class SolidRocketEngine:
             'isp_design_ambient_s': float(isp_design_ambient),
             'isp_sea_level_s': float(isp_sea_level),
             'total_impulse_sea_level_ns': float(total_impulse_sea_level),
+            # V310/A11 (T3): itki, impuls ve Isp HER ortam için üçlü olarak
+            # yayımlanır; I_t = Isp·m_p·g0 ve F_ort = I_t/t_b her üçlüde
+            # ayrı ayrı sağlanır. Üst düzey average_thrust / total_impulse /
+            # specific_impulse TASARIM ortamındadır, isp_sea_level değildir.
+            'average_thrust_sea_level_n': (
+                float(total_impulse_sea_level / self._last_burn_time)
+                if getattr(self, '_last_burn_time', 0.0) > 0.0 else None),
+            'fields_at_design_ambient': [
+                'average_thrust', 'max_thrust', 'total_impulse',
+                'specific_impulse', 'isp_design_ambient', 'thrust_curve'],
+            'fields_at_sea_level': [
+                'isp_sea_level', 'design_ambient.isp_sea_level_s',
+                'design_ambient.total_impulse_sea_level_ns',
+                'design_ambient.average_thrust_sea_level_n'],
+            'fields_in_vacuum': [
+                'isp_vacuum', 'total_impulse_vacuum',
+                'thrust_coefficient_vacuum'],
             'sea_level_flow_separated': bool(sea_level_separated),
             'basis': (
                 'The thrust curve, specific_impulse and isp_design_ambient '
@@ -7752,7 +7824,12 @@ class SolidRocketEngine:
             # sürtünmeyi İKİNCİ kez uyguluyordu → irtifa Isp'i ~%1.7 düşük çıkıyor,
             # headline deniz-seviyesi Isp (yalnız nozzle_efficiency kullanır) ile
             # tutarsız oluyordu. Diverjans tek yerde (nozzle_efficiency) uygulanır.
-            eta_nozzle = self.nozzle_efficiency
+            # V310/A11 (KARAR, ayrı commit): başlık Isp'siyle TEK tanım.
+            # Başlık ``_total_nozzle_efficiency`` kullanır (taban × yarı açı
+            # × kinetik × iki faz); bu tablo yalnız tabanı kullanıyordu.
+            # ÖLÇÜLDÜ (örnek KNDX): 0 km satırı 131,20 s ⟷ kart 125,28 s;
+            # kinetik verim 0,97 tabloya hiç girmiyordu.
+            eta_nozzle = self._total_nozzle_efficiency()
             
             CF_actual = CF_ideal * eta_nozzle
             
@@ -8466,9 +8543,15 @@ class SolidRocketEngine:
             'applied_efficiency': (float(_uygulanan['efficiency'])
                                    if _uygulanan else None),
             'applied_source': (
+                None if not _uygulanan else
+                'hrma.analysis.two_phase_loss.solve_particle_nozzle: gas-'
+                'droplet nozzle flow with lag (throat below the 25.4 mm '
+                'window of the SP-8039 correlation; cross-checked against '
+                'NASA SP-8039 Fig. 7 and NASA-CR-158815 BATES firings)'
+                if _uygulanan.get('model') == 'particle_nozzle' else
                 'hrma.analysis.two_phase_loss size-corrected estimate '
                 '(NASA SP-8039 Fig. 8 anchors; cross-checked against '
-                'NASA-CR-158815 BATES firings)' if _uygulanan else None),
+                'NASA-CR-158815 BATES firings)'),
             **_durum,
             'inputs_used': {
                 'condensed_mass_fraction': float(beta),
@@ -10920,6 +11003,8 @@ class SolidRocketEngine:
             try:
                 sample_engine = SolidRocketEngine(
                     overrides=ov, propellant_lot=parti, **args)
+                # V310/A11: teşhis blokları örneklerde okunmaz.
+                sample_engine._skip_diagnostic_models = True
                 if nom_throat_area is not None:
                     sample_engine.pin_throat_area(nom_throat_area)
                 # ÖH D15 a2 (P2B3-02): parçalı rejim yasası etkinse a/n
@@ -14134,7 +14219,11 @@ class SolidRocketEngine:
         L_case = self._case_inner_length()
         d_case = self._case_inner_diameter()
 
-        case_shell_mass = np.pi * d_case * L_case * t_wall * rho_case
+        # V310/A36: halkanın kesit alanı pi*(d_iç + t)*t'dir. İç çapla
+        # hesap (pi*d_iç*t) cidarı t/d_iç kadar hafif tartıyordu; CAD aynı
+        # kasayı 1,991 kg, bu satır 1,945 kg veriyordu (KNDX BATES 75 mm).
+        case_shell_mass = (np.pi * (d_case + t_wall) * L_case * t_wall
+                           * rho_case)
         closure_mass = case_shell_mass * SOLID_CASE_CLOSURE_MASS_FRACTION
         structural_mass = case_shell_mass + closure_mass
         # V306/KATI-MODEL (M-KATI-19): lüle ÇİZİLEN katının kontur
@@ -14277,7 +14366,8 @@ class SolidRocketEngine:
         d_case = self._case_inner_diameter()
 
         # Cylindrical shell mass
-        case_shell_mass = np.pi * d_case * L_case * t_wall * rho_case
+        case_shell_mass = (np.pi * (d_case + t_wall) * L_case * t_wall
+                           * rho_case)   # halka kesiti (V310/A36)
 
         # Forward + aft closure mass (~30% of shell mass, simplified)
         # H4-8: oran TEK tanım noktasından gelir; maliyet modeli de aynı
@@ -14387,6 +14477,29 @@ class SolidRocketEngine:
                 # V301/K-B (KT-05): KULLANILAN σp sayı olarak da yayımlanır;
                 # sayfanın 'katalog' kipindeki salt okur alan bunu basar.
                 'sigma_p_per_k': float(sigma_p),
+                # V310/A11: basınç duyarlılığı π_K = σ_p/(1 − n) (SP-8039
+                # eş. 54; Sutton 9 s. 449-451) — aynı bloktaki n ile. Rejim
+                # yasalı iticide (KNDX/KNSB) tek üs yoktur: sayı verilmez.
+                'pi_k_per_k': (
+                    float(sigma_p / (1.0 - n_exp))
+                    if n_exp < 1.0
+                    and not getattr(self, 'burn_rate_law_key', None)
+                    else None),
+                # V310/A11: biçim kaynaklı (SP-8039 eş. 53), SAYI değil.
+                'sigma_p_verified': False,
+                'sigma_p_verification_basis': (
+                    'the exponential form is NASA SP-8039 (1971) eq. (53); '
+                    'the sigma_p VALUE of this propellant table has no '
+                    'primary source in this program (source not verified). '
+                    'It lies inside the general sigma_p range given by '
+                    'Sutton & Biblarz (9th ed., p. 450), but compare '
+                    'pi_k_per_k with a motor measurement. It only acts when '
+                    'the grain temperature differs from the reference; enter '
+                    'a measured value to replace it'
+                    if str(getattr(self, 'temp_coeff_source',
+                                   'propellant table')).startswith(
+                                       'propellant table') else
+                    'entered by the user; not checked by this program'),
                 'basis': (
                     f'Computed from this motor: sigma_p={sigma_p:.5f} 1/K, '
                     f'T_ref={t_ref:.2f} K, n={n_exp:.3f}. Burn rate follows '
@@ -14689,7 +14802,7 @@ class SolidRocketEngine:
         else:
             vessel_status_basis = (
                 _boyutlandirma_cumlesi
-                + " Supply 'case_thickness' (mm) to obtain one."
+                + ' Enter the case wall thickness to obtain one.'
                 + _uyari_cumlesi)
 
         if burst_status is not None:
@@ -15332,6 +15445,15 @@ class SolidRocketEngine:
             # form varsayılanı mı olduğu buradan okunur.
             'erosive_coefficient_k_source': str(getattr(
                 self, 'erosive_coefficient_source', 'propellant table')),
+            # V310/A11: varsayılan (tablo katsayısı, bayraksız) DEĞİŞMEDİ.
+            'erosive_coefficient_verified': False,
+            'erosive_coefficient_verification_basis': (
+                'no static firing calibrates this coefficient. NASA SP-8039 '
+                '(1971) sec. 3.1.2.1.2 requires an erosive burning relation '
+                'demonstrated for the particular propellant; until such data '
+                'exist treat the erosive part of the result as indicative '
+                '(erosive_k = 0 with erosive_k_override = true gives the '
+                'result without it)'),
             'erosive_exponent': float(getattr(self, 'erosive_exponent', 0.8)),
             # 'Moderate' sabit metni yerine hesaplanmış geometrik çarpan
             'port_diameter_factor_initial': float(
@@ -17248,6 +17370,381 @@ class SolidRocketEngine:
             'regime_boundary_hold': self._curve_boundary_hold_windows(curve),
         }
 
+    # ------------------------------------------------------------------
+    # V310 / A11 — DAMLACIKLI NOZUL (gecikmeli iki faz akışı)
+    # ------------------------------------------------------------------
+    def _condensed_species_key(self):
+        """Egzozdaki yoğun fazın malzemesi: 'k2co3' | 'al2o3' | None.
+
+        KN-şeker ailesinde K2CO3, alüminyumlu kompozitte Al2O3. Siyah barut
+        (K2CO3/K2S/K2SO4 karışımı) ve bilinmeyen itici: None (özellik yok,
+        sayı uydurulmaz).
+        """
+        if getattr(self, '_pinned_condensed_fraction', None) is not None:
+            return 'al2o3'  # yalnız doğrulama kaydının egzoz Al2O3 kesri
+        if _propellant_family(self.propellant_type) == 'sugar':
+            return 'k2co3'
+        kesir = _metal_mass_fraction_from_formulation(self.propellant_type)
+        if isinstance(kesir, tuple):
+            kesir = kesir[0]
+        return 'al2o3' if kesir else None
+
+    def _particle_nozzle_report(self, throat_diameter_m, expansion_ratio,
+                                with_band=True):
+        """``particle_nozzle`` yanıt bloğu — gecikmeli gaz + damla nozul akışı.
+
+        ``two_phase_loss`` (SP-8039 bağıntısı) %40'ın üstünde yoğun fazda ve
+        25,4 mm'nin altındaki boğazda sayı üretmez; burada akış çözülür
+        (``hrma.analysis.two_phase_loss.solve_particle_nozzle``). Sonuç Isp'ye
+        UYGULANMAZ: KDX-002 sınaması kabul ölçütünü tutmadı
+        (docs/scofield/raw/OH/V310/kati-dogruluk/RAPOR.md, S4).
+        """
+        from hrma.analysis import two_phase_loss as _tp
+        kaynak = (
+            'quasi-1-D gas + single-size droplet flow with velocity and '
+            'temperature lag; drag and heat transfer: Carlson & Hoglund 1964 '
+            '(NASA SP-8039 eq. (59), Tables I and II); droplet diameter: '
+            'Hermsen 1981 via AIAA 96-2779')
+
+        def yok(neden):
+            return {'status': 'not_evaluated', 'isp_loss_percent': None,
+                    'isp_loss_band_percent': None, 'applied_to_isp': False,
+                    'basis': 'not evaluated: ' + neden, 'source': kaynak,
+                    'warnings': []}
+        beta, _k, _kunye = self._two_phase_condensed_fraction()
+        if not beta:
+            return yok('the exhaust carries no condensed phase (or its '
+                       'fraction is not known)')
+        tur = self._condensed_species_key()
+        if tur is None:
+            return yok('the condensed phase of this propellant is not one of '
+                       'the species with known droplet properties '
+                       '(K2CO3, Al2O3)')
+        faz = _tp.CONDENSED_PHASE_PROPERTIES[tur]
+        tau_ms = self._chamber_gas_residence_time_ms()
+        try:
+            beta = float(beta)
+            d_t = float(throat_diameter_m)
+            m_mix = float(self.mw_exhaust)
+            m_gaz = getattr(self, 'mw_gas_only', None)
+            m_gaz = float(m_gaz) if m_gaz else (1.0 - beta) * m_mix
+            r_mix = R_UNIVERSAL / m_mix
+            g_mix = float(self.gamma)
+            cs = faz['specific_heat_j_kg_k']
+            cp_g = ((g_mix / (g_mix - 1.0) * r_mix) - beta * cs) / (1.0 - beta)
+            g_gaz = cp_g / (cp_g - R_UNIVERSAL / m_gaz)
+            if not (tau_ms and cp_g > 0.0 and 1.0 < g_gaz < 1.67):
+                return yok('no gas-only specific heat follows from the '
+                           'mixture gamma and molecular weight')
+            zeta = 100.0 * beta / faz['molar_mass_kg_kmol']
+            doygun = 1.0 - np.exp(-_tp.TwoPhaseLoss.HERMSEN_EXP_COEFF * zeta
+                                  * float(self.P_c) * PSIA_PER_BAR * tau_ms)
+            d43 = float(_tp.TwoPhaseLoss.HERMSEN_COEFF
+                        * (d_t / 0.0254) ** _tp.TwoPhaseLoss.HERMSEN_DT_EXP
+                        * doygun)
+            yak, irak = self._nozzle_half_angles()
+            p_amb = float(getattr(self, 'ambient_pressure_bar',
+                                  SEA_LEVEL_PRESSURE_BAR))
+
+            def coz(cap):
+                return _tp.solve_particle_nozzle(
+                    chamber_pressure_pa=float(self.P_c) * 1e5,
+                    chamber_temperature_k=float(self.T_c),
+                    condensed_mass_fraction=beta, particle_diameter_um=cap,
+                    throat_diameter_m=d_t,
+                    expansion_ratio=float(expansion_ratio),
+                    gamma_gas=g_gaz, molecular_weight_gas=m_gaz,
+                    particle_density_kg_m3=faz['density_kg_m3'],
+                    particle_specific_heat=cs,
+                    ambient_pressure_pa=p_amb * 1e5,
+                    inlet_area_ratio=float(
+                        max((self.D_chamber / d_t) ** 2, 1.5)),
+                    stations=PARTICLE_NOZZLE_STATIONS,
+                    upstream_radius_ratio=1.0, downstream_radius_ratio=1.0,
+                    convergent_half_angle_deg=yak,
+                    divergent_half_angle_deg=irak)
+            carpan = _tp.PARTICLE_DIAMETER_BAND_FACTORS
+            merkez = coz(d43)
+            if with_band:
+                alt, ust = coz(d43 * carpan[0]), coz(d43 * carpan[1])
+        except _tp.ParticleNozzleError as exc:
+            return {**yok(str(exc)), 'status': 'not_converged'}
+        except (TypeError, ValueError, ZeroDivisionError, OverflowError) as exc:
+            return yok(f'solver state rejected ({type(exc).__name__})')
+        return {
+            'status': 'ok',
+            'isp_loss_percent': float(merkez['isp_loss_pct']),
+            'isp_loss_band_percent': (sorted(
+                [float(alt['isp_loss_pct']), float(ust['isp_loss_pct'])])
+                if with_band else None),
+            'c_star_loss_percent': float(merkez['c_star_loss_pct']),
+            'thrust_coefficient_loss_percent': float(merkez['cf_loss_pct']),
+            'exit_velocity_ratio': float(merkez['exit_velocity_ratio']),
+            'condensed_species': tur,
+            'condensed_mass_fraction': beta,
+            'particle_diameter_um': d43,
+            'particle_diameter_band_um': [d43 * carpan[0], d43 * carpan[1]],
+            'particle_diameter_basis': (
+                'Hermsen (1981) correlation, built on Al2O3 data; its use for '
+                'K2CO3 droplets is an ASSUMPTION (no measured K2CO3 droplet '
+                'size was found). Band: 0.5 to 2 times this diameter'
+                if tur == 'k2co3' else
+                'Hermsen (1981) correlation for Al2O3; band 0.5 to 2 times'),
+            'particle_density_kg_m3': faz['density_kg_m3'],
+            'particle_density_basis': faz['density_source'],
+            # Uygulanan durum yayım yerinde yazılır (burada sorulursa tahmin
+            # kendi kendini çağırırdı).
+            'applied_to_isp': False,
+            'verified': False,
+            'basis': (
+                'loss of delivered Isp against the same mixture without lag, '
+                'same nozzle and pressures. Published as a band, NOT applied '
+                'to Isp, thrust or impulse: for the KN-sugar static firing '
+                'KDX-002 it closes only part of the measured gap, and the '
+                'measured split between c* and thrust coefficient does not '
+                'match a pure lag loss'
+                if tur == 'k2co3' else
+                'loss of delivered Isp against the same mixture without lag, '
+                'same nozzle and pressures. A flow-solution cross-check of '
+                'the two_phase_loss correlation; applied to the thrust '
+                'coefficient only where the throat is smaller than the 25.4 '
+                'mm window of that correlation (see applied_to_isp)'),
+            'source': kaynak,
+            'warnings': [],
+        }
+
+    # ------------------------------------------------------------------
+    # V310 / A11 — ETKİ SÜRESİ (action time): web süresinden AYRI büyüklük
+    # ------------------------------------------------------------------
+    def _burn_rate_table(self, p_low_bar, p_high_bar, mass_flux, port_ratio,
+                         points=48):
+        """r(P) çizelgesi [(ln P, r)] — verilen (dondurulmuş) port akısında.
+
+        Geçiş rejimi yürüyüşü adım başına ``burn_rate`` çağırmasın diye.
+        ``mass_flux`` özniteliği çağrıdan sonra eski hâline döner.
+        """
+        eski = getattr(self, 'mass_flux', 0.0)
+        try:
+            self.mass_flux = float(mass_flux)
+            lo, hi = np.log(max(p_low_bar, 0.11)), np.log(p_high_bar)
+            ekseni = [lo + (hi - lo) * i / (points - 1) for i in range(points)]
+            return ekseni, [float(self.burn_rate(float(np.exp(v)),
+                                                 self.temp_ref, port_ratio))
+                            for v in ekseni]
+        finally:
+            self.mass_flux = eski
+
+    def _action_time_model(self, curve, web_nonuniformity):
+        """Dolma + web + kuyruk geçişinden etki süresi (tek δ için).
+
+        Oda dengesi (NASA SP-8039 eş. (47)-(49), s. 57-58; hacim büyümesi
+        terimi ihmal): dP/dt = (P_üretim − P)/τ, P_üretim = ρ_p A_b r(P) c*/A_t,
+        τ = V c*/(R T_c A_t). Dolma: yüzey t = 0'da TAM tutuşmuş (ateşleyici
+        ve alev yayılması modellenmez → alt sınır). Kuyruk: web çevrede eş
+        değildir; W − e·cosθ dağılımı (eksantrik port), w derinliğinde hâlâ
+        yanan pay arccos((w − W)/e)/π; e = δ·W. δ = 0: yalnız oda boşalması.
+
+        Eşik: tepe basıncın %10'u, yükselişte ve kuyrukta (AEDC-TR-74-83
+        Tablo 4 dipnotu). Kuyruk dizi ``knee`` (plato teğeti ile en dik iniş
+        teğetinin kesişimi) kayıtlardaki web süresi tanımının karşılığıdır.
+        Üretilemiyorsa None.
+        """
+        t = np.asarray(curve.get('time', []), dtype=float)
+        p = np.asarray(curve.get('pressure', []), dtype=float)
+        r = np.asarray(curve.get('burn_rate', []), dtype=float)
+        son = curve.get('termination_reason')
+        # Yıldız/finocyl gibi tanede kuyruk ÇÖZÜLEN eğrinin içindedir (yanan
+        # alan sıfıra iner, basınç söner): eşik geçişi eğriden okunur, web
+        # dağınıklığı eklenmez.
+        cozulen_kuyruk = son in ('pressure_collapse', 'burn_rate_zero')
+        if t.size < 3 or not (cozulen_kuyruk or son in (
+                'web_exhausted', 'burn_area_vanished')):
+            return None
+        v0 = self._case_free_volume()
+        v1 = v0 + self._propellant_volume()
+        r_gas = R_UNIVERSAL / float(self.mw_exhaust)
+        a0 = float(curve['throat_area_series'][0])
+        a1 = float(curve['throat_area_series'][-1])
+        if min(v0, v1, a0, a1, self.T_c, self.c_star, r_gas) <= 0.0:
+            return None
+        tau0 = v0 * self.c_star / (r_gas * self.T_c * a0)
+        tau1 = v1 * self.c_star / (r_gas * self.T_c * a1)
+        p_tepe = float(p.max())
+        esik = SOLID_ACTION_TIME_PRESSURE_FRACTION * p_tepe
+        p_amb = float(getattr(self, 'ambient_pressure_bar',
+                              SEA_LEVEL_PRESSURE_BAR))
+        p_bas = max(p_amb, 0.12)
+        if esik <= p_bas:
+            return None
+
+        def yurut(p_ilk, p_denge, r_denge, tau, eksen, hizlar, kesir_f, dur):
+            """RK2 yürüyüşü: (t, P, w) örnekleri. kesir_f(w) yanan pay."""
+            # Çizelge ln P'de eşit aralıklı: dizin doğrudan bulunur (adım
+            # başına np.interp çağrısı koşuyu 3 kat yavaşlatıyordu).
+            e0, adim, son_i = eksen[0], eksen[1] - eksen[0], len(eksen) - 2
+
+            def hiz(pb):
+                x = (math.log(pb if pb > 0.12 else 0.12) - e0) / adim
+                i = min(max(int(x), 0), son_i)
+                return hizlar[i] + (x - i) * (hizlar[i + 1] - hizlar[i])
+
+            def turev(pb, w):
+                rr = hiz(pb)
+                uretim = p_denge * rr / r_denge * kesir_f(w)
+                return (uretim - pb) / tau, rr
+            dt = tau / 20.0
+            z, pb, w = 0.0, float(p_ilk), 0.0
+            kayit = [(z, pb, w)]
+            for _ in range(20000):
+                k1, r1 = turev(pb, w)
+                k2, r2 = turev(pb + k1 * dt, w + r1 * dt)
+                pb += 0.5 * (k1 + k2) * dt
+                w += 0.5 * (r1 + r2) * dt
+                z += dt
+                kayit.append((z, pb, w))
+                if dur(z, pb, w):
+                    return kayit
+            return None
+
+        akis = np.asarray(curve.get('mass_flux', [0.0]), dtype=float)
+        p_b, r_b = float(p[-1]), float(r[-1])
+        # --- Dolma ---------------------------------------------------------
+        oran0 = self.D_core / self.D_chamber
+        eks0, hiz0 = self._burn_rate_table(p_bas, 1.3 * p_tepe, akis[0], oran0)
+        p0, r0 = float(p[0]), float(r[0])
+        dolma = yurut(p_bas, p0, r0, tau0, eks0, hiz0, lambda w: 1.0,
+                      lambda z, pb, w: pb >= 0.995 * p0 or z > 60.0 * tau0)
+        if dolma is None or dolma[-1][1] < 0.9 * p0:
+            return None
+        t_yuk = next(z for z, pb, _web in dolma if pb >= esik)
+        # Dolmada yanan web, denge hızındakinden az: yanma o kadar uzar.
+        gecikme = dolma[-1][0] - dolma[-1][2] / r0
+        # --- Kuyruk --------------------------------------------------------
+        if cozulen_kuyruk:
+            i = int(np.nonzero(p >= esik)[0][-1])
+            if i + 1 >= t.size:
+                return None
+            t_in = float(t[i] + (p[i] - esik) / (p[i] - p[i + 1])
+                         * (t[i + 1] - t[i])) + gecikme
+            return {
+                'action_time_s': float(t_in - t_yuk),
+                'ignition_fill_time_s': float(t_yuk),
+                'fill_delay_s': float(gecikme),
+                'knee_time_s': None,
+                'tail_off_duration_s': None,
+                'tail_off_pressure_integral_bar_s': None,
+                'chamber_time_constant_initial_s': float(tau0),
+                'chamber_time_constant_burnout_s': float(tau1),
+                'threshold_pressure_bar': float(esik),
+                'web_nonuniformity_fraction': None,
+            }
+        web = float(self._max_web_thickness())
+        e = float(web_nonuniformity) * web
+        eks1, hiz1 = self._burn_rate_table(p_bas, 1.3 * p_tepe, akis[-1], 1.0)
+
+        def pay(w):
+            if e <= 0.0:
+                return 0.0
+            c = (w - e) / e
+            return 0.0 if c >= 1.0 else (1.0 if c <= -1.0
+                                         else math.acos(c) / math.pi)
+        kuyruk = yurut(p_b, p_b, r_b, tau1, eks1, hiz1, pay,
+                       lambda z, pb, w: pb < esik)
+        if kuyruk is None:
+            return None
+        # t = 0: kuyruk yürüyüşünün başı = web (1 − δ) tükendiği an.
+        z1, p1, _ = kuyruk[-2]
+        z2, p2, _ = kuyruk[-1]
+        t_in = z1 + (p1 - esik) / (p1 - p2) * (z2 - z1)
+        t_bas = float(t[-1]) + gecikme - e / r_b
+        egim = max((-(b[1] - a[1]) / (b[0] - a[0]), a)
+                   for a, b in zip(kuyruk, kuyruk[1:]))
+        t_diz = egim[1][0] - (p_b - egim[1][1]) / egim[0]
+        i_kuyruk = 0.0
+        for a, b in zip(kuyruk, kuyruk[1:]):
+            if b[0] > t_diz:
+                i_kuyruk += 0.5 * (a[1] + b[1]) * (b[0] - max(a[0], t_diz))
+        return {
+            'action_time_s': float(t_bas + t_in - t_yuk),
+            'ignition_fill_time_s': float(t_yuk),
+            'fill_delay_s': float(gecikme),
+            'knee_time_s': float(t_bas + t_diz - t_yuk),
+            'tail_off_duration_s': float(t_in - t_diz),
+            'tail_off_pressure_integral_bar_s': float(i_kuyruk),
+            'chamber_time_constant_initial_s': float(tau0),
+            'chamber_time_constant_burnout_s': float(tau1),
+            'threshold_pressure_bar': float(esik),
+            'web_nonuniformity_fraction': float(web_nonuniformity),
+        }
+
+    def _action_time_report(self, curve):
+        """``action_time`` yanıt bloğu: etki süresi, bandı ve tanımı.
+
+        ``burn_time`` (web tükenme süresi) DEĞİŞMEZ; bu blok ondan ayrı bir
+        büyüklüktür. Merkez: δ'nın BATES ortancası; bant: yalnız oda
+        boşalması (δ = 0) … kayıtlarda görülen en büyük δ.
+        """
+        tanim = (
+            'action time: from the first crossing to the last crossing of '
+            f'{100 * SOLID_ACTION_TIME_PRESSURE_FRACTION:g} % of the peak '
+            'chamber pressure (AEDC-TR-74-83, Table 4 footnote). burn_time '
+            'is a DIFFERENT quantity: the web burnout time with instant '
+            'ignition and simultaneous burnout')
+        try:
+            m = self._action_time_model(curve, SOLID_WEB_NONUNIFORMITY_MEDIAN)
+            alt = self._action_time_model(curve, 0.0)
+            ust = self._action_time_model(curve, SOLID_WEB_NONUNIFORMITY_MAX)
+        except (ValueError, ZeroDivisionError, FloatingPointError,
+                StopIteration, TypeError):
+            m = alt = ust = None
+        if m is None or alt is None or ust is None:
+            return {
+                'status': 'not_evaluated', 'action_time_s': None,
+                'action_time_band_s': None,
+                'web_burn_time_s': float(curve['time'][-1]),
+                'definition': tanim,
+                'basis': ('not evaluated: the burn did not end by web '
+                          'exhaustion, the threshold pressure is below '
+                          'ambient, or a chamber volume is not available'),
+                'source': 'NASA SP-8039 (1971) eqs. (47)-(49)',
+                'warnings': [],
+            }
+        t_web = float(curve['time'][-1])
+        cozulen = m['web_nonuniformity_fraction'] is None
+        uclar = [float(x['action_time_s']) for x in (alt, m, ust)]
+        return {
+            'status': 'ok',
+            **m,
+            'web_burn_time_s': t_web,
+            'action_to_web_ratio': float(m['action_time_s'] / t_web),
+            # Basıncı web sonunda zaten düşmüş (azalan) motorda eşik, ortalama
+            # web bitmeden geçilebilir: bant δ ile azalır, uçlar sıralanır.
+            'action_time_band_s': (None if cozulen
+                                   else [min(uclar), max(uclar)]),
+            'definition': tanim,
+            'basis': (
+                'chamber fill with a fully ignited surface, then the solved '
+                'burn: the tail-off of this grain is part of the solved '
+                'curve (the burning area vanishes gradually), so the '
+                'threshold crossing is read from it and no web spread is '
+                'added. Igniter output and flame spreading are not modelled. '
+                'Not used by thrust, impulse or flight calculations'
+                if cozulen else
+                'chamber fill with a fully ignited surface, the solved web '
+                'burn, then tail-off: chamber bleed-down plus the web that '
+                'burns out unevenly (web spread as in an off-centre port). '
+                'Igniter output and flame spreading are not modelled. '
+                'Centre: median web spread of the NASA 70-lb BATES firings; '
+                'band: bleed-down only ... largest spread seen in the '
+                'records (a 63 mm KN-sugar motor). Not used by thrust, '
+                'impulse or flight calculations'),
+            'source': ('NASA SP-8039 (1971) eqs. (47)-(49); web spread '
+                       'calibrated on NASA-CR-158815 (JPL 79-29) BATES '
+                       'firings; definition AEDC-TR-74-83'),
+            'verified': False,
+            'warnings': [],
+        }
+
     @staticmethod
     def _curve_burnout_end(curve):
         """Tükenişte itkinin sıfıra inişi (yarı-durağan modelin ifadesi).
@@ -17595,6 +18092,10 @@ class SolidRocketEngine:
         _n_denge_yok = float(self.n) >= 1.0
         if not _tohum_geometri and not _n_denge_yok:
             self._check_port_throat()
+        # V310/A11: yayım koşusunda iki faz tahmini bandıyla (Monte Carlo
+        # örneklerinde yalnız merkez; merkez sayı iki yolda aynıdır).
+        self._particle_band_wanted = not getattr(
+            self, '_skip_diagnostic_models', False)
         # Get thrust curve
         curve = self.calculate_thrust_curve()
 
@@ -19087,7 +19588,8 @@ class SolidRocketEngine:
                 'not_applied_estimate_percent': (
                     float(_tp_tutulan['loss_percent'])
                     if _tp_tutulan else None),
-                'calculable': bool(isinstance(_tp_kayip, (int, float))),
+                'calculable': bool(isinstance(_tp_kayip, (int, float))
+                                   or _tp_modul_uyg),
                 'status': _tp_status,
                 'condensed_mass_fraction': _tp_x,
                 'published_window': (list(_tp_pencere)
@@ -19101,6 +19603,16 @@ class SolidRocketEngine:
                     'to the thrust coefficient; it replaces the built-in '
                     'estimate (the two are never multiplied).'
                     if _tp_kullanici else
+                    'INCLUDED: the two-phase (particle-lag) loss of a gas-'
+                    'droplet nozzle flow solution is applied to the thrust '
+                    'coefficient, so the published Isp, thrust and total '
+                    'impulse carry it. The throat is below the 25.4 mm '
+                    'window of the NASA SP-8039 correlation; the flow '
+                    'solution was checked against SP-8039 Fig. 7 and ten '
+                    'BATES firings of NASA-CR-158815. An engineering '
+                    'estimate, not a verified value for this propellant.'
+                    if (_tp_modul_uyg or {}).get('model')
+                    == 'particle_nozzle' else
                     'INCLUDED: the size-corrected two-phase (particle-lag) '
                     'loss estimate is applied to the thrust coefficient, so '
                     'the published Isp, thrust and total impulse carry it. '
@@ -19186,6 +19698,17 @@ class SolidRocketEngine:
         # düşük çıkar; kullanıcı değişikliği burada görür ve ölçülen tepe
         # basıncının tasarım basıncına oranı da burada yazılıdır.
         results['throat_sizing'] = self._throat_sizing_report(curve)
+
+        # V310 / A11 — iki yeni TEŞHİS bloğu (hiçbir sayıya geri beslenmez):
+        # etki süresi (web süresinden ayrı) ve gecikmeli damlacıklı nozul.
+        # Monte Carlo örneklerinde koşmaz (yalnız itki/Isp/süre okunur).
+        if not getattr(self, '_skip_diagnostic_models', False):
+            results['action_time'] = self._action_time_report(curve)
+            results['particle_nozzle'] = self._particle_nozzle_report(
+                d_throat, epsilon_sea_level)
+            results['particle_nozzle']['applied_to_isp'] = bool(
+                (self._two_phase_module_state() or {}).get('model')
+                == 'particle_nozzle')
 
         # --- v2.6.27 (A1-2): itki eğrisindeki ayrılma bölgesinin beyanı ----
         # Bu blok, teşhis amaçlı nozzle_flow_separation bloğundan FARKLIDIR:

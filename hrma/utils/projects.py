@@ -737,6 +737,7 @@ def load_project_document(doc: Any) -> Tuple[Dict, List[Dict]]:
     if goc is not None:
         records.append(goc)
     records.extend(_solid_retired_fields_migration(doc))
+    records.extend(_hybrid_htpb_pair_records(doc))
     return doc, records
 
 
@@ -812,6 +813,8 @@ LOAD_WARNING_APP_VERSION_MISMATCH = 'warn.project.app_version_mismatch'
 LOAD_WARNING_MISSING_STAMP = 'warn.project.missing_stamp'
 LOAD_WARNING_SOLID_LEGACY_CASE_BORE = 'warn.project.solid_legacy_case_bore'
 LOAD_WARNING_SOLID_RETIRED_STAR_FILLET = 'warn.project.solid_retired_star_fillet'
+LOAD_WARNING_HYBRID_HTPB_PAIR_STORED = 'warn.project.hybrid_htpb_pair_stored'
+LOAD_WARNING_HYBRID_HTPB_PAIR_MISSING = 'warn.project.hybrid_htpb_pair_missing'
 #: Sunucunun İngilizce yedek metinleri (i18n_common.js 'en' ile birebir;
 #: bekçi tests/test_v3_kucuk.py::TestProjeYuklemeUyarisi).
 _LOAD_WARNING_TEXT_EN = {
@@ -833,6 +836,18 @@ _LOAD_WARNING_TEXT_EN = {
         'depended on it, and the box has been removed from the solid page. '
         'The stored value is ignored and is not written back when you save '
         'the project.'),
+    LOAD_WARNING_HYBRID_HTPB_PAIR_STORED: (
+        'This hybrid project was saved with app version {saved_version} and '
+        'stores the HTPB regression pair that version listed. The pair had '
+        'been copied wrongly and was corrected in {changed_in}. Your stored '
+        'values were kept, so the results do not change. After you '
+        'calculate, the warnings show the corrected pair and what it would '
+        'change.'),
+    LOAD_WARNING_HYBRID_HTPB_PAIR_MISSING: (
+        'This hybrid project was saved with app version {saved_version} and '
+        'stores no regression pair for HTPB. The current catalogue pair is '
+        'used; it was corrected in {changed_in}, so the fuel grain comes out '
+        'shorter than in the earlier version.'),
 }
 
 #: Katı sayfada ``chamber_diameter``ın KASA İÇ ÇAPI anlamına geçtiği sürüm
@@ -857,6 +872,43 @@ def _finite_number(value: Any) -> Optional[float]:
     except (TypeError, ValueError):
         return None
     return v if math.isfinite(v) else None
+
+
+def _hybrid_htpb_pair_records(doc: Dict) -> List[Dict]:
+    """3.1.0 öncesi HTPB projesinde gerileme çifti: DEĞİŞTİRİLMEZ, söylenir.
+
+    Karar K1 (22 Ara 2026): katalog çifti 3,68e-5 / 0,555 -> 1,876e-4 / 0,347.
+    Eski form çifti ön doldurup dosyaya yazıyordu, yani dosyadaki eski sayı
+    kullanıcının seçimi olmayabilir. Sayı yine de korunur (kayıtlı proje eski
+    sonucunu verir). Çift hiç yazılmamışsa yeni katalog çifti yürür; bu da
+    söylenir. Kendi ölçümünü yazan kullanıcıya kayıt üretilmez.
+    """
+    from hrma.data.propellant_database import (
+        HTPB_RETIRED_REGRESSION_PAIR as eski, HYBRID_REGRESSION_COEFFICIENTS)
+    if doc.get('motor_type') != 'hybrid':
+        return []
+    surum = _version_tuple(doc.get('app_version'))
+    if surum is None or surum >= _version_tuple(eski['replaced_in']):
+        return []
+    fields = (doc.get('inputs') or {}).get('fields')
+    if not isinstance(fields, dict):
+        return []
+    yakit = str(fields.get('fuel_type') or 'htpb').lower()
+    # Tabloda satırı olmayan yakıt HTPB çiftiyle koşar.
+    if yakit != 'htpb' and yakit in HYBRID_REGRESSION_COEFFICIENTS:
+        return []
+    a = _finite_number(fields.get('regression_a'))
+    n = _finite_number(fields.get('regression_n'))
+    if a is None or n is None:
+        kod = LOAD_WARNING_HYBRID_HTPB_PAIR_MISSING
+    elif (math.isclose(a, eski['a'], rel_tol=0.01)
+          and math.isclose(n, eski['n'], rel_tol=0.01)):
+        kod = LOAD_WARNING_HYBRID_HTPB_PAIR_STORED
+    else:
+        return []
+    return [{'code': kod, 'severity': 'warning',
+             'params': {'saved_version': doc.get('app_version'),
+                        'changed_in': eski['replaced_in']}}]
 
 
 def _solid_legacy_case_bore_migration(doc: Dict) -> Optional[Dict]:

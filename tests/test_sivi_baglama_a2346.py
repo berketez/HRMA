@@ -142,7 +142,14 @@ class TestA2Slosh:
         h = blok['fill_height']
         omega2 = (LAMBDA_1 * blok['g_eff'] / R) * math.tanh(LAMBDA_1 * h / R)
         f1_el = math.sqrt(omega2) / (2.0 * math.pi)
-        assert blok['f1_hz'] == pytest.approx(f1_el, rel=1e-9)
+        # 3.1.0 A1 (CV-9): silindir formülü eşdeğer silindirin frekansıdır;
+        # yayımlanan f1 gerçek profilin (2:1 elips başlık) sayısal çözümüdür.
+        # Tasarım doluluğunda yüzey üst başlıkta daraldığı için f1 büyüktür;
+        # fark küçüktür (birim hatası burada yine yakalanır).
+        assert blok['equivalent_cylinder']['f1_hz'] == pytest.approx(
+            f1_el, rel=1e-9)
+        assert blok['f1_hz'] == blok['tank_profile']['f1_hz']
+        assert f1_el < blok['f1_hz'] < 1.05 * f1_el
 
     @pytest.mark.parametrize('tank_adi', ['oxidizer_tank', 'fuel_tank'])
     def test_geometri_tank_kartinin_kendisi(self, wired, tank_adi):

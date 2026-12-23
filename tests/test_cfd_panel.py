@@ -1262,11 +1262,18 @@ class TestCizim:
         assert cagri['layout']['yaxis']['type'] == 'log', (
             'kalıntı doğrusal eksende — 11 mertebelik düşüş görünmez')
 
-    def test_inceltme_beyani_ve_tam_sayilar_ekranda(self, cizilmis,
+    def test_inceltme_beyani_ve_tam_sayilar_ekranda(self, tmp_path,
+                                                    motor_hibrit,
                                                     yanit_ayrilmali):
-        res = yanit_ayrilmali['cfd']['residual_history']
-        assert res['decimated'] is True, 'vaka değişmiş: inceltme beklenirdi'
-        html = gorunum(cizilmis)
+        """3.1.0: C++ kökten başlayan koşu inceltme gerektirmeyecek kadar kısa
+        sürer. Panelin beyanı burada kurulan inceltilmiş geçmişle sınanır."""
+        yanit = copy.deepcopy(yanit_ayrilmali)
+        res = yanit['cfd']['residual_history']
+        n = len(res['iteration'])
+        res.update(decimated=True, n_total=7 * n + 3, n_returned=n)
+        html = gorunum(kos_panel(tmp_path, motorType='hybrid',
+                                 results=motor_hibrit, response=yanit,
+                                 select=['nozzle_flow', 'cfd'], runs=1))
         assert str(res['n_total']) in html, 'ham nokta sayısı beyan edilmemiş'
         assert str(res['n_returned']) in html, 'çizilen nokta sayısı beyan edilmemiş'
         # İnceltmenin gizleyebileceği İKİ sayı TAM olarak basılmalı.
@@ -1324,13 +1331,20 @@ class TestDurustluk:
                                                   yanit_yakinsamayan):
         """Köprü hükmü 'suspect' ise ayrılma rozeti KABUL rengi alamaz."""
         sep = yanit_yakinsamayan['cfd']['separation']
-        assert sep['judgment_confidence'] == 'suspect', 'vaka değişmiş'
+        # 3.1.0 (23 Ara 2026): sınır mertebesi 2'de oturmamış alanın duvar
+        # basıncı negatife inebiliyor; köprü o zaman HÜKÜM VERMEYİ reddeder
+        # (bridge_refused). İki hâlde de ayrılma rozeti kabul rengi alamaz.
+        reddetti = sep.get('bridge_refused') is True
+        assert reddetti or sep['judgment_confidence'] == 'suspect', \
+            'vaka değişmiş'
         for sinif, metin in rozetler(gorunum(kotu)):
             if 'SEPARATION' in metin.upper() and 'SUSPECT' not in metin.upper():
                 assert sinif != 'ok', (
                     f'oturmamış alana verilmiş hüküm yeşil basılmış: {metin!r}')
-        assert any('SUSPECT' in t.upper() for _k, t in rozetler(gorunum(kotu))), (
-            'şüphe etiketi ekranda görünmüyor')
+        if not reddetti:
+            assert any('SUSPECT' in t.upper()
+                       for _k, t in rozetler(gorunum(kotu))), (
+                'şüphe etiketi ekranda görünmüyor')
 
     def test_butce_uyarisi_gorunur_ve_hukum_degil(
             self, tmp_path, motor_hibrit_butce, yanit_hibrit_butce):

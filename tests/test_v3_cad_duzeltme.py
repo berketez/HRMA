@@ -1133,7 +1133,8 @@ class TestH7BatesUcBicim:
 class TestH6AstarBeyani:
     def test_radyal_pay_olculur_ve_kunyede_yazar(self, kati_paket):
         olc = kati_paket['olcum']
-        bore = olc['chamber']['solids'][0]['r_ic']
+        # CV-8: kamara dosyasında kapak ve boru ayrı katıdır; boru sonuncu.
+        bore = olc['chamber']['solids'][-1]['r_ic']
         tane = olc['fuel_grain']['solids'][0]['r_dis']
         pay = bore - tane
         kunye = _step_adi(kati_paket['step']['fuel_grain'])
@@ -1613,8 +1614,8 @@ class TestU5Dxf:
         kamara boyu, delik çapı ve cidar ilişkisel DIMENSION varlığıdır."""
         ezdxf = pytest.importorskip('ezdxf')
         doc = ezdxf.readfile(kati_paket['dxf'])
-        kamara = kati_paket['olcum']['chamber']['solids'][0]
-        cap = -kamara['x_min']
+        kapak, kamara = kati_paket['olcum']['chamber']['solids']
+        cap = -kapak['x_min']
         metin = [e.dxf.text for e in doc.modelspace()
                  if e.dxftype() == 'TEXT'
                  and e.dxf.text.startswith('CLOSURE HEAD')]
@@ -1931,8 +1932,12 @@ process.stdout.write(JSON.stringify(out));
 #: Lüle: iç ve dış yüz birer düzgün yüzey + iki uç halka düzlemi.
 PURUZSUZ_LULE_YUZ_SAYISI = 4
 PURUZSUZ_LULE_DUZLEM_SAYISI = 2
-#: Kamara (düz cidar + baş kapak): zaten analitik; çokgene dönmesin.
-PURUZSUZ_KAMARA_YUZEY = {'CYLINDRICAL_SURFACE': 2, 'PLANE': 3,
+#: CV-8: konik lülenin düz bölümü CAD planında gerçek konidir (iç ve dış
+#: birer yüz), eğri bölüme teğet bağlanır; çan lülede koni yoktur.
+PURUZSUZ_KONIK_YUZ_SAYISI = {'liquid': 0}
+PURUZSUZ_KONIK_YUZ_VARSAYILAN = 2
+#: Kamara (boru + ayrı kapak): analitik; çokgene dönmesin.
+PURUZSUZ_KAMARA_YUZEY = {'CYLINDRICAL_SURFACE': 3, 'PLANE': 4,
                          'CONICAL_SURFACE': 0}
 #: Et ölçüm istasyonu sayısı; boğaz çevresi tarama yarı genişliği [mm] ve
 #: nokta sayısı.
@@ -2199,8 +2204,11 @@ class TestPuruzsuzYuzey:
     def test_lule_yuzleri_tek_duzgun_yuzey(self, puruzsuz_vakalar, vaka):
         sayi, uretec = _step_varliklari(
             _vaka(puruzsuz_vakalar, vaka)['files']['nozzle'])
-        assert sayi.get('CONICAL_SURFACE', 0) == 0, sayi
-        assert sayi.get('ADVANCED_FACE', 0) == PURUZSUZ_LULE_YUZ_SAYISI, sayi
+        koni = PURUZSUZ_KONIK_YUZ_SAYISI.get(vaka,
+                                             PURUZSUZ_KONIK_YUZ_VARSAYILAN)
+        assert sayi.get('CONICAL_SURFACE', 0) == koni, sayi
+        assert sayi.get('ADVANCED_FACE', 0) == \
+            PURUZSUZ_LULE_YUZ_SAYISI + koni, sayi
         assert sayi.get('PLANE', 0) == PURUZSUZ_LULE_DUZLEM_SAYISI, sayi
         egri_yuz = (uretec.count('B_SPLINE_CURVE_WITH_KNOTS')
                     + sayi.get('B_SPLINE_SURFACE_WITH_KNOTS', 0))
@@ -2219,9 +2227,12 @@ class TestPuruzsuzYuzey:
                                                  vaka):
         o = _vaka(puruzsuz_vakalar, vaka)['olcum']
         assert o['kati_sayisi'] == 1 and o['gecerli'], o
-        assert sum(o['yuz'].values()) == PURUZSUZ_LULE_YUZ_SAYISI, o['yuz']
+        koni = PURUZSUZ_KONIK_YUZ_SAYISI.get(vaka,
+                                             PURUZSUZ_KONIK_YUZ_VARSAYILAN)
+        assert sum(o['yuz'].values()) == PURUZSUZ_LULE_YUZ_SAYISI + koni, \
+            o['yuz']
         assert o['yuz'].get('Plane') == PURUZSUZ_LULE_DUZLEM_SAYISI, o['yuz']
-        assert 'Cone' not in o['yuz'], o['yuz']
+        assert o['yuz'].get('Cone', 0) == koni, o['yuz']
 
     @pytest.mark.parametrize('vaka', PURUZSUZ_VAKALAR)
     def test_kontur_noktalari_yuzeyin_ustunde(self, puruzsuz_vakalar, vaka):
@@ -2406,6 +2417,9 @@ def _bozuk_bogaz(md, rn):
     return m
 
 
+from tests.test_d15_app_api_a3 import assert_tek_govde_stl  # noqa: E402
+
+
 class TestImalatKapisiTutarliligi:
     @pytest.mark.parametrize('uc', IMALAT_UCLARI)
     def test_ornek_hibrit_hicbir_imalat_ucundan_dosya_almaz(
@@ -2441,6 +2455,9 @@ class TestImalatKapisiTutarliligi:
             pytest.importorskip('build123d')
         assert _kapi(hibrit_md) == []
         r = _post_tip(client, uc, hibrit_md, 'hybrid')
+        if uc == '/api/export-stl':
+            assert_tek_govde_stl(r)      # çekirdek yoksa adlı 422
+            return
         assert r.status_code == 200, (uc, r.status_code, r.get_data()[:300])
         assert len(r.get_data()) > 1000
 
@@ -2451,6 +2468,10 @@ class TestImalatKapisiTutarliligi:
         md = _kati_veya_sivi_md(client, tip)
         assert _kapi(md) == []
         r = _post_tip(client, uc, md, tip)
+        if uc == '/api/export-stl':
+            # çekirdek yoksa adlı 422; katıda dilimler kovana değmez
+            assert_tek_govde_stl(r, tek_parca=tip != 'solid')
+            return
         assert r.status_code == 200, (uc, r.status_code, r.get_data()[:300])
         assert 'json' not in r.headers['content-type']
         assert len(r.get_data()) > 1000

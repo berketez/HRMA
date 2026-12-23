@@ -85,8 +85,19 @@ Stated here rather than discovered later:
   artefacts must be built after the commit they claim to represent, and CI must
   be green for that exact SHA before publishing
   (`packaging/release_gate.sh`, `.github/workflows/release.yml`).
-- **The auto-updater trusts GitHub's TLS and the release API**, nothing more.
-  There is no signature verification of the downloaded installer.
+- **An unsigned release can still be installed, with a warning.** From 3.1.0 a
+  release carries a manifest (`HRMA-release-manifest.json`) signed with an
+  Ed25519 key that is not stored on GitHub; the public key is in
+  `hrma/utils/update_manifest.py`. If the manifest is present and does not
+  match the installer, the update is neither downloaded nor installed. If the
+  manifest is missing, HRMA says so and falls back to the checksum published by
+  GitHub. Someone who controls the GitHub account can therefore delete the
+  manifest and only the on-screen warning remains; setting `SIGNATURE_POLICY`
+  to `require` closes this path. Versions before 3.1.0 trust GitHub's TLS and
+  the release API only.
+- **A hidden update is not detected.** Signed manifests do not expire: someone
+  who blocks access to GitHub can keep you on an old version, but cannot make
+  HRMA install a different file.
 
 If you need a stronger supply chain than this, build from source and verify the
 tree yourself.

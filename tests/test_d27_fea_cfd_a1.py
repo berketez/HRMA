@@ -345,7 +345,7 @@ class TestD27IcKoseTabaniVarsayilan:
 
     def test_HAM_OTELEME_dejenerasyonu_TABAN_ACIKKEN_DOGMUYOR(self):
         """tol=0'da ValueError atan tur, taban açıkken sorunsuz kurulur."""
-        with pytest.raises(ValueError, match='ters dönmüş|dejenere'):
+        with pytest.raises(ValueError, match='ters dönmüş|dejenere|inverted or degenerate'):
             MA.build_wall_mesh(V_KONTUR, V_T, 64, 4,
                                outer_curvature_floor=0.0,
                                inner_kink_tol_rad=0.0)
