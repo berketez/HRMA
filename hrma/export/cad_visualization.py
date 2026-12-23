@@ -1,10 +1,7 @@
 """
 3D CAD Visualization Module for Hybrid Rocket Motors
-Combines motor assembly visualization (MotorCADDesigner) and
-detailed engineering cross-section views (DetailedCADGenerator).
-
-Both classes use Plotly for interactive 3D rendering.
-MotorCADDesigner also uses trimesh for mesh-based geometry.
+Motor assembly visualization (MotorCADDesigner): Plotly for interactive 3D
+rendering, trimesh for mesh-based geometry.
 """
 
 import numpy as np
@@ -3246,6 +3243,8 @@ SF_GATE_PART_KEYS = {
     'chamber_liner': 'out.export.sfGate.part.chamber_liner',
     'chamber_closeout': 'out.export.sfGate.part.chamber_closeout',
     'nozzle': 'out.export.sfGate.part.nozzle',
+    'forward_closure': 'out.export.sfGate.part.forward_closure',
+    'injector_plate': 'out.export.sfGate.part.injector_plate',
     'fuel_tank': 'out.export.sfGate.part.fuel_tank',
     'oxidizer_tank': 'out.export.sfGate.part.oxidizer_tank',
 }
@@ -3557,9 +3556,10 @@ def manufacturing_safety_refusals(motor_data):
       * ``nozzle`` — yalnız çözücü lüle için SF yayımlıyorsa: çizilen et
         ile eşleşmesi gereken iki kaynak (``nozzle_geometry`` ve yapısal
         ``nozzle_analysis``).
-    Kapanış başlığı (kapak) bu kapının dışındadır: CAD düz kapak çizer,
-    analiz SF'yi başka bir kapak tipinde/kalınlıkta yayımlar (CAD kontrolü
-    U3); bu eşleşme CAD A2'nin kalemidir ve raporda beyan edilir.
+      * ``forward_closure`` ve ``injector_plate`` — CAD planının öteki basınç
+        sınırı parçaları (CV-8): SF yayımlanıyorsa kapı onu okur.
+    SF'si yayımlanmayan basınç parçası burada reddedilmez, sessiz de geçmez:
+    ``pressure_parts_without_sf`` onu adıyla verir ve paket README'si yazar.
     """
     from hrma.export.motor_geometry import normalise_export_geometry
     # Lüle kuralı boğaz çapını METRE okur; birim tek kaynaktan kazanılır
@@ -3699,7 +3699,82 @@ def manufacturing_safety_refusals(motor_data):
             nozzle_analysis.get('safety_factor'), _sf_ait_mm,
             _strict_number(nozzle_analysis.get('throat_thickness_used_mm')),
             'structural_analysis.nozzle_analysis.throat_thickness_used_mm')
+    for parca, alan, sf, cizilen_mm, sf_mm, sf_alan in \
+            _closure_and_plate_sf(md):
+        out += _sf_check(parca, alan, sf, cizilen_mm, sf_mm, sf_alan)
     return out
+
+
+def _closure_and_plate_sf(md):
+    """Ön kapak ve enjektör plakasının YAYIMLANAN emniyet katsayıları.
+
+    Döner: ``[(parça, SF alanı, SF, çizilen et, SF'nin ait olduğu et, et
+    alanı), ...]`` (mm); SF yayımlanmıyorsa kayıt yoktur.
+
+    Kapak: CAD düz kapağı ``flat_head_thickness`` ile çizer, analiz tip
+    başına SF'yi ``head_thickness_used_mm``de yayımlar. Düz dairesel plakada
+    eğilme gerilmesi etin karesiyle ters orantılıdır (yapısal modülün kendi
+    bağıntısı, Roark Tablo 11.2), bu yüzden SF çizilen ete ``(t/t0)^2`` ile
+    taşınır.
+    """
+    kayitlar = []
+    blok = _nested(md, 'structural_analysis.end_cap_analysis')
+    blok = blok if isinstance(blok, dict) else {}
+    alan = 'structural_analysis.end_cap_analysis.'
+    cizilen = _strict_number(blok.get('flat_head_thickness'))
+    t0 = _strict_number(blok.get('head_thickness_used_mm'))
+    duz = _nested(blok, 'head_safety_factor_by_type.flat')
+    if cizilen and t0 and duz is not None:
+        sf = _strict_number(duz)
+        kayitlar.append((
+            'forward_closure', alan + 'head_safety_factor_by_type.flat',
+            duz if sf is None else sf * (cizilen / t0) ** 2,
+            cizilen, cizilen, alan + 'flat_head_thickness'))
+    plaka = _injector_plate_design(md)
+    if plaka['thickness_m'] is not None:
+        cizilen = plaka['thickness_m'] * 1000.0
+        for yol in ('injector_results.plate_structural',
+                    'injector.plate_structural',
+                    'injector_plate_structural'):
+            blok = _nested(md, yol)
+            if not isinstance(blok, dict) or \
+                    blok.get('safety_factor') is None:
+                continue
+            kayitlar.append((
+                'injector_plate', yol + '.safety_factor',
+                blok['safety_factor'], cizilen,
+                _strict_number(blok.get('plate_thickness_mm')),
+                yol + '.plate_thickness_mm'))
+            break
+    return kayitlar
+
+
+#: Plan parça kimliği -> kapının parça adı.
+_GATE_PART_OF_ID = {
+    'S01': 'chamber', 'H01': 'chamber', 'L05': 'chamber', 'L07': 'chamber',
+    'S02': 'forward_closure', 'H02': 'forward_closure',
+    'L16': 'forward_closure', 'H03': 'injector_plate',
+    'L01': 'injector_plate', 'S09': 'nozzle', 'H10': 'nozzle',
+    'L10': 'nozzle'}
+
+
+def pressure_parts_without_sf(plan, motor_data):
+    """Plandaki basınç sınırı parçalarından SF'si YAYIMLANMAYANLARIN adları.
+
+    Kamara cidarında SF eksikse kapı zaten reddeder; burada yalnız kapının
+    hükmedemediği parçalar vardır. Kapının tanımadığı bir basınç parçası da
+    (yeni plan türü) bu listeye düşer: hiçbiri sessiz geçmez."""
+    from hrma.export.motor_geometry import normalise_export_geometry
+    md, _rapor = normalise_export_geometry(
+        motor_data if isinstance(motor_data, dict) else {})
+    olculen = {'chamber'} | {k[0] for k in _closure_and_plate_sf(md)}
+    if _nozzle_wall_design(md)['safety_factor_raw'] is not None or _nested(
+            md, 'structural_analysis.nozzle_analysis.safety_factor') \
+            is not None:
+        olculen.add('nozzle')
+    return [p['name'] for p in plan['parts']
+            if p['class'] == 'pressure_boundary'
+            and _GATE_PART_OF_ID.get(p['id'].split('-')[0]) not in olculen]
 
 
 def tank_manufacturing_safety_refusals(tank_data):
@@ -5030,7 +5105,8 @@ class MotorCADDesigner:
                         'measured envelope read them); export_stl_files '
                         'rotates the copy it writes to +' + EXPORT_AXIS),
                 },
-                'assembly_meshes': assembly_meshes,
+                'assembly_meshes': AssemblyMeshes(assembly_meshes,
+                                                  motor_data=_ham_girdi),
                 'plotly_visualization': plotly_data,
                 'technical_drawings': technical_drawings,
                 'material_specifications': material_specs,
@@ -6926,37 +7002,25 @@ class MotorCADDesigner:
     STL_UNITS_PER_METRE = 1000.0
 
     def export_stl_files(self, assembly_meshes: List, output_dir: str = None):
-        """Export STL files for 3D printing/machining.
+        """STL dosyaları: STEP ile AYNI katılardan (CV-8).
 
-        BİRİM SÖZLEŞMESİ (A1): dosyalar MİLİMETRE yazılır — STEP ile aynı.
-        Mesh'ler metre kurulduğu için dışa aktarımda ``STL_UNITS_PER_METRE``
-        ile ölçeklenmiş bir KOPYA yazılır; çağıranın mesh nesneleri (Plotly
-        görselleştirmesi ve kütle dökümü aynı nesneleri kullanır) DEĞİŞMEZ.
+        ``assembly_meshes``: ``generate_3d_motor_assembly``ın listesi
+        (``AssemblyMeshes``); motor gövdesini de taşır. Dosyalar ekran
+        ağından değil CAD planının katılarından üçgenlenir: bileşen başına
+        bir dosya ve bütün parçaların OCC birleşiminden kapalı
+        ``motor_assembly.stl``. Kapalı bir gövde çıkmıyorsa o dosya YAZILMAZ
+        ve nedeni ``AssemblyMeshes.stl_report``ta durur (README oradan
+        okur). Birim milimetre, eksen +X (STEP ile aynı).
 
-        YOL SÖZLEŞMESİ (A10): dönen liste MUTLAK dosya yollarıdır ve gerçekten
-        yazılan dosyaları gösterir; ilk eleman varsa birleşik
-        ``motor_assembly.stl``tir. Çağıran bu yolları kullanmalıdır — sabit
-        bir dizinden (``cwd/cad_exports``) okumak yanlış/eski dosya sunar.
+        OCC (build123d) bu makinede yoksa ya da liste motor gövdesini
+        taşımıyorsa parça dosyaları ekran ağından yazılır; o yolda birleşik
+        dosya yoktur, çünkü değen ağları yan yana koymak kapalı gövde vermez
+        (ölçüldü: 32 kenar ikiden fazla yüze komşuydu).
 
-        v2.6.26 — İSTEKLER ARASI KİRLENME KAPATILDI.
-
-        Varsayılan çıktı dizini ``./cad_exports/`` idi ve dosya adları
-        sabitti (``motor_assembly.stl``, ``chamber.stl`` ...). Uç nokta
-        dosyayı diskten GERİ OKUDUĞU için iki eşzamanlı istek aynı yola
-        yazıyor ve biri diğerinin geometrisini indiriyordu. ÖLÇÜLDÜ: iki
-        farklı motorla (Ø120/L1000 ve Ø300/L2000) altı eşzamanlı denemenin
-        ikisinde A isteği HTTP 200 ile B'nin STL'ini aldı. Üretimde sunucu
-        8 iş parçacığıyla çalışıyor (``packaging/launcher.py``), yani bu
-        teorik bir yarış değil.
-
-        Artık her çağrı kendi geçici dizinine yazar. Çağıran dosyayı
-        okuduktan sonra dizini silmelidir (``shutil.rmtree``); silmezse
-        işletim sistemi geçici dizin temizliğinde alır.
-
-        ``output_dir`` açıkça verilirse (ör. kullanıcının seçtiği bir klasöre
-        toplu dışa aktarım) o kullanılır — davranış değişmez.
+        Dönen liste MUTLAK yollardır; ilk eleman varsa birleşik dosyadır.
+        Her çağrı kendi geçici dizinini alır; çağıran dosyayı okuduktan sonra
+        dizini siler (``export_workspace.cleanup_paths``).
         """
-
         import os
         from hrma.export.export_workspace import (
             atomic_produce, new_workspace, purge_stale_workspaces)
@@ -6967,1187 +7031,57 @@ class MotorCADDesigner:
             os.makedirs(output_dir, exist_ok=True)
         output_dir = os.path.abspath(output_dir)
 
-        exported_files = []
-        valid_meshes = []
+        govde = getattr(assembly_meshes, 'motor_data', None)
+        rapor = getattr(assembly_meshes, 'stl_report', None)
+        neden = 'the mesh list carries no motor result'
+        if govde is not None:
+            from hrma.export import step_export
+            if step_export.BUILD123D_AVAILABLE:
+                paket = step_export.build_export_bundle(govde)
+                yollar, olculen = step_export.export_bundle_stl(paket,
+                                                                output_dir)
+                rapor.update(olculen)
+                assembly_meshes.bundle = paket
+                return yollar
+            neden = 'the CAD kernel (build123d) is not installed'
 
         from hrma.export.motor_geometry import EXPORT_AXIS, MESH_BUILD_AXIS
-
-        #: Bellek içi +Z mesh'ini paketin +X sözleşmesine çeviren 4x4 dönme
-        #: (+Y ekseni etrafında +90 derece): (x, y, z) -> (z, y, -x).
-        #: ÖH V3 CAD A2: tank STL'si de aynı matrisi okur (tek kaynak).
-        _EKSEN_DONMESI = export_axis_rotation()
-
-        def _mm(mesh):
-            """Mesh'in MİLİMETRE ölçekli, +X eksenine çevrilmiş KOPYASI.
-
-            BİRİM (A1): mesh'ler metre kurulur, dosya milimetre yazılır.
-
-            EKSEN (ÖH D26 / defter P15B4-01): mesh'ler +Z ekseninde kurulur,
-            aynı paketteki STEP katıları +X ekseninde döner. ÖLÇÜLDÜ (taban
-            7751531, ``raw/OH/D26/ihracat/a1/once.json`` -> ``P15B4-01``):
-            üç motor tipinin BEŞ parçasında STEP ve STL zarfları birebir aynı
-            sayıları TERS SIRADA taşıyordu (hibrit chamber STEP
-            346,837/227,815/227,815 <-> STL 227,815/227,815/346,837); yani
-            iki dosya 90° dönüktü ve paketin hiçbir künyesinde eksen adı
-            geçmiyordu. Dosyaya yazılan kopya artık paketin TEK sözleşmesine
-            (``motor_geometry.EXPORT_AXIS`` = +X) çevrilir.
-
-            Kopya şart: aynı nesneler Plotly görselleştirmesinde, kütle
-            dökümünde ve ``_measured_envelope_length_mm`` zarf ölçümünde
-            kullanılıyor (o ölçüm kendi sözüyle "assembly axis is z"); yerinde
-            ölçekleyip döndürmek onları da bozardı.
-            """
-            scaled = mesh.copy()
-            scaled.apply_scale(self.STL_UNITS_PER_METRE)
-            if EXPORT_AXIS != MESH_BUILD_AXIS:
-                scaled.apply_transform(_EKSEN_DONMESI)
-            return scaled
-
-        try:
-            # First export individual components
-            for name, mesh in assembly_meshes:
-                if mesh is not None and hasattr(mesh, 'export'):
-                    filename = os.path.join(
-                        output_dir, f"{name.lower().replace(' ', '_')}.stl")
-                    try:
-                        mesh_mm = _mm(mesh)
-                        # Atomik yazma (D1): yarım STL indirilmesin.
-                        atomic_produce(filename, mesh_mm.export)
-                        exported_files.append(filename)
-                        valid_meshes.append(mesh_mm)
-                        print(f"Successfully exported: {filename}")
-                    except Exception as e:
-                        # OPUS DENETİM DÜZELTMESİ: eski kod hata durumunda
-                        # SESSİZCE tek-üçgenlik sahte STL yazıyordu — bozuk
-                        # çıktı geçerli exportmuş gibi pakete giriyordu.
-                        # Artık hata yükseltilir; endpoint kullanıcıya raporlar.
-                        raise RuntimeError(
-                            f"{name} STL export başarısız: {e}") from e
-                else:
-                    print(f"Warning: Invalid mesh for {name}")
-
-            # Create combined motor assembly STL
-            if valid_meshes:
-                try:
-                    import trimesh.util
-                    # valid_meshes ZATEN mm ölçekli kopyalardır (bkz. _mm)
-                    combined_mesh = trimesh.util.concatenate(valid_meshes)
-                    assembly_filename = os.path.join(output_dir,
-                                                     'motor_assembly.stl')
-                    atomic_produce(assembly_filename, combined_mesh.export)
-                    exported_files.append(assembly_filename)
-                    print(f"Successfully exported combined assembly: {assembly_filename}")
-                except Exception as e:
-                    # Birleşik assembly üretilemezse sahte STL YAZILMAZ —
-                    # bileşen dosyaları geçerliyse onlarla devam edilir,
-                    # hiçbiri yoksa hata yükseltilir (aşağıda).
-                    print(f"Error creating combined assembly: {str(e)}")
-
-        except RuntimeError:
-            raise
-        except Exception as e:
-            # OPUS DENETİM DÜZELTMESİ: eski catch-all, tek-üçgenlik sahte
-            # STL yazıp başarı gibi dönüyordu. Bozuk çıktı üretmek yasak.
-            raise RuntimeError(f"STL export başarısız: {e}") from e
-
-        if not exported_files:
-            raise RuntimeError("STL export başarısız: geçerli mesh üretilemedi")
-
-        # Ensure motor_assembly.stl is first in the list if it exists
-        motor_assembly_files = [f for f in exported_files if 'motor_assembly' in f.lower()]
-        other_files = [f for f in exported_files if 'motor_assembly' not in f.lower()]
-
-        if motor_assembly_files:
-            exported_files = motor_assembly_files + other_files
-
-        return exported_files
-
-# =============================================================================
-# DetailedCADGenerator - Engineering Cross-Section Views (Plotly)
-# Originally from detailed_cad_generator.py
-# =============================================================================
-
-def _cross_section_basis(motor_data):
-    """Sıvı kesit görünümünün TEK doğruluk kaynağı (ÖH Z5S / P09-A).
-
-    Kesitte çizilen üç tekrarlı büyüklük (kamara cidarı, soğutma kanalı sayısı,
-    enjektör deliği sayısı) eskiden ÜÇ AYRI SABİTTEN geliyordu — sırasıyla
-    ``0.008`` m, ``24`` ve ``motor_data['injector_holes']`` (arayüz sabiti,
-    varsayılan 24). Ölçüldü (27 Ağustos 2026, sıvı kesit koşumu): çözücü 5 mm
-    cidar / 80 kanal / 41 eleman raporlarken kesit 8 mm cidar / 24 kanal /
-    24 delik çizdi; çözücü hiçbir şey üretmediği koşumda bileşen tablosu üç
-    alana da "NOT AVAILABLE" derken kesit yine AYNI üç sabiti çizdi.
-
-    Artık üçü de bu tek sözlükten okunur ve sözlük çıktıya da yayımlanır
-    (``generate_liquid_motor_cad()['cross_section_basis']``), böylece
-    ÇİZİLEN ile YAYIMLANAN sayı ayrışamaz.
-
-    Anahtarlar:
-        chamber_wall_thickness_m / _mm -> çizilecek cidar (None = çizilmez)
-        chamber_wall_source            -> cidarın künyesi
-        cooling_channels_solver        -> çözücünün kanal sayısı (None olabilir)
-        cooling_channels_drawn         -> çizilen kanal sayısı (kırpılmış olabilir)
-        cooling_channels_source        -> künye
-        injector_holes_solver / _drawn / _source -> aynı desen
-        injector_pattern / _source     -> hangi delik deseni çizildi ve neden
-    """
-    md = motor_data or {}
-
-    wall_design = _chamber_wall_design(md)
-    wall_m = wall_design['thickness_m']
-    wall_src = (wall_design['source'] if wall_m is not None
-                else 'not available: this analysis run publishes no chamber '
-                     'wall thickness, so no wall is drawn')
-
-    channels = _solver_cooling_channel_count(md)
-    if channels is None:
-        channels_drawn = 0
-        channels_src = ('not available: this analysis run publishes no cooling '
-                        'channel count (cooling_system.cooling_channels), so '
-                        'no channels are drawn')
-    elif channels > CROSS_SECTION_MAX_CHANNELS:
-        channels_drawn = CROSS_SECTION_MAX_CHANNELS
-        channels_src = (f'solver cooling_system: {channels} channels; only '
-                        f'{CROSS_SECTION_MAX_CHANNELS} are DRAWN (render limit)')
-    else:
-        channels_drawn = channels
-        channels_src = f'solver cooling_system: {channels} channels'
-
-    holes = _solver_injector_element_count(md)
-    if holes is None:
-        holes_drawn = 0
-        holes_src = ('not available: this analysis run publishes no injector '
-                     'element count (injector_design.number_of_elements / '
-                     'number_of_orifices). The interface constant '
-                     '"injector_holes" is NOT a design result and is not read')
-    elif holes > CROSS_SECTION_MAX_INJECTOR_HOLES:
-        holes_drawn = CROSS_SECTION_MAX_INJECTOR_HOLES
-        holes_src = (f'solver injector_design: {holes} elements; only '
-                     f'{CROSS_SECTION_MAX_INJECTOR_HOLES} are DRAWN '
-                     '(render limit)')
-    else:
-        holes_drawn = holes
-        holes_src = f'solver injector_design: {holes} elements'
-
-    inj_design = md.get('injector_design') or {}
-    pattern = inj_design.get('injector_type') or md.get('injector_type')
-    if isinstance(pattern, str) and pattern.strip():
-        pattern = pattern.strip()
-        pattern_src = ('solver injector_design.injector_type'
-                       if inj_design.get('injector_type')
-                       else 'request injector_type')
-    else:
-        pattern = 'unlike_impinging'
-        pattern_src = ('ASSUMED unlike-impinging pattern: this analysis run '
-                       'names no injector type, so the hole layout is a '
-                       'drawing assumption and not a design result')
-
-    return {
-        'chamber_wall_thickness_m': wall_m,
-        'chamber_wall_thickness_mm': (wall_m * 1000.0) if wall_m is not None
-                                     else None,
-        'chamber_wall_source': wall_src,
-        'cooling_channels_solver': channels,
-        'cooling_channels_drawn': channels_drawn,
-        'cooling_channels_source': channels_src,
-        'injector_holes_solver': holes,
-        'injector_holes_drawn': holes_drawn,
-        'injector_holes_source': holes_src,
-        'injector_pattern': pattern,
-        'injector_pattern_source': pattern_src,
-    }
-
-
-class DetailedCADGenerator:
-    """Generate detailed engineering CAD visualizations for rocket motors.
-
-    ÖH D37 A1a sahne-sahte-veri (CM-S2) — SABİT PARÇA ÇİZİLMEZ.
-    Kusur: sıvı "Engineering CAD View" dış görünüşü hiçbir yanıt alanında
-    olmayan ölçülerle beş parça grubu çiziyordu — 50 mm enjektör kafası
-    (Ø+20 mm), Ø+40 mm × 0,8·L soğutma ceketi, 15/12 mm besleme hatları
-    (0,3·L / 0,7·L), Ø+40 mm × 20 mm iki flanş + 16 cıvata ve iki basınç
-    sensörü; dış lüle konturu %30/%70 görüntü kesriyle bölünüyor, kesitte
-    kanallar 3 mm sabit derinlikte (kamara deliğinin İÇİNDE) çiziliyordu.
-    Kullanıcı bunları tasarımının parçası sanıyordu (CLAUDE.md 2026-07-29
-    yasağı; CAD hakem #4). Artık yalnız yanıt alanından gelen ölçüler çizilir
-    (kamara Ø/L, cidar, lüle uç noktaları + çözücü konturunun boğaz konumu,
-    kanal/delik SAYISI) ve çizilmeyen parçalar figürde ADIYLA beyan edilir
-    (:attr:`LIQUID_NOT_DRAWN_PARTS`). Parçaların montaj planıyla geri
-    dolması A6a cm-3'ün işidir; ölçü uydurularak geri eklenmez.
-    """
-
-    #: Sıvı detaylı CAD'de çizilmeyen sabit parça grupları (anahtar, etiket).
-    #: Tek tanım: figür beyanı, yanıttaki ``not_drawn_parts`` ve bekçi
-    #: (``tests/test_d37_sahte_veri_a1.py``) buradan okur.
-    LIQUID_NOT_DRAWN_PARTS = (
-        ('injector_head', 'injector head'),
-        ('cooling_jacket', 'cooling jacket'),
-        ('feed_lines', 'feed lines'),
-        ('flanges_bolts', 'flanges/bolts'),
-        ('sensors', 'sensors'),
-    )
-    LIQUID_NOT_DRAWN_REASON = 'no dimension is published for them'
-
-    #: Katı taslak üretici hiçbir şey çizmez; beyan aynı biçimde.
-    SOLID_NOT_DRAWN_PARTS = (
-        ('grain_pattern', 'grain pattern'),
-        ('inhibitor', 'inhibitor'),
-        ('case_details', 'case details'),
-    )
-    SOLID_NOT_DRAWN_REASON = ('the detailed solid-motor generator is not '
-                              'modelled')
-
-    #: Beyan notunun figürdeki adı (bekçi bu adla bulur).
-    NOT_DRAWN_ANNOTATION_NAME = 'not_drawn_declaration'
-
-    @staticmethod
-    def _not_drawn_block(parts, reason):
-        """Çizilmeyen parça beyanı: yanıt sözlüğü + figür notu metni."""
-        labels = [label for _key, label in parts]
-        return {
-            'parts': [key for key, _label in parts],
-            'labels': labels,
-            'reason': reason,
-            'declaration': ('Parts not drawn: ' + ', '.join(labels)
-                            + ' (' + reason + ')'),
-        }
-
-    def _add_not_drawn_declaration(self, fig, block):
-        """Beyanı figüre not (annotation) olarak ekler — iz DEĞİL: iz sayısı
-        ölçümü (``trace_count``; katı taslakta 0 → uç 501) değişmez."""
-        fig.add_annotation(
-            name=self.NOT_DRAWN_ANNOTATION_NAME,
-            text=block['declaration'],
-            xref='paper', yref='paper', x=0.5, y=0.0,
-            xanchor='center', yanchor='top', yshift=-8,
-            showarrow=False,
-            font=dict(size=12, color='#8a93a0'),
-        )
-        fig.update_layout(margin=dict(b=60),
-                          meta={'not_drawn_parts': block})
-
-    def __init__(self):
-        self.colors = {
-            'chamber': '#2E4057',      # Dark blue-gray
-            'nozzle': '#048A81',       # Teal
-            'injector': '#C73E1D',     # Red
-            'cooling': '#0077B6',      # Blue
-            'fuel_feed': '#F77F00',    # Orange
-            'ox_feed': '#FCBF49',      # Yellow
-            'insulation': '#F8F9FA',   # Light gray
-            'structure': '#495057',    # Gray
-            'bolts': '#212529',        # Dark gray
-            'seals': '#28A745',        # Green
-            'sensors': '#6F42C1'       # Purple
-        }
-
-    def generate_liquid_motor_cad(self, motor_data: Dict) -> Dict:
-        """Generate detailed liquid motor CAD with cross-section"""
-
-        # Extract dimensions (mm girdisi -> m)
-        # ÖH D22 / OH-D19-03: BOŞ gövde Ø100 x 200 mm'lik uydurma bir motor
-        # çiziyordu (ölçüldü: dimensions = {100, 200, 50, 80, 150}); ölçü
-        # yayımlanmamışsa adıyla reddedilir.
-        chamber_diameter = _drawable_length_m(
-            motor_data, 'chamber_diameter', 'chamber diameter', scale=1e-3)
-        chamber_length = _drawable_length_m(
-            motor_data, 'chamber_length', 'chamber length', scale=1e-3)
-        throat_diameter = _drawable_length_m(
-            motor_data, 'throat_diameter', 'throat diameter', scale=1e-3)
-        exit_diameter = _drawable_length_m(
-            motor_data, 'exit_diameter', 'nozzle exit diameter', scale=1e-3)
-        nozzle_length = _drawable_length_m(
-            motor_data, 'nozzle_length', 'nozzle length', scale=1e-3)
-
-        # Create dual view: External + Cross-section
-        fig = make_subplots(
-            rows=1, cols=2,
-            subplot_titles=('External View', 'Cross-Section View'),
-            specs=[[{'type': 'scatter3d'}, {'type': 'scatter3d'}]],
-            horizontal_spacing=0.05
-        )
-
-        # Generate external view components
-        external_traces = self._create_external_components(
-            chamber_diameter, chamber_length, throat_diameter,
-            exit_diameter, nozzle_length, motor_data
-        )
-
-        # Generate cross-section components
-        # ÖH Z5S (P09-A): kesitteki cidar / kanal / delik sayıları TEK
-        # çözümleyiciden gelir ve aynı sözlük çıktıya da yayımlanır.
-        cross_section = _cross_section_basis(motor_data)
-        cross_section_traces = self._create_cross_section_components(
-            chamber_diameter, chamber_length, throat_diameter,
-            exit_diameter, nozzle_length, motor_data, basis=cross_section
-        )
-
-        # Add external view traces
-        for trace in external_traces:
-            fig.add_trace(trace, row=1, col=1)
-
-        # Add cross-section traces
-        for trace in cross_section_traces:
-            fig.add_trace(trace, row=1, col=2)
-
-        # Update layout
-        fig.update_layout(
-            title={
-                'text': f'Engineering CAD: {motor_data.get("motor_name", "Liquid Motor")}',
-                'x': 0.5,
-                'font': {'size': 16}
-            },
-            scene=dict(
-                xaxis_title='Length (m)',
-                yaxis_title='Width (m)',
-                zaxis_title='Height (m)',
-                camera=dict(eye=dict(x=1.5, y=1.5, z=1.2)),
-                aspectmode='cube'
-            ),
-            scene2=dict(
-                xaxis_title='Length (m)',
-                yaxis_title='Radius (m)',
-                zaxis_title='Height (m)',
-                camera=dict(eye=dict(x=0.1, y=1.8, z=1.2)),
-                aspectmode='cube'
-            ),
-            showlegend=True,
-            width=1400,
-            height=700
-        )
-
-        # ÖH D37 A1a (CM-S2): çizilmeyen sabit parçalar figürde ADIYLA.
-        not_drawn = self._not_drawn_block(self.LIQUID_NOT_DRAWN_PARTS,
-                                          self.LIQUID_NOT_DRAWN_REASON)
-        self._add_not_drawn_declaration(fig, not_drawn)
-
-        return {
-            'plot_json': fig.to_json(),
-            'not_drawn_parts': not_drawn,
-            'component_details': self._get_component_details(motor_data),
-            # Kesitte GERÇEKTEN çizilen sayılar ve künyeleri — bileşen
-            # tablosuyla çelişemez, ikisi de aynı çözümleyiciden okur.
-            'cross_section_basis': cross_section,
-            'dimensions': {
-                'chamber_diameter': chamber_diameter * 1000,
-                'chamber_length': chamber_length * 1000,
-                'throat_diameter': throat_diameter * 1000,
-                'exit_diameter': exit_diameter * 1000,
-                'nozzle_length': nozzle_length * 1000
-            }
-        }
-
-    def _create_external_components(self, chamber_dia, chamber_len, throat_dia,
-                                  exit_dia, nozzle_len, motor_data) -> List:
-        """Create external view components"""
-        traces = []
-
-        # Main chamber body
-        # ÖH D15 (defter P9B1-09): ``_create_cylinder_mesh`` silindiri
-        # ``center[0]`` ETRAFINDA ortalar; kamara ``center=(0,0,0)`` ile
-        # çağrıldığı için gövde x in [-L/2, +L/2] oluyordu. Komşu parçaların
-        # hepsi (soğutma ceketi ``L/2``, flanş ve lüle ``L``, kesit ``[0, L]``)
-        # ``[0, L]`` yerleşimini varsayar. Ölçüldü (31 Ağustos 2026):
-        # gövde -150,00 ... +150,00 mm iken lüle 300,00 mm'de başlıyordu —
-        # aradaki 150 mm (yarım kamara boyu) boş görünüyordu ve gövdenin arka
-        # yarısı soğutma ceketinin tamamen dışında kalıyordu.
-        chamber_mesh = self._create_cylinder_mesh(
-            center=(chamber_len / 2.0, 0, 0),
-            radius=chamber_dia/2,
-            height=chamber_len,
-            color=self.colors['chamber'],
-            name='Chamber Body'
-        )
-        traces.append(chamber_mesh)
-
-        # Nozzle — uç noktalar yanıttan, boğaz konumu çözücü konturundan
-        # (kesitteki ``Nozzle Profile`` ile AYNI kaynak; bkz.
-        # :meth:`_create_nozzle_mesh`).
-        nozzle_mesh = self._create_nozzle_mesh(
-            start_pos=(chamber_len, 0, 0),
-            throat_radius=throat_dia/2,
-            exit_radius=exit_dia/2,
-            length=nozzle_len,
-            color=self.colors['nozzle'],
-            name='Nozzle',
-            motor_data=motor_data,
-            chamber_radius=chamber_dia/2
-        )
-        traces.append(nozzle_mesh)
-
-        # ÖH D37 A1a (CM-S2): enjektör kafası (0,05 m, Ø+0,02 m), soğutma
-        # ceketi (Ø+0,04 m × 0,8·L), besleme hatları (0,015 / 0,012 m boru,
-        # 0,3·L / 0,7·L), iki bağlantı flanşı (Ø+0,04 m × 0,02 m, 8'er
-        # cıvata) ve iki basınç sensörü BURADA ÇİZİLİYORDU — hiçbirinin
-        # ölçüsü bir yanıt alanında yok. Artık çizilmez; figür notu
-        # (``LIQUID_NOT_DRAWN_PARTS``) bunu adıyla söyler. Yardımcıları
-        # (``_create_feed_line``, ``_create_mounting_flanges``,
-        # ``_create_flange``, ``_create_sensors``) başka okuyucusu
-        # olmadığı için silindi (git grep, 24 Eyl 2026).
-
-        return traces
-
-    def _create_cross_section_components(self, chamber_dia, chamber_len, throat_dia,
-                                       exit_dia, nozzle_len, motor_data,
-                                       basis=None) -> List:
-        """Create cross-section view showing internal components.
-
-        ``basis`` :meth:`_cross_section_basis` çıktısıdır. Kesitteki her
-        tekrarlı öğe (cidar, kanal, delik) O sözlükten çizilir; böylece
-        ÇİZİLEN ile YAYIMLANAN sayı tanım gereği aynı olur
-        (ÖH Z5S / defter P9B1-19, P9B1-20, P9B1-21).
-        """
-        traces = []
-        if basis is None:
-            basis = _cross_section_basis(motor_data)
-
-        # Chamber wall cross-section
-        # ÖH Z5S (defter P9B1-19): cidar sabit 8 mm çiziliyordu. Ölçüldü
-        # (27 Ağustos 2026): kullanıcı 5 mm girip yapısal analiz de 5 mm
-        # derken kesit 8 mm çiziyordu. Kalınlık artık cidar çözümleyicisinden
-        # gelir; çözülemezse cidar ÇİZİLMEZ (yalnız delik profili çizilir).
-        chamber_profile = self._create_chamber_cross_section(
-            chamber_dia, chamber_len,
-            basis['chamber_wall_thickness_m'],
-            wall_source=basis['chamber_wall_source']
-        )
-        traces.append(chamber_profile)
-
-        # Injector internal structure
-        injector_internal = self._create_injector_cross_section(
-            chamber_dia, motor_data, basis=basis
-        )
-        traces.extend(injector_internal)
-
-        # Cooling channels
-        cooling_channels = self._create_cooling_channels_cross_section(
-            chamber_dia, chamber_len, basis=basis, motor_data=motor_data
-        )
-        traces.extend(cooling_channels)
-
-        # Nozzle internal profile
-        # ÖH D19 (P9B1-08): konverjan KAMARA yarıçapından başlar; çap
-        # buradan geçirilmezse profil boğazdan başlamak zorunda kalır.
-        nozzle_profile = self._create_nozzle_cross_section(
-            chamber_len, throat_dia, exit_dia, nozzle_len,
-            chamber_dia=chamber_dia, motor_data=motor_data
-        )
-        traces.append(nozzle_profile)
-
-        # Combustion chamber internal
-        combustion_chamber = self._create_combustion_chamber_cross_section(
-            chamber_dia, chamber_len
-        )
-        traces.append(combustion_chamber)
-
-        # Flow visualization arrows
-        flow_arrows = self._create_flow_arrows_cross_section(
-            chamber_dia, chamber_len, nozzle_len
-        )
-        traces.extend(flow_arrows)
-
-        return traces
-
-    def _create_cylinder_mesh(self, center, radius, height, color, name, opacity=0.8):
-        """Create a detailed cylinder mesh"""
-        n_theta = 32
-        n_z = 2
-
-        theta = np.linspace(0, 2*np.pi, n_theta)
-        z = np.linspace(-height/2, height/2, n_z)
-
-        # Create mesh points
-        x_cyl = []
-        y_cyl = []
-        z_cyl = []
-
-        for zi in z:
-            for th in theta:
-                x_cyl.append(center[0] + zi)
-                y_cyl.append(center[1] + radius * np.cos(th))
-                z_cyl.append(center[2] + radius * np.sin(th))
-
-        # Create faces
-        i, j, k = [], [], []
-        for iz in range(n_z - 1):
-            for ith in range(n_theta - 1):
-                # Current quad indices
-                p1 = iz * n_theta + ith
-                p2 = iz * n_theta + (ith + 1)
-                p3 = (iz + 1) * n_theta + ith
-                p4 = (iz + 1) * n_theta + (ith + 1)
-
-                # Two triangles per quad
-                i.extend([p1, p2, p1])
-                j.extend([p2, p4, p3])
-                k.extend([p3, p3, p4])
-
-        return go.Mesh3d(
-            x=x_cyl, y=y_cyl, z=z_cyl,
-            i=i, j=j, k=k,
-            color=color,
-            opacity=opacity,
-            name=name,
-            showlegend=True
-        )
-
-    def _create_nozzle_mesh(self, start_pos, throat_radius, exit_radius,
-                            length, color, name, motor_data=None,
-                            chamber_radius=None):
-        """Konverjan-diverjan lüle profili — UÇ NOKTALARI ÇÖZÜCÜDEN.
-
-        ÖH D15 (defter P9B1-07). Kusur: fonksiyon kendisine verilen
-        ``exit_radius`` argümanını HİÇ kullanmıyordu. Diverjanı
-        ``r = r_bogaz + x*tan(div_angle)`` ile çiziyor, ``div_angle`` ise motor
-        sonucunda BULUNMAYAN ``divergent_angle`` anahtarından okunduğu için
-        sabit 12,0 dereceye düşüyordu. Ölçüldü (31 Ağustos 2026,
-        ``/api/detailed-cad/liquid``, liquid.html'in gönderdiği gövdeyle):
-        aynı yanıtın ``dimensions.exit_diameter`` alanı **217,559 mm** derken
-        çizilen lülenin gerçek çıkış çapı **116,955 mm** idi (1,86 kat küçük);
-        denetim 25,0 + 157,5 x tan(12 derece) = 58,48 mm ölçülenle birebir.
-        Aynı kusurun 2B kesitteki ikizi ``_add_cross_section_view``te
-        düzeltilmişti, ``DetailedCADGenerator``daki bu ikiz atlanmıştı.
-
-        Artık profil UÇ NOKTALARDAN kurulur: konverjan kamara yarıçapından
-        boğaza, diverjan boğazdan ÇÖZÜCÜNÜN çıkış yarıçapına iner/çıkar.
-        Hiçbir açı uydurulmaz; açı çizilen konturun SONUCUDUR.
-
-        ÖH D37 A1a sahne-sahte-veri (CM-S2). Kalan görüntü sabiti: boğaz
-        lülenin HER motorda %30'una konuyordu (``conv_length = length * 0.3``,
-        ``div_length = length * 0.7``). Kesitteki ikizi (``Nozzle Profile``)
-        D25'te (OH-D24-09) çözücü konturuna bağlanmıştı; bu dış görünüş
-        atlanmıştı, yani aynı figürün iki görünüşü boğazı iki ayrı yerde
-        gösteriyordu. Bölünme artık AYNI kaynaktan
-        (:func:`_solver_convergent_fraction`, aynı girdilerle) okunur;
-        okunamazsa konverjan ÇİZİLMEZ ve profil boğazdan başlar (kesitin
-        kuralı). Künye izin ``meta`` alanında.
-        """
-        n_points = 50
-
-        # Konverjan girişi: kamara yarıçapı. Verilmediyse çözücü sonucundan.
-        r_in = _real_scalar(chamber_radius)
-        if r_in is None and motor_data:
-            bore = _real_scalar((motor_data or {}).get('chamber_diameter'))
-            r_in = (bore / 2000.0) if bore is not None else None
-        if r_in is None or r_in <= throat_radius:
-            # Kamara yarıçapı yoksa konverjan çizilmez (uydurma 15 derecelik
-            # koni yerine boğazdan başlanır) — diverjan yine gerçektir.
-            r_in = throat_radius
-
-        r_exit = _real_scalar(exit_radius)
-        if r_exit is None or r_exit <= 0:
-            r_exit = throat_radius
-
-        # Bölünme ÇÖZÜCÜ KONTURUNDAN — kesitle aynı çağrı, aynı girdiler
-        # (``_create_nozzle_cross_section`` çapları metre verir; burada
-        # yarıçaplar ikiyle çarpılır: ikiye bölüp çarpmak kayan noktada
-        # tamdır, iki görünüş bit-aynı girdiyle okur).
-        r_chamber = _real_scalar(chamber_radius)
-        conv_frac, conv_basis = _solver_convergent_fraction(
-            motor_data,
-            (2.0 * r_chamber) if r_chamber is not None else None,
-            2.0 * throat_radius, 2.0 * r_exit)
-        if conv_frac is None:
-            r_in = throat_radius     # boğazdan başla: bölünme bilinmiyor
-
-        # Nozzle profile: uç noktalar arasında doğrusal. Boğaz istasyonu
-        # örneklemeye AÇIKÇA girer: çözücünün boğazı lülenin %3'üne
-        # koyduğu gövdede (ölçüldü, D15 sıvı paneli: 0,0308) 50 eşit adım
-        # boğazın iki yanına düşüp çizilen en dar yeri boğazdan %3,4 geniş
-        # bırakıyordu; yayımlanan boğaz çizimde tam görünmeli.
-        progresses = np.linspace(0.0, 1.0, n_points)
-        if conv_frac is not None:
-            progresses = np.unique(np.append(progresses, conv_frac))
-        x_profile = [float(pr) * length for pr in progresses]
-
-        r_profile = []
-        for progress in progresses:
-            progress = float(progress)
-            if conv_frac is not None and progress < conv_frac:
-                r = r_in - (r_in - throat_radius) * (progress / conv_frac)
-            else:
-                div_progress = ((progress - conv_frac) / (1.0 - conv_frac)
-                                if conv_frac is not None else progress)
-                r = throat_radius + (r_exit - throat_radius) * div_progress
-            r_profile.append(r)
-
-        # Create revolution surface
-        theta = np.linspace(0, 2*np.pi, 32)
-        x_noz, y_noz, z_noz = [], [], []
-
-        for i, x in enumerate(x_profile):
-            for th in theta:
-                x_noz.append(start_pos[0] + x)
-                y_noz.append(start_pos[1] + r_profile[i] * np.cos(th))
-                z_noz.append(start_pos[2] + r_profile[i] * np.sin(th))
-
-        # ÖH D37 A1a sahne-sahte-veri (kural 13, görüntü kalitesi — veri
-        # DEĞİŞMEZ): lüle 2 px'lik nokta bulutu (``Scatter3d`` markers)
-        # olarak çiziliyordu; 32 meridyen boyunca dizilen noktalar dış
-        # görünüşte yüzey yerine "diken" demeti gibi okunuyordu (ölçüldü:
-        # once/sonra ``detailed_cad_liquid_*.png``). Aynı noktalar
-        # (x/y/z bit-aynı) kamara gövdesiyle aynı tipte bir yüzeye
-        # (``Mesh3d``) bağlanır: istasyon × meridyen ızgarasının her
-        # dörtgeni iki üçgen.
-        n_theta = len(theta)
-        tri_i, tri_j, tri_k = [], [], []
-        for ix in range(len(x_profile) - 1):
-            for ith in range(n_theta - 1):
-                p1 = ix * n_theta + ith
-                p2 = p1 + 1
-                p3 = p1 + n_theta
-                p4 = p3 + 1
-                tri_i.extend([p1, p2])
-                tri_j.extend([p2, p4])
-                tri_k.extend([p3, p3])
-
-        return go.Mesh3d(
-            x=x_noz, y=y_noz, z=z_noz,
-            i=tri_i, j=tri_j, k=tri_k,
-            color=color,
-            opacity=0.9,
-            name=name,
-            meta={'convergent_fraction': conv_frac,
-                  'convergent_fraction_basis': conv_basis},
-            showlegend=True
-        )
-
-    def _create_injector_cross_section(self, chamber_dia, motor_data,
-                                       basis=None):
-        """Create detailed injector cross-section.
-
-        ÖH Z5S (defter P9B1-21): delik sayısı ARAYÜZ SABİTİNDEN
-        (``injector_holes``, varsayılan 24) okunuyordu. Artık çözücünün
-        ``injector_design`` bloğundan gelir; çözücü eleman üretmediyse DELİK
-        ÇİZİLMEZ — 24 uydurma delik, tablonun "NOT AVAILABLE" dediği yerde
-        hesaplanmış bir desen gibi görünüyordu.
-        """
-        traces = []
-        if basis is None:
-            basis = _cross_section_basis(motor_data)
-
-        injector_type = basis['injector_pattern']
-        hole_count = basis['injector_holes_drawn']
-
-        # ÖH D20 / P9B1-26: çağıran da AYNI kapıyı okur — ``if hole_count:``
-        # 0,5 ve -3 gibi çizilemez sayıları DOĞRU sayıyordu.
-        hole_count = drawable_hole_count(hole_count)
-        if hole_count:
-            # Create injector holes pattern
-            if injector_type == 'unlike_impinging':
-                holes = self._create_impinging_injector_holes(chamber_dia,
-                                                              hole_count)
-            else:
-                holes = self._create_coaxial_injector_holes(chamber_dia,
-                                                            hole_count)
-            traces.extend(holes)
-
-        # Injector face — delik çizilmediyse bunu adı SÖYLER (efsanede
-        # görünen tek enjektör öğesi bu olur; sessiz kalırsa okuyucu
-        # "deliksiz plaka" sanır).
-        face_name = 'Injector Face'
-        if not hole_count:
-            face_name = (f'Injector Face (holes not drawn: '
-                         f'{basis["injector_holes_source"]})')
-        injector_face = go.Scatter3d(
-            x=[-0.02, -0.02, -0.02, -0.02],
-            y=[-chamber_dia/2, chamber_dia/2, chamber_dia/2, -chamber_dia/2],
-            z=[-chamber_dia/2, -chamber_dia/2, chamber_dia/2, chamber_dia/2],
-            mode='lines',
-            line=dict(color=self.colors['injector'], width=6),
-            name=face_name,
-            showlegend=True
-        )
-        traces.append(injector_face)
-
-        return traces
-
-    def _create_cooling_channels_cross_section(self, chamber_dia, chamber_len,
-                                               basis=None, motor_data=None):
-        """Create cooling channel cross-section.
-
-        ÖH Z5S (defter P9B1-20): kanal sayısı ``n_channels = 24`` sabitiydi.
-        Artık çözücüden gelir; çözücü kanal üretmediyse KANAL ÇİZİLMEZ.
-
-        ÖH D37 A1a sahne-sahte-veri (CM-S2): kanal çizgisi sabit 3 mm
-        "derinlikte" (``chamber_dia/2 - 0.003``) — yani kamara deliğinin
-        İÇİNDE, gazın tarafında — çiziliyordu. Kanalın cidardaki radyal
-        yeri sıcak cidar kalınlığını ister ve o yayımlanmıyor; bu yüzden
-        kanal yalnız SAYISI ve açısal dizilişiyle, yayımlanan tek yarıçapta
-        (kamara deliği, ``chamber_diameter / 2``) çizilir. Yayımlanan kanal
-        yüksekliği (``cooling_system.channel_height_mm``) varsa künyede
-        adıyla durur, konum uydurulmaz.
-        """
-        traces = []
-        if basis is None:
-            basis = _cross_section_basis(motor_data)
-
-        n_channels = basis['cooling_channels_drawn']
-        if not n_channels:
-            return traces
-
-        r_station = chamber_dia / 2
-        cooling = ((motor_data or {}).get('cooling_system')
-                   if isinstance(motor_data, dict) else None) or {}
-        height_mm = _real_scalar(cooling.get('channel_height_mm')
-                                 if isinstance(cooling, dict) else None)
-        if height_mm is not None and height_mm > 0:
-            seat = (f'channel height {height_mm:.2f} mm is published '
-                    f'(cooling_system.channel_height_mm) but its radial seat '
-                    f'is not (no hot-wall thickness is published)')
-        else:
-            height_mm = None
-            seat = 'no channel height is published, so no depth is drawn'
-
-        for i in range(n_channels):
-            angle = i * 2 * np.pi / n_channels
-
-            # Channel path
-            # ÖH D15 (defter P9B1-10): numpy dizisi Plotly'ye doğrudan
-            # verildiğinde ``plot_json`` base64 ``bdata`` yazar ve sayfaya
-            # gömülü plotly 1.58.5 bunu çözemez — kanalların TAMAMI
-            # çizilmiyordu. Ölçüldü (31 Ağustos 2026, ham sıvı sonucu):
-            # 86 izin 23'ü bdata idi (21 soğutma kanalı + 2 besleme hattı).
-            x_channel = np.linspace(0, chamber_len, 20).tolist()
-            y_channel = [float(r_station * np.cos(angle))] * 20
-            z_channel = [float(r_station * np.sin(angle))] * 20
-
-            channel = go.Scatter3d(
-                x=x_channel,
-                y=y_channel,
-                z=z_channel,
-                mode='lines',
-                line=dict(color=self.colors['cooling'], width=3),
-                # Efsane adı kısa kalır (künyenin tamamı ``meta``da).
-                name=(f'Cooling Channel ({basis["cooling_channels_source"]}; '
-                      'on the bore line, depth not drawn)' if i == 0
-                      else None),
-                meta={'radial_station_m': float(r_station),
-                      'radial_station_basis': ('chamber_diameter / 2 (the '
-                                               'only published radius)'),
-                      'channel_height_mm': height_mm,
-                      'channel_depth_basis': seat},
-                showlegend=True if i == 0 else False
-            )
-            traces.append(channel)
-
-        return traces
-
-    def _create_chamber_cross_section(self, chamber_dia, chamber_len,
-                                      wall_thickness, wall_source=None):
-        """Create chamber wall cross-section.
-
-        ÖH Z5S (defter P9B1-19): ``wall_thickness`` sabit 0.008 m geliyordu.
-        Artık cidar çözümleyicisinden gelir ve ``None`` olabilir — o hâlde
-        DIŞ profil çizilmez (uydurma bir dış hat imalatçıya yanlış boru
-        ısmarlatır), yalnız kamara deliği çizilir ve izin adı sebebi söyler.
-        """
-        wall_source = wall_source or 'not available'
-
-        # Inner wall (kamara deliği) — her hâlde çizilir
-        x_inner = [0, chamber_len, chamber_len, 0, 0]
-        y_inner = [chamber_dia/2, chamber_dia/2, -chamber_dia/2, -chamber_dia/2, chamber_dia/2]
-        z_inner = [0, 0, 0, 0, 0]
-
-        if wall_thickness is None:
-            return go.Scatter3d(
-                x=x_inner, y=y_inner, z=z_inner,
-                mode='lines',
-                line=dict(color=self.colors['chamber'], width=4),
-                name=(f'Chamber Bore (wall not drawn - {NOT_AVAILABLE_SPEC}; '
-                      f'thickness source: {wall_source})'),
-                showlegend=True
-            )
-
-        # Outer wall
-        x_outer = [0, chamber_len, chamber_len, 0, 0]
-        y_outer = [chamber_dia/2 + wall_thickness, chamber_dia/2 + wall_thickness,
-                  -chamber_dia/2 - wall_thickness, -chamber_dia/2 - wall_thickness,
-                  chamber_dia/2 + wall_thickness]
-        z_outer = [0, 0, 0, 0, 0]
-
-        return go.Scatter3d(
-            x=x_outer + x_inner,
-            y=y_outer + y_inner,
-            z=z_outer + z_inner,
-            mode='lines',
-            line=dict(color=self.colors['chamber'], width=4),
-            name=f'Chamber Wall ({wall_thickness * 1000.0:.2f} mm, {wall_source})',
-            showlegend=True
-        )
-
-    def _get_component_details(self, motor_data) -> Dict:
-        """Sıvı motor bileşen özeti — çözücü sonucundan.
-
-        Eski sürüm bu bloğu tamamen sabit dolduruyordu (24 kanal, 24 delik,
-        'Inconel 718' / 'C-C Composite' / 'Stainless Steel 316L', 'Regenerative')
-        ve kullanıcı bunu kendi tasarımının bileşen özeti sanıyordu; aynı
-        oturumda çözücü 80 kanal raporluyordu (2026-07-19 denetimi).
-
-        Beklenen sözleşme — istek gövdesinde motor sonucunun şu alanları
-        bulunmalıdır: injector_design (number_of_elements / number_of_orifices),
-        cooling_system (cooling_channels), cooling_type, chamber_material,
-        nozzle_material, injector_material. Alan yoksa SABİT DEĞER YAZILMAZ;
-        NOT_AVAILABLE_SPEC döner. (Not: yalnızca UI'nin sabit gönderdiği
-        'injector_holes' anahtarı bilerek okunmaz — o bir arayüz sabitidir,
-        tasarım sonucu değil.)
-        """
-        md = motor_data or {}
-        inj_design = md.get('injector_design') or {}
-
-        # ÖH Z5S (P09-A): tablo ile KESİT aynı çözümleyiciden okur — ikisi
-        # ayrı yazıldığında tablo "NOT AVAILABLE" derken kesit 24 delik /
-        # 24 kanal çiziyordu.
-        holes = _solver_injector_element_count(md)
-        channels = _solver_cooling_channel_count(md)
-        dp = _real_scalar(inj_design.get('injection_pressure_drop_fuel_bar')
-                          or inj_design.get('injection_pressure_drop_bar')
-                          or md.get('injector_dp'))
-        thrust = _real_scalar(md.get('thrust'))
-        isp = _real_scalar(md.get('isp'))
-        # P16B4-25: hazne basıncı ham ekolanmaz (aşağıdaki künyeye bak).
-        from hrma.export.pdf_generator import resolve_chamber_pressure_bar
-        _pc_bar, _pc_red = resolve_chamber_pressure_bar(
-            _real_scalar(md.get('chamber_pressure')))
-
-        return {
-            'injector': {
-                'type': (inj_design.get('injector_type') or md.get('injector_type')
-                         or NOT_AVAILABLE_SPEC),
-                'hole_count': int(round(holes)) if holes else NOT_AVAILABLE_SPEC,
-                'pressure_drop': f"{dp:.2f} bar" if dp else NOT_AVAILABLE_SPEC,
-                'source': 'solver injector_design' if holes else 'not available'
-            },
-            'cooling': {
-                'type': md.get('cooling_type') or NOT_AVAILABLE_SPEC,
-                'channel_count': int(round(channels)) if channels else NOT_AVAILABLE_SPEC,
-                'coolant': md.get('fuel_type') or NOT_AVAILABLE_SPEC,
-                'source': 'solver cooling_system' if channels else 'not available'
-            },
-            'materials': {
-                'chamber': (_chamber_material(md)[1] or md.get('chamber_material')
-                            or NOT_AVAILABLE_SPEC),
-                'nozzle': md.get('nozzle_material') or NOT_AVAILABLE_SPEC,
-                'injector': md.get('injector_material') or NOT_AVAILABLE_SPEC
-            },
-            'performance': {
-                'thrust': f"{thrust:.0f} N" if thrust else NOT_AVAILABLE_SPEC,
-                'isp': f"{isp:.1f} s" if isp else NOT_AVAILABLE_SPEC,
-                # ÖH D24 / defter P16B4-25 (kardeş saha, aynı kusur sınıfı):
-                # 'bar' etiketi burada da KAZANILIR. Ham eko deseni PDF
-                # üreticisinde ölçüldü (2000000.0 -> "2000000.0 bar"); kural
-                # tek kaynaktan gelir —
-                # ``pdf_generator.resolve_chamber_pressure_bar`` bandı
-                # ``validation.motor_validation.FORM_LIMITS``ten okur. Bant
-                # içindeki değerde çıktı BİT-AYNIDIR; bant dışında sayı
-                # yayımlanmaz ve reddin gerekçesi komşu alanda ADIYLA durur
-                # (sessiz düşürme yok).
-                'chamber_pressure': (f"{_pc_bar:.1f} bar" if _pc_bar
-                                     else NOT_AVAILABLE_SPEC),
-                **({'chamber_pressure_withheld_reason': _pc_red}
-                   if _pc_red else {}),
-            }
-        }
-
-    def generate_solid_motor_cad(self, motor_data: Dict) -> Dict:
-        """Katı motor detaylı CAD — BU ÜRETİCİ HENÜZ TASLAKTIR.
-
-        ÖH D19 (defter P9B1-22). Kusur: gövde yalnız ``make_subplots``
-        iskeletini kuruyor, iz ekleyen tek satır yok ("Will implement grain
-        patterns, inhibitor, case details" yorumu duruyordu) ve buna rağmen
-        çağırana sıradan bir üretim sözlüğü döndürüyordu. Ölçüldü
-        (``docs/scofield/raw/OH/D19/ihracat/a1/once.json``): üretilen figürün
-        iz sayısı **0**, dönen sözlükte hata alanı **yok**.
-
-        Tüketici ``/api/detailed-cad/solid`` bunu D16'da (P16B4-06) ÖLÇEREK
-        yakalamıştı (iz sayısı 0 -> 501 ``cad_not_modelled``); ama üretici
-        kendi durumunu SÖYLEMEDİĞİ için hüküm tüketicinin çıkarımına
-        kalıyordu. Artık üretici kendi ölçümünü okuyup durumunu ADIYLA
-        beyan eder; alan üretici gerçekten çizmeye başladığı gün
-        kendiliğinden ``None`` olur (sabit bir bayrak değildir, ölçümdür).
-        """
-
-        fig = make_subplots(
-            rows=1, cols=2,
-            subplot_titles=('External View', 'Grain Cross-Section'),
-            specs=[[{'type': 'scatter3d'}, {'type': 'scatter3d'}]],
-            horizontal_spacing=0.05
-        )
-
-        # TODO: grain desenleri, inhibitör ve kasa ayrıntıları henüz
-        # çizilmiyor. Buraya iz eklendiği anda aşağıdaki ölçüm kendiliğinden
-        # değişir ve beyan düşer.
-
-        # ÖH D37 A1a (CM-S2): sıvı eşiyle AYNI beyan biçimi. Not bir iz
-        # değildir: iz sayısı 0 kalır, uç ``cad_not_modelled`` (501) hükmünü
-        # ölçümden vermeye devam eder.
-        not_drawn = self._not_drawn_block(self.SOLID_NOT_DRAWN_PARTS,
-                                          self.SOLID_NOT_DRAWN_REASON)
-        self._add_not_drawn_declaration(fig, not_drawn)
-
-        plot_json = fig.to_json()
-        try:
-            iz_sayisi = len(json.loads(plot_json).get('data') or [])
-        except Exception:
-            iz_sayisi = 0
-
-        sonuc = {
-            'plot_json': plot_json,
-            'not_drawn_parts': not_drawn,
-            'component_details': self._get_solid_component_details(motor_data),
-            # ÖLÇÜM, iddia değil: çizilen iz sayısı sözlükte taşınır.
-            'trace_count': iz_sayisi,
-        }
-        if iz_sayisi == 0:
-            sonuc['error'] = 'solid_detailed_cad_not_modelled'
-            sonuc['error_message'] = (
-                'The detailed solid-motor CAD generator is still a stub: it '
-                'produced 0 plot traces (no grain pattern, inhibitor or case '
-                'detail is drawn). The component_details block below is real '
-                'and comes from the structural analysis, but there is no '
-                'drawing to go with it.')
-        return sonuc
-
-    def _get_solid_component_details(self, motor_data) -> Dict:
-        """Katı motor bileşen özeti — kasa verileri YAPISAL analizden.
-
-        Eski sürüm kasayı sabit yazıyordu ('Steel 4130', '5mm', SF 2.5);
-        emniyet katsayısı bu yazılımın en kritik çıktısı ve gerçek yapısal
-        analiz zaten mevcuttu (2026-07-19 denetimi).
-        """
-        md = motor_data or {}
-        struct = md.get('structural_analysis') or {}
-        wall_m, wall_source = _chamber_wall_thickness_m(md)
-        _key, mat_name, _rho = _chamber_material(md)
-        sf = (_real_scalar(struct.get('safety_factor_total'))
-              or _real_scalar(struct.get('safety_factor'))
-              or _real_nested(struct, ('safety_analysis', 'minimum_safety_factor')))
-        grain = md.get('grain_design') or {}
-
-        return {
-            'grain': {
-                'type': (grain.get('grain_type') or md.get('grain_type')
-                         or NOT_AVAILABLE_SPEC),
-                'segments': (grain.get('number_of_segments')
-                             or md.get('grain_count') or NOT_AVAILABLE_SPEC),
-                'inhibitor': (grain.get('inhibitor') or md.get('inhibitor')
-                              or NOT_AVAILABLE_SPEC)
-            },
-            'case': {
-                'material': mat_name or NOT_AVAILABLE_SPEC,
-                'thickness': (f"{wall_m * 1000.0:.2f} mm" if wall_m
-                              else NOT_AVAILABLE_SPEC),
-                'thickness_source': wall_source,
-                'factor_of_safety': sf if sf else NOT_AVAILABLE_SPEC,
-                'factor_of_safety_source': ('structural analysis' if sf
-                                            else 'not available')
-            }
-        }
-
-    def _create_impinging_injector_holes(self, chamber_dia, hole_count):
-        """Create impinging injector holes pattern.
-
-        ÖH D20 / P9B1-26: kardeş desenle AYNI kapı
-        (``drawable_hole_count``) — eskiden ``0,5`` burada ``TypeError``
-        yükseltirken kardeşinde ``ZeroDivisionError`` oluyordu.
-        """
-        n = drawable_hole_count(hole_count)
-        if n is None:
-            return []
-        traces = []
-
-        # Create concentric rings of holes
-        inner_ring = n // 3
-        middle_ring = n // 3
-        outer_ring = n - inner_ring - middle_ring
-
-        rings = [
-            (inner_ring, chamber_dia * 0.15),
-            (middle_ring, chamber_dia * 0.25),
-            (outer_ring, chamber_dia * 0.35)
-        ]
-
-        for holes_in_ring, radius in rings:
-            for i in range(holes_in_ring):
-                angle = i * 2 * np.pi / holes_in_ring
-                x_hole = -0.015
-                y_hole = radius * np.cos(angle)
-                z_hole = radius * np.sin(angle)
-
-                hole = go.Scatter3d(
-                    x=[x_hole], y=[y_hole], z=[z_hole],
-                    mode='markers',
-                    marker=dict(size=4, color=self.colors['fuel_feed']),
-                    name='Injector Hole' if len(traces) == 0 else None,
-                    showlegend=True if len(traces) == 0 else False
-                )
-                traces.append(hole)
-
-        return traces
-
-    def _create_coaxial_injector_holes(self, chamber_dia, hole_count):
-        """Create coaxial injector holes pattern.
-
-        ÖH D20 / P9B1-26: delik sayısı ortak kapıdan geçer
-        (``drawable_hole_count``); çizilemeyen sayıda desen üretilmez.
-        """
-        n = drawable_hole_count(hole_count)
-        if n is None:
-            return []
-        traces = []
-
-        # Coaxial elements in grid pattern
-        rows = int(np.sqrt(n))
-        cols = n // rows
-
-        for i in range(rows):
-            for j in range(cols):
-                y_pos = (i - rows/2) * chamber_dia * 0.1
-                z_pos = (j - cols/2) * chamber_dia * 0.1
-
-                # Central fuel hole
-                fuel_hole = go.Scatter3d(
-                    x=[-0.015], y=[y_pos], z=[z_pos],
-                    mode='markers',
-                    marker=dict(size=3, color=self.colors['fuel_feed']),
-                    name='Fuel Hole' if len(traces) == 0 else None,
-                    showlegend=True if len(traces) == 0 else False
-                )
-                traces.append(fuel_hole)
-
-                # Surrounding oxidizer holes
-                for k in range(4):
-                    angle = k * np.pi / 2
-                    ox_y = y_pos + 0.005 * np.cos(angle)
-                    ox_z = z_pos + 0.005 * np.sin(angle)
-
-                    ox_hole = go.Scatter3d(
-                        x=[-0.015], y=[ox_y], z=[ox_z],
-                        mode='markers',
-                        marker=dict(size=2, color=self.colors['ox_feed']),
-                        name='Oxidizer Hole' if len(traces) == 1 else None,
-                        showlegend=True if len(traces) == 1 else False
-                    )
-                    traces.append(ox_hole)
-
-        return traces
-
-    def _create_nozzle_cross_section(self, chamber_len, throat_dia, exit_dia,
-                                     nozzle_len, chamber_dia=None,
-                                     motor_data=None):
-        """Create nozzle cross-section profile.
-
-        ÖH D19 (defter P9B1-08). Kusur: konverjan dalı
-        ``r = r_t + (r_e - r_t) * (1 - ((1-progress)/0.3)**2)`` yazıyordu.
-        ``progress = 0``'da ``((1-0)/0.3)**2 = 11,111`` olduğu için çarpan
-        **−10,111**'e düşüyor ve yarıçap NEGATİF çıkıyordu. Ölçüldü
-        (``docs/scofield/raw/OH/D19/ihracat/a1/once.json``, panelin kendi mm
-        sözleşmesiyle): ``Nozzle Profile`` izinin üst yarısındaki ilk beş
-        yarıçap ``[-822,10; -784,50; -747,66; -711,61; -676,33] mm``,
-        **50 noktanın 15'i negatif**. Aynı motorun boğaz yarıçapı 25 mm,
-        çıkış yarıçapı 108,78 mm. "Cross-Section View" panelinde kullanıcı
-        motorun 8 katı büyüklükte, eksenin yanlış tarafından gelen bir eğri
-        görüyor ve bunu lüle konturu sanıyordu.
-
-        İki ayrı hata iç içeydi: (1) formül işaret koruması olmayan bir
-        parabol, (2) "konverjan" dalı KAMARA yarıçapını hiç okumuyor,
-        daralmayı ÇIKIŞ yarıçapı ölçeğinden kuruyordu — oysa konverjan
-        kamaradan boğaza iner.
-
-        Onarım, aynı dosyada ``_create_nozzle_mesh`` için P9B1-07'de kurulan
-        kuralın ikizidir: **profil UÇ NOKTALARDAN kurulur.** Konverjan
-        kamara yarıçapından boğaza iner, diverjan boğazdan ÇÖZÜCÜNÜN çıkış
-        yarıçapına çıkar. Hiçbir açı uydurulmaz; yarıçap uç noktaların
-        arasında kaldığı için tanım gereği negatif olamaz.
-
-        ``chamber_dia`` verilmezse (ya da boğazdan küçükse) konverjan
-        çizilmez ve profil boğazdan başlar — uydurma bir daralma çizmek
-        yerine eksik olan söylenir.
-        """
-        n_points = 50
-        r_t = throat_dia / 2.0
-        r_e = exit_dia / 2.0 if (exit_dia and exit_dia > 0) else r_t
-        # Konverjan girişi: KAMARA yarıçapı (uydurma ölçek değil).
-        r_in = (chamber_dia / 2.0) if (chamber_dia and chamber_dia > 0) else None
-        if r_in is None or r_in <= r_t:
-            r_in = r_t
-        if not nozzle_len or nozzle_len <= 0:
-            # Boy yoksa profil çizilemez: tek noktalık dejenere bir eğri
-            # yerine boğaz yarıçapında düz bir çizgi bile basılmaz.
-            nozzle_len = 0.0
-        x_profile = np.linspace(chamber_len, chamber_len + nozzle_len, n_points)
-
-        # ÖH D25 (defter OH-D24-09, zincir P9B1-08): BÖLÜNME ÇÖZÜCÜDEN.
-        # Eskiden burada ``CONV_FRAC = 0.3`` duruyordu — bir GÖRÜNTÜ
-        # SABİTİ. Ölçüldü (``once.json`` MB): çözücünün kendi konturunda
-        # boğaz hibritte lülenin %30,74'ünde, katıda %47,18'inde, sıvıda
-        # %99,89'unda oturuyor; panel üçünde de %30,6 ima ediyordu. Yani
-        # kesitteki boğaz konumu ile aynı motorun STL/STEP/DXF konturu
-        # birbirini tutmuyordu. Kesir artık ortak kontur kaynağından okunur;
-        # okunamazsa konverjan ÇİZİLMEZ (kamara çapı yokken uygulanan
-        # kuralın ikizi — uydurma daralma yerine eksik olan söylenir).
-        conv_frac, conv_basis = _solver_convergent_fraction(
-            motor_data, chamber_dia, throat_dia, exit_dia)
-        if conv_frac is None:
-            r_in = r_t          # boğazdan başla: bölünme bilinmiyor
-        r_profile = []
-        for x in x_profile:
-            progress = ((x - chamber_len) / nozzle_len) if nozzle_len else 1.0
-            if conv_frac is not None and progress < conv_frac:
-                r = r_in - (r_in - r_t) * (progress / conv_frac)
-            else:
-                div_progress = ((progress - conv_frac) / (1.0 - conv_frac)
-                                if conv_frac is not None else progress)
-                r = r_t + (r_e - r_t) * div_progress
-            r_profile.append(r)
-
-        # Upper and lower profiles
-        return go.Scatter3d(
-            x=list(x_profile) + list(x_profile),
-            y=r_profile + [-r for r in r_profile],
-            z=[0] * len(r_profile) * 2,
-            mode='lines',
-            line=dict(color=self.colors['nozzle'], width=4),
-            name='Nozzle Profile',
-            # Künye: bölünmenin NEREDEN geldiği izin üstünde durur (ad
-            # sözleşmesi bozulmadan) — okuyucu %30'luk bir görüntü sabitiyle
-            # çözücü konturunu ayırt edebilsin.
-            meta={'convergent_fraction': conv_frac,
-                  'convergent_fraction_basis': conv_basis},
-            showlegend=True
-        )
-
-    def _create_combustion_chamber_cross_section(self, chamber_dia, chamber_len):
-        """Create combustion chamber internal view"""
-        return go.Scatter3d(
-            x=[0, chamber_len, chamber_len, 0, 0],
-            y=[chamber_dia/2, chamber_dia/2, -chamber_dia/2, -chamber_dia/2, chamber_dia/2],
-            z=[0, 0, 0, 0, 0],
-            mode='lines',
-            line=dict(color='rgba(255, 100, 0, 0.5)', width=3, dash='dash'),
-            name='Combustion Chamber',
-            showlegend=True
-        )
-
-    def _create_flow_arrows_cross_section(self, chamber_dia, chamber_len, nozzle_len):
-        """Create flow direction arrows"""
-        traces = []
-
-        # Flow arrows in chamber
-        n_arrows = 5
-        for i in range(n_arrows):
-            x_pos = chamber_len * (i + 1) / (n_arrows + 1)
-
-            arrow = go.Scatter3d(
-                x=[x_pos, x_pos + 0.02],
-                y=[0, 0],
-                z=[0, 0],
-                mode='lines+markers',
-                line=dict(color='red', width=4),
-                marker=dict(size=[2, 6], symbol=['circle', 'diamond']),
-                name='Flow Direction' if i == 0 else None,
-                showlegend=True if i == 0 else False
-            )
-            traces.append(arrow)
-
-        return traces
+        yollar = []
+        for name, mesh in assembly_meshes:
+            if mesh is None or not hasattr(mesh, 'export'):
+                continue
+            # Ağ metre ve +Z kurulur; dosya mm ve +X yazılır. Kopya şart:
+            # aynı nesneleri ekran görünüşü ve kütle dökümü kullanıyor.
+            yol = os.path.join(output_dir,
+                               f"{name.lower().replace(' ', '_')}.stl")
+            try:
+                kopya = mesh.copy()
+                kopya.apply_scale(self.STL_UNITS_PER_METRE)
+                if EXPORT_AXIS != MESH_BUILD_AXIS:
+                    kopya.apply_transform(export_axis_rotation())
+                atomic_produce(yol, kopya.export)
+            except Exception as e:
+                # Sahte STL yazılmaz; uç hatayı kullanıcıya raporlar.
+                raise RuntimeError(f'{name} STL export failed: {e}') from e
+            yollar.append(yol)
+        if not yollar:
+            raise RuntimeError('STL export failed: no valid mesh was built')
+        if rapor is not None:
+            rapor['motor_assembly'] = {
+                'not_written': neden + ', so the parts cannot be united into '
+                               'one closed body'}
+        return yollar
+
+
+class AssemblyMeshes(list):
+    """Ekran ağlarının listesi + kurulduğu motor gövdesi.
+
+    ``motor_data``: dışa aktarımın CAD katılarını kurduğu gövde;
+    ``stl_report``: ``export_stl_files``ın dosya başına ölçümü;
+    ``bundle``: kurulan katılar (``step_export.ExportBundle``)."""
+
+    def __init__(self, items=(), motor_data=None):
+        super().__init__(items)
+        self.motor_data = motor_data
+        self.stl_report = {}
+        self.bundle = None

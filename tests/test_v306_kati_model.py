@@ -300,7 +300,7 @@ class TestMKati10YapisalAg:
         assert float(kontur[0, 1]) == pytest.approx(r_kasa, rel=1e-12)
         assert float(kontur[1, 1]) == pytest.approx(r_kasa, rel=1e-12)
         assert g['load_model']['end_force']['r0_m'] == pytest.approx(r_kasa)
-        assert 'kasa iç boyu' in g['_basis']['kamara_uzantisi']['beyan']
+        assert 'case inner length' in g['_basis']['kamara_uzantisi']['beyan']
 
     def test_silindir_boyu_saint_venant_bandindan(self, client):
         import numpy as np

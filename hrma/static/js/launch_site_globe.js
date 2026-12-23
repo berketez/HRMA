@@ -259,6 +259,9 @@
        Bit 0: zemin karosu çizildi. Bit 1: paket bindirmesi çizildi. */
     var STENCIL_ZEMIN = 1;
     var STENCIL_PAKET = 2;
+    // Yakınlaştırma düğmesinin tek basışta gönderdiği tekerlek adımı sayısı
+    // (OrbitControls adımı 0,95^zoomSpeed = 0,957; 16 adım mesafeyi ~yarılar).
+    var ZOOM_ADIM_OLAY = 16;
     /* Çizim sırası (renderOrder). Zemin karoları opaktır ve sahnedeki diğer
        opak nesnelerden (taban küre, iğne, roket, olay noktaları: renderOrder
        0) SONRA, inceden kabaya çizilir: ZEMIN_RO_TABANI - z (z <= 99 her
@@ -267,6 +270,10 @@
        çizilir: -0,5 - z/1000 (yine inceden kabaya). */
     var ZEMIN_RO_TABANI = 100;
     var PAKET_RO_TABANI = -0.5;
+    // V3.1.0/DÜNYA-AKIŞ: uçuş olay noktaları ve roket SAYDAM geçişte, bütün
+    // karolardan (solan karo dahil) sonra çizilir; roket bir üst sırada. Nokta
+    // derinlik yazmadığı için daha erken çizilseydi arkasındaki karo onu silerdi.
+    var OLAY_RO = 1000;
     // GPU bellek: üstündeki en eski mesh THREE dispose edilir. ÖH harita-detay
     // K2 (tasarım §3.4): 128 karo × 512²×4 B×4/3 (mipmap) = ~179 MB tavandı;
     // 64 × 1,40 MB = ~90 MB. 5×5 yama + iki düzeylik ebeveyn yedeği için
@@ -672,6 +679,9 @@
         this.globe = new THREE.Mesh(geo, mat);
         scene.add(this.globe);
 
+        // V3.1.0/DÜNYA: atmosfer kenarı + gece/gündüz sınırı launch_site_sky.js'te
+        // (Güneş konumu USNO bağıntısı). Modül yoksa eski düz halka çizilir.
+        if (!this._buildAtmosphere()) {
         // İnce atmosfer halkası (yalnız görsel; fiziğe bağlı değil)
         var atmGeo = new THREE.SphereGeometry(GLOBE_R * 1.018, 96, 64);
         var atmMat = new THREE.MeshBasicMaterial({
@@ -679,6 +689,7 @@
             side: THREE.BackSide, depthWrite: false
         });
         scene.add(new THREE.Mesh(atmGeo, atmMat));
+        }
 
         this._loadTexture();
         this._buildBorders();
@@ -696,6 +707,7 @@
         this._paketKur(scene);
         this._tiles = new Map();        // anahtar layer:z:x:y -> {mesh,t,loading}
         this._tileNextT = 0;            // patch güncelleme kısma zamanı
+        this._gecisler = [];            // açılmakta olan karolar (kademeli geçiş)
         // P5B4-30 — ÖNYÜKLEME SÖZLEŞMESİ: matris geometrisi sunucudan
         // ÖNCEDEN istenir; ilk karo turuna kadar yanıt gelmiş olur.
         // Gelmezse karo istenmez (fail-closed), tur yeniden ister.
@@ -758,6 +770,47 @@
             // Doku yüklenemezse küre yine görünür (koyu düz), sahte doku üretilmez.
             if (self._onError) self._onError('texture_failed');
         });
+    };
+
+    /* V3.1.0/DÜNYA — ATMOSFER KENARI VE GECE/GÜNDÜZ SINIRI. Güneş ile yıldızlar
+       AYNI ana aittir: _skyEpochMs ve _skyGmstDeg buradan verilir, ikinci bir
+       saat ya da ikinci bir yıldız zamanı hesabı yok. Dönüş: kuruldu mu. */
+    LaunchSiteGlobe.prototype._buildAtmosphere = function () {
+        var Sky = global.LaunchSiteSky, self = this;
+        this._sky = null;
+        if (!Sky) return false;
+        this._sky = new Sky({ THREE: global.THREE, scene: this.scene, latLonToXYZ: latLonToXYZ,
+                              globeRadius: GLOBE_R, epochMs: this._skyEpochMs, gmstDeg: this._skyGmstDeg });
+        this.addFrameListener(function (f) {
+            if (!self._sky) return;
+            self._sky.update(f);
+            self._yildizlariSoldur(f);
+        });
+        return true;
+    };
+
+    // V3.1.0/DÜNYA-AKIŞ: gündüz atmosferin içinden bakışta yıldızlar söner
+    // (pay launch_site_sky.js yildizPayi; Güneş kameranın altındaki noktada).
+    LaunchSiteGlobe.prototype._yildizlariSoldur = function (f) {
+        var yer = vec3ToLatLon(this.camera.position);
+        var pay = this._sky.yildizPayi(f.camAltitudeM, yer.lat, yer.lon);
+        if (this._milkyWayMesh) {
+            var m = this._milkyWayMesh.material;
+            m.transparent = pay < 1; m.opacity = pay; this._milkyWayMesh.visible = pay > 0;
+        }
+        (this._starPoints || []).forEach(function (p) {
+            if (p.userData.opaklik === undefined) p.userData.opaklik = p.material.opacity;
+            p.material.opacity = p.userData.opaklik * pay; p.visible = pay > 0;
+        });
+    };
+
+    // Güneş durumu ({epochMs, altGunes{lat,lon}, sinirAcik, ...}) ya da null.
+    LaunchSiteGlobe.prototype.getSunInfo = function () { return this._sky ? this._sky.getInfo() : null; };
+    // Bir noktada Güneş: {yukseklikDeg, durum} ya da null.
+    LaunchSiteGlobe.prototype.sunAt = function (lat, lon) { return this._sky ? this._sky.sahadaGunes(lat, lon) : null; };
+    // Gece/gündüz sınırını aç/kapa; gerçekte kalan durumu döndürür.
+    LaunchSiteGlobe.prototype.setTerminator = function (acik) {
+        return this._sky ? this._sky.setTerminator(acik === true) : false;
     };
 
     // ---- Gök küresi --------------------------------------------------------
@@ -1386,6 +1439,18 @@
         this._mode = 'local';
     };
 
+    // V3.1.0/DÜNYA-AKIŞ: harita düğmesiyle yakınlaş (yon > 0) / uzaklaş.
+    // Tekerlek olayıyla AYNI yoldan gider: hedef mesafesi sınırları, sönüm ve
+    // 'kullanıcı kamerayı eline aldı' kuralı (controls 'start') tek yerdedir.
+    LaunchSiteGlobe.prototype.zoomStep = function (yon) {
+        var dom = this.renderer.domElement, kalan = ZOOM_ADIM_OLAY;
+        (function adim() {
+            dom.dispatchEvent(new global.WheelEvent('wheel', { deltaY: yon > 0 ? -100 : 100, cancelable: true }));
+            kalan -= 1;
+            if (kalan > 0) global.requestAnimationFrame(adim);
+        })();
+    };
+
     LaunchSiteGlobe.prototype._pathTangent = function (normal) {
         var THREE = global.THREE;
         if (this._flight && this._pathPoints && this._pathPoints.length > 2) {
@@ -1429,8 +1494,12 @@
         var fromPos = this.camera.position.clone();
         var fromTgt = this.controls.target.clone();
         var t0 = performance.now(), dur = 620;
+        // V3.1.0/DÜNYA-AKIŞ: yeni geçiş öncekini bitirir. Uçuş çözülünce saha
+        // görünümü ile yandan görünüm art arda istenir; ikisi birden koşunca
+        // kamera her karede iki hedef arasında gidip geliyordu.
+        var benim = this._gecisSirasi = (this._gecisSirasi || 0) + 1;
         function step() {
-            if (self._disposed) return;
+            if (self._disposed || self._gecisSirasi !== benim) return;
             var k = clamp((performance.now() - t0) / dur, 0, 1);
             var e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2; // easeInOut
             self.camera.position.lerpVectors(fromPos, toPos, e);
@@ -1681,6 +1750,7 @@
             fin.rotation.y = fang;
             rk.add(fin);
         }
+        rk.children.forEach(function (c) { c.renderOrder = OLAY_RO + 1; c.material.transparent = true; });   // noktaların üstünde
         this._rocket = rk;
         this.flightGroup.add(rk);
         this._registerScalable(rk, 0.020);   // ekran-sabit roket sembolü (yukarıdaki ölçüm)
@@ -1699,6 +1769,7 @@
     LaunchSiteGlobe.prototype._buildEventMarkers = function () {
         var THREE = global.THREE, f = this._flight;
         this._events = [];
+        this._olayIsaretleri = [];
         var kLim = this._invalidFromIdx;
         var add = function (idx, color, key, self) {
             if (idx == null || idx < 0 || idx >= f.t.length) return;
@@ -1708,9 +1779,16 @@
                 // srgb(): ham hex sRGB çıkışında açılırdı; lejant noktası
                 // (launch_site.html renderEvents -> dot.style.background) AYNI
                 // hex'i CSS ile bastığı için eşleşme lineere çevirince tutar.
-                new THREE.MeshBasicMaterial({ color: srgb(color) }));
+                // V3.1.0/DÜNYA-AKIŞ: nokta derinlik YAZMAZ ve roketten önce
+                // çizilir. ÖLÇÜLDÜ (3.0.7, örnek araç): roket simgesi noktanın
+                // içinde kalıyordu; zaman 0'dan 42 s'ye alınınca haritada 4
+                // piksel değişiyordu. Derinlik SINAMASI açık kalır: kürenin
+                // arkasındaki nokta yine görünmez.
+                new THREE.MeshBasicMaterial({ color: srgb(color), transparent: true, depthWrite: false }));
+            m.renderOrder = OLAY_RO;
             m.position.copy(p);
             self.flightGroup.add(m);
+            self._olayIsaretleri.push({ key: key, position: m.position });
             self._registerScalable(m, 0.0075);   // ekran-sabit olay noktası
             // V307/KÜÇÜKLER (kalem 1): sınırdan sonraki olay (apoje, açılış,
             // iniş) bağlaşık koşunun geçerlilik dışı bölümündedir; işaretli.
@@ -1774,7 +1852,7 @@
         }
         this._flight = null; this._pathPoints = null; this._groundPoints = null;
         this._pathTangents = null;
-        this._events = null; this._rocket = null; this._pathLine = null; this._invalidLine = null;
+        this._events = null; this._olayIsaretleri = null; this._rocket = null; this._pathLine = null; this._invalidLine = null;
         this._trailLine = null; this._groundLine = null; this._pathMid = null;
         this._groundTrailLine = null;   // V307/FS-İZLEME
         this._playing = false; this._playT = 0;
@@ -1946,6 +2024,10 @@
             latLonToVec3: latLonToVec3,
             flight: function () { return self._flight; },
             rocketPosition: function () { return self._rocket ? self._rocket.position : null; },
+            // V3.1.0/DÜNYA-AKIŞ: olay etiketleri ve yandan bakışın çerçevesi
+            // çizilmiş noktalardan okunur (konum burada üretilmez).
+            eventMarkers: function () { return self._olayIsaretleri || []; },
+            pathPoints: function () { return self._pathPoints || []; },
             playTime: function () { return self._playT; },
             flyTo: function (pos, target) { self._flyCameraPos(pos, target); }
         };
@@ -2082,6 +2164,7 @@
         if (!(info.camAltitudeM < TILE_ACTIVE_ALT_M)) {
             this._detayNotu(false);
             this._paketKapat();
+            this._uzakPaketli(info);
             this._pruneTiles();
             return;
         }
@@ -2134,9 +2217,123 @@
         var gibsGerekli = _paketliTavan === null || this._istenenZ > _paketliTavan;
         var mrk = this._merkezDoku;
         var dokuMpp = mrk ? TILE_Z0_MPP / Math.pow(2, mrk.z) : Infinity;
-        this._detayNotu(gibsGerekli && !tileAgAcik() && dokuMpp > TEXTURE_MAG_RATIO * mpx
-                        && this._merkezKarosuDustu(gerekenKatman, this._istenenZ, c));
+        // V3.1.0/DÜNYA: ekranda tek düğme ("Ayrıntı için harita paketi"). Rıza
+        // açıkken de, çevrimiçi en ince düzey aşılmışsa ayrıntının tek yolu
+        // pakettir. Merkezi kaplayan kurulu paket varken düğme çıkmaz.
+        var inceYok = tileAgAcik() ? (_detayTavan !== null && zHam > _detayTavan)
+            : (gibsGerekli && this._merkezKarosuDustu(gerekenKatman, this._istenenZ, c));
+        this._detayNotu(inceYok && dokuMpp > TEXTURE_MAG_RATIO * mpx && !this._paketKapsar(c));
         this._pruneTiles();
+    };
+
+    /* V3.1.0/DÜNYA — UZAKTA PAKETLİ KARO. ÖLÇÜLDÜ (22 Ara, 1440x900): 1500 km
+       ve üstünde hiç karo çizilmiyordu; 1500 km'de ekran 1.223 m/px iken zemin
+       taban dokunun ~9.784 m/px'iydi (8 kat büyütme). Artık ekran, taban
+       dokudan ince olduğu andan itibaren (UZAK_KARO_MPP) görünen karolar
+       YALNIZ paketli katmandan (ağsız) çizilir; GIBS bu uzaklıkta hiç
+       istenmez. Karo kümesi ekrana atılan ışınlardan çıkar (sabit blok uzak
+       bakışta görünen yüzü kaplamaz); küme LRU tavanına sığmazsa bir düzey
+       kabası denenir, o da sığmazsa taban doku kalır. */
+    var TABAN_DOKU_GENISLIK = 4096;       // blue_marble_4096.jpg
+    var UZAK_KARO_MPP = 2 * Math.PI * R_EARTH_M / TABAN_DOKU_GENISLIK;   // 9.773 m/px
+    var UZAK_IZGARA = [21, 13];           // ekrana atılan ışın sayısı (yatay, düşey)
+    var UZAK_KARO_TAVANI = TILE_LRU_MAX - 8;   // ebeveyn yedeğine pay
+    LaunchSiteGlobe.prototype._uzakPaketli = function (info) {
+        var mpx = info.metersPerPixel;
+        if (_paketliTavan === null) { if (!_tileGeom) tileGeomYukle(); return; }
+        if (!(mpx > 0) || !(mpx < UZAK_KARO_MPP)) return;
+        var od = this._odak();
+        if (!od.point || od.point.length() < 1e-3) return;
+        // Tavana yuvarlanır: çizilen karo ekrandan kaba kalmasın.
+        var z = clamp(Math.ceil(Math.log2(TILE_Z0_MPP / mpx)), TILE_MIN_ZOOM, _paketliTavan);
+        for (; z >= TILE_MIN_ZOOM; z--) {
+            var liste = this._gorunenKarolar(z);
+            if (!liste) { tileGeomYukle(); return; }
+            if (!liste.length || liste.length > UZAK_KARO_TAVANI) continue;
+            for (var i = 0; i < liste.length; i++) this._karoIste(TILE_LAYER_PACKAGED, z, liste[i][0], liste[i][1]);
+            this._istenenZ = z;
+            break;
+        }
+        this._merkezDoku = this._merkezDokusu(vec3ToLatLon(od.point));
+    };
+
+    // Ekrandaki yüzeyi kaplayan karolar [[tx, ty], ...] (z düzeyi). Işın
+    // küreyi kaçırıyorsa atlanır. Geometri yoksa null (fail-closed).
+    LaunchSiteGlobe.prototype._gorunenKarolar = function (z) {
+        var lv = tileLevel(z);
+        if (!lv) return null;
+        var THREE = global.THREE, cam = this.camera, v = new THREE.Vector3(), gorulen = {}, out = [];
+        cam.updateMatrixWorld();
+        var o = cam.position, c = o.x * o.x + o.y * o.y + o.z * o.z - GLOBE_R * GLOBE_R;
+        for (var iy = 0; iy < UZAK_IZGARA[1]; iy++) {
+            for (var ix = 0; ix < UZAK_IZGARA[0]; ix++) {
+                v.set(2 * ix / (UZAK_IZGARA[0] - 1) - 1, 2 * iy / (UZAK_IZGARA[1] - 1) - 1, 0.5)
+                    .unproject(cam).sub(o).normalize();
+                var b = o.x * v.x + o.y * v.y + o.z * v.z, disk = b * b - c;
+                if (!(disk >= 0) || !(b < 0)) continue;
+                var t = -b - Math.sqrt(disk);
+                var g = vec3ToLatLon({ x: o.x + v.x * t, y: o.y + v.y * t, z: o.z + v.z * t,
+                                       length: function () { return GLOBE_R; } });
+                var tx = (((Math.floor((g.lon + 180.0) / lv.span)) % lv.mw) + lv.mw) % lv.mw;
+                var ty = clamp(Math.floor((90.0 - g.lat) / lv.span), 0, lv.mh - 1);
+                var k = tx + ':' + ty;
+                if (!gorulen[k]) { gorulen[k] = 1; out.push([tx, ty]); }
+            }
+        }
+        return out;
+    };
+
+    // Uzak kipte tek karo: çizilmişse LRU'da tazele, düşmüşse geri çekilme
+    // kuralını uygula (TILE_FAIL_*; _patchKatmani ile aynı), yoksa iste.
+    LaunchSiteGlobe.prototype._karoIste = function (layer, z, tx, ty) {
+        var key = layer + ':' + z + ':' + tx + ':' + ty, e = this._tiles.get(key);
+        if (!e) this._buildTilePatch(layer, z, tx, ty);
+        else if (e.failed && performance.now() >= e.retryAt) {
+            this._tiles.delete(key);
+            this._buildTilePatch(layer, z, tx, ty);
+            var yeni = this._tiles.get(key);
+            if (yeni) yeni.fails = e.fails;
+        } else this._touchTile(key);
+        var son = this._tiles.get(key);
+        if (!(son && son.mesh)) this._ebeveynTut(layer, z, tx, ty);
+    };
+
+    /* V3.1.0/DÜNYA — KADEMELİ KARO GEÇİŞİ. Karo inince tek karede tam opak
+       belirmez: KARO_GECIS_MS boyunca altındaki kaba dokunun üstünde açılır.
+       Geçişteyken saydam çizimdedir ve stencil yazmaz/sınamaz (altındaki kaba
+       karo o pikselde çizilmeye devam eder); bitince R7 düzenine (opak, en
+       ince kazanır) aynen döner. Hareketi azalt seçiliyse geçiş yok. */
+    var KARO_GECIS_MS = 320;
+    var GECIS_RO_TABANI = -0.9;           // yıldızlardan (-1) sonra, paketten (-0,5) önce
+    var GECIS_DERINLIK = -4;              // polygonOffsetUnits: geçişteyken bir tık önde
+    LaunchSiteGlobe.prototype._karoGecisBaslat = function (entry, z) {
+        var m = entry.mesh, mat = m && m.material;
+        if (!mat || entry.paket || KARO_GECIS_MS <= 0) return;
+        try {
+            if (global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        } catch (e) { /* sorgu yoksa geçiş oynar */ }
+        if (!this._gecisler) return;      // animasyon döngüsü kurulmadıysa opak kalır
+        entry.gecis = { t0: performance.now(), ro: m.renderOrder, birim: mat.polygonOffsetUnits };
+        mat.transparent = true; mat.opacity = 0; mat.stencilWrite = false;
+        mat.polygonOffsetUnits = GECIS_DERINLIK;
+        m.renderOrder = GECIS_RO_TABANI + z / 1000;
+        this._gecisler.push(entry);
+    };
+    LaunchSiteGlobe.prototype._karoGecisIlerlet = function () {
+        var l = this._gecisler;
+        if (!l || !l.length) return;
+        var simdi = performance.now();
+        for (var i = l.length - 1; i >= 0; i--) {
+            var e = l[i], g = e.gecis;
+            if (!e.mesh || !g) { l.splice(i, 1); continue; }     // bu arada budandı
+            var k = clamp((simdi - g.t0) / KARO_GECIS_MS, 0, 1), mat = e.mesh.material;
+            mat.opacity = k * k * (3 - 2 * k);
+            if (k < 1) continue;
+            mat.opacity = 1; mat.transparent = false; mat.stencilWrite = true;
+            mat.polygonOffsetUnits = g.birim; e.mesh.renderOrder = g.ro;
+            e.gecis = null;
+            l.splice(i, 1);
+        }
     };
 
     // Ekran merkezini (c) kapsayan, verilen katman/z karosu düştü mü
@@ -2150,19 +2347,25 @@
         return !!(e && e.failed && !e.mesh);
     };
 
-    /* V307/FS-HARİTA — RIZA KAPALI NOTU (küre üstünde, alt orta).
-       ÖLÇÜLDÜ: rıza kapalıyken yakın zoomda ekranda yalnız sağ alt not
-       kutusunun içinde, kaydırılması gereken bir satır vardı; ayarın
-       kendisi aynı kutunun altında, çoğu pencerede görünür alanın dışında
-       kalıyordu. Not metni i18n sözlüğünden gelir (data-i18n, dil değişince
-       I18N.apply tazeler); I18N yoksa not hiç basılmaz (ham anahtar ya da
-       ikinci bir İngilizce kopya yok). Düğme rızayı AÇMAZ: sayfadaki mevcut
-       ağ anahtarını görünür alana getirip odaklar, kararı kullanıcı o
-       anahtarın gizlilik açıklamasıyla birlikte verir. Anahtar sayfada
-       yoksa düğme kurulmaz. */
+    // Ekran merkezini kaplayan kurulu bir harita paketi var mı?
+    LaunchSiteGlobe.prototype._paketKapsar = function (c) {
+        var k = this._paketKutular || [];
+        for (var i = 0; i < k.length; i++)
+            if (c.lon >= k[i][0] && c.lon <= k[i][2] && c.lat >= k[i][1] && c.lat <= k[i][3]) return true;
+        return false;
+    };
+
+    /* V3.1.0/DÜNYA — AYRINTI DÜĞMESİ (küre üstünde, alt orta). V307'de burada
+       üç satırlık turuncu kutu ve "Ayarı göster" düğmesi vardı; Berke 22 Ara:
+       tek, anlaşılır düğme. Düğme indirme BAŞLATMAZ ve ağ rızasını AÇMAZ:
+       sayfadaki paket listesini gösterir (opts.onDetailRequest), kararı
+       kullanıcı listedeki onayla verir. Eski açıklama ve ağ anahtarına giden
+       yol "?" ipucunun içindedir. Metinler i18n sözlüğünden gelir (dil
+       değişince I18N.apply tazeler); I18N yoksa düğme basılmaz (ham anahtar
+       ya da ikinci bir kopya yok). */
     var TILE_NETWORK_CONTROL_ID = 'ls-tile-network';
     LaunchSiteGlobe.prototype._detayNotu = function (goster) {
-        var el = this._detayNotuEl;
+        var el = this._detayNotuEl, self = this;
         if (!goster) { if (el) el.style.display = 'none'; return; }
         var I = global.I18N, doc = global.document;
         if (!el) {
@@ -2170,33 +2373,36 @@
             el = doc.createElement('div');
             el.id = 'ls-tile-detail-off';
             el.setAttribute('role', 'status');
-            var st = el.style;
-            st.position = 'absolute'; st.zIndex = '15'; st.left = '50%'; st.bottom = '14px';
-            st.transform = 'translateX(-50%)'; st.maxWidth = 'min(560px, 56%)';
-            st.display = 'flex'; st.alignItems = 'center'; st.gap = '10px';
-            st.padding = '8px 12px'; st.borderRadius = '8px'; st.fontSize = '12px';
-            st.lineHeight = '1.45'; st.cursor = 'default';
-            st.color = 'var(--hd-ink, #cfe8f2)'; st.background = 'rgba(6,14,26,0.86)';
-            st.border = '1px solid var(--hd-line, rgba(0,229,255,0.18))';
-            st.borderLeft = '3px solid var(--hd-orange, #ff8c33)';
+            var b = doc.createElement('button');
+            b.type = 'button'; b.className = 'ls-cta'; b.id = 'ls-pack-cta';
+            b.setAttribute('data-i18n', 'site.packCta');
+            b.addEventListener('click', function () {
+                if (self.opts.onDetailRequest) self.opts.onDetailRequest();
+            });
+            el.appendChild(b);
+            var ip = doc.createElement('span'), simge = doc.createElement('span'), kutu = doc.createElement('span');
+            ip.className = 'tooltip'; simge.className = 'tooltip-icon'; kutu.className = 'tooltip-text';
+            simge.setAttribute('tabindex', '0'); simge.setAttribute('role', 'button');
+            simge.setAttribute('aria-label', '?'); simge.textContent = '?';
+            kutu.setAttribute('role', 'tooltip');
             var m = doc.createElement('span');
             m.setAttribute('data-i18n', 'site.tileDetailOffHint');
-            el.appendChild(m);
-            var cb = doc.getElementById ? doc.getElementById(TILE_NETWORK_CONTROL_ID) : null;
-            if (cb) {
-                var b = doc.createElement('button');
-                b.type = 'button';
-                b.className = 'ls-iconbtn';
-                b.style.width = 'auto'; b.style.padding = '0 10px'; b.style.whiteSpace = 'nowrap';
-                b.setAttribute('data-i18n', 'site.tileDetailOffButton');
-                b.addEventListener('click', function () {
+            kutu.appendChild(m);
+            if (doc.getElementById && doc.getElementById(TILE_NETWORK_CONTROL_ID)) {
+                var ayar = doc.createElement('button');
+                ayar.type = 'button'; ayar.className = 'ls-metin-dugme';
+                ayar.setAttribute('data-i18n', 'site.tileDetailOffButton');
+                ayar.addEventListener('click', function () {
+                    if (self.opts.onNetworkSetting) { self.opts.onNetworkSetting(); return; }
                     var hedef = doc.getElementById(TILE_NETWORK_CONTROL_ID);
                     if (!hedef) return;
                     if (hedef.scrollIntoView) hedef.scrollIntoView({ block: 'center' });
                     try { hedef.focus({ preventScroll: true }); } catch (e) { hedef.focus(); }
                 });
-                el.appendChild(b);
+                kutu.appendChild(ayar);
             }
+            ip.appendChild(simge); ip.appendChild(kutu);
+            el.appendChild(ip);
             this.container.appendChild(el);
             I.applyTo(el);
             this._detayNotuEl = el;
@@ -2391,6 +2597,7 @@
             if (!mesh) { tex.dispose(); self._tiles.delete(key); return; }
             (paket ? self._paketGroup : self._tileGroup).add(mesh);
             entry.mesh = mesh; entry.loading = false; entry.t = performance.now();
+            self._karoGecisBaslat(entry, z);
         }, undefined, function () {
             // Offline / GIBS erişilemez / 503 → SAHTE doku YOK, mesh EKLENMEZ.
             // Taban Blue Marble o hücrede görünür (kısmi yükleme kabul).
@@ -2587,6 +2794,7 @@
         if (!e) return;
         e.loading = false;                       // in-flight yükleme iptal işareti
         if (!e.mesh) return;
+        e.gecis = null;
         if (e.mesh.parent) e.mesh.parent.remove(e.mesh);
         if (e.mesh.geometry) e.mesh.geometry.dispose();
         if (e.mesh.material) {
@@ -2620,6 +2828,7 @@
             self._updateScalables();
             // yakın zoomda GIBS uydu karo yamalarını güncelle (kısmalı)
             self._updateTilePatch();
+            self._karoGecisIlerlet();
             // animasyon ilerlet
             if (self._playing && self._flight) {
                 var now = performance.now();
@@ -2668,6 +2877,7 @@
         this._frameListeners = [];       // kare kancaları (vektör, etiket)
         if (this._vectors) { this._vectors.dispose(); this._vectors = null; }
         this._disposeSky();              // gök küresi + yıldız kovaları
+        if (this._sky) { this._sky.dispose(); this._sky = null; }
         if (this.renderer) {
             this.renderer.dispose();
             if (this.renderer.domElement && this.renderer.domElement.parentNode)

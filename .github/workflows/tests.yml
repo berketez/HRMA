@@ -288,7 +288,12 @@ jobs:
           # Dilimleme (yukarıdaki iş notu). Komut metni değişmez; eklenti
           # PYTEST_ADDOPTS ile yüklenir, HRMA_CI_DILIM (iş ortamı) yoksa
           # hiçbir şey yapmaz.
-          PYTEST_ADDOPTS: "-p tools.ci_dilim"
+          # İkinci eklenti (3.1.0, A15): yerel C++ derlemesi isteyen test
+          # dosyaları burada TOPLANMAZ (atlama değil); aynı küme aşağıdaki
+          # cfd-native-linux / cfd-native-windows işlerinde koşar. Küme
+          # kaynaktan türetilir, bu işe derleme süresi eklenmez.
+          PYTEST_ADDOPTS: "-p tools.ci_dilim -p tools.cfd_native_platform_olcum"
+          HRMA_NATIVE_TESTLERI: haric
           # Kapsam verisi dilim başına ayrı dosyaya yazılır; eşik
           # (.coveragerc fail_under) TAM kümeye aittir ve `pytest-birlesik`
           # işinde birleşik veriye uygulanır.
@@ -892,7 +897,22 @@ jobs:
           pytest tests/test_step_import.py \
                  tests/test_tank_step_units.py \
                  tests/test_tank_geometry_import.py \
+                 tests/test_cad_solids.py \
+                 tests/test_v308_parca_montaj_occ.py \
+                 tests/test_v308_tam_motor_2_montaj.py \
+                 tests/test_cad_port_sections.py \
+                 tests/test_cad_jacket.py \
+                 tests/test_cv8_disa_aktarim.py \
+                 tests/test_v310_api_cad.py \
+                 tests/test_cv7_glb.py \
+                 tests/test_cad_injector_head.py \
+                 tests/test_v308_parca_isil_butunluk.py \
+                 tests/test_v308_parca_kafa_kati.py \
                  tests/test_v307_onarim2_calk_geo.py \
+                 tests/test_v31_hibrit_tane_cad.py \
+                 tests/test_v35_turbocad_kati.py \
+                 tests/test_v35_beslemecad_hat.py \
+                 tests/test_v35_beslemecad_gimbal.py \
                  tests/test_faz4_export_geometri.py \
                  tests/test_faz4_app_export.py \
                  tests/test_export_generators.py \
@@ -1089,4 +1109,177 @@ jobs:
         with:
           name: step-report
           path: step-report.xml
+          if-no-files-found: ignore
+
+  # ==========================================================================
+  # YEREL C++ ÇEKİRDEKLERİ (3.1.0, A15): native/cfd + native/liquid
+  #
+  # Ana iş C++ derlemez. Bu iki iş her platformda: derler (uyarı = hata), üç kısa
+  # vakayı ref ve fast yapıyla ölçer (platform_olcum.json), cp312 tekerleğini
+  # yapıt olarak yükler ve yerel derleme isteyen test dosyalarını parçalara
+  # bölerek HRMA_NATIVE_ZORUNLU=1 ile koşar. Dosya kümesi ve bölme:
+  # tools/cfd_native_platform_olcum.py (kaynaktan türetilir, elle liste yok).
+  #
+  # EŞZAMANLILIK: 16 dilim + step-export = 17 iş; genel depo sınırı 20. Linux 3 iş
+  # ekler (20), Windows Linux bitince başlar: ana takım kuyrukta beklemez.
+  # SÜRE BÜTÇESİ: 52 dosya yerelde 1164 s (M4 Max, nice 15, makine paylaşımlı;
+  # 23 Ara 2026), parça başına ~390 s. Bu dosyanın dilim notu CFD dosyaları için
+  # CI/yerel oranını ~4 ölçtü: 390 × 4 = 26 dk + kurulum ve derleme → 60 dk sınır.
+  # Windows için ölçüm YOK; 75 dk, ilk koşudan sonra ölçülen süreye çekilir.
+  # ==========================================================================
+  cfd-native-linux:
+    name: C++ çekirdek Linux (parça ${{ matrix.parca }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        parca: [1, 2, 3]
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      NUMBA_NUM_THREADS: "2"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Sistem bağımlılıkları
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran
+
+      - name: Python bağımlılıkları (ürün + derleme)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt \
+            -c packaging/requirements_bundle.txt -c packaging/ci_ek_kisitlar.txt
+          pip install -r native/cfd/requirements-build.txt
+          python -c "import numpy; assert numpy.__version__.startswith('1.'), numpy.__version__"
+          echo "HRMA_NATIVE_PYTHON=$(python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
+          echo "HRMA_NATIVE_JOBS=4" >> "$GITHUB_ENV"
+          c++ --version; cmake --version
+
+      - name: Derleme, tekerlek ve platform ölçümü
+        if: matrix.parca == 1
+        run: python tools/cfd_native_platform_olcum.py olc --out cekirdek_olcum
+
+      - name: Ölçüm JSON'u + tekerlek (ref)
+        if: always() && matrix.parca == 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: hrma-cekirdek-linux
+          path: |
+            cekirdek_olcum/platform_olcum.json
+            cekirdek_olcum/tekerlek/*.whl
+          if-no-files-found: warn
+
+      - name: Yerel çekirdek testleri
+        env:
+          MPLBACKEND: Agg
+          PYTHONPATH: .
+        run: |
+          python tools/cfd_native_platform_olcum.py testler \
+            --parca "${{ matrix.parca }}/${{ strategy.job-total }}" \
+            -- --durations=25 --junitxml=cekirdek-report.xml
+
+      - name: Test raporu
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cekirdek-linux-rapor-${{ matrix.parca }}
+          path: cekirdek-report.xml
+          if-no-files-found: ignore
+
+  # MSVC. Tekerlek yapıtı paket betiğinin girdisidir (Mac'te Windows eklentisi
+  # derlenemez):
+  #   gh run download <koşu> -n hrma-cekirdek-windows -D packaging/win/cekirdek
+  # `olc` adımı tekerleğin yalnız Windows'un ve gömülü Python'un taşıdığı
+  # DLL'lere bağlı olduğunu da ölçer (paketle adımıyla aynı kural).
+  cfd-native-windows:
+    name: C++ çekirdek Windows (parça ${{ matrix.parca }}/${{ strategy.job-total }})
+    needs: cfd-native-linux
+    if: ${{ !cancelled() }}         # Linux kırmızıyken de koşar (iki platform ayrı bulgu)
+    runs-on: windows-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        parca: [1, 2, 3]
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+      CMAKE_GENERATOR: Ninja        # compile_commands.json (VS üreteci yazmaz)
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      NUMBA_NUM_THREADS: "2"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      # vcvars64: cl.exe, INCLUDE, LIB sonraki adımlara taşınır (dış eylem yok).
+      - name: MSVC ortamı
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "MSVC (VC.Tools.x86.x64) bulunamadı" }
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^(PATH|INCLUDE|LIB|LIBPATH|VCINSTALLDIR|VCToolsInstallDir|VCToolsVersion|VSCMD_ARG_TGT_ARCH|WindowsSdkDir|WindowsSDKVersion|UCRTVersion|UniversalCRTSdkDir)=(.*)$') {
+              "$($Matches[1])=$($Matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+
+      - name: Python bağımlılıkları (ürün + derleme)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt \
+            -c packaging/requirements_bundle.txt -c packaging/ci_ek_kisitlar.txt
+          pip install -r native/cfd/requirements-build.txt
+          python -c "import numpy; assert numpy.__version__.startswith('1.'), numpy.__version__"
+          echo "HRMA_NATIVE_PYTHON=$(python -c 'import pathlib, sys; print(pathlib.Path(sys.executable).as_posix())' | tr -d '\r')" >> "$GITHUB_ENV"
+          echo "HRMA_NATIVE_JOBS=4" >> "$GITHUB_ENV"
+          command -v cl; cmake --version; ninja --version   # derleyici sürümü ölçüm JSON'unda
+
+      - name: Derleme, tekerlek ve platform ölçümü
+        if: matrix.parca == 1
+        run: python tools/cfd_native_platform_olcum.py olc --out cekirdek_olcum
+
+      - name: Ölçüm JSON'u + tekerlek (ref)
+        if: always() && matrix.parca == 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: hrma-cekirdek-windows
+          path: |
+            cekirdek_olcum/platform_olcum.json
+            cekirdek_olcum/tekerlek/*.whl
+          if-no-files-found: warn
+
+      - name: Yerel çekirdek testleri
+        env:
+          MPLBACKEND: Agg
+          PYTHONPATH: .
+        run: |
+          python tools/cfd_native_platform_olcum.py testler \
+            --parca "${{ matrix.parca }}/${{ strategy.job-total }}" \
+            -- --durations=25 --junitxml=cekirdek-report.xml
+
+      - name: Test raporu
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cekirdek-windows-rapor-${{ matrix.parca }}
+          path: cekirdek-report.xml
           if-no-files-found: ignore

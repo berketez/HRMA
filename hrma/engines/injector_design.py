@@ -4737,3 +4737,376 @@ def resolve_liquid_pintle_geometry(a_radial_m2, a_annulus_m2, pin=None,
                                       'value)'),
     }
     return sonuc
+
+
+# ---------------------------------------------------------------------------
+# CAD-CVH9 / H9-a (3.0.8, 19 Kas 2026) — ENJEKTÖR PLAKASI YAPISI TEK MODÜLDE
+# ---------------------------------------------------------------------------
+# Aşağıdaki blok ``hrma/utils/injector_design.py``den (v2.6.26 plaka bloğu)
+# metni ve davranışı aynı kalarak taşındı (B1 §5.2: kanonik modül bu dosya;
+# CAD v2 enjektör kafası yalnız bu modülden beslenir). utils aynı nesneleri
+# yeniden ihraç eder. Blok BİLEREK modül sonundadır: üstteki satırlarda
+# ``formal/registry.json`` Lean çapası var (``_plan_orifices``).
+# ---------------------------------------------------------------------------
+# Enjektör plakası yapısal değerlendirmesi (v2.6.26)
+# ---------------------------------------------------------------------------
+# Kullanıcının seçtiği enjektör plakası malzemesi (injector_material) bu
+# fonksiyona bağlanır; eskiden alan arayüzde vardı ama hiçbir hesaba
+# ulaşmıyordu.
+#
+#   Eğilme  : Roark's Formulas for Stress and Strain, Tablo 11.2, durum 10b —
+#             dairesel plaka, düzgün yayılı yük, kenar ANKASTRE. Kenardaki
+#             radyal gerilme yönetir:
+#                 sigma_max = 0.75 * q * a^2 / t^2
+#             (a = plaka yarıçapı [m], t = kalınlık [m], q = basınç farkı [Pa])
+#             Ankastre kabulü enjektör plakasında doğru taraftadır: plaka
+#             cıvatalı flanşla sıkıştırılır, serbest mesnetli değildir.
+#
+#   Delikler: ASME BPVC Bölüm I, PG-52 — ligament verimi. Delikli plakada
+#             taşıyan kesit zayıflar, gerilme ligament verimine BÖLÜNÜR:
+#                 eta = (p - d) / p
+#             Delik düzeni girdi olarak gelmediğinden p, plakaya eşit dağılmış
+#             kare düzen kabulüyle p = sqrt(A_plaka / n) alınır. Bu bir
+#             KABULDÜR ve raporda 'ligament_basis' ile açıkça beyan edilir.
+#
+# Eğilme gerilmesi malzemeden BAĞIMSIZDIR (yalnız geometri ve yüke bağlıdır);
+# malzemeye bağlı olan emniyet katsayısı ve gereken kalınlıktır. İkisini
+# karıştırmak bu modelde kolay bir hata olurdu.
+#
+# Eksik/geçersiz girdide sayı UYDURULMAZ: rapor 'not_analyzed' döner ve
+# nedenini yazar.
+
+# Kullanıcı hedef emniyet katsayısı vermediğinde kullanılan değer. Basınçlı
+# kap kabuğu değil, cıvatalı bir kapak plakası olduğu için 2.0 alınır;
+# kullanıcı safety_factor girdiğinde onun değeri geçerlidir.
+INJECTOR_PLATE_DEFAULT_SF = 2.0
+# Ligament verimi bunun altına inerse eğilme modeli fiziksel anlamını yitirir
+# (plaka fiilen bir elek hâline gelir).
+INJECTOR_PLATE_MIN_LIGAMENT = 0.15
+
+
+class InjectorPlateInputError(ValueError):
+    """Plaka raporunun istemci girdisi hatası — uç katmanı 422'ye çevirir.
+
+    ``hrma.utils.input_guard.InputError`` ile aynı sözleşmede (alan adı
+    mesajın içinde tırnaklı geçer) ama bu modülün P4 kulvarının dosyasına
+    yazma hakkı olmadığı için yerel olarak tanımlanır.
+    """
+
+
+def _plate_required_sf(value, motor_target=None):
+    """Hedef emniyet katsayısı sözleşmesi: verilmediyse varsayılan, verildiyse > 0.
+
+    V307/ONARIM-İTKİ-B (M7-ITKI-9): ``motor_target`` motorun KENDİ yapısal
+    boyutlandırma hedefidir (kamara/kapak/lüle/cıvata aynı hedefle
+    boyutlanır). Kullanıcı plaka için ayrı bir hedef vermediyse plaka O
+    hedefle denetlenir (kaynak ``motor_design_target``); modülün 2,0
+    varsayılanı yalnız motorun hedefi de yayımlanmamışsa kullanılır.
+    ÖLÇÜLDÜ (hibrit örnek, plaka SS316 3 mm): motorun bütün istasyonları
+    4,0 hedefle boyutlanıyordu, plaka 2,0 varsayılanıyla denetleniyordu
+    (``required_safety_factor_source: default``).
+
+    ÖH Z5S / P10-A (P10B1-25) — ÖLÇÜLDÜ (28 Ağustos 2026): bu değer
+    istemciden geliyor (``app.py`` ``data.get('safety_factor')``) ve HİÇ
+    denetlenmiyordu:
+
+        safety_factor = -1  -> status 'analyzed',
+                               required_safety_factor -1.0,
+                               required_thickness_mm NaN (JSON'da null),
+                               warnings []
+        safety_factor =  0  -> ``_plate_num(0) or 2.0`` yüzünden SESSİZCE
+                               2,0'a dönüyordu (kullanıcı 0 yazdığını
+                               unutuyor, raporda 2,0 görüyordu)
+
+    Negatif SF karekökün içini negatif yapar; sonuç NaN'dır ve "analiz
+    edildi" damgasıyla yayımlanır. Artık sayı uydurulmaz ve sessizce
+    düzeltilmez: alan ADIYLA reddedilir. Dönüş ``(sf, kaynak)``.
+    """
+    if value is None or (isinstance(value, str) and not value.strip()):
+        if motor_target is not None:
+            mt = _plate_num(motor_target)
+            if mt is None or mt <= 0:
+                raise InjectorPlateInputError(
+                    f"'safety_factor': the motor design safety-factor target "
+                    f"{motor_target!r} is not a positive finite number")
+            return mt, 'motor_design_target'
+        return INJECTOR_PLATE_DEFAULT_SF, 'default'
+    if isinstance(value, bool):
+        raise InjectorPlateInputError(
+            "'safety_factor' must be a number (got bool)")
+    try:
+        sf = float(value)
+    except (TypeError, ValueError):
+        raise InjectorPlateInputError(
+            f"'safety_factor' must be a number (got {value!r})")
+    if sf != sf or sf in (float('inf'), float('-inf')):
+        raise InjectorPlateInputError(
+            f"'safety_factor' must be a finite number (got {value!r})")
+    if sf <= 0:
+        raise InjectorPlateInputError(
+            f"'safety_factor' must be greater than zero; got {sf:g}. A "
+            f"non-positive target safety factor has no meaning for the "
+            f"injector plate: the required thickness "
+            f"t = sqrt(0.75*q*a^2*SF/(sigma_y*eta)) is not defined for it.")
+    return sf, 'user'
+
+
+def _plate_num(value):
+    """Sayıya zorlar; çevrilemezse None döner (string girdide çökme yasağı)."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return None
+    if v != v or v in (float('inf'), float('-inf')):
+        return None
+    return v
+
+
+def injector_plate_structural(delta_P_bar, plate_diameter_m, material_props,
+                              material_name=None, plate_thickness_m=None,
+                              n_holes=0, hole_diameter_m=0.0,
+                              required_sf=None, motor_target_sf=None):
+    """Enjektör plakasının eğilme gerilmesi, emniyet katsayısı ve kütlesi.
+
+    Dönen sözlük ya {'status': 'not_analyzed', 'reason': ...} biçimindedir ya
+    da eğilme sonuçlarını taşır. 'not_analyzed' durumunda 'safety_factor'
+    anahtarı BULUNMAZ — okuyan taraf eksikliği sıfır sanmasın diye.
+
+    ``required_sf`` geçersizse (bool / sayı değil / sonsuz / <= 0)
+    :class:`InjectorPlateInputError` yükselir: geçersiz bir hedefle
+    "analiz edildi" damgalı NaN yayımlamak yerine istek reddedilir.
+    """
+    # İSTEMCİ GİRDİSİ ÖNCE DENETLENİR (P10B1-25): geometri/malzeme eksik
+    # olsa bile geçersiz bir SF sessizce geçmemeli.
+    hedef_sf, sf_kaynagi = _plate_required_sf(required_sf, motor_target_sf)
+
+    q_bar = _plate_num(delta_P_bar)
+    d_plate = _plate_num(plate_diameter_m)
+    t_plate = _plate_num(plate_thickness_m)
+    n = int(_plate_num(n_holes) or 0)
+    d_hole = _plate_num(hole_diameter_m) or 0.0
+
+    ad = material_name or (material_props or {}).get('name') or 'unknown'
+
+    if not q_bar or q_bar <= 0:
+        return {'status': 'not_analyzed',
+                'reason': 'injector pressure drop is not available',
+                'material': ad}
+    if not d_plate or d_plate <= 0:
+        return {'status': 'not_analyzed',
+                'reason': 'plate diameter (chamber diameter) is not available',
+                'material': ad}
+
+    sigma_y = _plate_num((material_props or {}).get('yield_strength'))
+    if not sigma_y or sigma_y <= 0:
+        return {'status': 'not_analyzed',
+                'reason': f"material '{ad}' has no yield strength record",
+                'material': ad}
+
+    a = d_plate / 2.0                      # plaka yarıçapı [m]
+    q = q_bar * 1e5                        # [bar] -> [Pa]
+    area_plate = np.pi * a ** 2            # [m^2]
+
+    # --- ASME PG-52 ligament verimi ---------------------------------------
+    eta = 1.0
+    ligament_basis = 'solid plate (no hole data)'
+    if n > 0 and d_hole > 0:
+        pitch = float(np.sqrt(area_plate / n))     # kare düzen kabulü
+        eta = (pitch - d_hole) / pitch if pitch > 0 else -1.0
+        ligament_basis = ('ASME PG-52, equivalent square pitch '
+                          f'p = sqrt(A/n) = {pitch * 1000:.2f} mm')
+        if eta <= INJECTOR_PLATE_MIN_LIGAMENT:
+            return {
+                'status': 'not_analyzed',
+                'reason': (f'ligament efficiency {eta:.2f} is below the '
+                           f'{INJECTOR_PLATE_MIN_LIGAMENT:.2f} limit: '
+                           f'{n} holes of {d_hole * 1000:.2f} mm consume the '
+                           f'plate, the bending model no longer applies'),
+                'material': ad,
+                'ligament_efficiency': round(eta, 4),
+                'ligament_basis': ligament_basis,
+            }
+
+    # --- Roark 11.2 / 10b --------------------------------------------------
+    # SF hedefini tutan kalınlık: sigma_y/SF = 0.75*q*a^2/(t^2*eta)
+    t_required = float(np.sqrt(0.75 * q * a ** 2 * hedef_sf / (sigma_y * eta)))
+
+    rapor = {
+        'status': 'analyzed',
+        'material': ad,
+        'model': 'Roark Table 11.2 case 10b (clamped circular plate)',
+        'delta_P_bar': round(q_bar, 4),
+        'plate_diameter_mm': round(d_plate * 1000, 3),
+        'yield_strength_MPa': round(sigma_y / 1e6, 1),
+        'ligament_efficiency': round(eta, 4),
+        'ligament_basis': ligament_basis,
+        # ÖH D35 / OH-ON-01 — DENETLENEN PLAKANIN DELİK PLANI YANITTA DURUR.
+        # ÖLÇÜLDÜ (``a1/once.json`` H1): rapor ``ligament_basis`` dizesinin
+        # içinde adım (p) veriyordu ama delik SAYISINI ve ÇAPINI hiç
+        # yayımlamıyordu; dolayısıyla "hangi plaka denetlendi" sorusu
+        # yanıttan makine-okur biçimde cevaplanamıyordu ve denetlenen plaka
+        # ile çizilen plakanın ayrıştığı üç sürüm boyunca görülmedi.
+        'n_holes': n,
+        'hole_diameter_mm': round(d_hole * 1000, 4) if d_hole else 0.0,
+        'required_safety_factor': round(hedef_sf, 3),
+        # Künye: hedef SF kullanıcıdan mı geldi yoksa modülün belgeli
+        # varsayılanı mı — rapor "kimin sayısı" sorusunu cevaplar.
+        'required_safety_factor_source': sf_kaynagi,
+        'required_thickness_mm': round(t_required * 1000, 3),
+        'warnings': [],
+    }
+
+    if t_plate and t_plate > 0:
+        sigma = 0.75 * q * a ** 2 / (t_plate ** 2 * eta)
+        sf = sigma_y / sigma
+        rapor['plate_thickness_mm'] = round(t_plate * 1000, 3)
+        rapor['bending_stress_MPa'] = round(sigma / 1e6, 3)
+        rapor['safety_factor'] = round(sf, 3)
+        yogunluk = _plate_num((material_props or {}).get('density'))
+        if yogunluk:
+            delik_alani = n * np.pi * (d_hole / 2.0) ** 2 if (n and d_hole) else 0.0
+            hacim = max(area_plate - delik_alani, 0.0) * t_plate
+            rapor['plate_mass_kg'] = round(yogunluk * hacim, 4)
+        if sf < hedef_sf:
+            rapor['warnings'].append(
+                f'Injector plate safety factor {sf:.2f} is below the target '
+                f'{hedef_sf:.2f}: {t_required * 1000:.2f} mm required, '
+                f'{t_plate * 1000:.2f} mm given ({ad}).')
+    else:
+        # Kalınlık verilmemiş: boyutlandırma modu. Emniyet katsayısı
+        # RAPORLANMAZ — hangi kalınlığa ait olduğu belirsiz olurdu.
+        rapor['status'] = 'sized'
+        rapor['warnings'].append(
+            'Plate thickness was not supplied; the reported thickness is the '
+            'minimum that meets the target safety factor.')
+
+    return rapor
+
+
+# ---------------------------------------------------------------------------
+# CAD-CVH9 / K1 (3.0.8, 19 Kas 2026) — PLAKA BOYUTLANDIRMA SIRASI, TEK YER
+# ---------------------------------------------------------------------------
+# Kart CV-H9 kalem 3'ün sırası: boyutlandırma → bir üst standart levha → o
+# kalınlıkta doğrulama SF'si. Ana model kararı K1 (19 Kas): yardımcı yalnız
+# VAR OLAN tek tanımlı işlevlerden kurulur (``injector_plate_structural``,
+# ``LiquidRocketEngine._next_standard_plate_m``); ikinci formül ya da kopya
+# sabit yoktur. Bu sürümde hiçbir yanıta BAĞLANMAZ (yayım bit-aynı); bağlama
+# H1-b sonrası H9-b2 paketindedir (RAPOR "H9-b2 + H1-b bağlama planı").
+
+#: İkinci yük durumunun (marş/kesme) tanı künyesi. B1 §3.1: kamara boşken
+#: manifold dolu ise plaka P_man − P_amb görür (sürekli rejimde ΔP_enj).
+#: Hangi durumun hükmü yöneteceği ÖNEMLİ karardır (H9-b2 paketi); bu kayıt
+#: hükme GİRMEZ.
+INJECTOR_PLATE_STARTUP_LOAD_BASIS = (
+    'start/shutdown load case: manifold at its feed pressure while the '
+    'chamber is at ambient pressure, so the face plate carries manifold '
+    'pressure minus ambient pressure instead of the steady-state injector '
+    'pressure drop (B1 design note 3.1). Same clamped-plate model and the '
+    'same chosen thickness; diagnostic only, it does not change the plate '
+    'verdict.')
+
+
+def _next_standard_plate_m(t_m):
+    """Bir üst standart levha — TEK tanım ``LiquidRocketEngine``de.
+
+    Gecikmeli ithal: ``liquid_rocket_engine`` bu modülü modül düzeyinde
+    ithal eder (aynı desen ``LIQUID_HYPERGOLIC_PAIRS`` için kullanılıyor).
+    """
+    from hrma.engines.liquid_rocket_engine import LiquidRocketEngine
+    return LiquidRocketEngine._next_standard_plate_m(t_m)
+
+
+def size_injector_plate(delta_P_bar, plate_diameter_m, material_props,
+                        material_name=None, n_holes=0, hole_diameter_m=0.0,
+                        required_sf=None, manifold_pressure_bar=None,
+                        ambient_pressure_bar=None):
+    """Plakayı boyutlandırır, bir üst standart levhaya çıkarır, doğrular.
+
+    Sıra (kart CV-H9 kalem 3):
+
+    1. **Boyutlandırma:** ``injector_plate_structural`` kalınlıksız çağrılır
+       (``status: 'sized'``, ``required_thickness_mm``). Bu adım uçtaki
+       ``_sivi_enjektor_plaka_raporu`` ile AYNI çağrıdır; aynı girdide aynı
+       sözlüğü verir (``tests/test_cv_h9.py`` bit-aynılık bekçisi).
+    2. **Standart levha:** ``_next_standard_plate_m`` (kamara cidarı ve kapak
+       ile aynı tablo, ``STANDARD_WALL_THICKNESS_MM``). Yayımlanan gereken
+       kalınlık mikrometreye yuvarlıdır; o yuvarlama yüzünden seçilen levhada
+       SF hedefin altında kalırsa (doğrulamanın kendi uyarısı) bir sonraki
+       standart levhaya geçilir
+       (``np.nextafter`` ile kesin büyük; sabit pay yok). Tablonun üstünde
+       gereksinim olduğu gibi kullanılır ve ``plate_thickness_is_standard``
+       False olur.
+    3. **Doğrulama:** aynı işlev seçilen kalınlıkla çağrılır (SF, gerilme,
+       kütle). Dönen sözlük bu doğrulama raporudur; boyutlandırma raporu
+       ``sizing`` altında durur.
+    4. **İkinci yük durumu (tanı):** ``manifold_pressure_bar`` ve
+       ``ambient_pressure_bar`` verilirse aynı kalınlıkta q = P_man − P_amb
+       ile aynı işlev çağrılır ve ``startup_load_case`` altında yayımlanır;
+       hükme ve ``warnings``e girmez. Verilmezse ``not_evaluated`` + neden.
+
+    Boyutlandırma ``sized`` dönmezse (``not_analyzed``) o rapor aynen döner;
+    sayı üretilmez. ``required_sf`` geçersizse ``InjectorPlateInputError``.
+    """
+    boyut = injector_plate_structural(
+        delta_P_bar, plate_diameter_m, material_props,
+        material_name=material_name, plate_thickness_m=None,
+        n_holes=n_holes, hole_diameter_m=hole_diameter_m,
+        required_sf=required_sf)
+    if boyut.get('status') != 'sized':
+        return boyut
+
+    def _dogrula(t_m, q_bar=delta_P_bar):
+        return injector_plate_structural(
+            q_bar, plate_diameter_m, material_props,
+            material_name=material_name, plate_thickness_m=t_m,
+            n_holes=n_holes, hole_diameter_m=hole_diameter_m,
+            required_sf=required_sf)
+
+    t_m, standart = _next_standard_plate_m(
+        boyut['required_thickness_mm'] / 1000.0)
+    rapor = _dogrula(t_m)
+    adim = 0
+    # Doğrulama raporunun 'analyzed' kipindeki TEK uyarısı işlevin kendi
+    # "SF hedefin altında" hükmüdür (yuvarlanmamış karşılaştırma); döngü o
+    # hükme bakar, yuvarlanmış iki sayıyı yeniden karşılaştırmaz.
+    while standart and rapor.get('warnings'):
+        # Yalnız µm yuvarlamasının sınır durumunda girilir (bkz. docstring).
+        t_m, standart = _next_standard_plate_m(np.nextafter(t_m, np.inf))
+        rapor = _dogrula(t_m)
+        adim += 1
+    rapor['sizing'] = boyut
+    rapor['plate_thickness_is_standard'] = bool(standart)
+    rapor['plate_thickness_source'] = (
+        'next standard plate at or above the required thickness'
+        if standart else
+        'required thickness (above the standard plate table)')
+    rapor['plate_thickness_basis'] = (
+        'sized to the target safety factor (required_thickness_mm of the '
+        'clamped-plate check), then raised to the next standard plate of the '
+        'same table the chamber wall and closure use; the safety factor, '
+        'stress and mass above are verified at that thickness'
+        + (f' (stepped {adim} standard plate(s) further: the published '
+           'required thickness is rounded to the micrometre)' if adim else '')
+        if standart else
+        'the required thickness is above the largest standard plate, so it '
+        'is used as-is; the safety factor above is verified at it')
+
+    p_man = _plate_num(manifold_pressure_bar)
+    p_amb = _plate_num(ambient_pressure_bar)
+    if p_man is None or p_amb is None:
+        rapor['startup_load_case'] = {
+            'status': 'not_evaluated',
+            'reason': ('manifold pressure and ambient pressure were not both '
+                       'supplied'),
+            'basis': INJECTOR_PLATE_STARTUP_LOAD_BASIS,
+            'governs_verdict': False}
+        return rapor
+    ikinci = _dogrula(t_m, q_bar=p_man - p_amb)
+    ikinci['manifold_pressure_bar'] = p_man
+    ikinci['ambient_pressure_bar'] = p_amb
+    ikinci['basis'] = INJECTOR_PLATE_STARTUP_LOAD_BASIS
+    ikinci['governs_verdict'] = False
+    rapor['startup_load_case'] = ikinci
+    return rapor

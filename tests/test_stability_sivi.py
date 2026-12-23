@@ -187,7 +187,7 @@ SEMANTIK_DISI = {
         'kullanıcı override BANDI (0,2 bar - 200 bar) — birim bar, oran değil',
     ('hrma/engines/solid_rocket_engine.py', 'pressure_fraction_default'):
         'katı motorun ateşleme basıncı payı (P_ateş/P_c) — başka mekanizma',
-    ('hrma/utils/injector_design.py', 'INJECTOR_PLATE_MIN_LIGAMENT'):
+    ('hrma/engines/injector_design.py', 'INJECTOR_PLATE_MIN_LIGAMENT'):
         'plaka ligament kalınlığı alt sınırı [mm] — basınç oranı değil',
     # ÖH D27 · OH-D26-07: SICAK GAZ / ÖN YAKICI enjektör ΔP/Pc alt bandı.
     # Bu sayı chug kuralı DEĞİLDİR: chug bandı SIVI enjeksiyonun besleme

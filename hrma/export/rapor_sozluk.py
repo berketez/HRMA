@@ -231,7 +231,8 @@ def uyari_cumlesi(kayit: Any, dil: str = 'en') -> Optional[str]:
 #   2. yer tutuculu sözlük metinleri ({ad}) DESEN olarak (yakalanan değer
 #      kendisi de çevrilir, sayı TR ondalığına geçer);
 #   3. ekranın sunucu ve grafik desenleri (``i18n_charts.js`` MSG_PATTERNS +
-#      PATTERNS — dize şablonlu kurallar dosyadan OKUNUR, kopyalanmaz) ve
+#      PATTERNS — dosyadan OKUNUR, kopyalanmaz; işlev gövdeli kurallar
+#      dosyadaki işlevin kendisiyle, küçük ES5 yorumlayıcısında koşar) ve
 #      sonradan eklenen kuyruk cümleleri (KUYRUK_DESENLERI), hat önekleri;
 #   4. yapı kuralları: "Etiket: değer", "Etiket — değer", "Taban (ek)",
 #      madde imi; cümle cümle bölme;
@@ -380,6 +381,21 @@ PARCA_ONEKI = 'report.part.'
 
 
 @lru_cache(maxsize=None)
+def sunucu_metinleri(dil: str) -> Dict[str, str]:
+    """Sunucunun İngilizce beyan metinleri → ``dil`` (``i18n_common.js``
+    ``SUNUCU_METNI_TR``: ekran ve belge aynı tabloyu okur). Anahtar İngilizce
+    şablonun kendisidir; ``{1}`` yer tutucudur."""
+    if dil != 'tr':
+        return {}
+    try:
+        with open(os.path.join(_JS_DIZINI, 'i18n_common.js'),
+                  encoding='utf-8') as fh:
+            return _js_nesne(fh.read(), 'SUNUCU_METNI_TR')
+    except OSError:
+        return {}
+
+
+@lru_cache(maxsize=None)
 def ters_sozluk(dil: str) -> Dict[str, str]:
     """Normalize İngilizce metin → ``dil`` karşılığı (ekran önce, rapor sonra).
 
@@ -394,6 +410,9 @@ def ters_sozluk(dil: str) -> Dict[str, str]:
                 or anahtar.startswith(PARCA_ONEKI):
             continue
         sonuc.setdefault(normalize(deger), karsilik)
+    for deger, karsilik in sunucu_metinleri(dil).items():
+        if not _YER.search(deger):
+            sonuc.setdefault(normalize(deger), karsilik.strip())
     return sonuc
 
 
@@ -407,8 +426,9 @@ def _sablonlar(dil: str):
     en, hedef = sozluk('en'), sozluk(dil)
     sonuc = []
     gorulen = set()
-    for anahtar, deger in en.items():
-        karsilik = hedef.get(anahtar)
+    ciftler = [(a, d, hedef.get(a)) for a, d in en.items()] + [
+        ('', d.strip(), k.strip()) for d, k in sunucu_metinleri(dil).items()]
+    for anahtar, deger, karsilik in ciftler:
         if karsilik is None or _ISARETLI.search(deger) or not _YER.search(deger) \
                 or anahtar.startswith(PARCA_ONEKI):
             continue
@@ -416,7 +436,7 @@ def _sablonlar(dil: str):
         # Ekran şablonu en az iki sabit sözcük ister ('{a} ({b})' gibi kalıp
         # her metni yutardı); rapor sözlüğünün şablonları bu belge için
         # yazıldığından tek sözcük yeter ('Reference: {p1}', 'Chart {p1}').
-        en_az = 1 if anahtar.startswith('report.') else 2
+        en_az = 1 if anahtar.startswith('report.') or not anahtar else 2
         if len(re.findall(r'[A-Za-z]{2,}', sabit)) < en_az:
             continue
         norm = normalize(deger)
@@ -529,64 +549,713 @@ def _blok_sonu(kaynak: str, i: int, ac: str, kapa: str) -> int:
     raise ValueError('kapanmayan blok')
 
 
+# --- işlev gövdeli desenler: ekranın KENDİ işlevi, küçük ES5 yorumlayıcısıyla ---
+#
+# ÖLÇÜLDÜ (23 Ara 2026, taban c4230eb91): ``i18n_charts.js``teki desenlerin
+# 82'si karşılığını bir JS işleviyle kurar (sayı biçimi, iç içe sözlük,
+# koşullu cümle). Rapor bunları ATLIYORDU; o cümleler Türkçe PDF'te İngilizce
+# kalıyordu. İşlevler Python'a kopyalanmaz (iki kopya zamanla ayrışır):
+# dosyadan okunur ve burada yürütülür. Kapsam bu dosyanın kullandığı ES5
+# alt kümesidir; tanınmayan yapı hata verir, desen "atlanan" sayılır ve
+# bekçi kırmızı olur. Yalnız programla gelen sözlük dosyası yürütülür.
+
+class _Tanimsiz:
+    """JS ``undefined``."""
+    __slots__ = ()
+
+    def __bool__(self):
+        return False
+
+
+_TANIMSIZ = _Tanimsiz()
+
+
+class _JsHata(Exception):
+    """Desteklenmeyen yapı ya da çözülemeyen ad."""
+
+
+class _JsRegex:
+    __slots__ = ('derli', 'kuresel')
+
+    def __init__(self, kaynak: str, bayrak: str):
+        self.derli = _js_regex_derle(kaynak, bayrak)
+        self.kuresel = 'g' in bayrak
+
+
+def _js_regex_derle(kaynak: str, bayrak: str):
+    pdesen = kaynak.replace('(?<', '(?P<').replace('(?P<=', '(?<=') \
+        .replace('(?P<!', '(?<!').replace('[^]', r'[\s\S]')
+    return re.compile(pdesen, (re.I if 'i' in bayrak else 0)
+                      | (re.M if 'm' in bayrak else 0))
+
+
+_JS_ISLECLER = ('===', '!==', '==', '!=', '<=', '>=', '&&', '||', '+=', '-=',
+                '++', '--', '{', '}', '(', ')', '[', ']', ';', ',', '<', '>',
+                '+', '-', '*', '/', '%', '!', '?', ':', '=', '.')
+_JS_AD = re.compile(r'[A-Za-z_$][\w$]*')
+_JS_SAYI = re.compile(r'0[xX][0-9a-fA-F]+|\d+(?:\.\d+)?(?:[eE][+-]?\d+)?')
+
+
+class _JsAyristirici:
+    """Kaynağın verilen konumundan ifade/işlev okuyan ayrıştırıcı."""
+
+    def __init__(self, kaynak: str, konum: int = 0):
+        self.k, self.i, self.onceki = kaynak, konum, None
+        self._oku()
+
+    # -- sözcük
+    def _oku(self):
+        k, i = self.k, _bosluk_atla(self.k, self.i)
+        self.bas = i
+        if i >= len(k):
+            self.t = ('son', None)
+            return
+        ch = k[i]
+        if ch in '\'"':
+            metni, self.i = _js_dize_oku(k, i)
+            self.t = ('dize', metni)
+            return
+        if ch == '/' and not (self.onceki in ('ad', 'sayi', 'dize')
+                              or self.onceki in (')', ']')):
+            rk, bayrak, self.i = _js_regex_oku(k, i)
+            self.t = ('regex', _JsRegex(rk, bayrak))
+            return
+        m = _JS_AD.match(k, i)
+        if m:
+            self.i = m.end()
+            self.t = ('ad', m.group(0))
+            return
+        m = _JS_SAYI.match(k, i)
+        if m:
+            self.i = m.end()
+            s = m.group(0)
+            self.t = ('sayi', int(s, 0) if s[:2] in ('0x', '0X') else
+                      (int(s) if s.isdigit() else float(s)))
+            return
+        for op in _JS_ISLECLER:
+            if k.startswith(op, i):
+                self.i = i + len(op)
+                self.t = ('op', op)
+                return
+        raise _JsHata('sözcük: %r' % k[i:i + 20])
+
+    def ileri(self):
+        t = self.t
+        self.onceki = t[1] if t[0] == 'op' else \
+            ('op' if t[0] == 'ad' and t[1] in ('return', 'typeof') else t[0])
+        self._oku()
+        return t
+
+    def var_mi(self, op):
+        return self.t[0] in ('op', 'ad') and self.t[1] == op
+
+    def al(self, op):
+        if not self.var_mi(op):
+            raise _JsHata('%r bekleniyordu, %r geldi' % (op, self.t))
+        return self.ileri()
+
+    def varsa(self, op):
+        if self.var_mi(op):
+            self.ileri()
+            return True
+        return False
+
+    # -- deyim
+    def blok(self):
+        self.al('{')
+        liste = []
+        while not self.var_mi('}'):
+            liste.append(self.deyim())
+        self.ileri()
+        return ('blok', liste)
+
+    def deyim(self):
+        if self.varsa(';'):
+            return ('blok', [])
+        if self.var_mi('{'):
+            return self.blok()
+        if self.t[0] == 'ad':
+            ad = self.t[1]
+            if ad == 'var':
+                d = self.tanim()
+                self.varsa(';')
+                return d
+            if ad == 'function':
+                f = self.islev()
+                return ('var', [(f[1], f)])
+            if ad == 'return':
+                self.ileri()
+                d = ('sabit', _TANIMSIZ) if self.var_mi(';') or \
+                    self.var_mi('}') else self.ifade()
+                self.varsa(';')
+                return ('don', d)
+            if ad == 'if':
+                self.ileri()
+                self.al('(')
+                kosul = self.ifade()
+                self.al(')')
+                evet = self.deyim()
+                return ('eger', kosul, evet,
+                        self.deyim() if self.varsa('else') else None)
+            if ad == 'for':
+                self.ileri()
+                self.al('(')
+                bas = None if self.var_mi(';') else (
+                    self.tanim() if self.var_mi('var')
+                    else ('ifade', self.ifade()))
+                self.al(';')
+                kosul = None if self.var_mi(';') else self.ifade()
+                self.al(';')
+                adim = None if self.var_mi(')') else self.ifade()
+                self.al(')')
+                return ('dongu', bas, kosul, adim, self.deyim())
+            if ad in ('break', 'continue'):
+                self.ileri()
+                self.varsa(';')
+                return (ad,)
+        d = ('ifade', self.ifade())
+        self.varsa(';')
+        return d
+
+    def tanim(self):
+        self.al('var')
+        liste = []
+        while True:
+            ad = self.ileri()[1]
+            liste.append((ad, self.atama() if self.varsa('=') else None))
+            if not self.varsa(','):
+                return ('var', liste)
+
+    # -- ifade (öncelik tırmanışı)
+    def ifade(self):
+        d = self.atama()
+        while self.varsa(','):
+            d = ('sira', d, self.atama())
+        return d
+
+    def atama(self):
+        sol = self.kosullu()
+        for op in ('=', '+=', '-='):
+            if self.var_mi(op):
+                self.ileri()
+                return ('ata', op, sol, self.atama())
+        return sol
+
+    def kosullu(self):
+        k = self.ikili(0)
+        if self.varsa('?'):
+            a = self.atama()
+            self.al(':')
+            return ('kosul', k, a, self.atama())
+        return k
+
+    _DUZEY = (('||',), ('&&',), ('===', '!==', '==', '!='),
+              ('<', '>', '<=', '>='), ('+', '-'), ('*', '/', '%'))
+
+    def ikili(self, n):
+        if n == len(self._DUZEY):
+            return self.tekli()
+        sol = self.ikili(n + 1)
+        while self.t[0] == 'op' and self.t[1] in self._DUZEY[n]:
+            op = self.ileri()[1]
+            sol = ('ikili', op, sol, self.ikili(n + 1))
+        return sol
+
+    def tekli(self):
+        if self.t[0] == 'op' and self.t[1] in ('!', '-', '+'):
+            op = self.ileri()[1]
+            return ('tekli', op, self.tekli())
+        if self.var_mi('typeof'):
+            self.ileri()
+            return ('tekli', 'typeof', self.tekli())
+        if self.t[0] == 'op' and self.t[1] in ('++', '--'):
+            op = self.ileri()[1]
+            return ('ata', op[0] + '=', self.tekli(), ('sabit', 1))
+        d = self.birincil()
+        while True:
+            if self.varsa('.'):
+                d = ('uye', d, ('sabit', self.ileri()[1]))
+            elif self.varsa('['):
+                d = ('uye', d, self.ifade())
+                self.al(']')
+            elif self.varsa('('):
+                arg = []
+                while not self.var_mi(')'):
+                    arg.append(self.atama())
+                    self.varsa(',')
+                self.ileri()
+                d = ('cagir', d, arg)
+            elif self.t[0] == 'op' and self.t[1] in ('++', '--'):
+                op = self.ileri()[1]
+                d = ('sonra', op[0] + '=', d)
+            else:
+                return d
+
+    def birincil(self):
+        tur, deger = self.t
+        if tur in ('dize', 'sayi', 'regex'):
+            self.ileri()
+            return ('sabit', deger)
+        if tur == 'ad':
+            if deger == 'function':
+                return self.islev()
+            self.ileri()
+            sabit = {'null': None, 'undefined': _TANIMSIZ, 'true': True,
+                     'false': False}
+            return ('sabit', sabit[deger]) if deger in sabit else ('ad', deger)
+        if self.varsa('('):
+            d = self.ifade()
+            self.al(')')
+            return d
+        if self.varsa('['):
+            oge = []
+            while not self.var_mi(']'):
+                oge.append(self.atama())
+                self.varsa(',')
+            self.ileri()
+            return ('dizi', oge)
+        if self.varsa('{'):
+            cift = []
+            while not self.var_mi('}'):
+                ad = self.ileri()[1]
+                self.al(':')
+                cift.append((ad, self.atama()))
+                self.varsa(',')
+            self.ileri()
+            return ('nesne', cift)
+        raise _JsHata('ifade: %r' % (self.t,))
+
+    def islev(self):
+        self.al('function')
+        ad = self.ileri()[1] if self.t[0] == 'ad' else ''
+        self.al('(')
+        prm = []
+        while not self.var_mi(')'):
+            prm.append(self.ileri()[1])
+            self.varsa(',')
+        self.ileri()
+        return ('islev', ad, prm, self.blok())
+
+
+class _Don(Exception):
+    def __init__(self, deger):
+        self.deger = deger
+
+
+class _Kir(Exception):
+    pass
+
+
+class _Devam(Exception):
+    pass
+
+
+def _js_metin(d) -> str:
+    """JS ``String(d)``."""
+    if d is None:
+        return 'null'
+    if d is _TANIMSIZ:
+        return 'undefined'
+    if isinstance(d, bool):
+        return 'true' if d else 'false'
+    if isinstance(d, float):
+        return str(int(d)) if d == int(d) and abs(d) < 1e21 else repr(d)
+    if isinstance(d, list):
+        return ','.join('' if x is None or x is _TANIMSIZ else _js_metin(x)
+                        for x in d)
+    return str(d)
+
+
+def _js_sayi(d):
+    if isinstance(d, bool):
+        return int(d)
+    if isinstance(d, (int, float)):
+        return d
+    try:
+        s = _js_metin(d).strip()
+        return (int(s) if re.fullmatch(r'[+-]?\d+', s) else float(s)) if s else 0
+    except ValueError:
+        return float('nan')
+
+
+class _JsEslesme(list):
+    """``exec``/``match`` sonucu: dizi + ``index``."""
+    index = 0
+
+
+def _js_eslesme(m):
+    if m is None:
+        return None
+    e = _JsEslesme([m.group(0)] + [_TANIMSIZ if g is None else g
+                                   for g in m.groups()])
+    e.index = m.start()
+    return e
+
+
+def _js_degistir(metin: str, neyi, neyle) -> str:
+    def _bir(m):
+        if callable(neyle):
+            return _js_metin(neyle(m.group(0), *[
+                _TANIMSIZ if g is None else g for g in m.groups()],
+                m.start(), metin))
+        return re.sub(r'\$(\d|&)', lambda s: m.group(0) if s.group(1) == '&'
+                      else (m.group(int(s.group(1))) or ''), neyle)
+    if isinstance(neyi, _JsRegex):
+        return neyi.derli.sub(_bir, metin, count=0 if neyi.kuresel else 1)
+    return re.compile(re.escape(_js_metin(neyi))).sub(_bir, metin, count=1)
+
+
+class _JsOrtam:
+    """Bir dil için dosyanın üst düzey adlarını tembel çözen yürütücü."""
+
+    def __init__(self, kaynak: str, dil: str):
+        self.kaynak, self.dil = kaynak, dil
+        ekran = {'t': lambda k, *a: metin(k, dil) or _js_metin(k),
+                 'has': lambda k: k in sozluk(dil), 'lang': dil,
+                 'decimalText': lambda x: ondalik_metni(x, dil)
+                 if isinstance(x, str) else x,
+                 'chartText': self._ic, 'serverText': self._ic}
+        self.kok = {
+            'global': {'I18N': ekran}, 'String': _js_metin, 'Number': _js_sayi,
+            'parseFloat': _js_sayi, 'isFinite': lambda x: finite_number(
+                _js_sayi(x)) is not None,
+            'Math': {'max': max, 'min': min, 'abs': abs},
+            'Array': {'isArray': lambda x: isinstance(x, list)},
+            'Object': {'prototype': {'hasOwnProperty': {
+                'call': lambda n, k: isinstance(n, dict) and k in n}},
+                'keys': lambda n: list(n)},
+            # Dosyanın çeviri çekirdeği yerine raporunki: aynı sözlük + rapor.
+            'lookup': lambda t, d=None: ters_sozluk(dil).get(t),
+            'currentLang': lambda: dil,
+            'normalize': lambda t: normalize(_js_metin(t)),
+            'serverText': self._ic, 'chartText': self._ic,
+            'translateSegment': lambda t, d=None: self._ic(t),
+            'sunucuCevir': lambda t, d=None: _cekirdek(
+                normalize(t), dil, 2, kayit=False),
+            'I18N_SAYI': lambda x: ondalik_metni(x, dil)
+            if isinstance(x, str) else x,
+        }
+
+    def _ic(self, deger, *_a):
+        if not isinstance(deger, str):
+            return deger
+        c = _cekirdek(normalize(deger), self.dil, 2, kayit=False)
+        return deger if c is None else c
+
+    def ad(self, ad: str):
+        if ad in self.kok:
+            return self.kok[ad]
+        m = re.search(r'^    (?:function %s\(|var %s = )' % (
+            re.escape(ad), re.escape(ad)), self.kaynak, re.M)
+        if not m:
+            raise _JsHata('tanınmayan ad: ' + ad)
+        dugum = _JsAyristirici(self.kaynak, m.start()).deyim()
+        self.calis(dugum, self.kok)
+        return self.kok[ad]
+
+    # -- yürütme
+    def calis(self, d, o):
+        tur = d[0]
+        if tur == 'blok':
+            for x in d[1]:
+                self.calis(x, o)
+        elif tur == 'var':
+            for ad, ifade in d[1]:
+                o[ad] = _TANIMSIZ if ifade is None else self.deger(ifade, o)
+        elif tur == 'don':
+            raise _Don(self.deger(d[1], o))
+        elif tur == 'eger':
+            if self.dogru(self.deger(d[1], o)):
+                self.calis(d[2], o)
+            elif d[3] is not None:
+                self.calis(d[3], o)
+        elif tur == 'dongu':
+            if d[1] is not None:
+                self.calis(d[1], o)
+            while d[2] is None or self.dogru(self.deger(d[2], o)):
+                try:
+                    self.calis(d[4], o)
+                except _Kir:
+                    break
+                except _Devam:
+                    pass
+                if d[3] is not None:
+                    self.deger(d[3], o)
+        elif tur == 'break':
+            raise _Kir()
+        elif tur == 'continue':
+            raise _Devam()
+        else:
+            self.deger(d[1], o)
+
+    @staticmethod
+    def dogru(d) -> bool:
+        if isinstance(d, (list, dict)) or callable(d):
+            return True
+        return bool(d) and d == d
+
+    def _kapsam(self, ad, o):
+        while o is not None:
+            if ad in o:
+                return o
+            o = o.get('\0ust')
+        return None
+
+    def deger(self, d, o):
+        tur = d[0]
+        if tur == 'sabit':
+            return d[1]
+        if tur == 'ad':
+            k = self._kapsam(d[1], o)
+            return k[d[1]] if k is not None else self.ad(d[1])
+        if tur == 'ikili':
+            return self._ikili(d, o)
+        if tur == 'cagir':
+            return self._cagir(d, o)
+        if tur == 'uye':
+            return self._uye(self.deger(d[1], o), self.deger(d[2], o))
+        if tur == 'kosul':
+            return self.deger(d[2] if self.dogru(self.deger(d[1], o))
+                              else d[3], o)
+        if tur == 'dizi':
+            return [self.deger(x, o) for x in d[1]]
+        if tur == 'nesne':
+            return {ad: self.deger(x, o) for ad, x in d[1]}
+        if tur == 'islev':
+            return self._islev(d, o)
+        if tur == 'tekli':
+            if d[1] == 'typeof':
+                try:
+                    v = self.deger(d[2], o)
+                except _JsHata:
+                    return 'undefined'
+                if callable(v):
+                    return 'function'
+                if isinstance(v, bool):
+                    return 'boolean'
+                return ('undefined' if v is _TANIMSIZ else 'string'
+                        if isinstance(v, str) else 'number'
+                        if isinstance(v, (int, float)) else 'object')
+            v = self.deger(d[2], o)
+            return (not self.dogru(v)) if d[1] == '!' else \
+                (-_js_sayi(v) if d[1] == '-' else _js_sayi(v))
+        if tur in ('ata', 'sonra'):
+            hedef = d[2]
+            eski = None if d[1] == '=' else self.deger(hedef, o)
+            yeni = self.deger(d[3], o) if tur == 'ata' else 1
+            if d[1] == '+=':
+                yeni = self._topla(eski, yeni)
+            elif d[1] == '-=':
+                yeni = _js_sayi(eski) - _js_sayi(yeni)
+            if hedef[0] == 'ad':
+                k = self._kapsam(hedef[1], o)
+                (o if k is None else k)[hedef[1]] = yeni
+            else:
+                kap, anahtar = self.deger(hedef[1], o), self.deger(hedef[2], o)
+                if isinstance(kap, list):
+                    while len(kap) <= anahtar:
+                        kap.append(_TANIMSIZ)
+                kap[anahtar] = yeni
+            return eski if tur == 'sonra' else yeni
+        if tur == 'sira':
+            self.deger(d[1], o)
+            return self.deger(d[2], o)
+        raise _JsHata('düğüm: ' + tur)
+
+    @staticmethod
+    def _topla(a, b):
+        if isinstance(a, (str, list)) or isinstance(b, (str, list)):
+            return _js_metin(a) + _js_metin(b)
+        return _js_sayi(a) + _js_sayi(b)
+
+    def _ikili(self, d, o):
+        op = d[1]
+        a = self.deger(d[2], o)
+        if op == '||':
+            return a if self.dogru(a) else self.deger(d[3], o)
+        if op == '&&':
+            return self.deger(d[3], o) if self.dogru(a) else a
+        b = self.deger(d[3], o)
+        if op == '+':
+            return self._topla(a, b)
+        if op in ('===', '!==', '==', '!='):
+            bos = (None, _TANIMSIZ)
+            if a in bos or b in bos:
+                esit = (a is b) if len(op) == 3 else (a in bos and b in bos)
+            else:
+                esit = a is b if isinstance(a, (list, dict)) else a == b
+            return esit if op[0] == '=' else not esit
+        if not (isinstance(a, str) and isinstance(b, str)):
+            a, b = _js_sayi(a), _js_sayi(b)
+        if op in ('<', '>', '<=', '>='):
+            return {'<': a < b, '>': a > b, '<=': a <= b, '>=': a >= b}[op]
+        a, b = _js_sayi(a), _js_sayi(b)
+        return a - b if op == '-' else a * b if op == '*' else \
+            a / b if op == '/' else a % b
+
+    def _islev(self, d, dis):
+        _tur, _ad, prm, govde = d
+
+        def _cagrilan(*arg):
+            o = {'\0ust': dis, 'arguments': list(arg)}
+            for n, p in enumerate(prm):
+                o[p] = arg[n] if n < len(arg) else _TANIMSIZ
+            try:
+                self.calis(govde, o)
+            except _Don as s:
+                return s.deger
+            return _TANIMSIZ
+        return _cagrilan
+
+    def _uye(self, n, ad):
+        if isinstance(n, dict):
+            return n.get(ad, _TANIMSIZ)
+        if isinstance(n, (str, list)):
+            if ad == 'length':
+                return len(n)
+            if ad == 'index' and isinstance(n, _JsEslesme):
+                return n.index
+            if isinstance(ad, (int, float)) and not isinstance(ad, bool):
+                return n[int(ad)] if 0 <= int(ad) < len(n) else _TANIMSIZ
+        y = self._yontem(n, ad)
+        if y is None:
+            raise _JsHata('üye: %s' % (ad,))
+        return y
+
+    def _cagir(self, d, o):
+        f = self.deger(d[1], o)
+        if not callable(f):
+            raise _JsHata('çağrılamaz: %r' % (d[1],))
+        return f(*[self.deger(x, o) for x in d[2]])
+
+    def _yontem(self, n, ad):
+        if callable(n):
+            return {'apply': lambda _bu, a: n(*a),
+                    'call': lambda _bu, *a: n(*a)}.get(ad)
+        if isinstance(n, _JsRegex):
+            return {'test': lambda t: n.derli.search(_js_metin(t)) is not None,
+                    'exec': lambda t: _js_eslesme(
+                        n.derli.search(_js_metin(t)))}.get(ad)
+        if isinstance(n, str):
+            return {
+                'split': lambda s: (n.split(s) if isinstance(s, str) and s
+                                    else [p for p in s.derli.split(n)]
+                                    if isinstance(s, _JsRegex) else list(n)),
+                'replace': lambda a, b: _js_degistir(n, a, b),
+                'match': lambda r: _js_eslesme(r.derli.search(n)),
+                'indexOf': lambda x: n.find(x),
+                'slice': lambda a, b=None: n[int(a):None if b is None
+                                             else int(b)],
+                'charAt': lambda i: n[int(i):int(i) + 1],
+                'trim': n.strip, 'toString': lambda: n,
+                'toLowerCase': n.lower, 'toUpperCase': n.upper,
+                'toLocaleUpperCase': lambda *_a: _tr_buyuk(n)
+                if self.dil == 'tr' else n.upper(),
+                'toLocaleLowerCase': lambda *_a: _tr_kucuk(n)
+                if self.dil == 'tr' else n.lower(),
+            }.get(ad)
+        if isinstance(n, list):
+            return {
+                'map': lambda f: [f(x, i) if self._cok(f) else f(x)
+                                  for i, x in enumerate(n)],
+                'forEach': lambda f: [f(x) for x in n] and _TANIMSIZ,
+                'filter': lambda f: [x for x in n if self.dogru(f(x))],
+                'join': lambda s=',': _js_metin(s).join(
+                    '' if x is None or x is _TANIMSIZ else _js_metin(x)
+                    for x in n),
+                'push': lambda *a: (n.extend(a), len(n))[1],
+                'indexOf': lambda x: next(
+                    (i for i, y in enumerate(n) if y is x or (
+                        type(y) is type(x) and y == x)), -1),
+                'slice': lambda a=0, b=None: n[int(a):None if b is None
+                                               else int(b)],
+                'concat': lambda x: n + x,
+                'every': lambda f: all(self.dogru(f(x)) for x in n),
+                'some': lambda f: any(self.dogru(f(x)) for x in n),
+            }.get(ad)
+        if isinstance(n, (int, float)):
+            return {'toFixed': lambda b=0: '%.*f' % (int(b), n),
+                    'toString': lambda: _js_metin(n)}.get(ad)
+        return None
+
+    @staticmethod
+    def _cok(f) -> bool:
+        """``map``e dizin de geçilsin mi (yalnız yorumlanan işlevlere)."""
+        return getattr(f, '__name__', '') == '_cagrilan'
+
+
+@lru_cache(maxsize=None)
+def _js_kaynagi() -> str:
+    try:
+        with open(os.path.join(_JS_DIZINI, 'i18n_charts.js'),
+                  encoding='utf-8') as fh:
+            return fh.read()
+    except OSError:
+        return ''
+
+
+@lru_cache(maxsize=None)
+def _js_ortami(dil: str) -> _JsOrtam:
+    return _JsOrtam(_js_kaynagi(), dil)
+
+
+def _js_islev_uygula(dugum, m, dil: str) -> Optional[str]:
+    """İşlev gövdeli kural: ``metin.replace(re, işlev)`` sonucu; yürütme
+    hatasında None (metin çevrilmemiş sayılır ve kayda girer)."""
+    ortam = _js_ortami(dil)
+    try:
+        f = ortam.deger(dugum, ortam.kok)
+        tum = m.string
+        return tum[:m.start()] + _js_metin(f(m.group(0), *[
+            _TANIMSIZ if g is None else g for g in m.groups()],
+            m.start(), tum)) + tum[m.end():]
+    except (_JsHata, _Kir, _Devam, TypeError, IndexError, KeyError,
+            ValueError):
+        return None
+
+
 def _js_kurallar(kaynak: str, ad: str):
     """``var <ad> = [ ... ]`` dizisindeki kurallar.
 
-    Dönüş: ``(dize_kurallari, islev_kural_sayisi)``; dize kuralı
-    ``(derlenmiş regex, şablon, çevrilecek grup listesi, küresel mi)``.
-    İşlev gövdeli kurallar (ekranın kendi JS işlevi) Python'da koşulamaz;
-    SAYILIR ve rapora yazılır.
+    Dönüş: ``(kurallar, atlanan_sayisi)``; kural ``(derlenmiş regex, karşılık,
+    çevrilecek grup listesi, küresel mi)``. Karşılık bir ŞABLON (dize) ya da
+    işlev düğümüdür (:func:`_js_islev_uygula`). Okunamayan kural SAYILIR;
+    bekçi sayının 0 olduğunu denetler.
     """
     m = re.search(r'var %s = \[' % re.escape(ad), kaynak)
     if not m:
         return [], 0
     i = m.end()
     son = _blok_sonu(kaynak, m.end() - 1, '[', ']') - 1
-    kurallar, islevli = [], 0
+    kurallar, atlanan = [], 0
     while True:
         i = _bosluk_atla(kaynak, i)
         if i >= son or kaynak[i] != '[':
             break
         giris_sonu = _blok_sonu(kaynak, i, '[', ']')
-        j = _bosluk_atla(kaynak, i + 1)
         try:
-            if kaynak[j] != '/':
-                raise ValueError('regex yok')
+            j = _bosluk_atla(kaynak, i + 1)
             rkaynak, bayrak, j = _js_regex_oku(kaynak, j)
-            j = _bosluk_atla(kaynak, j)
-            if kaynak[j] != ',':
-                raise ValueError(',')
-            j = _bosluk_atla(kaynak, j + 1)
-            if kaynak[j] not in '\'"':
-                islevli += 1
-                i = _bosluk_atla(kaynak, giris_sonu)
-                if i < len(kaynak) and kaynak[i] == ',':
-                    i += 1
-                continue
-            sablon, j = _js_dize_oku(kaynak, j)
-            j = _bosluk_atla(kaynak, j)
-            while kaynak[j] == '+':
-                j = _bosluk_atla(kaynak, j + 1)
-                ek, j = _js_dize_oku(kaynak, j)
-                sablon += ek
-                j = _bosluk_atla(kaynak, j)
+            oku = _JsAyristirici(kaynak, j)
+            oku.al(',')
+            karsilik = oku.atama()
+            if karsilik[0] != 'islev':
+                ortam = _js_ortami('tr')
+                karsilik = ortam.deger(karsilik, ortam.kok)
+                if not isinstance(karsilik, str):
+                    raise _JsHata('karşılık dize değil')
             gruplar = []
-            if kaynak[j] == ',':
-                j = _bosluk_atla(kaynak, j + 1)
-                if kaynak[j] == '[':
-                    gs = _blok_sonu(kaynak, j, '[', ']')
-                    gruplar = [int(x) for x in
-                               re.findall(r'\d+', kaynak[j:gs])]
-            pdesen = rkaynak.replace('(?<', '(?P<').replace('(?P<=', '(?<=') \
-                .replace('(?P<!', '(?<!')
-            derli = re.compile(pdesen, re.I if 'i' in bayrak else 0)
-            kurallar.append((derli, sablon, gruplar, 'g' in bayrak))
-        except (ValueError, IndexError, re.error):
-            islevli += 1
+            if oku.varsa(','):
+                if oku.var_mi('['):
+                    gruplar = [x[1] for x in oku.atama()[1]]
+            kurallar.append((_js_regex_derle(rkaynak, bayrak), karsilik,
+                             gruplar, 'g' in bayrak))
+        except (_JsHata, ValueError, IndexError, re.error):
+            atlanan += 1
         i = _bosluk_atla(kaynak, giris_sonu)
         if i < len(kaynak) and kaynak[i] == ',':
             i += 1
-    return kurallar, islevli
+    return kurallar, atlanan
 
 
 def _js_nesne(kaynak: str, ad: str) -> Dict[str, str]:
@@ -627,12 +1296,19 @@ def _yerlestir(sablon: str, parcalar, dil: str) -> str:
     return re.sub(r'\$(\d)', _bir, sablon)
 
 
-def _desen_uygula(metin: str, kurallar, dil: str) -> Optional[str]:
-    """Ekranın ``applyPatterns``ı (dize şablonlu kurallar)."""
+def _desen_uygula(metin: str, kurallar, dil: str,
+                  tam: bool = False) -> Optional[str]:
+    """Ekranın ``applyPatterns``ı (dize şablonlu ve işlevli kurallar).
+
+    ``tam``: yalnız metnin BÜTÜNÜNÜ kapsayan eşleşme (çok cümleli metinde
+    çapasız bir desen tek sözcüğü çevirip kalanı İngilizce bırakmasın).
+    """
     for derli, sablon, gruplar, _kuresel in kurallar:
         m = derli.search(metin)
-        if not m:
+        if not m or (tam and m.span() != (0, len(metin))):
             continue
+        if not isinstance(sablon, str):      # ekranın kendi işlevi
+            return _js_islev_uygula(sablon, m, dil)
         parcalar = list(m.groups())
         if not gruplar:
             return derli.sub(lambda mm: _yerlestir(
@@ -656,9 +1332,14 @@ def _kuyruga_ayir(metin: str, dil: str):
             m = derli.search(govde)
             if not m:
                 continue
-            kuyruk = derli.sub(lambda mm: _yerlestir(
-                sablon, list(mm.groups()), dil), govde[m.start():],
-                count=1) + kuyruk
+            if isinstance(sablon, str):
+                parca_tr = _yerlestir(sablon, list(m.groups()), dil)
+            else:
+                parca_tr = _js_islev_uygula(sablon, m, dil)
+                if parca_tr is None:
+                    continue
+                parca_tr = parca_tr[m.start():]
+            kuyruk = parca_tr + govde[m.end():] + kuyruk
             govde = govde[:m.start()]
             soyuldu = True
             break
@@ -787,17 +1468,29 @@ def _degersel(metin: str) -> bool:
     return all(len(s) <= 5 for s in _BIRIM_SOZCUGU.findall(metin))
 
 
-def _sablon_cevir(metin: str, dil: str, derinlik: int) -> Optional[str]:
-    hit = _sablon_cevir_tam(metin, dil, derinlik)
+def _sablon_cevir(metin: str, dil: str, derinlik: int,
+                  kati: bool = False) -> Optional[str]:
+    """``kati``: yakalanan parçalardan biri çevrilemeyen bir CÜMLEYSE şablon
+    uygulanmaz (daha dar pencere aransın)."""
+    hit = _sablon_cevir_tam(metin, dil, derinlik, kati)
     if hit is None and len(metin) > 1 and metin[-1] in ':.' \
             and not _CUMLE_SINIRI.search(metin):
-        ic = _sablon_cevir_tam(metin[:-1].rstrip(), dil, derinlik)
+        ic = _sablon_cevir_tam(metin[:-1].rstrip(), dil, derinlik, kati)
         if ic is not None:
             return ic + metin[-1]
     return hit
 
 
-def _sablon_cevir_tam(metin: str, dil: str, derinlik: int) -> Optional[str]:
+def _yakalanan(deger: str, dil: str, derinlik: int) -> Optional[str]:
+    """Yakalanan parça; tırnak içindeki ad tırnağıyla birlikte çevrilir."""
+    if len(deger) > 2 and deger[0] == deger[-1] and deger[0] in '\'"':
+        ic = _cekirdek(deger[1:-1], dil, derinlik, kayit=False)
+        return deger[0] + (deger[1:-1] if ic is None else ic) + deger[-1]
+    return _cekirdek(deger, dil, derinlik, kayit=False)
+
+
+def _sablon_cevir_tam(metin: str, dil: str, derinlik: int,
+                      kati: bool = False) -> Optional[str]:
     for en_uzun, derli, adlar, karsilik in _sablonlar(dil):
         if en_uzun and en_uzun not in metin:
             continue
@@ -805,8 +1498,12 @@ def _sablon_cevir_tam(metin: str, dil: str, derinlik: int) -> Optional[str]:
         if not m:
             continue
         degerler = {}
-        for ad, deger in zip(adlar, m.groups()):
-            ic = _cekirdek(deger.strip(), dil, derinlik + 1, kayit=False)
+        icler = [_yakalanan(g.strip(), dil, derinlik + 1)
+                 for g in m.groups()]
+        if kati and any(ic is None and _nesir_mi(g)
+                        for ic, g in zip(icler, m.groups())):
+            continue
+        for ad, deger, ic in zip(adlar, m.groups(), icler):
             if ic is None and _nesir_mi(deger):
                 _kaydet(deger.strip())       # yakalanan çözücü cümlesi
             if ic is not None and deger.strip():
@@ -817,6 +1514,62 @@ def _sablon_cevir_tam(metin: str, dil: str, derinlik: int) -> Optional[str]:
         return _YER.sub(lambda mm: degerler.get(mm.group(1), mm.group(0)),
                         karsilik)
     return None
+
+
+def _ekran_deseni(metin: str, dil: str) -> Optional[str]:
+    """Ekranın sunucu ve grafik desenleri; eşleşme yoksa None. Çok cümleli
+    metinde desen metnin bütününü kapsamalıdır."""
+    tam = bool(_CUMLE_SINIRI.search(metin))
+    desen = ekran_desenleri()
+    for tablo in ('MSG_PATTERNS', 'PATTERNS'):
+        hit = _desen_uygula(metin, desen[tablo], dil, tam)
+        if hit is not None and hit != metin:
+            liste = _DESEN_KAYDI.get()
+            if liste is not None:
+                liste.append(hit)
+            return hit
+    return None
+
+
+_ETIKETLI = re.compile(r'^([^:;]{1,60}): (?=\S)')
+
+
+def _butun_cevir(metin: str, dil: str, derinlik: int) -> Optional[str]:
+    """Metnin BÜTÜNÜNÜN sözlük, şablon ya da desen karşılığı; yoksa None.
+    'Etiket: metin' biçiminde etiket ayrı çevrilir (Türkçe etiket aynen)."""
+    ic = _ara(metin, dil) or _sablon_cevir(metin, dil, derinlik, kati=True) \
+        or _ekran_deseni(metin, dil)
+    if ic is not None:
+        return ic
+    m = _ETIKETLI.match(metin)
+    if not m:
+        return None
+    etiket = m.group(1) if _TR_HARFI.search(m.group(1)) \
+        else _ara(m.group(1), dil)
+    if etiket is None:
+        return None
+    govde = metin[m.end():]
+    ic = _ara(govde, dil) or _sablon_cevir(govde, dil, derinlik, kati=True) \
+        or _ekran_deseni(govde, dil)
+    return None if ic is None else etiket + ': ' + ic
+
+
+def _pencere_ara(parcalar, i: int, dil: str, derinlik: int, ayrac: str = ' '):
+    """``i``den başlayan ve birden çok parçayı kapsayan metin: ``(çeviri,
+    bitiş)``; yoksa ``(None, i)``. Uzun pencere önce."""
+    for j in range(len(parcalar), i + 1, -1):
+        ic = _butun_cevir(ayrac.join(parcalar[i:j]), dil, derinlik)
+        if ic is not None:
+            return ic, j
+    return None, i
+
+
+@lru_cache(maxsize=None)
+def _hedef_metinleri(dil: str) -> frozenset:
+    """``dil`` sözlüğünün bütün karşılıkları (küçük harfle)."""
+    return frozenset(normalize(v).casefold() for v in
+                     list(sozluk(dil).values())
+                     + list(sunucu_metinleri(dil).values()))
 
 
 def _turkce_icerikli(metin: str, dil: str, derinlik: int,
@@ -832,7 +1585,10 @@ def _turkce_icerikli(metin: str, dil: str, derinlik: int,
             return parca
         c = _cekirdek(parca.strip(), dil, derinlik + 1, kayit)
         if c is None:
-            if kayit and _nesir_mi(parca):
+            # Türkçe harf taşımayan Türkçe karşılık ('motor toplam impulsu')
+            # çevrilmemiş sayılmaz.
+            if kayit and _nesir_mi(parca) and normalize(
+                    parca).casefold() not in _hedef_metinleri(dil):
                 _kaydet(parca.strip())
             return parca
         return parca[:len(parca) - len(parca.lstrip())] + c \
@@ -851,10 +1607,25 @@ def _turkce_icerikli(metin: str, dil: str, derinlik: int,
                     return etiket + ayrac + _ic(sag)
     ogeler = _parantez_disi_bol(metin, '; ')
     if len(ogeler) > 1:
-        return '; '.join(_ic(o) for o in ogeler)
+        cikti, i = [], 0
+        while i < len(ogeler):
+            ic, j = _pencere_ara(ogeler, i, dil, derinlik, '; ')
+            cikti.append(_ic(ogeler[i]) if ic is None else ic)
+            i = i + 1 if ic is None else j
+        return '; '.join(cikti)
     cumleler = _CUMLE_SINIRI.split(metin)
     if len(cumleler) > 1:
-        return ' '.join(_ic(c) for c in cumleler)
+        cikti, i = [], 0
+        while i < len(cumleler):
+            ic, j = _pencere_ara(cumleler, i, dil, derinlik)
+            cikti.append(_ic(cumleler[i]) if ic is None else ic)
+            i = i + 1 if ic is None else j
+        return ' '.join(cikti)
+    # Türkçe etiket + İngilizce değer: değer çevrilir, çevrilemezse KAYDA
+    # girer (Türkçe etiketin arkasındaki İngilizce cümle sessiz kalmasın).
+    m = _ETIKETLI.match(metin)
+    if m and m.end() < len(metin):
+        return metin[:m.end()] + _ic(metin[m.end():])
     return metin
 
 
@@ -902,13 +1673,9 @@ def _cekirdek(metin: str, dil: str, derinlik: int = 0,
     if hit is not None:
         return hit
     desen = ekran_desenleri()
-    for tablo in ('MSG_PATTERNS', 'PATTERNS'):
-        hit = _desen_uygula(metin, desen[tablo], dil)
-        if hit is not None and hit != metin:
-            liste = _DESEN_KAYDI.get()
-            if liste is not None:
-                liste.append(hit)
-            return hit
+    hit = _ekran_deseni(metin, dil)
+    if hit is not None:
+        return hit
     onek = re.match(r'^\[([^\]]+)\]\s+(.+)$', metin, re.S)
     if onek and onek.group(1) in desen['HAT_ONEKLERI']:
         ic = _cekirdek(onek.group(2), dil, derinlik + 1, kayit)
@@ -966,6 +1733,16 @@ def _cekirdek(metin: str, dil: str, derinlik: int = 0,
         if ayrac not in metin or (ayrac == ', ' and '. ' in metin):
             continue
         ogeler = _parantez_disi_bol(metin, ayrac)
+        if ayrac == '; ' and len(ogeler) > 2:
+            # Kendi içinde ';' taşıyan bilinen cümle tek öğe sayılır.
+            birlesik, i = [], 0
+            while i < len(ogeler):
+                ic, j = _pencere_ara(ogeler, i, dil, derinlik, '; ')
+                birlesik.append(ogeler[i] if ic is None else ic)
+                i = i + 1 if ic is None else j
+            if len(birlesik) < len(ogeler):
+                return _turkce_icerikli('; '.join(birlesik), dil, derinlik,
+                                        kayit)
         if len(ogeler) > 1 and all(0 < len(o) <= 160 for o in ogeler):
             cikti, kalan = [], []
             for o in ogeler:
@@ -1009,17 +1786,11 @@ def _cekirdek(metin: str, dil: str, derinlik: int = 0,
         i = 0
         while i < len(cumleler):
             # Önce birden çok cümleyi kapsayan sözlük metni/şablonu aranır
-            # (en uzun pencere önce; şablonun kendi içinde cümle sınırı olabilir).
-            bulundu = False
-            for j in range(min(len(cumleler), i + 4), i + 1, -1):
-                pencere = ' '.join(cumleler[i:j])
-                ic = _ara(pencere, dil) or _sablon_cevir(pencere, dil, derinlik)
-                if ic is not None:
-                    cikti.append(ic)
-                    i = j
-                    bulundu = True
-                    break
-            if bulundu:
+            # (şablonun kendi içinde cümle sınırı olabilir).
+            ic, j = _pencere_ara(cumleler, i, dil, derinlik)
+            if ic is not None:
+                cikti.append(ic)
+                i = j
                 continue
             c = cumleler[i]
             ic = _cekirdek(c, dil, derinlik + 1, kayit=False)
@@ -1037,6 +1808,15 @@ def _cekirdek(metin: str, dil: str, derinlik: int = 0,
     return None
 
 
+#: Motor ve dosya adı ('HRMA_LIQUID', 'HRMA-SOLID'): çevrilecek metin değil.
+_KIMLIK_ADI = re.compile(r'^[A-Z][A-Za-z0-9]*(?:[_-][A-Za-z0-9]+)+$')
+
+
+#: Türkçe cümlede kalan istek alanı adı → formdaki adı.
+_ALAN_ADLARI_TR = (('propellant_type', 'itici türü'),
+                   ('motor_type', 'motor tipi'))
+
+
 def cevir(metin: Any, dil: Optional[str] = None) -> Any:
     """Bir DÜZ metin parçasını etkin dile çevirir (biçim işareti yok).
 
@@ -1051,8 +1831,12 @@ def cevir(metin: Any, dil: Optional[str] = None) -> Any:
     norm = normalize(metin)
     sonuc = _cekirdek(norm, dil)
     if sonuc is None:
-        _kaydet(norm)
+        if not _KIMLIK_ADI.match(norm):
+            _kaydet(norm)
         return metin
+    if dil == 'tr' and _TR_HARFI.search(sonuc):
+        for ad, okunur in _ALAN_ADLARI_TR:
+            sonuc = re.sub(r'(?<![\w.])%s(?![\w.]*[(=])' % ad, okunur, sonuc)
     return bas + sonuc + son
 
 

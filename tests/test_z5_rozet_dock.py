@@ -889,7 +889,10 @@ URUN_KATLI_ALANLARI = [
     # V307/FS-HARİTA-KÜRE (16 Kas): Fırlatma Sahası "Harita paketleri" paneli
     # (<details id="ls-packs" class="ls-basis">; indirme onayı + ilerleme).
     # Varsayılan KAPALI.
-    ("launch_site.html", 1, ('class', 'id')),
+    # 3.1.0 (22 Ara 2026): "Saha ayrıntısı" (yerel g, engebe, dönüş hızı) saha
+    # özetinin altında; aynı biçim, varsayılan KAPALI. Harita paketleri 2. oldu.
+    ("launch_site.html", 1, ('class',)),
+    ("launch_site.html", 2, ('class', 'id')),
     ("fea_panel.js", 1, ('id', 'style')),
     ("fea_panel.js", 2, ('id', 'style')),
     ("fea_panel.js", 3, ('id', 'style')),

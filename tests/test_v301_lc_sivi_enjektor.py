@@ -15,6 +15,7 @@ import tempfile
 
 import pytest
 
+from tests.support.kimlik import kimliksiz
 from hrma.app import app
 
 KOK = pathlib.Path(__file__).resolve().parents[1]
@@ -94,7 +95,8 @@ def test_sv06_eski_deger_kanonik_ile_BIT_AYNI(ist):
     st2, y2, raw2 = _cagir(ist, injector_type='unlike_impinging')
     assert st1 == st2 == 200
     assert y1['injection_system']['injector_type'] == 'unlike_impinging'
-    assert raw1 == raw2
+    # Eski değer girdide başka yazıldığı için yalnız girdi özeti ayrılır.
+    assert json.dumps(kimliksiz(y1)) == json.dumps(kimliksiz(y2))
 
 
 def test_sv06_benzer_akiskan_cift_her_devrede_cift_sayida_delik(ist):

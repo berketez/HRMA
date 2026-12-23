@@ -167,8 +167,12 @@ class TestNasaBatesKayitlari:
         # girer; Isp sapması +8,47 -> +4,23 (tolerans aynı).
         assert s["isp"]["error_pct"] == pytest.approx(4.2, abs=1.0)
         assert s["chamber_pressure_peak"]["error_pct"] == pytest.approx(4.4, abs=1.0)
-        # Etki süresi için HRMA tahmini yok; web süresi varken çapraz kıyas da yok.
-        assert s["action_time"]["status"] == "no_prediction"
+        # V310/A11: motor etki süresini AYRI üretir (%10 basınç eşiği). Kuyruk
+        # parametresi bu koşulardan ayarlandığı için kıyas 'in_sample'dır.
+        # Eski beklenti: "no_prediction" (HRMA etki süresi üretmiyordu).
+        assert s["action_time"]["status"] == "scored"
+        assert s["action_time"]["flags"] == ["in_sample"]
+        assert s["action_time"]["error_pct"] < 0.0
         assert ra.SOLID_CROSS_DEFINITION_TIME not in s
         # c* kaydın girdisidir (kuramsal değer); skorlanmaz.
         assert s["c_star"]["status"] == "no_prediction"

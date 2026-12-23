@@ -192,9 +192,9 @@ markers is machine-generated; the rest of this document remains hand-written.
 <!-- AUTO-CORRELATION:BEGIN -->
 *This block is auto-generated from the real-experiment correlation run; do not edit it by hand. Regenerate with `python3 -m hrma.validation.status_report`.*
 
-- Generated: 2026-11-18 (runner v1, adapter v1)
-- Experiment DB content hash: `0cda6f7da57fcf359f56045059ce2d0149fec13e78bf13889d646ac6374306ee`
-- Records: 220 total, adapter ok 104 (with at least one scored quantity: 98), insufficient inputs 109, not supported (v1) 7, runner errors 0
+- Generated: 2026-12-23 (runner v1, adapter v1)
+- Experiment DB content hash: `4172afaf02577726a3fa90db3c59dfcaf095f766488f3f405deb155b8f777f20`
+- Records: 226 total, adapter ok 108 (with at least one scored quantity: 102), insufficient inputs 111, not supported (v1) 7, runner errors 0
 - Signed error convention: (predicted - measured) / measured x 100. Outliers (modified z-score |0.6745*(error - median)/MAD| > 3.5) are flagged, never dropped; records excluded from the headline are aggregated in their own layer and the reason is kept distinct: `anomaly` means the EXPERIMENT is suspect (data quality), `out_of_scope` means HRMA's own declared model does not cover the configuration. An `out_of_scope` row is 'measured and withheld', not 'not measured'. Cells marked 'single observation' report the signed error only (with n=1 the scatter columns would repeat that one number). Dependence column: 'in-sample' entries are scored against the fit's own source data (an implementation check, not an independent validation); 'weak-evidence' entries carry a curator caveat; u_meas is the median reported measurement uncertainty.
 
 | Motor | Quantity | Layer | N | Bias % | Median APE % | RMS % | Worst test | Dependence |
@@ -207,17 +207,19 @@ markers is machine-generated; the rest of this document remains hand-written.
 | liquid | isp_sl | main | 4 | +2.0 | 2.0 | 2.2 | liq-rd180-atlas-spec | - |
 | liquid | isp_vac | main | 14 | +0.7 | 0.9 | 2.1 | liq-vulcain21-2020-spec | - |
 | liquid | thrust_vac | main | 4 | -0.4 | 0.2 | 0.6 | liq-rd0120-energia-spec | 4/4 weak-evidence |
+| solid [an_ap_al_htpb] | action_time | main | 4 | -7.0 | 7.4 | 7.3 | sol-nasa1979-bates-e1484 | 4/4 in-sample |
+| solid [an_hmx_ap_al_htpb] | action_time | main | 6 | -5.9 | 4.1 | 7.2 | sol-nasa1979-bates-e1490 | 6/6 in-sample |
 | solid [sugar] | burn_rate | main | 27 | -0.4 | 0.5 | 2.0 | sol-nakka1999-knsb-p09 | 27/27 in-sample |
 | solid [an_ap_al_htpb] | chamber_pressure_avg | main | 4 | +9.0 | 9.9 | 9.5 | sol-nasa1979-bates-e1453 | - |
-| solid [an_hmx_ap_al_htpb] | chamber_pressure_avg | main | 2 | +10.3 | 10.3 | 10.4 | sol-nasa1979-bates-e1473 | - |
+| solid [an_hmx_ap_al_htpb] | chamber_pressure_avg | main | 6 | +9.5 | 10.3 | 12.5 | sol-nasa1979-bates-e1490 | - |
 | solid [an_ap_al_htpb] | chamber_pressure_peak | main | 4 | +5.0 | 7.5 | 8.4 | sol-nasa1979-bates-e1453 | - |
-| solid [an_hmx_ap_al_htpb] | chamber_pressure_peak | main | 2 | +6.2 | 6.2 | 6.6 | sol-nasa1979-bates-e1473 | - |
+| solid [an_hmx_ap_al_htpb] | chamber_pressure_peak | main | 6 | +6.0 | 6.7 | 10.9 | sol-nasa1979-bates-e1490 | - |
 | solid [an_ap_al_htpb] | isp | main | 4 | +5.0 | 4.9 | 5.1 | sol-nasa1979-bates-e1453 | - |
-| solid [an_hmx_ap_al_htpb] | isp | main | 2 | +7.3 | 7.3 | 7.3 | sol-nasa1979-bates-e1472 | - |
+| solid [an_hmx_ap_al_htpb] | isp | main | 6 | +6.6 | 7.3 | 6.9 | sol-nasa1979-bates-e1490 | - |
 | solid [an_ap_al_htpb] | thrust_mean | main | 4 | +13.5 | 13.5 | 13.9 | sol-nasa1979-bates-e1484 | - |
-| solid [an_hmx_ap_al_htpb] | thrust_mean | main | 2 | +13.7 | 13.7 | 13.8 | sol-nasa1979-bates-e1473 | - |
+| solid [an_hmx_ap_al_htpb] | thrust_mean | main | 6 | +13.8 | 13.7 | 14.9 | sol-nasa1979-bates-e1490 | - |
 | solid [an_ap_al_htpb] | web_burn_time | main | 4 | -4.8 | 4.2 | 5.7 | sol-nasa1979-bates-e1484 | - |
-| solid [an_hmx_ap_al_htpb] | web_burn_time | main | 2 | -3.6 | 3.6 | 3.6 | sol-nasa1979-bates-e1473 | - |
+| solid [an_hmx_ap_al_htpb] | web_burn_time | main | 6 | -4.2 | 3.6 | 5.0 | sol-nasa1979-bates-e1490 | - |
 | solid [sugar] | isp (single observation) | low_confidence | 1 | +11.2 | - | - | sol-nakka2000-kappa-kdx002 | - |
 | solid [sugar] | thrust_peak (single observation) | low_confidence | 1 | +4.4 | - | - | sol-nakka2000-kappa-kdx002 | - |
 | solid [sugar] | web_burn_time_vs_action_time (single observation) | low_confidence | 1 | -14.1 | - | - | sol-nakka2000-kappa-kdx002 | - |
