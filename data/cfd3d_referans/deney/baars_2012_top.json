@@ -1,0 +1,668 @@
+{
+ "_sema": "hrma.cfd3d.deney/1",
+ "_status": "NOT_RECONSTRUCTIBLE",
+ "_status_gerekce": "B12 TOP konturunu koordinat ya da parametre (boğaz eğriliği, başlangıç açısı, parabol, çıkış açısı) olarak VERMİYOR; s. 9 ayrıntı için Ruf ve ark. 2010b'ye (57. JANNAF, Mayıs 2010; B12 kaynak [26]) gönderiyor — yerelde YOK. Şek. 6a-d'deki kontur çizgisi 'tartışmaya yardım' için çizilmiş bir görsel (s. 11); boğaz bölgesi çözünürlüksüz ve TOP'un iç şokunu belirleyen eğrilik okunamaz → sayısallaştırmayla kurulum bir TAHMİN olur, yapılmadı. Yerel Ruf 2010 (AIAA 2010-6813) TAKIM-1 TIC/PAR (AR 30,5) lülelerini anlatıyor, bu TOP (AR 38) değil.",
+ "kimlik": "baars_2012_top",
+ "baslik": "NASA MSFC NTF TOP lülesi (r* = 19,05 mm, A_e/A* = 38), soğuk hava, NPR 25 (FSS) / 30-50 (RSS) — duvar basıncı istatistikleri, spektrum, mod payı, tepki momenti (Baars ve ark. 2012)",
+ "yeniden_kurulum": {
+  "nitelik": "yok",
+  "aciklama": "Kurulum için gereken belge: Ruf, McDaniels, Brown, 'Cold Flow Test Results for Nozzle Side Loads for J-2X and SSME Test Articles', 57th JANNAF, Colorado Springs, May 2010 (B12 s. 30 [26]) — 'erişim yok' listesinde."
+ },
+ "kaynaklar": {
+  "B12": {
+   "kunye": "Baars, W. J., Tinney, C. E., Ruf, J. H., Brown, A. M., McDaniels, D. M., 'Wall pressure unsteadiness and side loads in overexpanded rocket nozzles', NASA NTRS 20120014182 (AIAA Journal 50(1), 2012 dergi künyesi PDF'ten DOĞRULANMADI; olcut_a5.json kaynaklar.B12 ile aynı).",
+   "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Baars_2012_NASA_wall_pressure_unsteadiness_side_loads.pdf",
+   "md5": "7b29af72d3231aec0f5a629dd92021e0",
+   "sayfa_notu": "PDF sayfası (30 sayfa); bu kartta pdftotext -f N -l N ile doğrulandı.",
+   "kullanilan_sayfalar": {
+    "s. 9": "MSFC NTF; lüle gerinim borusuna konsol; vakum odası + ejektör borusu; plenum 9,2 atm (135 psia), 340 K; TOP konturu (SSME başlatma davranışı benzetimi); r* = 19,05 mm, A_e/A* = 38; ideal genleşme NPR 1 020, tasarım M_e 5,58; tam akış ~NPR 200; ayrıntı Ruf ve ark. 2010b [26]; θ = ±π/2'de iki eğrisel dizi, 37 statik port, Δx/r* = 0,45",
+    "s. 10": "statik portlar x/r* 1,60 … 17,80; çıkış düzlemi x/r* = 18,40; statik basınç 500 Hz, 0,25 s ortalama; 32 Kulite XT-140, 20 480 Hz, NPR başına ~18 s; dört istasyon x/r* 9,73 / 12,07 / 14,40 / 16,73, her birinde 8 dönüştürücü (Δθ = 45°); NPR 25/30/40/50; vakum odası PSD'sinde tesis tepeleri (Şek. 5b); gerinim çiftleri x_M = −280 mm, gerinim borusu 305 mm",
+    "s. 11": "Şek. 5b tesis tepe etiketleri 60, 160, 360, 1330, 2660, 4000 Hz; montaj öz frekansı 187 Hz (ham gerinimden süzüldü); dinamik veri ölçekleme Denk. 1 NPR_scaling = NPR·p_atm/p0",
+    "s. 12": "spektrum azimut ortalamalı, G·f/σ² normalize; NPR 25 FSS: hızlı statik basınç yükselişi ayrılma başlangıcını x_s/r* ≈ 6'da gösteriyor; dört dinamik istasyon ayrılmanın aşağısında; x1'de 10-250 Hz düşük frekans, dudak yakınında 2-10 kHz geniş bant; pRSS yavaş NPR artışında ~NPR 27,5'te görünmeye başlıyor",
+    "s. 13": "Şek. 6a-d statik basınç profilleri (NPR 24/25/26; 28,3/30,2/31,0; 38/40/45,1; 48/50) + kontur çizgisi; Şek. 6e-h PSD; etiketler NPR 25 FSS, 30/40/50 RSS",
+    "s. 15": "Denk. 4: basınç tabanlı moment (r_j, φ_j yerel duvar açısı, A_j eleman alanı)",
+    "s. 20": "Tablo 1: zaman ortalamalı moment büyüklükleri x = x_M'de [N·m] — basınç integrali (istasyon başına, Denk. 5, ⟨Denk. 6⟩) ⟷ gerinim tepki momenti; uyuşmazlık seyrek dizi + eşlenme ile açıklanıyor",
+    "s. 22-23": "Fourier-azimut ayrışımı (8 nokta → m = 0…4); yalnız m = ±1 yan yük üretir; Şek. 12 mod enerji payları; tüm durumlarda m = 0 baskın; FSS'te m = 0 payı aşağı akışta azalıyor, m = 1 yaklaşık sabit"
+   }
+  },
+  "RUF10": {
+   "kunye": "Ruf, McDaniels, Brown, AIAA 2010-6813 (B12 kaynak [11]) — TAKIM-1 TIC/PAR, AR 30,5; bu TOP lülesi DEĞİL (yalnız 'yanlış belge' kaydı).",
+   "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Ruf_2010_NASA_side_load_test_data_TIC_and_TOP_nozzles.pdf",
+   "kullanilan_sayfalar": {
+    "s. 7": "AR 30,5, boğaz çapı 38,1 mm (TOP'tan farklı)"
+   }
+  }
+ },
+ "vaka": {
+  "tesis": "NASA MSFC Nozzle Test Facility; vakum odası (yükseklik benzetimi) + ejektör borusu; NPR odası basıncı düşürülerek ayarlanıyor (s. 9)",
+  "gaz": "hava (soğuk)",
+  "p0": {
+   "deger": 932190.0,
+   "birim": "Pa",
+   "durum": "TURETILMIS",
+   "kaynak": [
+    "B12 s. 9 (9,2 atm) × 101 325 Pa/atm"
+   ]
+  },
+  "T0": {
+   "deger": 340.0,
+   "birim": "K",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "B12 s. 9"
+   ]
+  },
+  "npr_degerleri": {
+   "deger": [
+    25,
+    30,
+    40,
+    50
+   ],
+   "birim": "1",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "B12 s. 10"
+   ]
+  },
+  "npr_a5": {
+   "deger": 25,
+   "birim": "1",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "B12 s. 10, s. 13 (NPR 25 = FSS)"
+   ]
+  },
+  "rejim": {
+   "25": "FSS",
+   "30": "RSS",
+   "40": "RSS",
+   "50": "RSS",
+   "kaynak": "B12 s. 13 Şek. 6 etiketleri"
+  },
+  "prss_baslangici_npr": {
+   "deger": 27.5,
+   "birim": "1",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "B12 s. 12 ('about 27.5'; yavaş NPR artışında)"
+   ],
+   "not": "NPR 25 geçişe 2,5 birim yakın → A5'te rejim denetimi zorunlu (olcut_a5.json K5)"
+  },
+  "npr_tam_akis": {
+   "deger": 200,
+   "birim": "1",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "B12 s. 9 ('around')"
+   ]
+  },
+  "npr_ideal": {
+   "deger": 1020,
+   "birim": "1",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "B12 s. 9"
+   ]
+  },
+  "dinamik_olcekleme": "Dinamik veriler Denk. 1 ile NPR·p_atm/p0 çarpanıyla ölçeklenmiş (s. 11) — HRMA istatistiği aynı ölçeklemeyle kıyaslanır",
+  "duvar": "rijit varsayılır; ısıl koşul yazılmamış",
+  "gamma": {
+   "deger": null,
+   "birim": "1",
+   "durum": "KAYNAK_VERMIYOR",
+   "kaynak": [
+    "B12 γ yazmıyor (hava)"
+   ]
+  }
+ },
+ "geometri": {
+  "kontur": {
+   "tur": "TOP (itki optimize, parabolik tip) — SSME başlatma davranışını benzetmek için tasarlanmış",
+   "noktalar_x_r_bolu_rt": null,
+   "durum": "NOT_RECONSTRUCTIBLE",
+   "beyan": {
+    "L_bolu_rt": 18.4
+   },
+   "grafik": "B12 s. 13 Şek. 6a-d kontur çizgisi (görsel yardım; sayısallaştırılmadı — gerekçe _status_gerekce)"
+  },
+  "r_bogaz": {
+   "deger": 0.01905,
+   "birim": "m",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "B12 s. 9"
+   ]
+  },
+  "alan_orani": {
+   "deger": 38.0,
+   "birim": "1",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "B12 s. 9"
+   ]
+  },
+  "M_e_tasarim": {
+   "deger": 5.58,
+   "birim": "1",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "B12 s. 9"
+   ]
+  },
+  "cikis_x_bolu_rt": {
+   "deger": 18.4,
+   "birim": "1",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "B12 s. 10"
+   ]
+  },
+  "eksik_parametreler": [
+   "boğaz arkası eğrilik yarıçapı",
+   "başlangıç genişleme açısı θ_n",
+   "çıkış açısı θ_e",
+   "parabol/kontur tanımı",
+   "yakınsak bölüm"
+  ]
+ },
+ "olcumler": {
+  "statik_duvar_basinci": {
+   "port_dizisi": "θ = ±π/2'de iki eğrisel dizi, her birinde 37 port, Δx/r* = 0,45, x/r* 1,60 … 17,80 (s. 9-10)",
+   "ornekleme": "500 Hz, 0,25 s aralıklarla ortalama (s. 10)",
+   "profil_npr25": {
+    "deger": null,
+    "birim": "1",
+    "durum": "OLCULMEDI",
+    "kaynak": [
+     "B12 s. 13 Şek. 6a — sayısallaştırılmadı: dosya NOT_RECONSTRUCTIBLE olduğundan K5'te kullanılamaz; işaretçiler üç NPR'de üst üste"
+    ]
+   },
+   "x_s_bolu_rt_npr25": {
+    "deger": 6.0,
+    "birim": "1 (x/r*)",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "B12 s. 12 ('around x_s/r* = 6')"
+    ],
+    "belirsizlik": 0.45,
+    "not": "belirsizlik = port aralığı Δx/r* (s. 9); 'around' ifadesi nedeniyle en az bu kadar"
+   }
+  },
+  "dinamik_duvar_basinci": {
+   "istasyonlar_x_bolu_rt": {
+    "deger": [
+     9.73,
+     12.07,
+     14.4,
+     16.73
+    ],
+    "birim": "1",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "B12 s. 10"
+    ]
+   },
+   "azimut": "her istasyonda 8 dönüştürücü, Δθ = 45° (s. 10)",
+   "ornekleme": "20 480 Hz, NPR başına ~18 s (s. 10)",
+   "sigma_degerleri": {
+    "deger": null,
+    "birim": "Pa",
+    "durum": "KAYNAK_VERMIYOR",
+    "kaynak": [
+     "B12 σ'yı sayı olarak vermiyor; spektrumlar σ² ile normalize (s. 12). Şek. 13a toplam çözülmüş enerji Λ(x) [×10⁹ Pa²] istasyon başına — sayısallaştırılmadı"
+    ]
+   },
+   "ham_seri": "Ham zaman serisi yayımlanmamış (B12'de veri eki yok; B2 v4 §2.3.6) → ham seri gerektiren ölçüt YAZILAMAZ."
+  },
+  "spektrum_npr25_x1": {
+   "gosterim": "G(x_j; f)·f/σ² — azimut ortalamalı, önçarpılmış, σ² ile normalize (B12 s. 12 Denk. 2)",
+   "metin": "x1'de düşük frekanslı dalgalanma 10-250 Hz; dudak yakınında 2-10 kHz geniş bant; PSD tepeleri pRSS'ten kaynaklanmıyor (s. 12)",
+   "tesis_tonlari_hz": {
+    "deger": [
+     60,
+     160,
+     360,
+     1330,
+     2660,
+     4000
+    ],
+    "birim": "Hz",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "B12 s. 11 Şek. 5b etiketleri"
+    ],
+    "not": "vakum odası/ejektör yansımaları; kıyas ve pencere hesabına ALINMAZ (olcut_a5.json tanimlar.spektral_tepe)"
+   },
+   "yerel_tepeler": [
+    {
+     "f": {
+      "deger": 29.9,
+      "birim": "Hz",
+      "durum": "SAYISALLASTIRILDI",
+      "kaynak": [
+       "B12 s. 13 Şek. 6e; b12_sekil6e.json"
+      ],
+      "belirsizlik": {
+       "sayisallastirma_hz": 0.6,
+       "kutu_hz_cikarim": 2.5
+      },
+      "yontem": "400 dpi, gösterge altındaki en üst eğri = x1, 5 sütun kayan ortalama yerel tepe"
+     },
+     "y": 0.2307,
+     "tesis_adayi": []
+    },
+    {
+     "f": {
+      "deger": 40.0,
+      "birim": "Hz",
+      "durum": "SAYISALLASTIRILDI",
+      "kaynak": [
+       "B12 s. 13 Şek. 6e; b12_sekil6e.json"
+      ],
+      "belirsizlik": {
+       "sayisallastirma_hz": 0.8,
+       "kutu_hz_cikarim": 2.5
+      },
+      "yontem": "400 dpi, gösterge altındaki en üst eğri = x1, 5 sütun kayan ortalama yerel tepe"
+     },
+     "y": 0.2409,
+     "tesis_adayi": []
+    },
+    {
+     "f": {
+      "deger": 53.1,
+      "birim": "Hz",
+      "durum": "SAYISALLASTIRILDI",
+      "kaynak": [
+       "B12 s. 13 Şek. 6e; b12_sekil6e.json"
+      ],
+      "belirsizlik": {
+       "sayisallastirma_hz": 1.1,
+       "kutu_hz_cikarim": 2.5
+      },
+      "yontem": "400 dpi, gösterge altındaki en üst eğri = x1, 5 sütun kayan ortalama yerel tepe"
+     },
+     "y": 0.1942,
+     "tesis_adayi": []
+    },
+    {
+     "f": {
+      "deger": 55.0,
+      "birim": "Hz",
+      "durum": "SAYISALLASTIRILDI",
+      "kaynak": [
+       "B12 s. 13 Şek. 6e; b12_sekil6e.json"
+      ],
+      "belirsizlik": {
+       "sayisallastirma_hz": 1.1,
+       "kutu_hz_cikarim": 2.5
+      },
+      "yontem": "400 dpi, gösterge altındaki en üst eğri = x1, 5 sütun kayan ortalama yerel tepe"
+     },
+     "y": 0.1942,
+     "tesis_adayi": [
+      60.0
+     ]
+    },
+    {
+     "f": {
+      "deger": 74.9,
+      "birim": "Hz",
+      "durum": "SAYISALLASTIRILDI",
+      "kaynak": [
+       "B12 s. 13 Şek. 6e; b12_sekil6e.json"
+      ],
+      "belirsizlik": {
+       "sayisallastirma_hz": 1.5,
+       "kutu_hz_cikarim": 2.5
+      },
+      "yontem": "400 dpi, gösterge altındaki en üst eğri = x1, 5 sütun kayan ortalama yerel tepe"
+     },
+     "y": 0.2102,
+     "tesis_adayi": []
+    }
+   ],
+   "aralik_maksimumu": {
+    "deger": 39.7,
+    "birim": "Hz",
+    "durum": "SAYISALLASTIRILDI",
+    "kaynak": [
+     "b12_sekil6e.json (10,8-300 Hz)"
+    ],
+    "belirsizlik": {
+     "sayisallastirma_hz": 0.7,
+     "kutu_hz_cikarim": 2.5
+    },
+    "yontem": "taranan aralıkta önçarpılmış eğrinin en büyük değeri"
+   },
+   "kutu_cikarimi": "Eğri 10-100 Hz'de doğrusal parçalı (kırılmalar ~5 Hz aralıklı) → ayrık PSD kutuları; Welch ayarı B12'de yazılmamış. Frekans belirsizliğine ±2,5 Hz (ÇIKARIM) eklendi.",
+   "f_min_adaylari": {
+    "en_dusuk_yerel_tepe": {
+     "deger": 29.9,
+     "birim": "Hz",
+     "durum": "SAYISALLASTIRILDI",
+     "kaynak": [
+      "b12_sekil6e.json"
+     ],
+     "belirsizlik": 3.1,
+     "yontem": "tesis adayı olmayan en düşük frekanslı yerel tepe"
+    },
+    "T_min_en_dusuk": {
+     "deger": 0.746,
+     "birim": "s",
+     "durum": "TURETILMIS",
+     "kaynak": [
+      "olcut_a5.json K4: 20 / f_min, frekans belirsizliğinin ALT ucu (muhafazakâr)"
+     ]
+    },
+    "T_min_aralik_maks": {
+     "deger": 0.504,
+     "birim": "s",
+     "durum": "TURETILMIS",
+     "kaynak": [
+      "20 / aralık maksimumu (bilgi)"
+     ]
+    },
+    "yorum": "Baars vakası seçilseydi K4 penceresi ≥ 0,50-0,75 s olurdu — B2 v5 §6.3 nominal 0,1 s'nin 5-7,5 katı. Vaka NOT_RECONSTRUCTIBLE olduğundan bağlayıcı değil; bütçe tablosu için uyarı."
+   }
+  },
+  "mod_payi_K8": {
+   "nitel": "Tüm NPR ve istasyonlarda m = 0 (soluma) baskın; FSS (NPR 25) m = 0 payı aşağı akışta azalıyor, m = 1 (yalnız yan yük üreten kip) yaklaşık sabit (B12 s. 23)",
+   "durum": "KAYNAKLI (metin)",
+   "sayisal_alfa": {
+    "deger": null,
+    "birim": "1",
+    "durum": "OLCULMEDI",
+    "kaynak": [
+     "B12 s. 23 Şek. 12a — sayısallaştırılmadı (K8 bilgi sınıfı; nitel eşleşme yeter)"
+    ]
+   },
+   "azimut_cozunurlugu": "8 nokta → m = 0…4 (s. 21-22)"
+  },
+  "tepki_momenti_K9": {
+   "uyari": "Gerinim TEPKİ momenti ≠ aerodinamik kuvvet/moment: montaj (lüle + gerinim borusu) dinamiği, 187 Hz öz frekansı süzülmüş (s. 11); basınç integrali ⟷ gerinim uyuşmuyor (NPR 25'te 89,8-144,7 ⟷ 169,1 N·m; NPR 30'da 352,8-523,8 ⟷ 59,8 N·m) — s. 20 açıklaması: seyrek basınç dizisi + istasyonlar arası eşlenme. HRMA yan yükü bu sayılarla KABUL EDİLMEZ (olcut_a5.json K9: bilgi).",
+   "moment_noktasi": {
+    "deger": -0.28,
+    "birim": "m",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "B12 s. 10 (x_M = −280 mm)"
+    ]
+   },
+   "tablo1": {
+    "25_FSS": {
+     "x1": {
+      "deger": 37.2,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "x2": {
+      "deger": 29.9,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "x3": {
+      "deger": 35.7,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "x4": {
+      "deger": 41.9,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "denk5": {
+      "deger": 144.7,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "denk6_ort": {
+      "deger": 89.8,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "gerinim": {
+      "deger": 169.1,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     }
+    },
+    "30_RSS": {
+     "x1": {
+      "deger": 102.6,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "x2": {
+      "deger": 70.0,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "x3": {
+      "deger": 177.9,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "x4": {
+      "deger": 173.3,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "denk5": {
+      "deger": 523.8,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "denk6_ort": {
+      "deger": 352.8,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "gerinim": {
+      "deger": 59.8,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     }
+    },
+    "40_RSS": {
+     "x1": {
+      "deger": 52.0,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "x2": {
+      "deger": 199.0,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "x3": {
+      "deger": 119.2,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "x4": {
+      "deger": 203.3,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "denk5": {
+      "deger": 573.5,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "denk6_ort": {
+      "deger": 244.2,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "gerinim": {
+      "deger": 74.3,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     }
+    },
+    "50_RSS": {
+     "x1": {
+      "deger": 29.1,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "x2": {
+      "deger": 142.7,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "x3": {
+      "deger": 386.5,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "x4": {
+      "deger": 156.9,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "denk5": {
+      "deger": 715.2,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "denk6_ort": {
+      "deger": 316.2,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     },
+     "gerinim": {
+      "deger": 146.8,
+      "birim": "N·m",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "B12 s. 20 Tablo 1"
+      ]
+     }
+    }
+   }
+  }
+ },
+ "x_sep_tanimi": {
+  "tanim": "en_dusuk_p_portu",
+  "metin": "B12: 'statik duvar basıncının hızlı yükselişi ayrılma başlangıcını gösterir' (s. 12) — en düşük p portu tanımına eşlendi (HRMA_SECIMI; B12 sayısal kural vermiyor).",
+  "cfd_cikarimi": "Vaka NOT_RECONSTRUCTIBLE → CFD karşılaştırması yapılmaz.",
+  "bilinen_tanimlar": [
+   "en_dusuk_p_portu",
+   "psp",
+   "sigma_tepesi",
+   "teget_kesisim"
+  ],
+  "tanim_kaynaklari": {
+   "en_dusuk_p_portu": "SG15 s. 4",
+   "teget_kesisim": "SH07 s. 2",
+   "sigma_tepesi": "M20 s. 11",
+   "psp": "S05 s. 2"
+  },
+  "kaynak": [
+   "CFD-S A-9"
+  ]
+ },
+ "kullanim": {
+  "A5": "olcut_a5.json vaka.birincil — NOT_RECONSTRUCTIBLE → seçim kuralı ikincil vakaya (martelli_2020_tic) geçer",
+  "K4": "f_min adayları bilgi olarak (vaka seçilemediği için bağlayıcı değil)",
+  "K8": "nitel mod payı (bilgi)",
+  "K9": "tepki momenti (bilgi; aktarım uyarısı)",
+  "zarf": "TOP konturu, NPR 25-50 (FSS + RSS) — A5 zarfı tanımında bağlam"
+ },
+ "uyarilar": [
+  "Kontur TAHMİN EDİLMEDİ (Şek. 6a çizgisi görsel yardım).",
+  "Yerel Ruf 2010 belgesi takım-1 TIC/PAR (AR 30,5) — bu TOP değil.",
+  "Gerinim momenti aerodinamik kuvvet değildir.",
+  "NPR 25 pRSS başlangıcına (~27,5) yakın — rejim denetimi gerekir.",
+  "Spektrum tepe frekansları ayrık kutularla sınırlı (±2,5 Hz çıkarım)."
+ ],
+ "acik_kalemler": [
+  "Ruf ve ark. 2010b (57. JANNAF) — TOP konturu; yerelde YOK (indirme listesi).",
+  "Brown ve ark. 2009 (AIAA SDM, B12 [27]) — gerinim → aerodinamik yük geri kazanımı; yerelde YOK.",
+  "Şek. 6a NPR 25 statik profili ve Şek. 13a Λ(x) sayısallaştırması yalnız vaka kurulabilir olursa."
+ ]
+}

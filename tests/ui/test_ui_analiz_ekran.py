@@ -1,0 +1,550 @@
+"""Analiz ekranı gerçek tarayıcıda: istek eşitliği, sayılar, haller, yerleşim.
+
+İstek eşitliği: eski sayfa ve yeni ekran aynı hesap yanıtıyla sürülür, panel
+isteklerinin gövdesi yakalanır ve metin olarak kıyaslanır. Motor hesabı bir
+kez gerçekten koşar (eski sayfada); yeni ekrana aynı yanıt verilir.
+"""
+import json
+import math
+import urllib.request
+from urllib.parse import quote
+
+import pytest
+
+#: Yüklü makinede ilk hibrit hesabı 170 s'yi aştı (22 Ara, yük 39): bekleme payı
+SABIR_S = 600
+
+ORNEK = {'hybrid': 'Example Hybrid N2O-HTPB 3kN',
+         'solid': 'Example Solid KNDX BATES 75mm',
+         'liquid': 'Example Liquid LOX-RP1 25kN'}
+HESAP = {'hybrid': '/calculate', 'solid': '/calculate_solid',
+         'liquid': '/calculate_liquid'}
+HESAPLA = {'hybrid': '() => { calculate(); }',
+           'solid': '() => { calculateSolid(); }',
+           'liquid': '() => { calculateLiquid(); }'}
+#: Yeni ekranda bu uçlar iş yolundan çağrılır; karşılaştırılan, işin taşıdığı
+#: gövdedir (metin olarak).
+IS_UCU = '/api/analysis-jobs'
+IS_TURU = {'cfd': '/api/cfd/nozzle', 'fea_structural': '/api/fea/structural',
+           'fea_thermal': '/api/fea/thermal'}
+PANEL_UCLARI = ('/api/cfd/nozzle', '/api/fea/structural', '/api/fea/thermal',
+                '/api/analysis/wall-profile', '/api/slosh-analysis',
+                '/api/uncertainty-analysis', '/parametric-analysis')
+
+merkez = lambda b, a, alan=(): (                                # noqa: E731
+    '([b, a, l]) => { AnalysisCenter.select(b, a); l.forEach(([k, v]) => {'
+    'const e = document.getElementById(AnalysisCenter._fieldDomId(b, a, k));'
+    'e.value = v; e.dispatchEvent(new Event("change")); });'
+    'AnalysisCenter.run(); }', [b, a, list(alan)])
+mc = lambda d, t: (                                             # noqa: E731
+    '([d, t]) => { document.getElementById("uq_level").value = d;'
+    'document.getElementById("uq_seed").value = t; UncertaintyPanel.run(); }',
+    [d, t])
+calk = lambda a, b, y: (                                        # noqa: E731
+    '([a, b, y]) => { [["clk_geff_min", a], ["clk_geff_max", b],'
+    '["clk_yontem", y]].forEach(([k, v]) => {'
+    'document.getElementById(k).value = v; });'
+    'document.getElementById("clk_hesapla").click(); }', [a, b, y])
+CALK_VARSAYILAN = ('() => document.getElementById("clk_hesapla").click()',
+                   None)
+tarama = lambda tip, *a: (                                      # noqa: E731
+    '([t, l]) => { const e = document.getElementById("param_type");'
+    'e.value = t; ["param_start", "param_end", "param_steps"].forEach('
+    '(k, i) => { if (l[i] === undefined) return;'
+    'const q = document.getElementById(k); q.value = l[i];'
+    'q.dispatchEvent(new Event("change")); }); runParametricAnalysis(); }',
+    [tip, list(a)])
+
+#: ad -> (motor, analiz, yeni ekranın alanları, eski sayfadaki eylem)
+SENARYO = {
+    'cfd_sivi': ('liquid', 'cfd', {}, merkez('nozzle_flow', 'cfd')),
+    'cfd_hibrit': ('hybrid', 'cfd', {}, merkez('nozzle_flow', 'cfd')),
+    'cfd_kati': ('solid', 'cfd', {}, merkez('nozzle_flow', 'cfd')),
+    'cfd_viskoz_ince': (
+        'hybrid', 'cfd',
+        {'resolution': 'standard', 'viscous_mode': 'isothermal',
+         'viscous_turbulence': 'sa_neg', 'viscous_T_wall_K': '900',
+         'P_ambient_Pa': '5000', 'Pb_Pa': '40000',
+         'separation_factor': '0.35'},
+        merkez('nozzle_flow', 'cfd', [
+            ('resolution', 'standard'), ('viscous_mode', 'isothermal'),
+            ('viscous_turbulence', 'sa_neg'), ('viscous_T_wall_K', '900'),
+            ('P_ambient_Pa', '5000'), ('Pb_Pa', '40000'),
+            ('separation_factor', '0.35')])),
+    'yapisal_sivi': ('liquid', 'yapisal', {}, ('() => FeaPanel.run()', None)),
+    'yapisal_hibrit': ('hybrid', 'yapisal', {},
+                       ('() => FeaPanel.run()', None)),
+    'yapisal_kati': ('solid', 'yapisal', {},
+                     merkez('chamber_nozzle_wall', 'structural')),
+    'isil_hibrit': ('hybrid', 'isil', {},
+                    ('() => { ThermalFeaPanel.run(); }', None)),
+    'isil_hibrit_soguk': (
+        'hybrid', 'isil', {'ortam': '253.15'},
+        ('() => { document.getElementById("fea_t_ambient").value = "253.15";'
+         'ThermalFeaPanel.run(); }', None)),
+    'calkanti_sivi': ('liquid', 'calkanti', {}, CALK_VARSAYILAN),
+    'calkanti_hibrit_aralik': (
+        'hybrid', 'calkanti',
+        {'geff_min': '5', 'geff_max': '40', 'yontem': 'sayisal'},
+        calk('5', '40', 'sayisal')),
+    'mc_sivi': ('liquid', 'belirsizlik', {}, mc('fast', '42')),
+    'mc_hibrit': ('hybrid', 'belirsizlik', {}, mc('fast', '42')),
+    'mc_kati_1000_tohum7': ('solid', 'belirsizlik',
+                            {'level': 'engineering', 'seed': '7'},
+                            mc('engineering', '7')),
+    'tarama_of_varsayilan': ('hybrid', 'tarama', {}, tarama('of_ratio')),
+    'tarama_oda_basinci': (
+        'hybrid', 'tarama',
+        {'param_type': 'chamber_pressure', 'param_start': '20',
+         'param_end': '45', 'param_steps': '6'},
+        tarama('chamber_pressure', '20', '45', '6')),
+}
+
+
+class Yakalayici:
+    """Panel isteklerini toplar, hesabı bir kez koşup saklar."""
+
+    def __init__(self, kayit):
+        self.kayit, self.istek, self.gecir = kayit, [], False
+        self.hesap = {}
+
+    def __call__(self, rota):
+        yol = '/' + rota.request.url.split('/', 3)[3].split('?')[0]
+        tur = next((t for t, u in HESAP.items() if u == yol), None)
+        if tur:
+            self.hesap.setdefault(tur, rota.request.post_data)
+            if tur not in self.kayit:
+                istek = urllib.request.Request(
+                    rota.request.url, rota.request.post_data.encode(),
+                    {'Content-Type': 'application/json'})
+                with urllib.request.urlopen(istek, timeout=SABIR_S) as r:
+                    self.kayit[tur] = r.read().decode()
+            rota.fulfill(status=200, content_type='application/json',
+                         body=self.kayit[tur])
+        elif yol == IS_UCU and rota.request.method == 'POST':
+            ham = rota.request.post_data
+            tur = json.loads(ham)['kind']
+            bas = ham.index('"request":') + len('"request":')
+            self.istek.append((IS_TURU.get(tur, tur),
+                               ham[bas:ham.rindex(',"source_identity":')]))
+            if self.gecir:
+                rota.continue_()
+            else:
+                rota.fulfill(status=503, content_type='application/json',
+                             body='{"status":"error","error":"kesildi"}')
+        elif yol in PANEL_UCLARI and rota.request.method == 'POST':
+            self.istek.append((yol, rota.request.post_data))
+            if yol == '/api/analysis/wall-profile' or self.gecir:
+                rota.continue_()
+            else:                    # hesap koşmaz: yalnız gövde aranır
+                rota.fulfill(status=503, content_type='application/json',
+                             body='{"status":"error","error":"kesildi"}')
+        else:
+            rota.continue_()
+
+
+def _sayfa(b, y, w=1440, h=900, dil='tr'):
+    c = b.new_context(viewport={'width': w, 'height': h})
+    c.add_init_script(f"localStorage.setItem('hrma_lang', '{dil}')")
+    s = c.new_page()
+    s.hatalar = []
+    s.on('pageerror', lambda e: s.hatalar.append(str(e)))
+    s.route('**/*', y)
+    return s
+
+
+def _hazir(s):
+    s.wait_for_function("document.documentElement.dataset.hazir === '1'",
+                        timeout=SABIR_S * 1000)
+
+
+@pytest.fixture(scope='module')
+def kayit():
+    return {}
+
+
+def _analiz(tarayici, kayit, tur, **k):
+    b, taban = tarayici
+    y = Yakalayici(kayit)
+    s = _sayfa(b, y, **k)
+    s.goto(f'{taban}/yeni/analiz?project={quote(ORNEK[tur])}')
+    _hazir(s)
+    assert s.locator('.pr').inner_text() == ORNEK[tur]
+    return s, y
+
+
+@pytest.fixture(scope='module')
+def govdeler(tarayici, kayit):
+    """{senaryo: (eski istekler, yeni istekler)}"""
+    b, taban = tarayici
+    cikti = {}
+    for tur in ORNEK:
+        L = {a: v for a, v in SENARYO.items() if v[0] == tur}
+        y = Yakalayici(kayit)
+        s = _sayfa(b, y)
+        s.goto(f'{taban}/{tur}?project={quote(ORNEK[tur])}')
+        s.wait_for_load_state('networkidle')
+        s.wait_for_timeout(1500)
+        s.evaluate('() => { window.currentResults = null; }')
+        s.evaluate(HESAPLA[tur])
+        s.wait_for_function('!!window.currentResults', timeout=SABIR_S * 1000)
+        s.wait_for_timeout(1500)
+        s.wait_for_selector('#uq_run', state='attached', timeout=20000)
+        for ad, (_, _, _, (js, arg)) in L.items():
+            y.istek = []
+            s.evaluate(js, arg)
+            s.wait_for_timeout(900 if 'isil' in ad else 350)
+            cikti[ad] = [y.istek]
+        eski_hesap = y.hesap[tur]
+        s.context.close()
+        s, y = _analiz(tarayici, kayit, tur)
+        cikti['hesap_' + tur] = [[(HESAP[tur], eski_hesap)],
+                                 [(HESAP[tur], y.hesap[tur])]]
+        for ad, (_, an, alan, _) in L.items():
+            s.click(f'.kenar [data-an={an}]')
+            s.evaluate('() => document.querySelectorAll(".an-yan")'
+                       '.forEach(d => { d.open = true; })')
+            for k, v in alan.items():
+                e = s.locator(f'.an-al[data-f={k}] select, '
+                              f'.an-al[data-f={k}] input')
+                if e.evaluate('e => e.tagName') == 'SELECT':
+                    e.select_option(v)
+                else:
+                    e.fill(v)
+            y.istek = []
+            s.click('[data-kos]')
+            s.wait_for_function(
+                'a => ["hata", "tamam"].includes(HRMAAnaliz.durum(a).hal)',
+                arg=an, timeout=60000)
+            cikti[ad].append(y.istek)
+        assert s.hatalar == []
+        s.context.close()
+    return cikti
+
+
+@pytest.mark.parametrize('ad', ['hesap_' + t for t in ORNEK] + list(SENARYO))
+def test_istek_eski_panelle_bayt_bayt_ayni(govdeler, ad):
+    eski, yeni = govdeler[ad]
+    assert eski and [u for u, _ in eski] == [u for u, _ in yeni]
+    for (u, a), (_, b) in zip(eski, yeni):
+        assert len(a) > 60, u
+        assert a == b, _ilk_fark(u, a, b)
+
+
+def _ilk_fark(u, a, b):
+    i = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y),
+             min(len(a), len(b)))
+    return f'{u} @{i}: eski …{a[max(0, i - 60):i + 60]}… ' \
+           f'yeni …{b[max(0, i - 60):i + 60]}…'
+
+
+# ------------------------------------------------------------ gerçek koşular
+@pytest.fixture(scope='module')
+def kati(tarayici, kayit):
+    s, y = _analiz(tarayici, kayit, 'solid')
+    y.gecir = True
+    yield s, y
+    assert s.hatalar == []
+
+
+def _kos(s, an, sure=SABIR_S * 1000):
+    s.click(f'.kenar [data-an={an}]')
+    s.click('[data-kos]')
+    s.wait_for_function(
+        'a => ["hata", "tamam", "bos"].includes(HRMAAnaliz.durum(a).hal)',
+        arg=an, timeout=sure)
+    return s.evaluate('a => HRMAAnaliz.durum(a).y', an)
+
+
+def _tr(v, d):
+    return f'{v:.{d}f}'.replace('.', ',')
+
+
+def test_yapisal_sayilar_yanittan(kati):
+    s, _ = kati
+    f = _kos(s, 'yapisal')['fea']
+    m = s.locator('.dortlu .dg').all_inner_texts()
+    assert m[0].strip() == _tr(f['scalars']['min_safety_factor'], 2)
+    assert m[1].split()[0] == _tr(f['scalars']['von_mises_nodal_max_pa'] / 1e6, 0)
+    assert m[2].split()[0] == _tr(f['scalars']['yield_strength_pa'] / 1e6, 0)
+    assert _tr(f['scalars']['min_safety_factor'], 2) in \
+        s.locator('.an-huk h2').inner_text()
+    assert s.locator('.an-sahne canvas').count() == 1
+
+
+def test_isil_hukmu_ve_sayisi_yanittan(kati):
+    s, _ = kati
+    f = _kos(s, 'isil')['fea']
+    tepe = _tr(f['scalars']['peak_wall_T_K'], 0)
+    assert tepe in s.locator('.an-huk h2').inner_text()
+    assert s.locator('.dortlu .dg').first.inner_text().split()[0] == tepe
+
+
+def test_monte_carlo_ilerlemesi_sunucunun_sayaci_ve_iptal_sunucuda(kati):
+    s, y = kati
+    s.click('.kenar [data-an=belirsizlik]')
+    s.locator('.an-al[data-f=level] select').select_option('high_fidelity')
+    with s.expect_response('**/api/uncertainty-analysis') as r:
+        s.click('[data-kos]')
+    is_ = r.value.json()['job_id']
+    sayac = []
+    s.on('response', lambda c: sayac.append(c.json().get('samples_done'))
+         if '/uncertainty-analysis/jobs/' in c.url and c.request.method == 'GET'
+         else None)
+    s.wait_for_function('() => { const p = document.querySelector('
+                        '".an-dur progress"); return p && p.value > 0; }',
+                        timeout=60000)
+    d, t = s.evaluate('() => { const p = document.querySelector('
+                      '".an-dur progress"); return [p.value, p.max]; }')
+    assert t == 3000 and d in sayac
+    s.click('[data-dur]')
+    s.wait_for_function('HRMAAnaliz.durum("belirsizlik").hal === "bos"',
+                        timeout=60000)
+    son = s.evaluate('i => fetch("/api/uncertainty-analysis/jobs/" + i)'
+                     '.then(r => r.json())', is_)
+    assert son['state'] == 'cancelled'
+    assert str(son['samples_done']) in s.locator('.an-neden').inner_text()
+    assert s.locator('.an-gov svg, .an-gov canvas').count() == 0
+
+
+def test_cfd_isinde_gercek_sayac_ve_durdur_sureci_oldurur(kati):
+    s, _ = kati
+    s.click('.kenar [data-an=cfd]')
+    with s.expect_response('**' + IS_UCU) as r:
+        s.click('[data-kos]')
+    is_ = r.value.json()
+    s.wait_for_function('() => /\\d/.test(document.querySelector('
+                        '".an-dur").textContent)', timeout=5000)
+    assert s.locator('.an-dur progress:not([hidden])').count() == 0
+    assert '%' not in s.locator('.an-dur').inner_text()
+    s.click('[data-dur]')
+    s.wait_for_function('HRMAAnaliz.durum("cfd").hal === "bos"', timeout=8000)
+    assert s.evaluate('HRMAAnaliz.durum("cfd").y') is None
+    son = s.evaluate('u => fetch(u).then(r => r.json())', is_['poll_url'])
+    assert son['state'] == 'cancelled'
+    assert 'durdurdun' in s.locator('.an-neden').inner_text()
+    assert s.locator('.an-gov svg, .an-gov canvas').count() == 0
+
+
+def test_cfd_alani_imleci_hucrenin_degerini_okur(kati):
+    s, _ = kati
+    c = _kos(s, 'cfd')['cfd']
+    assert s.locator('.dortlu .dg').first.inner_text().strip() == \
+        _tr(c['section_average']['mach'][-1], 2)
+    f, k = c['field'], s.locator('.an-sahne').bounding_box()
+    K = s.evaluate('HRMAAnaliz.durum("cfd").y.kontur')
+    z0, z1, R = K[0][0], K[-1][0], max(p[1] for p in K)
+    ol = min((k['width'] - 28) / (z1 - z0), (k['height'] - 74) / (2 * R))
+    x0 = 14 + ((k['width'] - 28) - (z1 - z0) * ol) / 2
+    cy = 34 + (k['height'] - 74) / 2
+    ni, nj = len(f['z_m']), len(f['z_m'][0])
+    for i, j in ((3, 0), (ni // 4, nj // 2), (ni // 2, nj - 1),
+                 (3 * ni // 4, 2), (ni - 2, nj - 2)):
+        z, r = f['z_m'][i][j], f['r_m'][i][j]
+        s.mouse.move(k['x'] + x0 + (z - z0) * ol, k['y'] + cy - r * ol)
+        m = s.locator('.an-oku').inner_text()
+        assert f"Mach {_tr(f['mach'][i][j], 2)}" in m, (i, j, m)
+        assert _tr(f['temperature_K'][i][j], 0) in m, (i, j, m)
+        assert _tr(f['pressure_Pa'][i][j] / 1e5, 2) in m, (i, j, m)
+
+
+def test_motora_uymayan_analiz_nedenini_yazar(kati):
+    s, _ = kati
+    for an, soz in (('calkanti', 'sıvı tankı'), ('tarama', 'hibrit')):
+        s.click(f'.kenar [data-an={an}]')
+        assert soz in s.locator('.an-neden').inner_text()
+        assert s.locator('.an-gov svg, .an-gov canvas, [data-kos]').count() == 0
+
+
+# ------------------------------------------------ hüküm ve düşmanca yanıtlar
+def _koy(s, an, y):
+    s.evaluate('([a, y]) => HRMAAnaliz.yanitKoy(a, y)', [an, y])
+
+
+def test_hukum_yanittaki_durumdan(kati):
+    s, _ = kati
+    h = lambda: s.locator('.an-huk h2').inner_text()            # noqa: E731
+    ton = lambda: s.locator('.an-huk i').get_attribute('data-ton')  # noqa: E731
+    asil = _kos(s, 'cfd')
+    y = json.loads(json.dumps(asil))
+    y['cfd']['converged'] = False
+    _koy(s, 'cfd', y)
+    assert 'yakınsamadı' in h() and ton() == 'uyari'
+    y['cfd']['converged'] = None
+    _koy(s, 'cfd', y)
+    assert 'hükmü vermedi' in h() and ton() == 'uyari'
+    y = json.loads(json.dumps(asil))
+    y['cfd']['separation'].update(separated=True,
+                                  separated_length_fraction=.32)
+    _koy(s, 'cfd', y)
+    assert '%32' in h() and 'ayrılıyor' in h() and ton() == 'uyari'
+    y = _kos(s, 'yapisal')
+    y['fea']['meta']['hukum'].update(
+        verildi=False, geri_cekme_gerekceleri=['motor_cidar_hukmu_geri_cekildi'])
+    _koy(s, 'yapisal', y)
+    assert 'hükmü verilmedi' in h() and ton() == 'uyari'
+    assert 'verilmedi' in s.locator('.dortlu .dg').first.inner_text()
+    y['fea']['meta']['hukum']['verildi'] = True
+    y['fea']['scalars']['min_safety_factor'] = .87
+    _koy(s, 'yapisal', y)
+    assert 'akıyor' in h() and ton() == 'kotu'
+    y = _kos(s, 'isil')
+    y['fea']['material_limits'].update(exceeds_allowable=True)
+    _koy(s, 'isil', y)
+    assert 'aşıyor' in h() and ton() == 'kotu'
+
+
+def test_alansiz_yanit_grafik_cizmez(kati):
+    s, _ = kati
+    _koy(s, 'yapisal', {'fea': {'status': 'NOT_MODELLED',
+                                'missing': ['chamber_diameter'],
+                                'reason': 'no wall'}})
+    assert 'chamber_diameter' in s.locator('.an-neden').inner_text()
+    assert s.locator('.an-gov canvas, .an-gov svg').count() == 0
+
+
+def test_yanit_metni_html_sayilmaz(kati):
+    s, _ = kati
+    zehir = '<img src=x onerror="window.zehir=1">'
+    y = _kos(s, 'cfd')
+    y['cfd']['not_modelled'] = {'a': zehir}
+    y['cfd']['assumptions'] = [zehir]
+    y['cfd']['convergence_basis'] = zehir
+    _koy(s, 'cfd', y)
+    s.click('.an-ay > summary')
+    s.wait_for_timeout(300)
+    assert zehir in s.locator('.an-ay').inner_text()
+    y = _kos(s, 'yapisal')
+    y['fea']['scalars']['material_key'] = zehir
+    y['fea']['meta']['not_modelled'] = [zehir]
+    _koy(s, 'yapisal', y)
+    s.click('.an-ay > summary')
+    s.evaluate('z => HRMAAnaliz.motorKoy(Object.assign({}, {tur: "solid",'
+               'ad: z, sonuc: window.currentResults, govde: {}, zaman: 0}))',
+               zehir)
+    s.wait_for_timeout(300)
+    assert s.locator('.pr').inner_text() == zehir
+    assert s.evaluate('window.zehir') is None
+    assert s.locator('#ekran img').count() == 0
+
+
+def test_motor_degisince_eski_sonuc_kalmaz(tarayici, kayit):
+    s, y = _analiz(tarayici, kayit, 'solid')
+    y.gecir = True
+    _kos(s, 'yapisal')
+    assert s.locator('.kenar [data-an=yapisal] em').inner_text()
+    s.evaluate('() => HRMAAnaliz.motorKoy({tur: "solid", ad: "B",'
+               'sonuc: window.currentResults, govde: {}, zaman: 0})')
+    haller = s.evaluate('() => ["cfd", "yapisal", "isil", "belirsizlik"]'
+                        '.map(a => [HRMAAnaliz.durum(a).hal,'
+                        'HRMAAnaliz.durum(a).y])')
+    assert haller == [['bos', None]] * 4
+    assert s.locator('.an-gov canvas').count() == 0
+    s.context.close()
+
+
+def test_reddedilen_motor_nedenini_yazar(tarayici, kayit):
+    b, taban = tarayici
+    y = Yakalayici({'solid': None})
+    s = _sayfa(b, y)
+    s.route('**/calculate_solid', lambda r: r.fulfill(
+        status=422, content_type='application/json',
+        body='{"status":"error","error":"no web left"}'))
+    s.goto(f'{taban}/yeni/analiz?project={quote(ORNEK["solid"])}')
+    _hazir(s)
+    assert 'no web left' in s.locator('.an-sec p').inner_text()
+    s.wait_for_selector('.an-liste tr')
+    assert s.locator('.an-liste tr').count() == 3
+    assert s.locator('.pano canvas').count() == 0
+    s.context.close()
+
+
+# ------------------------------------------------------------------ yerleşim
+YERLESIM = r"""() => {
+  const o = {tasma: document.documentElement.scrollWidth - innerWidth,
+             kucuk: [], ust: []}, L = [];
+  const g = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (g.nextNode()) {
+    const n = g.currentNode, e = n.parentElement;
+    if (!n.data.trim() || !e || e.closest('script,style,option,.gizli'))
+      continue;
+    const b = getComputedStyle(e);
+    if (b.visibility === 'hidden' || !e.checkVisibility()) continue;
+    const r = document.createRange(); r.selectNodeContents(n);
+    const k = r.getBoundingClientRect();
+    if (k.width < 1 || k.height < 1) continue;
+    const p = e.closest('.pano');      // kaydırılınca kırpılan yazı görünmez
+    if (p && getComputedStyle(p).overflowY === 'auto') {
+      const q = p.getBoundingClientRect();
+      if (k.top < q.top || k.bottom > q.bottom) continue;
+    }
+    if (parseFloat(b.fontSize) < 12)
+      o.kucuk.push([n.data.trim().slice(0, 40), b.fontSize]);
+    L.push({m: n.data.trim().slice(0, 40), k, e});
+  }
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+    const a = L[i].k, b = L[j].k;
+    const x = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+    const y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    if (x > 2 && y > 4 && !L[i].e.contains(L[j].e) && !L[j].e.contains(L[i].e))
+      o.ust.push([L[i].m, L[j].m, Math.round(x), Math.round(y)]);
+  }
+  return o;
+}"""
+
+
+@pytest.fixture(scope='module')
+def yanitlar(tarayici, kayit):
+    """Örnek motorların gerçek panel yanıtları (yerleşim denetimi için)."""
+    cikti = {}
+    for tur, l in (('solid', ('cfd', 'yapisal', 'isil', 'belirsizlik')),
+                   ('hybrid', ('yapisal', 'calkanti', 'tarama')),
+                   ('liquid', ('yapisal', 'calkanti'))):
+        s, y = _analiz(tarayici, kayit, tur)
+        y.gecir = True
+        cikti[tur] = {}
+        for an in l:
+            if an == 'tarama':
+                s.click('.kenar [data-an=tarama]')
+                s.locator('.an-al[data-f=param_steps] input').fill('4')
+            cikti[tur][an] = _kos(s, an)
+            assert cikti[tur][an], (tur, an, s.evaluate(
+                'a => HRMAAnaliz.durum(a).neden', an))
+        s.context.close()
+    return cikti
+
+
+@pytest.mark.parametrize('dil', ['tr', 'en'])
+@pytest.mark.parametrize('w,h', [(1440, 900), (1280, 800), (720, 1000)])
+def test_yerlesim(tarayici, kayit, yanitlar, dil, w, h):
+    kusur = []
+    for tur, l in yanitlar.items():
+        s, _ = _analiz(tarayici, kayit, tur, w=w, h=h, dil=dil)
+        hepsi = ['cfd', 'akis3b', 'yapisal', 'isil', 'calkanti', 'belirsizlik', 'tarama']
+        for an in hepsi:
+            if an in l:
+                _koy(s, an, l[an])
+            else:
+                s.click(f'.kenar [data-an={an}]')
+            s.wait_for_timeout(200)
+            for acik in (False, True):
+                if acik:
+                    if not s.locator('.an-ay > summary').count():
+                        continue
+                    s.click('.an-ay > summary')
+                    s.wait_for_timeout(200)
+                o = s.evaluate(YERLESIM)
+                if o['tasma'] > 0 or o['kucuk'] or o['ust']:
+                    kusur.append((tur, an, acik, o))
+        assert s.hatalar == []
+        s.context.close()
+    assert not kusur, json.dumps(kusur, ensure_ascii=False)[:3000]
+
+
+def test_sayi_bicimi_dile_gore(tarayici, kayit, yanitlar):
+    s, _ = _analiz(tarayici, kayit, 'solid', dil='en')
+    _koy(s, 'yapisal', yanitlar['solid']['yapisal'])
+    v = yanitlar['solid']['yapisal']['fea']['scalars']['min_safety_factor']
+    assert math.isfinite(v)
+    assert s.locator('.dortlu .dg').first.inner_text().strip() == f'{v:.2f}'
+    s.context.close()

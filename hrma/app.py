@@ -152,6 +152,7 @@ from hrma.utils.input_guard import safe_name, safe_arcname, is_safe_arcname
 # sıfırında ``input_guard.num`` çağrısı bulmuştu — dosya app.py'de yalnız
 # YORUMLARDA anılıyordu.
 from hrma.utils import input_guard
+from hrma.utils import result_validity as _result_validity
 from hrma.utils.common_fixes import validation, calculations, graph_fixes, fuel_mixer, export_fixes
 from hrma.utils.optimum_of_ratio import of_optimizer
 
@@ -2706,9 +2707,17 @@ def _json_405(error):
 from hrma.importers.api import importers_api
 from hrma.importers.step_api import step_import_api
 from hrma.utils.projects_api import projects_api
+from hrma.ui_routes import ui_routes  # yeni arayüz (/yeni)
 app.register_blueprint(importers_api)
 app.register_blueprint(step_import_api)
 app.register_blueprint(projects_api)
+app.register_blueprint(ui_routes)
+from hrma.ui_kati import ui_kati; app.register_blueprint(ui_kati)  # yeni katı ekranı (/yeni/kati)
+from hrma.ui_hibrit import ui_hibrit; app.register_blueprint(ui_hibrit)  # yeni arayüz (/yeni/hibrit)  # noqa: E702
+from hrma.ui_analiz import ui_analiz; app.register_blueprint(ui_analiz)  # yeni arayüz (/yeni/analiz)  # noqa: E702
+from hrma.api_akis import api_akis; app.register_blueprint(api_akis)  # CFD/FEA iş uçları (/api/analysis-jobs)  # noqa: E702
+from hrma.ui_belge import ui_belge; app.register_blueprint(ui_belge)  # belge ekranları (/yeni/formuller, /yeni/kilavuz, /yeni/surum-notlari, /yeni/ayarlar)  # noqa: E702
+from hrma.ui_ucus import ui_ucus; app.register_blueprint(ui_ucus)  # yeni arayüz (/yeni/ucus)  # noqa: E702
 
 # Apply Windows-specific Flask configurations
 if platform.system() == 'Windows':
@@ -6188,6 +6197,27 @@ def _hibrit_ucusa_giden_motor(motor_results, ucus_itkisi, tankta_kalan):
 VALIDATION_FAILED_ERROR = 'Validation failed'
 
 
+def _damgala(sonuc, tur):
+    """Motor yanıtına ``validity`` ve ``identity`` blokları (H1-c, H1-d).
+
+    Kimlik HAM istek metninden alınır: uçlar ``request.json`` sözlüğünü
+    yerinde değiştirebiliyor (ör. öğretici varsayılanlar).
+    """
+    from hrma.utils import result_identity, result_validity
+    result_validity.stamp(sonuc, 'motor')
+    result_identity.attach_identity(sonuc, tur,
+                                    json.loads(request.get_data() or b'{}'))
+    return sonuc
+
+
+def _kimligi_isit():
+    from hrma.utils import result_identity
+    result_identity.warm_up()
+
+
+_kimligi_isit()
+
+
 @app.route('/calculate', methods=['POST'])
 def calculate():
     try:
@@ -8917,7 +8947,8 @@ def calculate():
 
         # Sanitize results to handle NaN and Infinity values
         try:
-            sanitized_results = sanitize_json_values(results)
+            sanitized_results = _damgala(sanitize_json_values(results),
+                                         'hybrid')
 
             # Test JSON serialization before returning
             test_json = json.dumps(sanitized_results, indent=2)
@@ -10450,7 +10481,7 @@ def _toplam_impuls_ns(data):
 #: Gövde ölçüleri (boy, çap, burun, motor boyu) istemciden ALINMAZ: bu
 #: isteğin aracından eklenir (tek kaynak; uygunluk denetimi K4'te).
 _CALKANTI_6DOF_ALANLARI = ('motor_type', 'motor_sonucu', 'arac_duzeni',
-                           'tank_geometrileri', 'yontem')
+                           'tank_geometrileri', 'yontem', 'perde_dizileri')
 
 
 def _calkanti_6dof_tanklari(data, aero, aero_args):
@@ -10492,7 +10523,10 @@ def _calkanti_6dof_tanklari(data, aero, aero_args):
         yontem = blok.get('yontem') or _ca._sa.YONTEM_SECIMI_OTOMATIK
         k4 = _k4.slosh_tanklari(blok.get('motor_type'), blok.get('motor_sonucu'),
                                 arac_duzeni=duzen, tank_geometrileri=tg_k4,
-                                yontem=yontem)
+                                yontem=yontem,
+                                # V310/UZAY-ONARIM (kalem 4): tanka işlenen
+                                # halka perdeler; yoksa sonuç bit-aynı.
+                                perde_dizileri=blok.get('perde_dizileri'))
     except _ca.CalkantiArayuzHatasi as e:
         return _ret('calkanti.' + str(e.alan or ''), e.kod, str(e))
     except _k4.SloshMotorBaglantiHatasi as e:
@@ -11237,6 +11271,22 @@ def six_dof_analysis():
             nozzle_exit_area=_ae_6d,
             thrust_reference_pressure=_pref_6d,
         )
+        # 3.1.0 UÇUŞ EKRANI (KARAR K10): sürükleme eğrisi seçeneği. Alan yoksa
+        # varsayılan uçar ve yanıt değişmez; tanınmayan ad reddedilir.
+        _egri = data.get('drag_curve')
+        if _egri is not None:
+            from hrma.analysis.six_dof_trajectory import DRAG_CURVES
+            if _egri not in DRAG_CURVES:
+                return jsonify({
+                    'status': 'error',
+                    'error': 'invalid_six_dof_input',
+                    'message': ('drag_curve must be one of '
+                                + ', '.join(DRAG_CURVES)
+                                + '. Nothing was integrated.'),
+                    'invalid_fields': [{'field': 'drag_curve',
+                                        'reason': 'not_in_allowed_set'}],
+                }), 422
+            _solver_args['drag_curve'] = _egri
         # --- V307/AĞIRLIK-MERKEZİ — BİLEŞENLERDEN AĞIRLIK MERKEZİ ----------
         # İstek türetilmiş gövdenin kütle yerleşimini taşıyorsa
         # (``airframe_resolved.mass_layout``; motor sayfası 6-DOF paneli ve
@@ -11801,6 +11851,12 @@ def six_dof_analysis():
         # bilgi ``stability_basis.input_defaults_substituted``da da durur
         # (o alan bir sözleşmedir, kaldırılmadı); buradaki liste alan başına
         # birim + gerekçe + gerekçeli mesaj taşır.
+        # 3.1.0 UÇUŞ EKRANI: duruş, marj ve ivme serisi (``series`` ile aynı
+        # örnekler); uçan sürükleme eğrisi yalnız istekte adı verildiyse.
+        from hrma.ui_ucus import ucus_durumu
+        _govde_6dof['flight_state'] = ucus_durumu(solver, res, idx)
+        if _egri is not None:
+            _govde_6dof['drag_curve'] = _egri
         if _6dof_kunye:
             _govde_6dof['defaults_applied'] = _6dof_kunye
         # V306/UÇUŞ NR-12 — İTİCİ GÖVDEYE SIĞIYOR MU (TEK İŞLEV). İstek
@@ -16277,7 +16333,7 @@ def calculate_solid():
             solid_source_blocks(motor, sanitized_results)))
 
         print(f"[{trace_id}] calculate_solid.success")
-        return jsonify(sanitized_results)
+        return jsonify(_damgala(sanitized_results, 'solid'))
 
     except Exception as e:
         # D7: hata dalında da gövde yazılmaz. Yığın izi değişken DEĞERLERİ
@@ -18286,7 +18342,7 @@ def calculate_liquid():
         apply_jacket_publication_gate(sanitized_results)
 
         print(f"[{trace_id}] calculate_liquid.success")
-        return jsonify(sanitized_results)
+        return jsonify(_damgala(sanitized_results, 'liquid'))
 
     except Exception as e:
         # D7: hata dalında da gövde yazılmaz (bkz. /calculate_solid notu).
@@ -19047,6 +19103,10 @@ def export_solid_motor_cad():
         red = _reject_unphysical_export_geometry(results)
         if red is not None:
             return red
+        gecersiz = _reject_invalid_result(results, 'cad_package',
+                                          'Solid motor CAD package')
+        if gecersiz is not None:
+            return gecersiz
         geo = solid_results_to_motor_geometry(results)
         return _motor_cad_zip_response(geo, 'solid', 'HRMA_SOLID',
                                        results=results)
@@ -19091,6 +19151,10 @@ def export_liquid_cad():
         red = _reject_unphysical_export_geometry(results)
         if red is not None:
             return red
+        gecersiz = _reject_invalid_result(results, 'cad_package',
+                                          'Liquid engine CAD package')
+        if gecersiz is not None:
+            return gecersiz
         geo = liquid_results_to_motor_geometry(results)
         return _motor_cad_zip_response(geo, 'liquid', 'HRMA_LIQUID',
                                        results=results)
@@ -19653,6 +19717,19 @@ def parametric_analysis():
 
                 # Calculate results
                 motor_results = engine.calculate()
+                # H1-c: yakınsamayan nokta eğriye girmez; öteki çözülemeyen
+                # noktalar gibi adıyla ``failed_points``e yazılır.
+                _nokta_karari = _result_validity.gate(motor_results, 'sweep')
+                if not _nokta_karari:
+                    failed_points.append({
+                        'sweep_value': float(value),
+                        'sweep_index': int(_ham_i),
+                        'sweep_parameter': sweep_param,
+                        'reason': _nokta_karari.refusal()['error'] + ': '
+                                  + _nokta_karari.record['basis'][:160],
+                        'stage': 'validity',
+                    })
+                    continue
                 _par_son_giris_beyani = motor_results.get(
                     'oxidizer_inlet_state')
                 
@@ -22089,6 +22166,10 @@ def flight_vehicle():
                                                     'object')
             if _fv_tip is not None:
                 return jsonify(_fv_tip[0]), _fv_tip[1]
+            gecersiz = _reject_invalid_result(results, 'flight',
+                                              'Flight vehicle')
+            if gecersiz is not None:
+                return gecersiz
             # ÖH D20 / P12aB4-09 — ÖLÇÜLDÜ (capa_once.json B1): köprü
             # (flight_handoff.js:70) gövdeye kullanıcının motor adını
             # koyuyordu ama bu kol alanı HİÇ okumuyordu; 'Berke Deneme
@@ -22536,6 +22617,10 @@ def export_eng_file():
         birimsiz = _reject_unresolved_export_units(motor_data)
         if birimsiz is not None:
             return birimsiz
+        gecersiz = _reject_invalid_result(motor_data, 'eng',
+                                          'OpenRocket .eng file')
+        if gecersiz is not None:
+            return gecersiz
 
         # Generate .eng file content
         # ÖH D17 / P9B3-11: zarf-kütle ayrışması makine-okur taşınır
@@ -22850,6 +22935,40 @@ def _reject_unexportable_geometry(motor_data):
     if problem is None:
         return None
     return jsonify(problem), 422
+
+
+#: Hiç geçerlilik kaydı taşımayan gövdeye (3.0.7 ve öncesinin sonucu, elle
+#: kurulmuş istek) uygulanan eylem. 'mark': çıktı bugünkü gibi verilir,
+#: yanıt ``X-HRMA-Validity`` başlığıyla damgalanır. 'block': 422. Sayfaların
+#: gönderdiği gövdeler kayıt taşır; bu sözcük yalnız kayıtsız olanı bağlar.
+_KAYITSIZ_SONUC_EYLEMI = 'mark'
+
+
+def _reject_invalid_result(result, consumer, product, also=()):
+    """Geçerlilik kapısı (H1-c): ``(yanıt, 422)`` ya da ``None``.
+
+    Katı motor "yanma bitti ama bazı adımlar toleransı tutmadı" sonucunu HTTP
+    200 ile yayımlıyor; o sonuçtan imalat dosyası üretilmez. Kod:
+    ``design_not_converged`` / ``design_out_of_validity`` /
+    ``design_not_evaluated``; tanı alanları ``validity`` içinde.
+    """
+    karar = _result_validity.gate(result, consumer,
+                                  unrecorded=_KAYITSIZ_SONUC_EYLEMI,
+                                  also=also)
+    govde = karar.refusal(product)
+    if govde is not None:
+        return jsonify(sanitize_json_values(govde)), 422
+    if karar.marked:
+        from flask import after_this_request
+        # Başlık latin-1 ve tek satır olmak zorunda.
+        damga = ' '.join(karar.banner().split())[:200]
+        damga = damga.encode('ascii', 'replace').decode('ascii')
+
+        @after_this_request
+        def _damgayi_yaz(yanit):
+            yanit.headers['X-HRMA-Validity'] = damga
+            return yanit
+    return None
 
 
 def _reject_nonfinite_export_geometry(motor_data):
@@ -23535,6 +23654,10 @@ def export_dxf():
         birimsiz = _reject_unresolved_export_units(motor_data)
         if birimsiz is not None:
             return birimsiz
+        gecersiz = _reject_invalid_result(motor_data, 'dxf',
+                                          'DXF manufacturing drawing')
+        if gecersiz is not None:
+            return gecersiz
         # ÖH V3 CAD A2 · H1 — çizilemeyen tane kesiti çizime girmez.
         kesit = _reject_grain_section(motor_data, 'DXF manufacturing drawing')
         if kesit is not None:
@@ -23605,6 +23728,10 @@ def export_drawings_pdf():
         birimsiz = _reject_unresolved_export_units(motor_data)
         if birimsiz is not None:
             return birimsiz
+        gecersiz = _reject_invalid_result(motor_data, 'drawings_pdf',
+                                          'Technical drawing PDF')
+        if gecersiz is not None:
+            return gecersiz
         # ÖH V3 CAD A2 · H1 — teknik çizim de taneyi dairesel port olarak
         # çizer; çizilemeyen kesit sessizce boruya dönmez.
         kesit = _reject_grain_section(motor_data, 'Technical drawing PDF')
@@ -23698,6 +23825,10 @@ def export_step_files():
         birimsiz = _reject_unresolved_export_units(motor_data)
         if birimsiz is not None:
             return birimsiz
+        gecersiz = _reject_invalid_result(motor_data, 'step',
+                                          'Manufacturing STEP')
+        if gecersiz is not None:
+            return gecersiz
         # ÖH V3 CAD A1 · H5 — İMALAT EMNİYET KAPISI (karar §28-21 (i)):
         # SF < 1 / eksik / sayısal değil / geçerlilik dışı / cidarla
         # eşleşmeyen basınç taşıyan parça için imalat STEP'i yazılmaz.
@@ -23865,6 +23996,10 @@ def export_stl_zip():
         birimsiz = _reject_unresolved_export_units(motor_data)
         if birimsiz is not None:
             return birimsiz
+        gecersiz = _reject_invalid_result(motor_data, 'stl',
+                                          'STL package')
+        if gecersiz is not None:
+            return gecersiz
         # ÖH V3 CAD A2 · H1 — STL paketi de çizilemeyen kesiti boru yazmaz.
         kesit = _reject_grain_section(motor_data, 'STL package')
         if kesit is not None:
@@ -24032,6 +24167,10 @@ def export_complete_zip():
         birimsiz = _reject_unresolved_export_units(motor_data)
         if birimsiz is not None:
             return birimsiz
+        gecersiz = _reject_invalid_result(motor_data, 'cad_package',
+                                          'Complete package')
+        if gecersiz is not None:
+            return gecersiz
         # V301/HİBRİT-DIŞA (kalem 2, 28 Eki) — PAKETİN .eng'i SAYFANIN .eng
         # DÜĞMESİYLE AYNI KAYNAKTAN. ÖLÇÜLDÜ (docs/scofield/raw/OH/V301/
         # hibrit-disa/olcum/sivi_paket_once.json): sıvı sayfa paketi
@@ -24341,6 +24480,10 @@ def export_cad_files():
         birimsiz = _reject_unresolved_export_units(motor_data)
         if birimsiz is not None:
             return birimsiz
+        gecersiz = _reject_invalid_result(motor_data, 'stl',
+                                          'CAD export (STL)')
+        if gecersiz is not None:
+            return gecersiz
         # ÖH V3 CAD A2 · H1 — STL bağlantıları da çizilemeyen kesiti boru
         # olarak yazmaz.
         kesit = _reject_grain_section(motor_data, 'CAD export (STL)')
@@ -24435,6 +24578,10 @@ def export_openrocket_files():
         red = _reject_nonfinite_export_geometry(motor_data)
         if red is not None:
             return red
+        gecersiz = _reject_invalid_result(motor_data, 'eng',
+                                          'OpenRocket package')
+        if gecersiz is not None:
+            return gecersiz
 
         # Generate motor file (.eng format)
         # ÖH D17 / P9B3-11: zarf-kütle ayrışması makine-okur olarak taşınır
@@ -24580,6 +24727,10 @@ def generate_complete_design_package():
         red = _reject_nonfinite_export_geometry(motor_data)
         if red is not None:
             return red
+        gecersiz = _reject_invalid_result(motor_data, 'cad_package',
+                                          'Complete design package')
+        if gecersiz is not None:
+            return gecersiz
         if package_options.get('include_cad', True):
             red = _reject_unexportable_geometry(motor_data)
             if red is not None:
@@ -25175,6 +25326,10 @@ def export_simulation_file():
         red = _reject_nonfinite_export_geometry(motor_data)
         if red is not None:
             return red
+        gecersiz = _reject_invalid_result(motor_data, 'flight',
+                                          'OpenRocket simulation file')
+        if gecersiz is not None:
+            return gecersiz
 
         # Generate simulation file
         simulation_content = openrocket_exporter.create_simulation_file(motor_data, rocket_data)
@@ -25657,6 +25812,10 @@ def export_stl():
         birimsiz = _reject_unresolved_export_units(motor_data)
         if birimsiz is not None:
             return birimsiz
+        gecersiz = _reject_invalid_result(ham_motor_data, 'stl',
+                                          'STL file')
+        if gecersiz is not None:
+            return gecersiz
 
         # ÖH V3 CAD A2 · H1 — tek STL de çizilemeyen kesiti boru yazmaz.
         kesit = _reject_grain_section(ham_motor_data, 'STL file')
@@ -33173,6 +33332,10 @@ def api_fea_structural():
                         'No mesh and no field were produced.'),
             'checked_fields': ['motor_results', 'motor', 'results'],
         }), 400
+    gecersiz = _reject_invalid_result(motor_results, 'fea',
+                                      'Structural FEA')
+    if gecersiz is not None:
+        return gecersiz
 
     from hrma.fea import bridge as fea_bridge
     from hrma.fea.structural_axisym import (
@@ -33655,6 +33818,10 @@ def api_fea_thermal():
                         'No mesh and no temperature field were produced.'),
             'checked_fields': ['motor_results', 'motor', 'results'],
         }), 400
+    gecersiz = _reject_invalid_result(motor_results, 'fea',
+                                      'Thermal FEA')
+    if gecersiz is not None:
+        return gecersiz
 
     # --- ÖH D28 a2 / P16B3-23 · ORTAM SICAKLIĞI KAPISI -------------------
     # ÖLÇÜLDÜ (taban ``7cd08bcc``, ``a2/kapi_ast.json``): bu ucun gövdesinde
@@ -35803,6 +35970,16 @@ def api_cfd_nozzle():
         data = {}
     if not isinstance(data, dict):
         data = {}
+
+    # H1-c: kontur bir motor sonucunun İÇİNDEN okunacaksa o sonucun
+    # geçerliliği de okunur. Panel yalnız ``nozzle_contour.points`` yolluyor;
+    # o gövdede kayıt yoktur, sayfa tarafı ayrıca bağlanmalıdır.
+    for _motor_alani in ('motor_results', 'motor', 'results'):
+        if isinstance(data.get(_motor_alani), dict):
+            gecersiz = _reject_invalid_result(data[_motor_alani], 'cfd',
+                                              'Nozzle CFD')
+            if gecersiz is not None:
+                return gecersiz
 
     # --- GİRDİ SÖZLEŞMESİ ------------------------------------------------
     # Eksik alanların HEPSİ birden bildirilir (panel tek turda düzeltsin);
@@ -38700,6 +38877,13 @@ def export_pdf_report(report_type):
         _ic_blok = _reject_non_object_blocks(motor_data, 'motor_data')
         if _ic_blok is not None:
             return _ic_blok
+        # Kayıt çoğu sayfada ``analysis_results``tadır: katı ve sıvı sayfası
+        # ``motor_data``yı rapor için seçtiği alanlardan kurar.
+        gecersiz = _reject_invalid_result(motor_data, 'pdf_report',
+                                          'PDF report',
+                                          also=(analysis_results,))
+        if gecersiz is not None:
+            return gecersiz
 
         # Dalga 2: rapor bölümleri motor sonuçlarındaki GERÇEK analizlerle
         # beslenir (heat_transfer_analysis + structural_analysis + istekle

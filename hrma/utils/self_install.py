@@ -991,14 +991,50 @@ detach_dmg() {
 # Hedef paketten calisan surecler (yalniz bu kullanici, bu betik haric).
 # Gercek HRMA sureci: $TARGET/Contents/MacOS/HRMA -> hrma_baslat.sh ->
 # $TARGET/Contents/Resources/python/bin/python3.12 .../launcher.py (ayni PID).
+#
+# Olcut YURUTULEN DOSYADIR, komut satiri degil (V310; 20 Kas 2026 olayi:
+# argumaninda paket yolu gecen ilgisiz kabuk SIGTERM aldi). Iki asama:
+#   1) ps: aday = komut satirinda paket adi gecen ya da argv[0]'i mutlak
+#      olmayan surec (goreli yolla acilmis paket sureci kacmasin).
+#   2) lsof -d txt: ilk satir surecin gercek ikilisi. Paket ONEKI tutarsa
+#      secilir. 'ps -o comm=' argv[0]'i basar, gercek yolu DEGIL (olculdu).
+# Acilis zincirinin kabuk asamasi: ikili /bin/bash, ILK argumani paketin
+# Contents/MacOS altindaki betik. lsof yanit vermezse argv[0] onekine
+# dusulur; argumanlarda ARANMAZ. LC_ALL: Finder ortaminda LANG yoktur, ps ve
+# lsof ASCII disi yolu kacisli basar. /bin/pwd -P: diskteki gercek yazim
+# (harf buyuklugu, sembolik bag); lsof da onu verir.
+# Suzme awk'ta: bash 'read' borudan bayt bayt okur (yuklu makinede ~700
+# surecin satirlari saniyeler suruyordu). Yollar awk'a ENVIRON ile gecer
+# (-v ters bolu islerdi); LC_ALL=C: bayt karsilastirmasi.
 UID_SELF="$(id -u)"
 bundle_pids() {
-    ps -x -U "$UID_SELF" -o pid= -o command= 2>/dev/null | while read -r p c; do
-        [ "$p" = "$$" ] && continue
-        case "$c" in
-            *"$TARGET/Contents/"*) echo "$p" ;;
-        esac
-    done
+    local real list ids
+    real="$(cd "$TARGET" 2>/dev/null && /bin/pwd -P)"
+    [ -n "$real" ] || real="$TARGET"
+    list="$(LC_ALL=en_US.UTF-8 ps -x -U "$UID_SELF" -o pid= -o command= 2>/dev/null \
+        | LC_ALL=C SELF="$$" R="/${real##*/}/Contents/" T="/${TARGET##*/}/Contents/" awk '
+            { p = $1; c = $0; sub(/^ *[0-9]+ +/, "", c) }
+            p == ENVIRON["SELF"] { next }
+            index(c, ENVIRON["R"]) || index(c, ENVIRON["T"]) || c !~ /^\// { print p " " c }')"
+    [ -n "$list" ] || return 0
+    ids="$(printf '%s\n' "$list" | awk '{ printf "%s%s", s, $1; s = "," }')"
+    { LC_ALL=en_US.UTF-8 lsof -w -a -p "$ids" -d txt -Fpn 2>/dev/null; echo "--"; printf '%s\n' "$list"; } \
+        | LC_ALL=C R="$real/Contents/" T="$TARGET/Contents/" awk '
+            function pre(s, k) { return substr(s, 1, length(k)) == k }
+            function in_app(s, sub_dir) { return pre(s, ENVIRON["R"] sub_dir) || pre(s, ENVIRON["T"] sub_dir) }
+            !second && $0 == "--" { second = 1; next }
+            !second && /^p/ { p = substr($0, 2) }
+            !second && /^n/ && !(p in exe) { exe[p] = substr($0, 2) }
+            !second { next }
+            {
+                p = $1; c = $0; sub(/^[0-9]+ /, "", c)
+                x = (p in exe) ? exe[p] : c
+                if (in_app(x, "")) { print p; next }
+                if (x == "/bin/bash" || x == "/bin/sh") {
+                    sub(/^[^ ]+ /, "", c)
+                    if (in_app(c, "MacOS/")) print p
+                }
+            }'
 }
 
 # Hedef paketten calisan surecleri kapat: once kendiliginden kapanmalari
@@ -1056,14 +1092,14 @@ start_window
 # 1) Uygulamanin kapanmasini bekle (en cok EXIT_WAIT_S sn). PID yeniden kullanima
 #    karsi komut satiri da dogrulanir: bizim bundle degilse olmus sayilir.
 for _ in $(seq 1 "$EXIT_WAIT_S"); do
-    CMD="$(ps -p "$PID" -o command= 2>/dev/null)"
+    CMD="$(LC_ALL=en_US.UTF-8 ps -p "$PID" -o command= 2>/dev/null)"
     [ -z "$CMD" ] && break
     case "$CMD" in
         *"$TARGET"*) sleep 1 ;;
         *) break ;;
     esac
 done
-CMD="$(ps -p "$PID" -o command= 2>/dev/null)"
+CMD="$(LC_ALL=en_US.UTF-8 ps -p "$PID" -o command= 2>/dev/null)"
 case "$CMD" in
     *"$TARGET"*) fallback "application did not exit in time" app_not_closed ;;
 esac

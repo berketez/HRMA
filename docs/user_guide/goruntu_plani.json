@@ -1,0 +1,754 @@
+{
+ "surum": 1,
+ "dil": "tr",
+ "piksel_orani": 2,
+ "ornekler": {
+  "hibrit": "Example Hybrid N2O-HTPB 3kN",
+  "kati": "Example Solid KNDX BATES 75mm",
+  "sivi": "Example Liquid LOX-RP1 25kN"
+ },
+ "aciklama": "Kılavuzun yeni ekran görüntüleri. Çekim: python tools/kilavuz_goruntu.py. surdur: önceki kayıtla ortak olan ve yeniden koşulmayan ilk adım sayısı. kirp: yalnız bu öğe çekilir.",
+ "goruntuler": [
+  {
+   "ad": "acilis_tr",
+   "dosya": "img/v3_1_0/acilis_tr.png",
+   "ne": "Başlangıç ekranı: üç motor kutusu, son projeler, üç düğme",
+   "ornek": null,
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni"
+    },
+    {
+     "bekle": 3500
+    }
+   ]
+  },
+  {
+   "ad": "hibrit_calisma_tr",
+   "dosya": "img/v3_1_0/hibrit_calisma_tr.png",
+   "ne": "Çalışma alanı, hesap sonrası",
+   "ornek": "hibrit",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/hibrit?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    }
+   ]
+  },
+  {
+   "ad": "hibrit_sonuc_genel_tr",
+   "dosya": "img/v3_1_0/hibrit_sonuc_genel_tr.png",
+   "ne": "Sonuç, Genel",
+   "ornek": "hibrit",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/hibrit?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    },
+    {
+     "sekme": "Sonuç"
+    },
+    {
+     "bekle": 1500
+    },
+    {
+     "bekle": 2500
+    }
+   ],
+   "surdur": 4
+  },
+  {
+   "ad": "hibrit_yanma_seyri_tr",
+   "dosya": "img/v3_1_0/hibrit_yanma_seyri_tr.png",
+   "ne": "Sonuç, Yanma seyri",
+   "ornek": "hibrit",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/hibrit?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    },
+    {
+     "sekme": "Sonuç"
+    },
+    {
+     "bekle": 1500
+    },
+    {
+     "bolum": "Yanma seyri"
+    },
+    {
+     "bekle": 800
+    }
+   ],
+   "surdur": 6
+  },
+  {
+   "ad": "hibrit_isil_koruma_tr",
+   "dosya": "img/v3_1_0/hibrit_isil_koruma_tr.png",
+   "ne": "Sonuç, Isıl koruma",
+   "ornek": "hibrit",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/hibrit?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    },
+    {
+     "sekme": "Sonuç"
+    },
+    {
+     "bekle": 1500
+    },
+    {
+     "bolum": "Isıl koruma"
+    },
+    {
+     "bekle": 800
+    }
+   ],
+   "surdur": 6
+  },
+  {
+   "ad": "hibrit_govde_tr",
+   "dosya": "img/v3_1_0/hibrit_govde_tr.png",
+   "ne": "Sonuç, Gövde cidarı",
+   "ornek": "hibrit",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/hibrit?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    },
+    {
+     "sekme": "Sonuç"
+    },
+    {
+     "bekle": 1500
+    },
+    {
+     "bolum": "Gövde cidarı"
+    },
+    {
+     "bekle": 800
+    }
+   ],
+   "surdur": 6
+  },
+  {
+   "ad": "hibrit_uyarilar_tr",
+   "dosya": "img/v3_1_0/hibrit_uyarilar_tr.png",
+   "ne": "Sonuç, Uyarılar",
+   "ornek": "hibrit",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/hibrit?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    },
+    {
+     "sekme": "Sonuç"
+    },
+    {
+     "bekle": 1500
+    },
+    {
+     "bolum": "Uyarılar"
+    },
+    {
+     "bekle": 800
+    }
+   ],
+   "surdur": 6
+  },
+  {
+   "ad": "kati_calisma_tr",
+   "dosya": "img/v3_1_0/kati_calisma_tr.png",
+   "ne": "Çalışma alanı, hesap sonrası",
+   "ornek": "kati",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/kati?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    }
+   ]
+  },
+  {
+   "ad": "kati_ates_tr",
+   "dosya": "img/v3_1_0/kati_ates_tr.png",
+   "ne": "Ateşleme, açılıştaki an (tepe itki)",
+   "ornek": "kati",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/kati?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    },
+    {
+     "sekme": "Ateşleme"
+    },
+    {
+     "bekle": 1500
+    },
+    {
+     "bekle": 2500
+    }
+   ],
+   "surdur": 4
+  },
+  {
+   "ad": "kati_yanma_tr",
+   "dosya": "img/v3_1_0/kati_yanma_tr.png",
+   "ne": "Sonuç, Yanma",
+   "ornek": "kati",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/kati?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    },
+    {
+     "sekme": "Sonuç"
+    },
+    {
+     "bekle": 1500
+    },
+    {
+     "bolum": "Yanma"
+    },
+    {
+     "bekle": 800
+    }
+   ],
+   "surdur": 4
+  },
+  {
+   "ad": "kati_kasa_tr",
+   "dosya": "img/v3_1_0/kati_kasa_tr.png",
+   "ne": "Sonuç, Kasa ve kapaklar",
+   "ornek": "kati",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/kati?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    },
+    {
+     "sekme": "Sonuç"
+    },
+    {
+     "bekle": 1500
+    },
+    {
+     "bolum": "Kasa ve kapaklar"
+    },
+    {
+     "bekle": 800
+    }
+   ],
+   "surdur": 6
+  },
+  {
+   "ad": "kati_maliyet_tr",
+   "dosya": "img/v3_1_0/kati_maliyet_tr.png",
+   "ne": "Sonuç, Maliyet",
+   "ornek": "kati",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/kati?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    },
+    {
+     "sekme": "Sonuç"
+    },
+    {
+     "bekle": 1500
+    },
+    {
+     "bolum": "Maliyet"
+    },
+    {
+     "bekle": 800
+    }
+   ],
+   "surdur": 6
+  },
+  {
+   "ad": "sivi_calisma_tr",
+   "dosya": "img/v3_1_0/sivi_calisma_tr.png",
+   "ne": "Çalışma alanı, hesap sonrası",
+   "ornek": "sivi",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/sivi?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    }
+   ]
+  },
+  {
+   "ad": "sivi_3b_tr",
+   "dosya": "img/v3_1_0/sivi_3b_tr.png",
+   "ne": "3B model, izometrik, ölçüler açık",
+   "ornek": "sivi",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/sivi?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    },
+    {
+     "sekme": "3B model"
+    },
+    {
+     "bekle": 4000
+    }
+   ],
+   "surdur": 4
+  },
+  {
+   "ad": "sivi_ates_tr",
+   "dosya": "img/v3_1_0/sivi_ates_tr.png",
+   "ne": "Ateşleme, 0 km",
+   "ornek": "sivi",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/sivi?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    },
+    {
+     "sekme": "Ateşleme"
+    },
+    {
+     "bekle": 4500
+    }
+   ],
+   "surdur": 4
+  },
+  {
+   "ad": "sivi_isil_tr",
+   "dosya": "img/v3_1_0/sivi_isil_tr.png",
+   "ne": "Sonuç, Isıl ve yapısal",
+   "ornek": "sivi",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/sivi?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    },
+    {
+     "sekme": "Sonuç"
+    },
+    {
+     "bekle": 1500
+    },
+    {
+     "bolum": "Isıl ve yapısal"
+    },
+    {
+     "bekle": 1000
+    }
+   ],
+   "surdur": 4
+  },
+  {
+   "ad": "sivi_cea_tr",
+   "dosya": "img/v3_1_0/sivi_cea_tr.png",
+   "ne": "Sonuç, CEA kıyası",
+   "ornek": "sivi",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/sivi?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    },
+    {
+     "sekme": "Sonuç"
+    },
+    {
+     "bekle": 1500
+    },
+    {
+     "bolum": "CEA kıyası"
+    },
+    {
+     "bekle": 1000
+    }
+   ],
+   "surdur": 6
+  },
+  {
+   "ad": "aktar_menu_tr",
+   "dosya": "img/v3_1_0/aktar_menu_tr.png",
+   "ne": "Dışa aktar menüsü açık, sıvı örnek",
+   "ornek": "sivi",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/sivi?project={ornek}"
+    },
+    {
+     "bekle": 2500
+    },
+    {
+     "hesapla": ""
+    },
+    {
+     "bekle": 3000
+    },
+    {
+     "metin": "Dışa aktar"
+    },
+    {
+     "bekle": 800
+    }
+   ]
+  },
+  {
+   "ad": "analiz_cfd_tr",
+   "dosya": "img/v3_1_0/analiz_cfd_tr.png",
+   "ne": "CFD alanı, kaba ızgara, sürtünmesiz",
+   "ornek": "hibrit",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/analiz?project={ornek}"
+    },
+    {
+     "bekle": 4000
+    },
+    {
+     "metin": "CFD alanı"
+    },
+    {
+     "kos": 150
+    },
+    {
+     "bekle": 1200
+    }
+   ]
+  },
+  {
+   "ad": "analiz_tarama_tr",
+   "dosya": "img/v3_1_0/analiz_tarama_tr.png",
+   "ne": "Parametrik tarama, O/F, varsayılan aralık",
+   "ornek": "hibrit",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/analiz?project={ornek}"
+    },
+    {
+     "bekle": 4000
+    },
+    {
+     "metin": "Parametrik tarama"
+    },
+    {
+     "bekle": 600
+    },
+    {
+     "kos": 240
+    },
+    {
+     "bekle": 1200
+    }
+   ],
+   "surdur": 2
+  },
+  {
+   "ad": "analiz_yapisal_tr",
+   "dosya": "img/v3_1_0/analiz_yapisal_tr.png",
+   "ne": "Yapısal FEA, katmanlı cidar",
+   "ornek": "sivi",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/analiz?project={ornek}"
+    },
+    {
+     "bekle": 4000
+    },
+    {
+     "metin": "Yapısal FEA"
+    },
+    {
+     "bekle": 600
+    },
+    {
+     "kos": 150
+    },
+    {
+     "bekle": 1200
+    }
+   ]
+  },
+  {
+   "ad": "analiz_calkanti_tr",
+   "dosya": "img/v3_1_0/analiz_calkanti_tr.png",
+   "ne": "Çalkantı, iki tank, 1 g",
+   "ornek": "sivi",
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/analiz?project={ornek}"
+    },
+    {
+     "bekle": 4000
+    },
+    {
+     "metin": "Çalkantı"
+    },
+    {
+     "bekle": 600
+    },
+    {
+     "kos": 150
+    },
+    {
+     "bekle": 1200
+    }
+   ],
+   "surdur": 2
+  },
+  {
+   "ad": "saha_tr",
+   "dosya": "img/v3_1_0/saha_tr.png",
+   "ne": "Fırlatma Sahası açılışı",
+   "ornek": null,
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/launch-site"
+    },
+    {
+     "bekle": 8000
+    }
+   ]
+  },
+  {
+   "ad": "saha_izleme_tr",
+   "dosya": "img/v3_1_0/saha_izleme_tr.png",
+   "ne": "Örnek araç uçtuktan sonra görev izleme, T+64 s",
+   "ornek": null,
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/launch-site"
+    },
+    {
+     "bekle": 5000
+    },
+    {
+     "sec": {
+      "#ls-vehicle-source": "Örnek araç"
+     }
+    },
+    {
+     "dugme": "Bu sahadan uçur"
+    },
+    {
+     "bekle": 14000
+    },
+    {
+     "kaydirici": {
+      "#ls-trk-zaman": 530
+     }
+    },
+    {
+     "bekle": 1500
+    }
+   ]
+  },
+  {
+   "ad": "formuller_tr",
+   "dosya": "img/v3_1_0/formuller_tr.png",
+   "ne": "Formüller, hibrit süzgeci",
+   "ornek": null,
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/formuller?tur=hibrit"
+    },
+    {
+     "bekle": 3000
+    }
+   ]
+  },
+  {
+   "ad": "ayarlar_tr",
+   "dosya": "img/v3_1_0/ayarlar_tr.png",
+   "ne": "Ayarlar ekranı",
+   "ornek": null,
+   "genislik": 1280,
+   "yukseklik": 800,
+   "adimlar": [
+    {
+     "ac": "/yeni/ayarlar"
+    },
+    {
+     "bekle": 1500
+    }
+   ]
+  }
+ ]
+}

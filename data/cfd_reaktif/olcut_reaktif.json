@@ -1,0 +1,30 @@
+{
+ "sema": "hrma-reaktif-olcut/1",
+ "kilit": "Bu dosya hiçbir TUM koşusu yapılmadan yazıldı ve commit'lendi (23 Ara 2026). Eşik sonradan gevşetilmez; tutmayan ölçüt adıyla yazılır.",
+ "vaka": "data/cfd_reaktif/deney/tum_tek_eleman.json",
+ "beklenti": "Kör testte sekiz kodun duvar ısı akısı deneyin 0,72 – 2,42 katı, basıncı deneyin 0,5 – 2,2 bar altında çıktı. Ölçüt bu yayılımın içinde olmaktır; deneye tam uyum beklenmez ve iddia edilmez.",
+ "kosu": {
+  "model": "2B eksenel simetrik, eşit alanlı yarıçap (R = 12/√π mm); kararlı kip; ch4o2_skeletal17; karışım uzunluğu (boru, rx_turb.hpp); türbülans–kimya etkileşimi ve ışınım yok",
+  "Pr_t_Sc_t": {"anma": 0.9, "supurme": [0.6, 0.9], "gerekce": "Kör testte kullanılan aralık (TUM-08 Tablo 1). Tek doğru değer seçilmez; iki uç sonucun bandıdır."},
+  "aglar": {"kaba": [48, 32], "orta": [72, 48]}
+ },
+ "sayisal": [
+  {"no": "S1", "ne": "kütle dengesi |çıkan/giren − 1|", "en_cok": 0.01},
+  {"no": "S2", "ne": "C, H, O öğe dengesi (göreli, en kötüsü)", "en_cok": 0.01},
+  {"no": "S3", "ne": "son %20 adımda kamara ortalama ısı akısının ve basıncın değişimi (göreli)", "en_cok": 0.02},
+  {"no": "S4", "ne": "kaba → orta ağ: kamara ortalama ısı akısı ve basınç farkı (göreli)", "en_cok": 0.10},
+  {"no": "S5", "ne": "orta ağda ilk hücre y⁺ (kamara ortancası)", "en_cok": 2.0}
+ ],
+ "fizik": [
+  {"no": "F1", "ne": "q_w(z), z = −0,28 … −0,02 m: kör testin en küçük – en büyük zarfı içindeki istasyon payı", "en_az": 0.80},
+  {"no": "F2", "ne": "kamara ortalama ısı akısı / deney", "aralik": [0.72, 2.42]},
+  {"no": "F3", "ne": "p(z = −0,0278 m), bar: kör testin en düşüğü – deneyin %2 üstü", "aralik": [16.02, 18.60]},
+  {"no": "F4", "ne": "p/p_son profilinin deneyden en büyük farkı (ilk nokta hariç)", "en_cok": 0.03}
+ ],
+ "hukum": {
+  "saglandi (sınırlı)": "S1–S5 ve F1–F4 anma değerinde tutar, F2 ile F3 süpürmenin iki ucunda da tutar",
+  "saglanmadi": "S1–S5 tutar, F'lerden biri tutmaz",
+  "degerlendirilmedi (neden)": "S1–S5'ten biri tutmaz ya da koşu bitmez; neden sınıfı: yakınsamadı | ağdan bağımsız değil | koşulmadı"
+ },
+ "psu": "Koşulmaz: durum NOT_RECONSTRUCTIBLE (psu_go2_gh2.json)."
+}

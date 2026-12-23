@@ -1,0 +1,109 @@
+"""V310 FEA3D-KANIT — delikli enjektör plakası vakası (ölçütler:
+``docs/scofield/raw/OH/V310/fea3d-kanit/OLCUT.md`` K2c, K6)."""
+
+import math
+
+import numpy as np
+import pytest
+
+from hrma.fea3d import cases_manifold as cm
+from hrma.fea3d.cases_channel_wall import (CaseError, column_linearize,
+                                           interpolate_columns)
+from hrma.fea3d.model import Material3D
+
+M = Material3D(E=128e9, nu=0.33, source='test:cucrzr')
+#: P1'in (uzay motoru yüzü) küçültülmüş eşi: iki halka, en dıştaki kenara
+#: yakın; 14 dilim.
+KUCUK = cm.PerforatedPlate('kucuk', 0.0592, 0.0071, 2e6, M, (
+    cm.HoleRing(28, 2.4e-3, 0.040), cm.HoleRing(28, 2.4e-3, 0.0545)))
+
+
+@pytest.fixture(scope='module')
+def kucuk():
+    me = cm.plate_mesh(KUCUK, 3e-3, 0.3, 2)
+    return me, cm.solve_plate(KUCUK, me)
+
+
+def test_K2c_deliksiz_ankastre_plaka():
+    a, t, q = 0.06, 0.003, 1e5
+    p = cm.PerforatedPlate('K2c', a, t, q, M, (), 8)
+    s = cm.solve_plate(p, cm.plate_mesh(p, 2.6e-3, nz=4))['summary']
+    nu, D = M.nu, M.E * t**3 / (12 * (1 - M.nu**2))
+    assert s['centre_bending_pa'] == pytest.approx(
+        3 * (1 + nu) / 8 * q * (a / t)**2, rel=0.01)
+    G = M.E / (2 * (1 + nu))
+    w = q * a**4 / (64 * D) + q * a**2 / (4 * (5 / 6) * G * t)
+    assert s['centre_w_m'] == pytest.approx(w, rel=0.01)
+    # kenar momenti (Roark 10b, programın katsayısı 0,75)
+    assert s['edge_radial_bending_pa'] == pytest.approx(
+        0.75 * q * (a / t)**2, rel=0.01)
+
+
+def test_K6_denge_ve_yuk(kucuk):
+    me, s = kucuk
+    o = s['summary']
+    assert o['equilibrium_rel_error'] <= 1e-6
+    # basılan alan: dilim eksi delikler (ikinci derece kenarlarla)
+    # dilim θ ∈ [0, π/28]: plakanın 1/56'sı
+    A = (math.pi * 0.0592**2 - 56 * math.pi * 1.2e-3**2) / 56
+    assert o['applied_force_n'] == pytest.approx(2e6 * A, rel=2e-3)
+
+
+def test_hukum_formul_statik_guvenli_tepe_degil(kucuk):
+    """Köprü ortalaması ve kenar formülün ALTINDA; en dış delik kenarındaki
+    tepe formülün ÜSTÜNDE."""
+    o = kucuk[1]['summary']
+    pr = cm.program_plate_stress(KUCUK)
+    assert o['ligament_max']['mb_vm_pa'] < pr['stress_pa']
+    assert o['edge_radial_bending_pa'] < pr['stress_pa']
+    assert o['hole_peak_vm_pa'] > pr['stress_pa']
+    adlar = [b['name'] for b in o['ligaments']]
+    assert any(x.startswith('0-1') for x in adlar)      # radyal köprü
+    assert any(x.startswith('1-1') for x in adlar)      # çevresel köprü
+
+
+def test_program_formulu_ayni_islev():
+    pr = cm.program_plate_stress(KUCUK)
+    p = math.sqrt(math.pi * 0.0592**2 / 56)
+    eta = (p - 2.4e-3) / p
+    assert pr['ligament_efficiency'] == pytest.approx(eta, abs=5e-5)
+    assert pr['stress_pa'] == pytest.approx(
+        0.75 * 2e6 * (0.0592 / 0.0071)**2 / eta, rel=1e-4)
+
+
+def test_sutun_dogrusallastirma_kesin(kucuk):
+    """σ = A + B·(2ζ/t) alanında zar = A, eğilme = B (z-normal hariç)."""
+    me, _ = kucuk
+    t = KUCUK.thickness_m
+    z = me.nodes[:, 2]
+    A = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    B = np.array([7.0, -8.0, 9.0, 10.0, 11.0, 12.0])
+    S = A + np.outer(2 * (z - t / 2) / t, B)
+    Mz, Bz = column_linearize(me, S)
+    assert np.allclose(Mz, A, atol=1e-10)
+    assert np.allclose(Bz[:, [0, 1, 3]], B[[0, 1, 3]], atol=1e-10)
+    assert np.all(Bz[:, [2, 4, 5]] == 0)
+    # kesit yorumu 2. dereceyi kesin verir
+    xy = me.nodes[me.info['_columns'][:, 0], :2]
+    f = 1 + 2 * xy[:, 0] - xy[:, 1] + 30 * xy[:, 0] * xy[:, 1]
+    q = np.array([[0.02, 0.001], [0.047, 0.003]])
+    g = 1 + 2 * q[:, 0] - q[:, 1] + 30 * q[:, 0] * q[:, 1]
+    assert np.allclose(interpolate_columns(me, f, q), g, atol=1e-6)
+    with pytest.raises(CaseError):
+        interpolate_columns(me, f, [[0.04, 0.0]])       # delik merkezi
+
+
+def test_ayna_ortalamasi():
+    s = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    r = cm._ayna_ortalamasi(s, [1.0, 0.0])
+    assert np.allclose(r, [1, 2, 3, 0, 0, 6])
+
+
+def test_reddedilen_girdiler():
+    with pytest.raises(CaseError, match='kenarını kesiyor'):
+        cm.PerforatedPlate('x', 0.05, 0.005, 1e6, M, (
+            cm.HoleRing(8, 4e-3, 0.0485),))
+    ince = cm.PerforatedPlate('x', 0.05, 0.005, 1e6, M, (
+        cm.HoleRing(60, 10.2e-3, 0.03),))
+    with pytest.raises(CaseError, match='değerlendirmiyor'):
+        cm.program_plate_stress(ince)

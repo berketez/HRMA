@@ -1,0 +1,145 @@
+"""Yeni arayüz (/yeni): rotalar, form şemasının tek kaynağı, sözlük, CAD planı."""
+import json
+import pathlib
+import re
+
+import pytest
+
+KOK = pathlib.Path(__file__).resolve().parents[2]
+UI = KOK / 'hrma/static/ui'
+LIQUID = (KOK / 'hrma/templates/liquid.html').read_text(encoding='utf-8')
+FORM_JS = (UI / 'js/sivi_form.js').read_text(encoding='utf-8')
+
+
+@pytest.fixture(scope='module')
+def istemci():
+    from hrma.app import app
+    return app.test_client()
+
+
+@pytest.fixture(scope='module')
+def sema(istemci):
+    from hrma.ui_routes import sivi_form_semasi
+    return sivi_form_semasi(istemci.get('/liquid').get_data(as_text=True))
+
+
+def test_sayfalar_acilir_ve_eski_sayfalar_durur(istemci):
+    for yol in ('/yeni', '/yeni/sivi', '/', '/hybrid', '/solid', '/liquid'):
+        assert istemci.get(yol).status_code == 200, yol
+
+
+def test_sayfanin_istedigi_dosyalar_var_ve_yerel(istemci):
+    for yol in ('/yeni', '/yeni/sivi'):
+        html = istemci.get(yol).get_data(as_text=True)
+        adresler = re.findall(r'(?:src|href)="([^"]+)"', html)
+        assert adresler
+        for a in adresler:
+            assert a.startswith('/static/'), a
+            assert istemci.get(a).status_code == 200, a
+
+
+def test_form_semasi_eski_sayfanin_girdileriyle_ayni(sema):
+    """Eski form bölümündeki her input/select şemada, nitelikleri aynen."""
+    bolum = LIQUID[:LIQUID.index('<div id="results"')]
+    bolum = re.sub(r'<!--.*?-->', '', bolum, flags=re.S)
+    beklenen = {}
+    for m in re.finditer(r'<(input|select)\b([^>]*)>', bolum):
+        n = dict(re.findall(r'([\w-]+)="([^"]*)"', m.group(2)))
+        if n.get('id') and n.get('type') != 'file' and n['id'] != 'langSelect':
+            beklenen[n['id']] = n
+    alinan = {a['alan']: a for a in sema['alanlar']}
+    assert set(alinan) == set(beklenen)
+    for ad, n in beklenen.items():
+        for k in ('type', 'min', 'max', 'step', 'value'):
+            assert alinan[ad]['nitelik'].get(k) == n.get(k), (ad, k)
+
+
+def test_her_alanin_ekranda_yeri_var(sema):
+    """TASLAK gruplaması eksiksiz; alan iki gruba yazılmamış."""
+    blok = FORM_JS[FORM_JS.index('export const TASLAK'):]
+    blok = blok[:blok.index('];')]
+    adlar = [x for grup in re.findall(r"\['\w+', \[(.*?)\]\]", blok, re.S)
+             for x in re.findall(r"'(\w+)'", grup)]
+    assert len(adlar) == len(set(adlar))
+    assert set(adlar) == {a['alan'] for a in sema['alanlar']}
+
+
+def test_cevrimin_okumadigi_alanlar_eski_sayfayla_ayni():
+    def tablo(metin, bas):
+        b = metin[metin.index(bas):]
+        b = b[:b.index('};')]
+        return {k: re.findall(r"'(\w+)'", v)
+                for k, v in re.findall(r'(\w+): \[(.*?)\]', b, re.S)}
+    eski = tablo(LIQUID, 'const LIQ_CYCLE_UNREAD_FIELDS')
+    assert len(eski) == 6
+    assert tablo(FORM_JS, 'const CEVRIM_OKUMAZ') == eski
+
+
+def _sozluk():
+    s = (UI / 'i18n/i18n_ui.js').read_text(encoding='utf-8')
+    en, tr = s[s.index('en: {'):s.index('tr: {')], s[s.index('tr: {'):]
+    al = lambda b: dict(re.findall(
+        r"'(ui\.[\w.]+)': (?:'((?:[^'\\]|\\.)*)'|\"(?:[^\"\\]|\\.)*\")", b))
+    return al(en), al(tr)
+
+
+def test_sozluk_iki_dilde_ayni_anahtarlar():
+    en, tr = _sozluk()
+    assert len(en) > 200
+    assert set(en) == set(tr)
+
+
+def test_kodda_gecen_anahtarlar_sozlukte():
+    en, _ = _sozluk()
+    for js in (UI / 'js').glob('*.js'):
+        for k in re.findall(r"TF?\('(ui\.[\w.]+)'[,)]",
+                            js.read_text(encoding='utf-8')):
+            assert k in en, (js.name, k)
+
+
+def test_turkce_metinde_nozul_terimi():
+    tr = (UI / 'i18n/i18n_ui.js').read_text(encoding='utf-8')
+    tr = tr[tr.index('tr: {'):]
+    assert not re.search(r'l[üu]le', tr, re.I)
+
+
+def test_cad_plani_bozuk_govdeyi_adiyla_reddeder(istemci):
+    r = istemci.post('/api/ui/cad-plan', json=[1])
+    assert r.status_code == 400
+    r = istemci.post('/api/ui/cad-plan', json={'motor_type': 'liquid'})
+    assert r.status_code == 422
+    assert r.get_json()['missing_fields'] == ['results']
+    r = istemci.post('/api/ui/cad-plan',
+                     json={'motor_type': 'warp', 'results': {}})
+    assert r.status_code == 422
+    assert r.get_json()['error'] == 'cad_plan_rejected'
+
+
+@pytest.mark.parametrize('tur', ['sivi', 'kati'])
+def test_acilistaki_motor_urunun_bugunku_cad_plani(istemci, tur):
+    """Kayıtlı açılış motoru, aynı gövdeden bugün üretilenle aynı.
+
+    Hibrit (~25 s) burada koşmaz; ornek_cad_uret.py üçünü birden üretir.
+    """
+    from tests.ui.ornek_cad_uret import CIKTI, kayit
+    kayitli = json.loads(CIKTI.read_text(encoding='utf-8'))[tur]
+    bugun = json.loads(json.dumps(kayit(tur, istemci)))
+    assert kayitli['imza'] == bugun['imza']
+    assert kayitli['parcalar'] == bugun['parcalar']
+    for k, v in bugun['cikis'].items():
+        assert kayitli['cikis'][k] == pytest.approx(v, rel=1e-9), k
+
+
+def test_cad_plani_yanittan_kurulur_ve_yogunluk_kayittan(istemci):
+    from hrma.data.materials_db import get_material_safe
+    govde = (pathlib.Path(__file__).parent / 'veri/govde_liquid.json')
+    y = istemci.post('/calculate_liquid', data=govde.read_text(),
+                     content_type='application/json').get_json()
+    p = istemci.post('/api/ui/cad-plan',
+                     json={'motor_type': 'liquid', 'results': y}).get_json()
+    assert p['status'] == 'ok' and p['not_modelled']
+    for q in p['parts']:
+        assert q['volume_mm3'] > 0
+        k = (q.get('material') or {}).get('key')
+        beklenen = get_material_safe(k)[0]['density'] if k else None
+        assert q['density_kg_m3'] == beklenen, q['name']

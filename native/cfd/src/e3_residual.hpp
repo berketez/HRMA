@@ -1,0 +1,744 @@
+// e3_residual.hpp — 3B çok bloklu Euler kalıntısı ve yerel zaman adımı.
+//
+//     dU/dt = −(1/V) Σ_yüz F̂·|S| + q      (q: isteğe bağlı kaynak, sınama)
+//
+// Akı e3_flux.hpp, yeniden kurma e3_recon.hpp, sınır e3_bc.hpp. Δt 2B ile aynı
+// tanım: Δt = CFL · V / Σ_6 yüz (|u·S| + a|S|).
+//
+// DURUM YERLEŞİMİ: ağın bütün hücreleri tek SoA dizisinde, U[5][N]; blok b'nin
+// (i, j, k) hücresi v·N + offset(b) + (i·nj + j)·nk + k.
+//
+// DÖNGÜ: yüzler yön yön, bitişik k şeritlerinde (en çok kStrip) işlenir; akı
+// iki komşu hücreye aynı sayı olarak eklenir ve çıkarılır, yani blok içi
+// korunum cebirseldir. Blok arayüzünde iki yan akıyı ayrı hesaplar; girdileri
+// (durum, normal, φ) aynı olduğundan fark yuvarlama düzeyindedir.
+//
+// BELLEK: bütün diziler kurucuda ayrılır. İŞ PARÇACIĞI: durum nesnededir,
+// genel değişken yoktur; tek nesne aynı anda iki iş parçacığından çağrılamaz.
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdio>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "e3_bc.hpp"
+#include "e3_exchange.hpp"
+#include "e3_flux.hpp"
+#include "e3_metrics.hpp"
+#include "e3_recon.hpp"
+#include "fpe.hpp"
+#include "gas.hpp"
+#include "muscl.hpp"
+#include "span_checked.hpp"
+
+HRMA_FENV_ACCESS_FILE
+
+namespace hrma::native::e3 {
+
+struct Config3 {
+    Gas gas;
+    Limiter limiter = Limiter::kMinmod;
+    bool shock_band_hll = false;
+    double sensor_threshold = euler::kShockSensorThreshold;
+    double sensor_threshold_low = euler::kShockSensorThresholdLow;
+};
+
+// Bir yamadan DIŞA akan toplamlar (birim zamanda) ve duvar kuvveti.
+struct PatchFlux {
+    double mass = 0.0;
+    Vec3 momentum{};  // basınç dahil
+    double energy = 0.0;
+};
+
+class Residual3 {
+public:
+    Residual3(Mesh mesh, const Config3& cfg) : mesh_(std::move(mesh)), cfg_(cfg) {
+        const auto ok = [](double v) { return std::isfinite(v) && v > 0.0; };
+        if (!ok(cfg.gas.gamma) || !(cfg.gas.gamma > 1.0) || !ok(cfg.gas.R)) {
+            throw std::invalid_argument("HRMA 3B Euler: gamma > 1 ve R > 0 olmalı");
+        }
+        for (const Patch& p : mesh_.patches()) {
+            bounds_.emplace_back(p, cfg.gas);
+        }
+        for (std::size_t b = 0; b < mesh_.blocks().size(); ++b) {
+            const BlockGeometry& g = mesh_.blocks()[b];
+            prim_.emplace_back(kVars * g.padded, 0.0);
+            sum_.emplace_back(kVars * g.padded, 0.0);
+            phi_.emplace_back(g.padded, 1.0);
+            std::array<std::vector<double>, 6> planes;
+            for (int f = 0; f < 6; ++f) {
+                planes[static_cast<std::size_t>(f)].assign(kVars * mesh_.plane_size(b, f), 0.0);
+            }
+            plane_flux_.push_back(std::move(planes));
+        }
+        for (const BlockGeometry& g : mesh_.blocks()) {
+            scratch_.resize(std::max(scratch_.size(), g.padded), 0.0);
+        }
+    }
+
+    const Mesh& mesh() const noexcept { return mesh_; }
+    const Config3& config() const noexcept { return cfg_; }
+    std::size_t cells() const noexcept { return mesh_.cells(); }
+    std::size_t sensor_cells() const noexcept { return sensor_cells_; }
+    std::size_t hll_faces() const noexcept { return hll_faces_; }
+    const std::vector<std::vector<double>>& primitives() const noexcept { return prim_; }
+    static constexpr std::size_t vars() noexcept { return kVars; }
+
+    // --- viskoz çekirdeğin (e3_viscous.hpp) iki isteği; varsayılanları Euler'dir ---
+    // noslip[q] ≠ 0: q. (kütle geçirmez) yamanın hayaleti −u'dur. Yalnız ilk iç
+    // yüzün yeniden kurmasını etkiler (2B `mirror_wall_noslip` ile aynı); yüz
+    // akısı yine [0, p* S, 0]'dır.
+    void set_noslip(std::vector<char> noslip) { noslip_ = std::move(noslip); }
+    // Yüzlerin kütle akısını (+d yönlü, [blok][d][yüz]) sakla: SA taşınımı.
+    void record_mass_flux(bool on) {
+        mass_.clear();
+        for (std::size_t b = 0; on && b < mesh_.blocks().size(); ++b) {
+            std::array<std::vector<double>, 3> m;
+            for (std::size_t d = 0; d < 3; ++d) {
+                m[d].assign(mesh_.blocks()[b].face[d].area.size(), 0.0);
+            }
+            mass_.push_back(std::move(m));
+        }
+    }
+    const std::vector<std::array<std::vector<double>, 3>>& mass_flux() const noexcept {
+        return mass_;
+    }
+
+    // 'external' yamanın hayaletleri: (5, n1, n2, 2), son eksen katman.
+    void set_external(std::size_t patch, const double* values) {
+        const Patch& p = mesh_.patches().at(patch);
+        if (p.kind != PatchKind::kExternal) {
+            throw MeshError("yama/tur", "yama '" + p.name + "' 'external' değil");
+        }
+        const PatchCells& c = mesh_.patch_cells()[patch];
+        const std::size_t m = c.face.size();
+        const std::size_t np = mesh_.blocks()[p.at.block].padded;
+        for (std::size_t q = 0; q < m; ++q) {
+            for (std::size_t g = 0; g < kGhost; ++g) {
+                Prim3 w{};
+                for (std::size_t v = 0; v < kVars; ++v) {
+                    w[v] = values[(v * m + q) * kGhost + g];
+                }
+                if (!physical3(w)) {
+                    throw euler::NonPhysicalState("HRMA 3B Euler: '" + p.name +
+                                                  "' yamasının verilen hayaleti fiziksel değil");
+                }
+                for (std::size_t v = 0; v < kVars; ++v) {
+                    prim_[p.at.block][v * np + c.ghost[g][q]] = w[v];
+                }
+            }
+        }
+    }
+    // Kaynak q (dU/dt birimi), [5][N]; nullptr kaldırır.
+    void set_source(const double* q) {
+        source_.clear();
+        if (q != nullptr) {
+            source_.assign(q, q + kVars * cells());
+            for (const double v : source_) {
+                if (!std::isfinite(v)) {
+                    throw std::invalid_argument("HRMA 3B Euler: kaynak terimi sonlu olmalı");
+                }
+            }
+        }
+    }
+
+    // U → rate = dU/dt. Fiziksel olmayan durumda NonPhysicalState.
+    void evaluate(const double* U, double* rate) {
+        HRMA_FPE_SCOPE(guard, "e3.residual");
+        load(U);
+        fill_ghosts();
+        const bool shocked = cfg_.limiter != Limiter::kFirstOrder && sensor();
+        hll_faces_ = 0;
+        for (std::size_t b = 0; b < mesh_.blocks().size(); ++b) {
+            sum_[b].assign(sum_[b].size(), 0.0);
+            switch (cfg_.limiter) {
+                case Limiter::kMinmod:
+                    shocked ? sweep<Limiter::kMinmod, true>(b) : sweep<Limiter::kMinmod, false>(b);
+                    break;
+                case Limiter::kNone:
+                    shocked ? sweep<Limiter::kNone, true>(b) : sweep<Limiter::kNone, false>(b);
+                    break;
+                case Limiter::kFirstOrder:
+                    sweep<Limiter::kFirstOrder, false>(b);
+                    break;
+            }
+            finish(b, rate);
+        }
+        guard.finish();
+    }
+
+    // Yalnız ilkeller (Δt ve önkoşul için), hayaletler dahil.
+    void load_state(const double* U) {
+        HRMA_FPE_SCOPE(guard, "e3.load_state");
+        load(U);
+        fill_ghosts();
+        guard.finish();
+    }
+
+    // Son evaluate/load_state'in ilkelleriyle Δt[N].
+    void local_dt(double cfl, double* dt) const {
+        HRMA_FPE_SCOPE(guard, "e3.local_dt");
+        for (std::size_t b = 0; b < mesh_.blocks().size(); ++b) {
+            const BlockGeometry& g = mesh_.blocks()[b];
+            const span_checked<const double> w(prim_[b].data(), prim_[b].size());
+            const span_checked<double> out(dt + mesh_.offset(b), g.cells);
+            for (std::size_t i = 0; i < g.n[0]; ++i) {
+                for (std::size_t j = 0; j < g.n[1]; ++j) {
+                    for (std::size_t k = 0; k < g.n[2]; ++k) {
+                        const std::size_t p = g.pad(i, j, k);
+                        const std::size_t c = g.cell(i, j, k);
+                        out[c] = cfl * g.volume[c] / spectral_sum(g, w, p, {i, j, k});
+                    }
+                }
+            }
+        }
+        guard.finish();
+    }
+
+    PatchFlux patch_flux(std::size_t patch) const noexcept {
+        const Patch& p = mesh_.patches()[patch];
+        const PatchCells& c = mesh_.patch_cells()[patch];
+        const auto& plane = plane_flux_[p.at.block][static_cast<std::size_t>(p.at.face)];
+        const std::size_t width = plane.size() / kVars;
+        const double sign = c.max_side ? 1.0 : -1.0;
+        double s[kVars] = {};
+        for (const std::size_t q : c.slot) {
+            for (std::size_t v = 0; v < kVars; ++v) {
+                s[v] += sign * plane[v * width + q];
+            }
+        }
+        return {s[0], {s[1], s[2], s[3]}, s[4]};
+    }
+    // Yüz düzleminin son akıları, +d yönlü, [5][düzlem].
+    const std::vector<double>& plane_flux(std::size_t b, int f) const noexcept {
+        return plane_flux_[b][static_cast<std::size_t>(f)];
+    }
+
+private:
+    static constexpr std::size_t kStrip = 64;
+    // Sensörün yön işareti için durgunluk sınırı (Mach): bunun altındaki hız
+    // sıfır sayılır. Durgun bölgede yuvarlama artığı hızın işareti rastgeledir
+    // ve şok ayağında "sıkışma" kararını çevirir. ÖLÇÜLDÜ (22 Ara 2026, Sod,
+    // N = 100, rastgele dönük tüp): sınır yokken eksenel tüpten fark 3e-3.
+    static constexpr double kStillness = 1.0e-10;
+
+    [[noreturn]] void reject(const char* where, const BlockGeometry& g, const Index3& c,
+                             double rho, double p) const {
+        char text[160];
+        std::snprintf(text, sizeof(text), "rho=%.6g kg/m^3, p=%.6g Pa", rho, p);
+        throw euler::NonPhysicalState(std::string("HRMA 3B Euler: fiziksel olmayan durum (") +
+                                      where + "; " + g.label(c) + "): " + text);
+    }
+
+    // Σ_6 yüz (|u·S| + a|S|).
+    double spectral_sum(const BlockGeometry& g, const span_checked<const double>& w,
+                        std::size_t p, const Index3& c) const noexcept {
+        const double u = w[g.padded + p];
+        const double v = w[2 * g.padded + p];
+        const double z = w[3 * g.padded + p];
+        const double a = euler::sound_speed(w[p], w[4 * g.padded + p], cfg_.gas.gamma);
+        double total = 0.0;
+        for (std::size_t d = 0; d < 3; ++d) {
+            const FaceSet& f = g.face[d];
+            Index3 q = c;
+            for (std::size_t side = 0; side < 2; ++side) {
+                q[d] = c[d] + side;
+                const std::size_t e = f.index(q[0], q[1], q[2]);
+                total += (std::fabs(u * f.nx[e] + v * f.ny[e] + z * f.nz[e]) + a) * f.area[e];
+            }
+        }
+        return total;
+    }
+
+    void load(const double* U) {
+        const std::size_t total = cells();
+        const double gm1 = cfg_.gas.gamma - 1.0;
+        for (std::size_t b = 0; b < mesh_.blocks().size(); ++b) {
+            const BlockGeometry& g = mesh_.blocks()[b];
+            const std::size_t np = g.padded;
+            const std::size_t nk = g.n[2];
+            const span_checked<const double> u(U, kVars * total);
+            const span_checked<double> w(prim_[b].data(), prim_[b].size());
+            for (std::size_t i = 0; i < g.n[0]; ++i) {
+                for (std::size_t j = 0; j < g.n[1]; ++j) {
+                    const std::size_t c = mesh_.offset(b) + g.cell(i, j, 0);
+                    const std::size_t p = g.pad(i, j, 0);
+                    const double* u0 = u.subspan(c, nk).data();
+                    const double* u1 = u.subspan(total + c, nk).data();
+                    const double* u2 = u.subspan(2 * total + c, nk).data();
+                    const double* u3 = u.subspan(3 * total + c, nk).data();
+                    const double* u4 = u.subspan(4 * total + c, nk).data();
+                    double* w0 = w.subspan(p, nk).data();
+                    double* w1 = w.subspan(np + p, nk).data();
+                    double* w2 = w.subspan(2 * np + p, nk).data();
+                    double* w3 = w.subspan(3 * np + p, nk).data();
+                    double* w4 = w.subspan(4 * np + p, nk).data();
+                    // Sonluluk karşılaştırmadan ÖNCE (debug tuzağı).
+                    unsigned bad = 0;
+                    for (std::size_t k = 0; k < nk; ++k) {
+                        bad |= static_cast<unsigned>(!std::isfinite(u0[k])) |
+                               static_cast<unsigned>(!std::isfinite(u1[k])) |
+                               static_cast<unsigned>(!std::isfinite(u2[k])) |
+                               static_cast<unsigned>(!std::isfinite(u3[k])) |
+                               static_cast<unsigned>(!std::isfinite(u4[k]));
+                    }
+                    if (bad == 0) {
+                        for (std::size_t k = 0; k < nk; ++k) {
+                            bad |= static_cast<unsigned>(!(u0[k] > 0.0));
+                        }
+                    }
+                    if (bad != 0) {
+                        for (std::size_t k = 0; k < nk; ++k) {
+                            const bool finite = std::isfinite(u0[k]) && std::isfinite(u1[k]) &&
+                                                std::isfinite(u2[k]) && std::isfinite(u3[k]) &&
+                                                std::isfinite(u4[k]);
+                            if (!finite || !(u0[k] > 0.0)) {
+                                reject("durum", g, {i, j, k}, u0[k], std::nan(""));
+                            }
+                        }
+                    }
+                    for (std::size_t k = 0; k < nk; ++k) {
+                        const double rho = u0[k];
+                        const double vx = u1[k] / rho;
+                        const double vy = u2[k] / rho;
+                        const double vz = u3[k] / rho;
+                        w0[k] = rho;
+                        w1[k] = vx;
+                        w2[k] = vy;
+                        w3[k] = vz;
+                        w4[k] = gm1 * (u4[k] - 0.5 * rho * (vx * vx + vy * vy + vz * vz));
+                    }
+                    for (std::size_t k = 0; k < nk; ++k) {
+                        bad |= static_cast<unsigned>(!std::isfinite(w4[k]));
+                    }
+                    if (bad == 0) {
+                        for (std::size_t k = 0; k < nk; ++k) {
+                            bad |= static_cast<unsigned>(!(w4[k] > 0.0));
+                        }
+                    }
+                    for (std::size_t k = 0; bad != 0 && k < nk; ++k) {
+                        if (!euler::physical(w0[k], w4[k])) {
+                            reject("durum", g, {i, j, k}, w0[k], w4[k]);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    void fill_ghosts() {
+        exchange_state(mesh_, prim_);
+        for (std::size_t q = 0; q < bounds_.size(); ++q) {
+            const PatchBoundary& bc = bounds_[q];
+            if (bc.kind() == PatchKind::kExternal) {
+                continue;
+            }
+            const std::size_t b = mesh_.patches()[q].at.block;
+            const BlockGeometry& g = mesh_.blocks()[b];
+            const PatchCells& c = mesh_.patch_cells()[q];
+            const FaceSet& f = g.face[c.dir];
+            const double sign = c.max_side ? 1.0 : -1.0;
+            const span_checked<double> w(prim_[b].data(), prim_[b].size());
+            const auto get = [&](std::size_t p) noexcept {
+                return Prim3{w[p], w[g.padded + p], w[2 * g.padded + p], w[3 * g.padded + p],
+                             w[4 * g.padded + p]};
+            };
+            const auto put = [&](std::size_t p, const Prim3& s) noexcept {
+                for (std::size_t v = 0; v < kVars; ++v) {
+                    w[v * g.padded + p] = s[v];
+                }
+            };
+            const bool mirrored = mesh_.patches()[q].closed();
+            const bool noslip = !noslip_.empty() && noslip_[q] != 0;
+            for (std::size_t m = 0; m < c.face.size(); ++m) {
+                const std::size_t e = c.face[m];
+                const Vec3 n{sign * f.nx[e], sign * f.ny[e], sign * f.nz[e]};
+                if (noslip) {
+                    for (std::size_t depth = 0; depth < kGhost; ++depth) {
+                        const Prim3 s = get(c.inner[depth][m]);
+                        put(c.ghost[depth][m], {s[0], -s[1], -s[2], -s[3], s[4]});
+                    }
+                    continue;
+                }
+                if (mirrored) {
+                    put(c.ghost[0][m], mirror(get(c.inner[0][m]), n));
+                    put(c.ghost[1][m], mirror(get(c.inner[1][m]), n));
+                    continue;
+                }
+                const Prim3 wb = bc.ghost(get(c.inner[0][m]), n);
+                if (!physical3(wb)) {
+                    throw euler::NonPhysicalState("HRMA 3B Euler: '" + mesh_.patches()[q].name +
+                                                  "' sınırında fiziksel olmayan hayalet durumu");
+                }
+                put(c.ghost[0][m], wb);
+                put(c.ghost[1][m], wb);
+            }
+        }
+    }
+
+    // φ'yi kurar; hiçbir hücrede ν > θ_alt yoksa false (φ okunmaz).
+    bool sensor() {
+        bool any = false;
+        sensor_cells_ = 0;
+        for (std::size_t b = 0; b < mesh_.blocks().size(); ++b) {
+            const BlockGeometry& g = mesh_.blocks()[b];
+            const span_checked<const double> w(prim_[b].data(), prim_[b].size());
+            const span_checked<const double> p = w.subspan(4 * g.padded, g.padded);
+            phi_[b].assign(phi_[b].size(), 0.0);
+            const span_checked<double> nu(phi_[b].data(), g.padded);
+            for (std::size_t i = 0; i < g.n[0]; ++i) {
+                for (std::size_t j = 0; j < g.n[1]; ++j) {
+                    for (std::size_t k0 = 0; k0 < g.n[2]; k0 += kStrip) {
+                        const std::size_t n = std::min(kStrip, g.n[2] - k0);
+                        const std::size_t c0 = g.pad(i, j, k0);
+                        for (std::size_t d = 0; d < 3; ++d) {
+                            double raw[kStrip];
+                            const std::size_t s = g.stride[d];
+                            const double* row = p.subspan(c0 - s, 2 * s + n).data() + s;
+                            second_difference_strip(row, s, n, raw);
+                            double top = 0.0;
+                            for (std::size_t k = 0; k < n; ++k) {
+                                top = raw[k] > top ? raw[k] : top;
+                            }
+                            if (!(top > cfg_.sensor_threshold_low)) {
+                                continue;  // φ'yi değiştiremez
+                            }
+                            for (std::size_t k = 0; k < n; ++k) {
+                                if (!(raw[k] > cfg_.sensor_threshold_low)) {
+                                    continue;
+                                }
+                                const std::size_t c = c0 + k;
+                                const Vec3 e = g.line_direction(d, {i, j, k0 + k});
+                                const double raw_vel = w[g.padded + c] * e[0] +
+                                                       w[2 * g.padded + c] * e[1] +
+                                                       w[3 * g.padded + c] * e[2];
+                                const double still =
+                                    kStillness * norm(e) *
+                                    euler::sound_speed(w[c], p[c], cfg_.gas.gamma);
+                                const double vel = std::fabs(raw_vel) > still ? raw_vel : 0.0;
+                                const double v =
+                                    euler::pressure_switch(p[c - s], p[c], p[c + s], vel);
+                                nu[c] = v > nu[c] ? v : nu[c];
+                                any = any || v > cfg_.sensor_threshold_low;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (!any) {
+            return false;
+        }
+        // 3×3×3 komşuluk maksimumu. Ham ν arayüzden bir kez alınır, sonra üç
+        // geçiş HAYALET SATIRLARI DA kapsar: sonuç geçiş sırasından, yani blok
+        // dizin yönlerinden bağımsızdır (2B'nin "her geçişten önce taşı" kuralı
+        // dizinleri döndürülmüş iki blokta geçiş sırasına bağlı kalırdı; bekçi:
+        // test_e3_aki.py blok bölme testi). İki arayüzün buluştuğu blok
+        // KENARINDA çapraz komşu okunmaz (kenar hayaleti yok, değeri 0).
+        exchange_scalar(mesh_, phi_);
+        for (std::size_t b = 0; b < mesh_.blocks().size(); ++b) {
+            for (std::size_t d = 0; d < 3; ++d) {
+                spread_maximum(b, d);
+            }
+        }
+        exchange_scalar(mesh_, phi_);
+        for (std::size_t b = 0; b < mesh_.blocks().size(); ++b) {
+            const BlockGeometry& g = mesh_.blocks()[b];
+            for (double& v : phi_[b]) {
+                v = euler::slope_factor(v, cfg_.sensor_threshold, cfg_.sensor_threshold_low);
+            }
+            for (std::size_t i = 0; i < g.n[0]; ++i) {
+                for (std::size_t j = 0; j < g.n[1]; ++j) {
+                    for (std::size_t k = 0; k < g.n[2]; ++k) {
+                        sensor_cells_ += phi_[b][g.pad(i, j, k)] < 1.0 ? 1u : 0u;
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    // d yönünde maksimum; henüz geçilmemiş yönlerde bir hayalet satırı dahil.
+    void spread_maximum(std::size_t b, std::size_t d) noexcept {
+        const BlockGeometry& g = mesh_.blocks()[b];
+        const span_checked<double> nu(phi_[b].data(), g.padded);
+        const span_checked<double> tmp(scratch_.data(), g.padded);
+        const std::size_t s = g.stride[d];
+        const std::size_t ej = d < 1 ? 1 : 0;
+        const std::size_t ek = d < 2 ? 1 : 0;
+        const std::size_t nk = g.n[2] + 2 * ek;
+        const auto larger = [](double x, double y) noexcept { return x > y ? x : y; };
+        for (int copy = 0; copy < 2; ++copy) {
+            for (std::size_t i = 0; i < g.n[0]; ++i) {
+                for (std::size_t j = 0; j < g.n[1] + 2 * ej; ++j) {
+                    const std::size_t c = g.pad(i, 0, 0) + j * g.stride[1] - ej * g.stride[1] - ek;
+                    for (std::size_t k = 0; copy == 0 && k < nk; ++k) {
+                        tmp[c + k] = larger(nu[c + k], larger(nu[c + k - s], nu[c + k + s]));
+                    }
+                    for (std::size_t k = 0; copy == 1 && k < nk; ++k) {
+                        nu[c + k] = tmp[c + k];
+                    }
+                }
+            }
+        }
+    }
+
+    // Bir blokta üç yönün yüzleri. Yön d'nin yüzü q: sol hücre q − ê_d.
+    template <Limiter kLimiter, bool kPhi>
+    void sweep(std::size_t b) {
+        const BlockGeometry& g = mesh_.blocks()[b];
+        for (std::size_t d = 0; d < 3; ++d) {
+            const FaceSet& f = g.face[d];
+            const std::vector<std::uint8_t>& closed_lo =
+                mesh_.closed(b, 2 * static_cast<int>(d));
+            const std::vector<std::uint8_t>& closed_hi =
+                mesh_.closed(b, 2 * static_cast<int>(d) + 1);
+            for (std::size_t i = 0; i < f.shape[0]; ++i) {
+                for (std::size_t j = 0; j < f.shape[1]; ++j) {
+                    for (std::size_t k0 = 0; k0 < f.shape[2]; k0 += kStrip) {
+                        const std::size_t n = std::min(kStrip, f.shape[2] - k0);
+                        strip<kLimiter, kPhi>(b, d, {i, j, k0}, n);
+                        // Sınır düzlemi: kütle geçirmez yüzler + akı kaydı.
+                        if (d < 2) {
+                            const std::size_t q = d == 0 ? i : j;
+                            if (q == 0 || q == g.n[d]) {
+                                const std::size_t row = d == 0 ? j : i;
+                                for (std::size_t k = 0; k < n; ++k) {
+                                    const std::size_t slot = row * g.n[2] + k0 + k;
+                                    boundary_face(b, d, q != 0, slot,
+                                                  q == 0 ? closed_lo : closed_hi,
+                                                  f.index(i, j, k0 + k), k);
+                                }
+                            }
+                        } else {
+                            const std::size_t slot = i * g.n[1] + j;
+                            if (k0 == 0) {
+                                boundary_face(b, d, false, slot, closed_lo, f.index(i, j, 0), 0);
+                            }
+                            if (k0 + n == f.shape[2]) {
+                                boundary_face(b, d, true, slot, closed_hi,
+                                              f.index(i, j, g.n[2]), n - 1);
+                            }
+                        }
+                        if (!mass_.empty()) {
+                            const span_checked<double> m(mass_[b][d].data(), mass_[b][d].size());
+                            std::copy(flux_[0], flux_[0] + n,
+                                      m.subspan(f.index(i, j, k0), n).data());
+                        }
+                        scatter(b, d, {i, j, k0}, n);
+                    }
+                }
+            }
+        }
+    }
+
+    // Şerit yüzlerinin akıları → flux_; kenar durumları (yeniden kurma
+    // çerçevesinde) → left_, right_. Hesap yerel (yığın) dizilerde yapılır: derleyici girdi
+    // ile çıktının örtüşmediğini bilir ve döngüler vektörleşir.
+    template <Limiter kLimiter, bool kPhi>
+    void strip(std::size_t b, std::size_t d, const Index3& q, std::size_t n) {
+        const BlockGeometry& g = mesh_.blocks()[b];
+        const FaceSet& f = g.face[d];
+        const std::size_t s = g.stride[d];
+        const std::size_t c = g.pad(q[0], q[1], q[2]);  // ilk yüzün SAĞ hücresi
+        const span_checked<const double> w(prim_[b].data(), prim_[b].size());
+        const span_checked<const double> phi_all(phi_[b].data(), phi_[b].size());
+        const double* phi_m = kPhi ? phi_all.subspan(c - s, n).data() : nullptr;
+        const double* phi_p = kPhi ? phi_all.subspan(c, n).data() : nullptr;
+        const std::size_t e = f.index(q[0], q[1], q[2]);
+        const auto face_row = [&](const std::vector<double>& v) noexcept {
+            return span_checked<const double>(v.data(), v.size()).subspan(e, n).data();
+        };
+        const double* nx = face_row(f.nx);
+        const double* ny = face_row(f.ny);
+        const double* nz = face_row(f.nz);
+        const double* area = face_row(f.area);
+        const double* cs = face_row(f.c);
+        const double* sn = face_row(f.s);
+
+        double left[kVars][kStrip], right[kVars][kStrip];
+        // ρ, u_x, p doğrudan; enine hız dört hücrede (ê2, ê3)'e izdüşümle.
+        const auto cell_row = [&](std::size_t v, std::size_t m) noexcept {
+            return w.subspan(v * g.padded + c + m * s - 2 * s, n).data();
+        };
+        for (const std::size_t v : {std::size_t{0}, std::size_t{1}, std::size_t{4}}) {
+            reconstruct_strip<kLimiter, kPhi>(cell_row(v, 0), cell_row(v, 1), cell_row(v, 2),
+                                              cell_row(v, 3), phi_m, phi_p, n, left[v], right[v]);
+        }
+        double vel[2][4][kStrip];
+        for (std::size_t m = 0; m < 4; ++m) {
+            const double* v = cell_row(2, m);
+            const double* z = cell_row(3, m);
+            for (std::size_t k = 0; k < n; ++k) {
+                vel[0][m][k] = v[k] * cs[k] + z[k] * sn[k];
+                vel[1][m][k] = z[k] * cs[k] - v[k] * sn[k];
+            }
+        }
+        for (std::size_t v = 0; v < 2; ++v) {
+            reconstruct_strip<kLimiter, kPhi>(vel[v][0], vel[v][1], vel[v][2], vel[v][3], phi_m,
+                                              phi_p, n, left[v + 2], right[v + 2]);
+        }
+        double n2[kStrip], n3[kStrip];  // n̂'nin çerçevedeki enine bileşenleri
+        for (std::size_t k = 0; k < n; ++k) {
+            n2[k] = ny[k] * cs[k] + nz[k] * sn[k];
+            n3[k] = nz[k] * cs[k] - ny[k] * sn[k];
+        }
+        unsigned bad = 0;
+        for (std::size_t k = 0; k < n; ++k) {
+            bad |= static_cast<unsigned>(!(left[0][k] > 0.0)) |
+                   static_cast<unsigned>(!(left[4][k] > 0.0)) |
+                   static_cast<unsigned>(!(right[0][k] > 0.0)) |
+                   static_cast<unsigned>(!(right[4][k] > 0.0));
+        }
+        if (bad != 0) {
+            for (std::size_t k = 0; k < n; ++k) {
+                if (!euler::physical(left[0][k], left[4][k])) {
+                    reject("yüz durumu", g, {q[0], q[1], q[2] + k}, left[0][k], left[4][k]);
+                }
+                if (!euler::physical(right[0][k], right[4][k])) {
+                    reject("yüz durumu", g, {q[0], q[1], q[2] + k}, right[0][k], right[4][k]);
+                }
+            }
+        }
+        const double gamma = cfg_.gas.gamma;
+        double out[kVars][kStrip];
+        for (std::size_t k = 0; k < n; ++k) {
+            const double l[kVars] = {left[0][k], left[1][k], left[2][k], left[3][k], left[4][k]};
+            const double r[kVars] = {right[0][k], right[1][k], right[2][k], right[3][k],
+                                     right[4][k]};
+            double a[kVars];
+            hllc_flux(l, r, nx[k], n2[k], n3[k], gamma, a);
+            for (std::size_t v = 0; v < kVars; ++v) {
+                out[v][k] = a[v];
+            }
+        }
+        if constexpr (kPhi) {
+            // φ = 0 çekirdeğine değen yüzlerde HLL (euler_residual.hpp notu).
+            // Fiziksel sınırın hayaletinde φ = 1'dir: yalnız iç hücreye bakılır.
+            for (std::size_t k = 0; cfg_.shock_band_hll && k < n; ++k) {
+                if (phi_m[k] > 0.0 && phi_p[k] > 0.0) {
+                    continue;
+                }
+                const double l[kVars] = {left[0][k], left[1][k], left[2][k], left[3][k],
+                                         left[4][k]};
+                const double r[kVars] = {right[0][k], right[1][k], right[2][k], right[3][k],
+                                         right[4][k]};
+                double a[kVars];
+                hll_flux(l, r, nx[k], n2[k], n3[k], gamma, a);
+                for (std::size_t v = 0; v < kVars; ++v) {
+                    out[v][k] = a[v];
+                }
+                ++hll_faces_;
+            }
+        }
+        for (std::size_t k = 0; k < n; ++k) {
+            const double f2 = out[2][k], f3 = out[3][k];
+            out[0][k] *= area[k];
+            out[1][k] *= area[k];
+            out[2][k] = (f2 * cs[k] - f3 * sn[k]) * area[k];
+            out[3][k] = (f3 * cs[k] + f2 * sn[k]) * area[k];
+            out[4][k] *= area[k];
+        }
+        for (std::size_t v = 0; v < kVars; ++v) {
+            for (std::size_t k = 0; k < n; ++k) {
+                flux_[v][k] = out[v][k];
+                left_[v][k] = left[v][k];
+                right_[v][k] = right[v][k];
+            }
+        }
+    }
+
+    // Sınır yüzü: kapalıysa akı analitik yazılır; her durumda kaydedilir.
+    void boundary_face(std::size_t b, std::size_t d, bool max_side, std::size_t slot,
+                       const std::vector<std::uint8_t>& closed, std::size_t face,
+                       std::size_t k) noexcept {
+        if (!closed.empty() && closed[slot] != 0) {
+            const FaceSet& f = mesh_.blocks()[b].face[d];
+            const auto& side = max_side ? left_ : right_;
+            const double n2 = f.ny[face] * f.c[face] + f.nz[face] * f.s[face];
+            const double n3 = f.nz[face] * f.c[face] - f.ny[face] * f.s[face];
+            const double un = side[1][k] * f.nx[face] + side[2][k] * n2 + side[3][k] * n3;
+            const double force = closed_face_pressure(side[0][k], un, side[4][k],
+                                                      max_side ? 1.0 : -1.0, cfg_.gas.gamma) *
+                                 f.area[face];
+            flux_[0][k] = 0.0;
+            flux_[1][k] = force * f.nx[face];
+            flux_[2][k] = force * f.ny[face];
+            flux_[3][k] = force * f.nz[face];
+            flux_[4][k] = 0.0;
+        }
+        std::vector<double>& plane = plane_flux_[b][2 * d + (max_side ? 1u : 0u)];
+        const std::size_t width = plane.size() / kVars;
+        for (std::size_t v = 0; v < kVars; ++v) {
+            plane[v * width + slot] = flux_[v][k];
+        }
+    }
+
+    // Akı sol hücreden çıkar, sağ hücreye girer (hayalet satırları okunmaz).
+    void scatter(std::size_t b, std::size_t d, const Index3& q, std::size_t n) noexcept {
+        const BlockGeometry& g = mesh_.blocks()[b];
+        const std::size_t c = g.pad(q[0], q[1], q[2]);
+        const span_checked<double> sum(sum_[b].data(), sum_[b].size());
+        for (std::size_t v = 0; v < kVars; ++v) {
+            double* lo = sum.subspan(v * g.padded + c - g.stride[d], n).data();
+            const double* f = flux_[v];
+            for (std::size_t k = 0; k < n; ++k) {
+                lo[k] += f[k];
+            }
+            double* hi = sum.subspan(v * g.padded + c, n).data();
+            for (std::size_t k = 0; k < n; ++k) {
+                hi[k] -= f[k];
+            }
+        }
+    }
+
+    void finish(std::size_t b, double* rate) const noexcept {
+        const BlockGeometry& g = mesh_.blocks()[b];
+        const std::size_t total = cells();
+        const span_checked<const double> sum(sum_[b].data(), sum_[b].size());
+        const span_checked<double> out(rate, kVars * total);
+        for (std::size_t v = 0; v < kVars; ++v) {
+            for (std::size_t i = 0; i < g.n[0]; ++i) {
+                for (std::size_t j = 0; j < g.n[1]; ++j) {
+                    const std::size_t c = g.cell(i, j, 0);
+                    const double* s = sum.subspan(v * g.padded + g.pad(i, j, 0), g.n[2]).data();
+                    const double* vol =
+                        span_checked<const double>(g.volume.data(), g.cells).subspan(c, g.n[2])
+                            .data();
+                    double* r = out.subspan(v * total + mesh_.offset(b) + c, g.n[2]).data();
+                    for (std::size_t k = 0; k < g.n[2]; ++k) {
+                        r[k] = -s[k] / vol[k];
+                    }
+                    if (!source_.empty()) {
+                        const double* q = &source_[v * total + mesh_.offset(b) + c];
+                        for (std::size_t k = 0; k < g.n[2]; ++k) {
+                            r[k] += q[k];
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Mesh mesh_;
+    Config3 cfg_;
+    std::vector<PatchBoundary> bounds_;
+    std::vector<std::vector<double>> prim_, sum_, phi_;
+    std::vector<std::array<std::vector<double>, 6>> plane_flux_;
+    std::vector<double> scratch_;
+    std::vector<double> source_;
+    std::vector<char> noslip_;
+    std::vector<std::array<std::vector<double>, 3>> mass_;
+    double left_[kVars][kStrip];
+    double right_[kVars][kStrip];
+    double flux_[kVars][kStrip];
+    std::size_t sensor_cells_ = 0;
+    std::size_t hll_faces_ = 0;
+};
+
+}  // namespace hrma::native::e3

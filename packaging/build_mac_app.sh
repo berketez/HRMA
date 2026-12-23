@@ -14,6 +14,65 @@ SRC="$(cd "$B/.." && pwd)"   # depo kökü — betiğin konumundan türetilir
 APP="$B/mac/build.noindex/HRMA.app"
 RES="$APP/Contents/Resources"
 
+# --- Yerel çekirdekler (3.1.0, A15) -----------------------------------------
+# C++ akış (native/cfd) ve tank (native/liquid) çekirdekleri bu makinede,
+# paketlenen AĞAÇTAN derlenir; libs/ altına tekerlekten kurulur. FAIL-CLOSED:
+# derleme ortamı yoksa macOS paketi ÇIKMAZ (Windows'tan farkı: orada tekerlek
+# başka makineden gelir). Bilerek çekirdeksiz paket: HRMA_CEKIRDEKSIZ=1.
+# Derleme Python'u: HRMA_NATIVE_PYTHON (varsayılan native/cfd/derle.sh'de).
+TEKERLEK_DIZINI="${HRMA_MAC_TEKERLEK_DIZINI:-$B/mac/cekirdek}"
+
+cekirdek_adimi() {   # $1 = paket libs/   $2 = BUILD_INFO.json
+    local libs="$1" bilgi="$2" yapi core rc=0
+    yapi="$(PYTHONPATH="$SRC" python3 -c 'from hrma.cfd_native import DEFAULT_BUILD; print(DEFAULT_BUILD)')"
+    if [ "${HRMA_CEKIRDEKSIZ:-0}" = 1 ]; then
+        echo "      HRMA_CEKIRDEKSIZ=1 — yerel çekirdek derlenmedi"
+        TEKERLEK_DIZINI="$TEKERLEK_DIZINI.bos"
+    else
+        for core in cfd liquid; do
+            HRMA_NATIVE_BUILD_ROOT="$TEKERLEK_DIZINI/derleme/$core" \
+                bash "$SRC/native/$core/derle.sh" "$yapi" --tekerlek "$TEKERLEK_DIZINI" || {
+                echo "HATA: native/$core derlenemedi — paket çekirdeksiz ÇIKMAZ."
+                echo "      Derleme ortamı: HRMA_NATIVE_PYTHON (pybind11 + scikit-build-core) + cmake."
+                echo "      Bilerek çekirdeksiz paket için HRMA_CEKIRDEKSIZ=1."
+                return 1
+            }
+        done
+    fi
+    python3 "$SRC/tools/cfd_native_platform_olcum.py" paketle --platform macos \
+        --dizin "$TEKERLEK_DIZINI" --libs "$libs" --build-info "$bilgi" || rc=$?
+    if [ "$rc" = 3 ] && [ "${HRMA_CEKIRDEKSIZ:-0}" = 1 ]; then return 0; fi
+    # Eklentilerin kendi (ad-hoc) imzası paketle adımında ölçülür; paket imzası
+    # onları ayrıca kaynak mührüne alır ([7/8]).
+    return "$rc"
+}
+
+case "${1:-}" in
+    "") ;;
+    --kuru)            # hiçbir şey yazmaz: girdiler ve çekirdek ortamı yerinde mi
+        eksik=0
+        # Yolun tek kaynağı aşağıdaki [3/8] satırıdır; buradan okunur.
+        anaconda="${ANACONDA_SITE:-$(sed -n 's/^ANACONDA_SITE=.*:-\(.*\)}"$/\1/p' "$B/build_mac_app.sh")}"
+        for yol in "$B/runtime/pbs-mac.tar.gz" "$SRC/native/cfd/derle.sh" "$SRC/native/liquid/derle.sh" \
+                   "$SRC/tools/cfd_native_platform_olcum.py" "$B/requirements_bundle.txt" \
+                   "$anaconda/rocketcea"; do
+            if [ -e "$yol" ]; then echo "VAR   $yol"; else echo "YOK   $yol"; eksik=1; fi
+        done
+        NPY="${HRMA_NATIVE_PYTHON:-$HOME/HRMA-calisma/venv-native/bin/python}"
+        if "$NPY" -c 'import pybind11, scikit_build_core' 2>/dev/null && command -v cmake >/dev/null; then
+            echo "VAR   çekirdek derleme ortamı ($NPY, $(cmake --version | head -1))"
+        else
+            echo "YOK   çekirdek derleme ortamı ($NPY içinde pybind11 + scikit-build-core, cmake)"; eksik=1
+        fi
+        echo "KURU  adımlar: iskelet, Python, libs, kaynaklar, BUILD_INFO, yerel çekirdek, lisans, imza"
+        exit "$eksik" ;;
+    --yalniz-cekirdek) # tek adım: <libs dizini> <BUILD_INFO.json>
+        [ "$#" = 3 ] && [ -d "$2" ] && [ -f "$3" ] || {
+            echo "kullanım: $0 --yalniz-cekirdek <libs dizini> <BUILD_INFO.json>"; exit 64; }
+        cekirdek_adimi "$2" "$3"; exit $? ;;
+    *) echo "bilinmeyen seçenek: $1 (--kuru | --yalniz-cekirdek <libs> <BUILD_INFO.json>)"; exit 64 ;;
+esac
+
 # Sürüm tek kaynaktan: hrma/__init__.py
 VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$SRC/hrma/__init__.py")"
 [ -n "$VERSION" ] || { echo "HATA: sürüm okunamadı"; exit 1; }
@@ -294,6 +353,10 @@ done
 echo "[4/8] Uygulama kaynakları..."
 mkdir -p "$RES/app"
 rsync -a --exclude='__pycache__' "$SRC/hrma" "$RES/app/"
+# Kılavuz ekranı (/yeni/kilavuz) metni PDF'in kaynağından okur; docs/ pakete
+# girmediği için .tex dosyaları ve yalnız ANILAN görseller pakete kopyalanır
+# (iki dil, ~11,6 MB). Depoda ikinci kopya tutulmaz.
+PYTHONPATH="$SRC" python3 -c "import sys; from hrma.ui_belge import kilavuz_paketle; print('  kılavuz dosyası:', kilavuz_paketle(sys.argv[1]))" "$RES/app/hrma/static/docs/kilavuz"
 # v2.6.25: experimental_data.db pakete GİRMEZ (79 MB).
 # İçeriği SENTETİKTİR: 11 uydurma kayıt (literatürden esinlenilmiş çalışma
 # noktaları + üretilmiş sinüzoid ve tohumlanmış gürültü) ve 12 096 satır
@@ -385,6 +448,9 @@ print('      BUILD_INFO.json: sha=%s tree_dirty=%s'
 PY
 [ -f "$RES/app/BUILD_INFO.json" ] || { echo "HATA: BUILD_INFO.json yazılamadı"; exit 1; }
 
+echo "      yerel C++ çekirdekleri (hrma_cfd_native, hrma_liquid_native)..."
+cekirdek_adimi "$RES/libs" "$RES/app/BUILD_INFO.json"
+
 # --- Lisans + üçüncü taraf bildirimleri (3.0.6, S1 lisans) ------------------
 # Ölçüldü: v3.0.5 paketinde Resources/app altında LICENSE YOKTU; paket
 # RocketCEA (GPLv3) ve lisans dosyası taşımayan Open CASCADE (LGPL-2.1)
@@ -395,6 +461,9 @@ PY
 # DURUR (set -e). Ayrıntı: packaging/lisans_paketle.py
 python3 "$B/lisans_paketle.py" --kaynak "$SRC" --app "$RES/app" --libs "$RES/libs"
 [ -s "$RES/app/LICENSE" ] || { echo "HATA: LICENSE pakete girmedi"; exit 1; }
+if grep '^Review-Pending:' "$RES/app/licenses/THIRD_PARTY_NOTICES.txt"; then
+    echo "!! LİSANS: yukarıdaki metin YAYINDAN ÖNCE okunmalı (satır bildirimden okununca kalkar)."
+fi
 # v2.5.4 kök temizliği: icon.icns artık packaging/ altında
 # v2.6.25: iki ayrı simge varlığı — icon.icns TAM TAŞMA (Tahoe kendi karo
 # maskesini uygular), icon_runtime.png önceden yuvarlatılmış (launcher

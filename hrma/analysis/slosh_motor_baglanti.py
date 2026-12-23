@@ -764,7 +764,7 @@ def _tablo_kur(aday, tank_geometrisi, yontem):
 # ---------------------------------------------------------------------------
 def slosh_tanklari(motor_type, motor_sonucu, *, arac_duzeni=None,
                    tank_geometrileri=None,
-                   yontem=_sa.YONTEM_SECIMI_OTOMATIK):
+                   yontem=_sa.YONTEM_SECIMI_OTOMATIK, perde_dizileri=None):
     """Motor sonucu + araç düzeni → 6-DOF çalkantı tank listesi.
 
     Parameters
@@ -783,6 +783,13 @@ def slosh_tanklari(motor_type, motor_sonucu, *, arac_duzeni=None,
         Verilmezse motorun düz kapaklı dik silindiri.
     yontem : str
         ``esdeger_model_tablosu`` yol seçimi.
+    perde_dizileri : dict | None
+        V310/UZAY-ONARIM: {tank_id: halka perde dizisi}, biçim
+        ``six_dof_slosh.bafl_kapisi`` (``width_ratio``,
+        ``halka_yukseklikleri_m`` tank iç tabanından, isteğe bağlı
+        ``halka_sayisi`` ve ``genlik_orani``). Hükmün önerisi
+        ``six_dof_slosh.bafl_girdisi_oneriden`` ile bu biçime çevrilir.
+        None: perde yok, sonuç bit-aynı.
 
     Returns
     -------
@@ -810,6 +817,9 @@ def slosh_tanklari(motor_type, motor_sonucu, *, arac_duzeni=None,
             _ret('TANK_YOK', 'arac_duzeni',
                  'katı motorun sıvı tankı yok; tank yeri ve geometrisi '
                  'verilemez')
+        if perde_dizileri is not None:
+            _ret('TANK_YOK', 'perde_dizileri',
+                 'katı motorun sıvı tankı yok; perde verilemez')
         return dict(temel, durum=DURUM_UYGULANMAZ, sebep=['TANK_YOK'],
                     slosh_tanks=[], tanklar=[])
 
@@ -833,6 +843,13 @@ def slosh_tanklari(motor_type, motor_sonucu, *, arac_duzeni=None,
         for tid in tank_geometrileri:
             if tid not in kimlikler:
                 _ret('TANK_KIMLIGI', 'tank_geometrileri',
+                     f'{tid!r} bu motorun tanklarından değil ({kimlikler})')
+    if perde_dizileri is not None:
+        if not isinstance(perde_dizileri, dict):
+            _ret('TIP', 'perde_dizileri', '{tank_id: perde dizisi} olmalı')
+        for tid in perde_dizileri:
+            if tid not in kimlikler:
+                _ret('TANK_KIMLIGI', 'perde_dizileri',
                      f'{tid!r} bu motorun tanklarından değil ({kimlikler})')
     # Tablo: yalnız motor alanları okunabilen tankta.
     for a in adaylar:
@@ -870,6 +887,9 @@ def slosh_tanklari(motor_type, motor_sonucu, *, arac_duzeni=None,
                 # K2 isteğe bağlı alanı (ρ(t)); yoksa anahtar HİÇ konmaz
                 # (sıvı motorda tank girişi 3.0.7 K4 biçimiyle aynı kalır).
                 giris['rho_t'] = a['rho_t']
+            if (perde_dizileri or {}).get(a['tank_id']) is not None:
+                # Biçim ve aralık kapısı bağlamada (tek yer: bafl_kapisi).
+                giris['bafl'] = perde_dizileri[a['tank_id']]
             slosh_tanks.append(giris)
         tanklar.append(_tank_raporu(a, bagli))
     n = len(slosh_tanks)

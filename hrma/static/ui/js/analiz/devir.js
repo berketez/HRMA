@@ -1,0 +1,15 @@
+/* Son hesabın ekranlar arası devri. Motor ekranı hesap bitince devret()
+   çağırır; analiz ekranı oku() ile aynı kaydı alır. Kayıt IndexedDB'dedir:
+   hibrit yanıtı ~3 MB, sessionStorage sınırına yakın.
+   Kayıt: { tur, ad, govde, sonuc, zaman, surum } — govde formun o anki istek
+   gövdesi, sonuc /calculate* yanıtının kendisi. */
+const VT = 'hrma-ui', DEPO = 'devir', ANAHTAR = 'son';
+const ac = () => new Promise((ok, no) => { const i = indexedDB.open(VT, 1); i.onupgradeneeded = () => i.result.createObjectStore(DEPO); i.onsuccess = () => ok(i.result); i.onerror = () => no(i.error); });
+async function islem(kip, f) {
+  const vt = await ac();
+  try { return await new Promise((ok, no) => { const t = vt.transaction(DEPO, kip), r = f(t.objectStore(DEPO)); t.oncomplete = () => ok(r && r.result); t.onerror = t.onabort = () => no(t.error); }); } finally { vt.close(); }
+}
+export const surum = () => document.documentElement.dataset.surum || '';
+export const devret = (tur, ad, govde, sonuc) => islem('readwrite', d => d.put({ tur, ad: ad || '', govde, sonuc, zaman: Date.now(), surum: surum() }, ANAHTAR));
+/* Başka sürümün kaydı okunmaz: sayılar bu sürümün hesabı olmalı */
+export async function oku() { try { const k = await islem('readonly', d => d.get(ANAHTAR)); return k && k.sonuc && k.surum === surum() ? k : null; } catch (e) { return null; } }

@@ -10,6 +10,37 @@ SRC="$(cd "$B/.." && pwd)"   # depo kökü — betiğin konumundan türetilir
 # çalıştırılsaydı boş bir ağaçtan kopyalayacaktı.
 W="$B/win/payload"
 
+# --- Yerel çekirdekler (3.1.0, A15) -----------------------------------------
+# Windows tekerlekleri bu makinede DERLENEMEZ (MSVC yok); CI'daki
+# `cfd-native-windows` işinin `hrma-cekirdek-windows` yapıtından gelir:
+#   gh run download <koşu no> -n hrma-cekirdek-windows -D packaging/win/cekirdek
+# Yapıt YOKSA paket çekirdeksiz çıkar ve bunu SÖYLER (ekrana, BUILD_INFO.json
+# `native_cores`). Yapıt VAR ama başka ağaçtan, başka yapıdan ya da bozuksa
+# derleme DURUR: kaynak özeti bu ağacın native/*/src özetiyle karşılaştırılır.
+TEKERLEK_DIZINI="${HRMA_WIN_TEKERLEK_DIZINI:-$B/win/cekirdek/tekerlek}"
+
+cekirdek_adimi() {   # $1 = payload libs/   $2 = BUILD_INFO.json
+    local rc=0
+    python3 "$SRC/tools/cfd_native_platform_olcum.py" paketle --platform windows \
+        --dizin "$TEKERLEK_DIZINI" --libs "$1" --build-info "$2" || rc=$?
+    if [ "$rc" = 3 ]; then
+        if [ "${HRMA_CEKIRDEK_ZORUNLU:-0}" = 1 ]; then
+            echo "HATA: HRMA_CEKIRDEK_ZORUNLU=1 ve Windows tekerleği yok."; return 1
+        fi
+        return 0
+    fi
+    return "$rc"
+}
+
+case "${1:-}" in
+    "") ;;
+    --yalniz-cekirdek) # tek adım: <libs dizini> <BUILD_INFO.json>
+        [ "$#" = 3 ] && [ -d "$2" ] && [ -f "$3" ] || {
+            echo "kullanım: $0 --yalniz-cekirdek <libs dizini> <BUILD_INFO.json>"; exit 64; }
+        cekirdek_adimi "$2" "$3"; exit $? ;;
+    *) echo "bilinmeyen seçenek: $1 (--yalniz-cekirdek <libs> <BUILD_INFO.json>)"; exit 64 ;;
+esac
+
 echo "[1/6] Gömülü Python..."
 # macOS Finder/Spotlight, silme sürerken .DS_Store dosyalarını YENİDEN yaratıyor;
 # bu durumda rm -rf "Directory not empty" ile düşüyor ve set -e yüzünden derleme
@@ -74,6 +105,10 @@ python3 -m pip install --target "$W/libs" --no-deps proxy_tools==0.1.0 \
 
 echo "[4/6] Uygulama kaynakları..."
 rsync -a --exclude='__pycache__' "$SRC/hrma" "$W/app/"
+# Kılavuz ekranı (/yeni/kilavuz) metni PDF'in kaynağından okur; docs/ pakete
+# girmediği için .tex dosyaları ve yalnız ANILAN görseller pakete kopyalanır
+# (iki dil, ~11,6 MB). Depoda ikinci kopya tutulmaz.
+PYTHONPATH="$SRC" python3 -c "import sys; from hrma.ui_belge import kilavuz_paketle; print('  kılavuz dosyası:', kilavuz_paketle(sys.argv[1]))" "$W/app/hrma/static/docs/kilavuz"
 # v2.6.25: experimental_data.db pakete GİRMEZ — gerekçe build_mac_app.sh'ta
 # (sentetik veri, emekli katman, 79 MB, hiçbir kod okumuyor).
 rsync -a --exclude='experimental_data.db' "$SRC/data" "$W/app/"
@@ -146,6 +181,12 @@ print('      BUILD_INFO.json: sha=%s tree_dirty=%s'
 PY
 [ -f "$W/app/BUILD_INFO.json" ] || { echo "HATA: BUILD_INFO.json yazılamadı"; exit 1; }
 
+echo "      yerel C++ çekirdekleri (hrma_cfd_native, hrma_liquid_native)..."
+cekirdek_adimi "$W/libs" "$W/app/BUILD_INFO.json"
+
+# Ölçüm paketi kısayolları (python -m hrma.olcum); hrma.nsi Başlat menüsüne koyar.
+cp "$B/win/hrma_olcum.bat" "$W/app/hrma_olcum.bat"
+
 # --- Lisans + üçüncü taraf bildirimleri (3.0.6, S1 lisans) ------------------
 # Ölçüldü: v3.0.5 paketlerinde app/ altında LICENSE YOKTU; paket
 # RocketCEA (GPLv3) ve lisans dosyası taşımayan Open CASCADE (LGPL-2.1)
@@ -156,6 +197,9 @@ PY
 # DURUR (set -e). Ayrıntı: packaging/lisans_paketle.py
 python3 "$B/lisans_paketle.py" --kaynak "$SRC" --app "$W/app" --libs "$W/libs"
 [ -s "$W/app/LICENSE" ] || { echo "HATA: LICENSE pakete girmedi"; exit 1; }
+if grep '^Review-Pending:' "$W/app/licenses/THIRD_PARTY_NOTICES.txt"; then
+    echo "!! LİSANS: yukarıdaki metin YAYINDAN ÖNCE okunmalı (satır bildirimden okununca kalkar)."
+fi
 
 echo "[5/6] Bytecode ön-derleme (ilk açılışı hızlandırır)..."
 # .pyc formatı platformdan bağımsızdır; sürüm eşleşmesi yeter (3.12 ↔ 3.12).

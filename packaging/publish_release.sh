@@ -1,6 +1,7 @@
 #!/bin/bash
 # HRMA GitHub Release yayınlayıcı.
 # Kullanım: bash packaging/publish_release.sh "Sürüm notları..."
+#           KURU=1 bash packaging/publish_release.sh   # kuru koşu (aşağıda)
 # Uygulama içi güncelleme kontrolü (hrma/utils/update_checker.py) bu
 # release'leri okur: tag v<sürüm>, asset'ler .dmg (mac) ve .exe (win).
 set -euo pipefail
@@ -15,6 +16,22 @@ DMG="$SRC/dist/HRMA-Setup-${VERSION}-macOS.dmg"
 EXE="$SRC/dist/HRMA-Setup-${VERSION}.exe"
 [ -f "$DMG" ] || { echo "HATA: $DMG yok — önce build_mac_app.sh + build_dmg.sh"; exit 1; }
 [ -f "$EXE" ] || { echo "HATA: $EXE yok — önce build_win_payload.sh + makensis"; exit 1; }
+
+# ---------------------------------------------------------------------------
+# KURU KOŞU (3.1.0) — KURU=1: gerçek yayının BÜTÜN denetimleri aynı sırayla
+# koşar (yayın kapısı, HEAD'in değişmediği, uzaktaki etiketin ölçümü), yalnız
+# `gh release create` ÇAĞRILMAZ; verilecek komut ve commit yazılır. Denetim
+# düşerse kuru koşu da aynı çıkış koduyla düşer: "kuru koşu geçti" cümlesi
+# "yayın bu noktaya kadar gelir" demektir. Etiket, sürüm ve dosya üretmez;
+# atlama defterine yazmaz. Değer yalnız 0/1: yazım yanlışı yayına DÜŞMEZ.
+# ---------------------------------------------------------------------------
+KURU="${KURU:-0}"
+case "$KURU" in
+    0) ;;
+    1) echo "KURU KOŞU — hiçbir şey yayınlanmaz, etiket açılmaz" ;;
+    *) echo "HATA: KURU yalnız 0 ya da 1 olabilir (şu an: '$KURU') — yayın YOK."
+       exit 1 ;;
+esac
 
 # ---------------------------------------------------------------------------
 # YAYINLANAN SHA — etiket bu commit'e açılır (3.0.6, YAYIN-1).
@@ -142,6 +159,7 @@ if [ "${KAPIYI_ATLA:-0}" = "1" ]; then
     fi
 
     ATLAMA_KAYDI="$SRC/packaging/release_gate_bypass.log"
+    [ "$KURU" = "1" ] && ATLAMA_KAYDI="/dev/null"   # kuru koşu iz bırakmaz
     {
         printf '%s | v%s | HEAD %s | %s | %s\n' \
             "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
@@ -236,14 +254,24 @@ if [ -n "$ETIKET_KAYDI" ]; then
     echo "Etiket v${VERSION} uzakta zaten var ve yayınlanan commit'i gösteriyor."
 fi
 
+# Komut TEK yerde kurulur: kuru koşunun yazdığı ile yayının çalıştırdığı aynı
+# dizidir, ayrışamaz.
 # NOT: ${dizi[@]+"${dizi[@]}"} biçimi macOS'un bash 3.2'si için zorunlu —
 # orada `set -u` altında BOŞ bir dizinin "${dizi[@]}" açılımı hata verir.
-gh release create "v${VERSION}" "$DMG" "$EXE" \
-    --repo "$GH_DEPO" \
-    --target "$YAYIN_SHA" \
-    --title "HRMA v${VERSION}" \
-    ${GH_TASLAK[@]+"${GH_TASLAK[@]}"} \
-    "${NOT_ARGS[@]}"
+YAYIN_KOMUTU=(gh release create "v${VERSION}" "$DMG" "$EXE"
+    --repo "$GH_DEPO"
+    --target "$YAYIN_SHA"
+    --title "HRMA v${VERSION}"
+    ${GH_TASLAK[@]+"${GH_TASLAK[@]}"}
+    "${NOT_ARGS[@]}")
+if [ "$KURU" = "1" ]; then
+    printf 'KURU KOŞU — çalıştırılacak komut:\n '
+    printf ' %q' "${YAYIN_KOMUTU[@]}"
+    printf '\n'
+    echo "KURU KOŞU TAMAM: denetimler geçti; v${VERSION} -> ${YAYIN_SHA} YAYINLANMADI."
+    exit 0
+fi
+"${YAYIN_KOMUTU[@]}"
 
 # README YAYINDAN SONRA YAZILMAZ (3.0.7 SÜREÇ kalem 7).
 # Eskiden burada README'nin indirme bağlantıları yayından SONRA yeni sürüme

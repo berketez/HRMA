@@ -497,6 +497,64 @@ def _fin_compressibility_factor(mach, fin_aspect, cos_gamma_c):
 
 
 # ---------------------------------------------------------------------------
+# V310/UZAY-ONARIM (kalem 5) — MACH 2'NİN ÜSTÜNDE YAYIMLANMIŞ ROKETLERİN DÜŞÜŞÜ
+# ---------------------------------------------------------------------------
+# ÖLÇÜLDÜ (docs/scofield/raw/OH/V310/uzay-onarim/surukleme_kiyas.json): plato
+# eğrisi Mach 2'deki değerinden Mach 5'e kadar yalnız %11 düşer; aynı aralıkta
+# yayımlanmış araçların C_D'si %30–50 düşer. Kaynaklar (22 Ara 2026):
+#   * Aerobee 150A taşıyıcı: Pressly ve ark., "Sounding Rockets" Ek A Şek. 1
+#     (s. 58), open-aerospace/Aerobee-150 sayısallaştırması;
+#   * Apache: Nike-Apache Performance Handbook, NASA GSFC 1966 (NTRS
+#     19670015760), "Apache Drag Coefficients, Case 1" (süzülme ve itkili);
+#   * V-2: Sutton & Biblarz 9. bs. Şekil 4-4 (alfa = 0, motor kapalı).
+# Çizelge: her aracın C_D(M)/C_D(2) oranının araç ortalaması (itkili ve
+# süzülme bir araç sayılır; V-2 verisi Mach 5,3'te biter). Mach 6'dan sonra
+# son değer tutulur (Apache çizelgesi 7–8'de düzleşir). Mach 2'nin ALTI ve
+# Mach 2'deki değer değişmez. Uçlar: Aerobee 0,50 — Apache 0,70 (M = 5);
+# yani tek bir araç için belirsizlik ±%17'dir ve kullanıcının C_D0'ıyla
+# çarpılır.
+CD_DECAY_FROM_MACH = 2.0
+CD_SUPERSONIC_DECAY = (
+    (2.0, 1.000), (2.5, 0.894), (3.0, 0.811), (3.5, 0.744), (4.0, 0.686),
+    (4.5, 0.639), (5.0, 0.597), (5.5, 0.551), (6.0, 0.522))
+DRAG_CURVE_PLATEAU = 'plateau'
+DRAG_CURVE_PUBLISHED = 'published_decay'
+DRAG_CURVES = (DRAG_CURVE_PLATEAU, DRAG_CURVE_PUBLISHED)
+#: Adı verilmeyen çağrının eğrisi. KARAR (Berke): 'plateau' → 'published_decay'
+#: yayımlanan apojeleri değiştirir; ayrı commit.
+DRAG_CURVE_DEFAULT = DRAG_CURVE_PLATEAU
+
+
+def drag_coefficient_mach(mach, cd0, curve=None):
+    """Mach'a bağlı eksenel katsayı — çözücünün okuduğu TEK işlev (V310).
+
+    ``curve``: ``DRAG_CURVES``; None → ``DRAG_CURVE_DEFAULT``. ``plateau`` =
+    ``_drag_coefficient_mach`` (değişmedi). ``published_decay`` Mach 2'nin
+    üstünde ``CD_SUPERSONIC_DECAY`` çizelgesiyle iner; altında iki eğri
+    aynıdır.
+    """
+    curve = DRAG_CURVE_DEFAULT if curve is None else curve
+    if curve not in DRAG_CURVES:
+        raise ValueError(f'curve {DRAG_CURVES} içinden olmalı ({curve!r})')
+    m = max(float(mach), 0.0)
+    if curve == DRAG_CURVE_PLATEAU or m <= CD_DECAY_FROM_MACH:
+        return _drag_coefficient_mach(mach, cd0)
+    return (_drag_coefficient_mach(CD_DECAY_FROM_MACH, cd0)
+            * float(np.interp(m, [p[0] for p in CD_SUPERSONIC_DECAY],
+                              [p[1] for p in CD_SUPERSONIC_DECAY])))
+
+
+# V310/UZAY-ONARIM (kalem 2) — KANAT BASINÇ MERKEZİ ÇEYREK VETERDE KALIR.
+# Doğrusal süpersonik kuram düzgün yüklü kanatta basınç merkezini veter
+# ortasına koyar ((βA − 2/3)/(2βA − 1); Niskanen 2013 §3.2.2) ve Mach 5'i geçen
+# araçta marjı ~0,2 kalibre büyütürdü. DENENDİ, ÖLÇÜYLE REDDEDİLDİ: Aerobee
+# 150A taşıyıcının yayımlanmış basınç merkezine göre (Pressly ve ark. Ek A
+# Şek. 3) bugünkü model M 3–5'te −0,06 … +0,01 kalibre, o model +0,33 … +0,40
+# kalibre (İYİMSER) sapıyor. Kanıt: docs/scofield/raw/OH/V310/uzay-onarim/
+# aerobee_basinc_merkezi.py; bekçi tests/test_v310_uzay_onarim_ucus.py.
+
+
+# ---------------------------------------------------------------------------
 # Barrowman aerodinamiği
 # ---------------------------------------------------------------------------
 
@@ -865,7 +923,7 @@ class SixDOFTrajectory:
                  latitude_deg=None, coriolis=True, launch_altitude=0.0,
                  nozzle_exit_area=None, thrust_reference_pressure=None,
                  rail_length=None, roll_damping=0.05, components=None,
-                 slosh_tanks=None, x_cg_table=None):
+                 slosh_tanks=None, x_cg_table=None, drag_curve=None):
         """
         Args:
             aero: BarrowmanAero örneği
@@ -916,7 +974,12 @@ class SixDOFTrajectory:
                           "m_t": {"t": [...], "m": [...]} | None,
                           "zeta_ek": float | None}]. None/[] → çalkantı yok,
                         durum vektörü 13, sonuç bugünkü 6-DOF ile BİT-AYNI.
+            drag_curve: ``DRAG_CURVES`` (V310); None → ``DRAG_CURVE_DEFAULT``.
         """
+        if drag_curve is not None and drag_curve not in DRAG_CURVES:
+            raise ValueError(f'drag_curve {DRAG_CURVES} içinden olmalı '
+                             f'({drag_curve!r})')
+        self.drag_curve = drag_curve
         # B7 — SONLU-DEĞER KAPISI, çözücüye girmeden önce (fail-closed).
         # Kütle bölen olarak kullanılır (a = F/m), bu yüzden pozitiflik de
         # burada denetlenir; NaN kütle de aynı süresiz kilitlenmeyi yapar.
@@ -1363,7 +1426,7 @@ class SixDOFTrajectory:
             mach = u_mag / a_snd
             qbar = 0.5 * rho * u_mag ** 2
             S = self.aero.S_ref
-            ca = _drag_coefficient_mach(mach, self.cd0)
+            ca = drag_coefficient_mach(mach, self.cd0, self.drag_curve)
 
             # Eksenel kuvvet (harekete karşı)
             F_ax_b = -qbar * S * ca * np.sign(u_b[0]) * np.array([1.0, 0, 0])

@@ -148,3 +148,30 @@ Imagery changes: clouds, cloud shadows and saturated pixels are masked with the
   grid (EPSG:4326, 288/2^z degrees per 512 px tile, levels z9-z13) and stored as
   WebP tiles in one SQLite file. Areas without a clear observation are left
   transparent (no synthetic fill).
+
+== pybind11 ==
+Compiled into: libs/hrma_cfd_native.*, libs/hrma_liquid_native.* (HRMA's own
+  C++ flow and tank solvers use the header-only pybind11 library)
+Licence: BSD-3-Clause
+Copyright: (c) 2016 Wenzel Jakob
+Licence text: licenses/pybind11-BSD-3-Clause.txt
+Source: https://github.com/pybind/pybind11 (version 3.1.0)
+
+== Combustion mechanism data (GRI-Mech 3.0 rates, via Cantera) ==
+Data: hrma/chemistry/data/ch4o2_gri30.json
+Data: hrma/chemistry/data/ch4o2_skeletal17.json
+Data: hrma/chemistry/data/h2o2_gri30.json
+Data: hrma/chemistry/data/n2o_c2h4_gri30.json
+Data: hrma/chemistry/data/n2o_c2h4_skeletal21.json
+Data: hrma/chemistry/data/n2o_c4h6_cr201543.json
+Data: hrma/chemistry/data/rp1_wang2001.json
+Licence: rate and transport data taken from the Cantera 3.1.0 distribution,
+  BSD-3-Clause, (c) 2001-2009 California Institute of Technology, (c) 2009
+  Sandia Corporation, (c) 2011-2024 Cantera Developers. NASA thermodynamic data and the NASA CR-201543 step are works of
+  the United States Government (17 U.S.C. 105).
+Licence text: licenses/cantera-BSD-3-Clause.txt
+Review-Pending: GRI-Mech 3.0 legal notice. The GRI-Mech 3.0 readme carries its own
+  "GRI DISCLAIMER / LEGAL NOTICE"; its full text must be read before release.
+Source: https://github.com/Cantera/cantera, http://combustion.berkeley.edu/gri-mech/
+Changes: converted to HRMA's JSON format; the skeletal files drop species, rate
+  constants are unchanged (see "description" and "notes" in each file).

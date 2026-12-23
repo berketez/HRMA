@@ -1,0 +1,86 @@
+{
+ "format": "hrma-kimya-1",
+ "name": "h2o2_gri30",
+ "description": "H2/O2: GRI-Mech 3.0 alt kümesi (H, O, N2 ve Ar atıl).",
+ "license": "Hız ve taşınım verisi: Cantera 3.1.0 dağıtımından, BSD-3-Clause (Copyright (c) 2021 Cantera; Copyright (c) 2001-2009 California Institute of Technology). GRI-Mech 3.0'ın kendi readme dosyasında \"GRI DISCLAIMER / LEGAL NOTICE\" bölümü vardır; tam metnine 22 Ara 2026'da ulaşılamadı (kaynak doğrulanmadı): yayından önce teyit edilmeli. NASA ısıl verisi ABD devlet eseridir (17 U.S.C. 105).",
+ "sources": {
+  "GRI30": "G. P. Smith, D. M. Golden, M. Frenklach, N. W. Moriarty, B. Eiteneer, M. Goldenberg, C. T. Bowman, R. K. Hanson, S. Song, W. C. Gardiner Jr., V. V. Lissianski, Z. Qin, GRI-Mech 3.0 (30 Temmuz 1999), http://combustion.berkeley.edu/gri-mech/version30/text30.html; Cantera 3.1.0 dağıtımındaki gri30_highT.yaml dosyasından.",
+  "IUPAC2018": "IUPAC/CIAAW standart atom kütleleri 2018 (kısaltılmış değerler); Ar 39.95.",
+  "TM4513": "B. J. McBride, S. Gordon, M. A. Reno, NASA TM-4513 (1993), https://ntrs.nasa.gov/citations/19940013151; 1000 K üstü kollar J. Shepherd (Caltech) tarafından uyarlandı (gri30_highT.yaml başlığı)."
+ },
+ "notes": [
+  "GRI-Mech 3.0 doğal gaz yanması için eniyilendi; roket basıncında H2/O2 için ayrı doğrulama gerekir."
+ ],
+ "units": {
+  "length": "cm",
+  "quantity": "mol",
+  "time": "s",
+  "activation": "cal/mol"
+ },
+ "reference_pressure_Pa": 101325.0,
+ "elements": [
+  {
+   "symbol": "H",
+   "weight": 1.008,
+   "source": "IUPAC2018"
+  },
+  {
+   "symbol": "N",
+   "weight": 14.007,
+   "source": "IUPAC2018"
+  },
+  {
+   "symbol": "O",
+   "weight": 15.999,
+   "source": "IUPAC2018"
+  },
+  {
+   "symbol": "Ar",
+   "weight": 39.95,
+   "source": "IUPAC2018"
+  }
+ ],
+ "species": [
+  {"name": "H2", "composition": {"H": 2}, "thermo": {"form": "NASA7", "ranges_K": [200.0, 1000.0, 6000.0], "coefficients": [[2.34433112, 0.00798052075, -1.9478151e-05, 2.01572094e-08, -7.37611761e-12, -917.935173, 0.683010238], [2.93286579, 0.000826607967, -1.46402335e-07, 1.54100359e-11, -6.88804432e-16, -813.065597, -1.02432887]], "source": "TM4513", "note": "TPIS78"}, "transport": {"geometry": "linear", "diameter_A": 2.92, "well_depth_K": 38.0, "dipole_D": 0.0, "polarizability_A3": 0.79, "z_rot_298": 280.0, "source": "GRI30"}},
+  {"name": "H", "composition": {"H": 1}, "thermo": {"form": "NASA7", "ranges_K": [200.0, 1000.0, 6000.0], "coefficients": [[2.5, 0.0, 0.0, 0.0, 0.0, 25473.6599, -0.446682853], [2.50000286, -5.65334214e-09, 3.63251723e-12, -9.1994972e-16, 7.95260746e-20, 25473.6589, -0.446698494]], "source": "TM4513", "note": "L 7/88"}, "transport": {"geometry": "atom", "diameter_A": 2.05, "well_depth_K": 145.0, "dipole_D": 0.0, "polarizability_A3": 0.0, "z_rot_298": 0.0, "source": "GRI30"}},
+  {"name": "O", "composition": {"O": 1}, "thermo": {"form": "NASA7", "ranges_K": [200.0, 1000.0, 6000.0], "coefficients": [[3.1682671, -0.00327931884, 6.64306396e-06, -6.12806624e-09, 2.11265971e-12, 29122.2592, 2.05193346], [2.54363697, -2.73162486e-05, -4.1902952e-09, 4.95481845e-12, -4.79553694e-16, 29226.012, 4.92229457]], "source": "TM4513", "note": "L 1/90"}, "transport": {"geometry": "atom", "diameter_A": 2.75, "well_depth_K": 80.0, "dipole_D": 0.0, "polarizability_A3": 0.0, "z_rot_298": 0.0, "source": "GRI30"}},
+  {"name": "O2", "composition": {"O": 2}, "thermo": {"form": "NASA7", "ranges_K": [200.0, 1000.0, 6000.0], "coefficients": [[3.78245636, -0.00299673415, 9.847302e-06, -9.68129508e-09, 3.24372836e-12, -1063.94356, 3.65767573], [3.66096083, 0.000656365523, -1.41149485e-07, 2.05797658e-11, -1.29913248e-15, -1215.97725, 3.41536184]], "source": "TM4513", "note": "TPIS89"}, "transport": {"geometry": "linear", "diameter_A": 3.458, "well_depth_K": 107.4, "dipole_D": 0.0, "polarizability_A3": 1.6, "z_rot_298": 3.8, "source": "GRI30"}},
+  {"name": "OH", "composition": {"O": 1, "H": 1}, "thermo": {"form": "NASA7", "ranges_K": [200.0, 1000.0, 6000.0], "coefficients": [[3.99201543, -0.00240131752, 4.61793841e-06, -3.88113333e-09, 1.3641147e-12, 3615.08056, -0.103925458], [2.83864607, 0.00110725586, -2.93914978e-07, 4.20524247e-11, -2.42169092e-15, 3943.95852, 5.84452662]], "source": "TM4513", "note": "RUS 78"}, "transport": {"geometry": "linear", "diameter_A": 2.75, "well_depth_K": 80.0, "dipole_D": 0.0, "polarizability_A3": 0.0, "z_rot_298": 0.0, "source": "GRI30"}},
+  {"name": "H2O", "composition": {"H": 2, "O": 1}, "thermo": {"form": "NASA7", "ranges_K": [200.0, 1000.0, 6000.0], "coefficients": [[4.19864056, -0.0020364341, 6.52040211e-06, -5.48797062e-09, 1.77197817e-12, -30293.7267, -0.849032208], [2.67703787, 0.00297318329, -7.7376969e-07, 9.44336689e-11, -4.26900959e-15, -29885.8938, 6.88255571]], "source": "TM4513", "note": "L 8/89"}, "transport": {"geometry": "nonlinear", "diameter_A": 2.605, "well_depth_K": 572.4, "dipole_D": 1.844, "polarizability_A3": 0.0, "z_rot_298": 4.0, "source": "GRI30"}},
+  {"name": "HO2", "composition": {"H": 1, "O": 2}, "thermo": {"form": "NASA7", "ranges_K": [200.0, 1000.0, 6000.0], "coefficients": [[4.30179801, -0.00474912051, 2.11582891e-05, -2.42763894e-08, 9.29225124e-12, 294.80804, 3.71666245], [4.17228728, 0.00188117647, -3.46277408e-07, 1.94657853e-11, 1.76254294e-16, 61.8102964, 2.95767746]], "source": "TM4513", "note": "L 5/89"}, "transport": {"geometry": "nonlinear", "diameter_A": 3.458, "well_depth_K": 107.4, "dipole_D": 0.0, "polarizability_A3": 0.0, "z_rot_298": 1.0, "source": "GRI30"}},
+  {"name": "H2O2", "composition": {"H": 2, "O": 2}, "thermo": {"form": "NASA7", "ranges_K": [200.0, 1000.0, 6000.0], "coefficients": [[4.27611269, -0.000542822417, 1.67335701e-05, -2.15770813e-08, 8.62454363e-12, -17754.2989, 3.43505074], [4.57333537, 0.0040498407, -1.29479479e-06, 1.9728171e-10, -1.13402846e-14, -18054.8121, 0.704278488]], "source": "TM4513", "note": "L 7/88"}, "transport": {"geometry": "nonlinear", "diameter_A": 3.458, "well_depth_K": 107.4, "dipole_D": 0.0, "polarizability_A3": 0.0, "z_rot_298": 3.8, "source": "GRI30"}},
+  {"name": "N2", "composition": {"N": 2}, "thermo": {"form": "NASA7", "ranges_K": [200.0, 1000.0, 6000.0], "coefficients": [[3.53100528, -0.000123660987, -5.02999437e-07, 2.43530612e-09, -1.40881235e-12, -1046.97628, 2.96747468], [2.95257626, 0.00139690057, -4.92631691e-07, 7.86010367e-11, -4.60755321e-15, -923.948645, 5.87189252]], "source": "TM4513", "note": ""}, "transport": {"geometry": "linear", "diameter_A": 3.621, "well_depth_K": 97.53, "dipole_D": 0.0, "polarizability_A3": 1.76, "z_rot_298": 4.0, "source": "GRI30"}},
+  {"name": "AR", "composition": {"Ar": 1}, "thermo": {"form": "NASA7", "ranges_K": [200.0, 6000.0], "coefficients": [[2.5, 0.0, 0.0, 0.0, 0.0, -745.375, 4.37967491]], "source": "TM4513", "note": ""}, "transport": {"geometry": "atom", "diameter_A": 3.33, "well_depth_K": 136.5, "dipole_D": 0.0, "polarizability_A3": 0.0, "z_rot_298": 0.0, "source": "GRI30"}}
+ ],
+ "reactions": [
+  {"equation": "2 O + M <=> O2 + M", "reactants": {"O": 2.0}, "products": {"O2": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 1", "type": "three_body", "rate": {"A": 1.2e+17, "b": -1, "Ea": 0}, "efficiencies": {"AR": 0.83, "H2": 2.4, "H2O": 15.4}},
+  {"equation": "O + H + M <=> OH + M", "reactants": {"O": 1.0, "H": 1.0}, "products": {"OH": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 2", "type": "three_body", "rate": {"A": 5e+17, "b": -1, "Ea": 0}, "efficiencies": {"AR": 0.7, "H2": 2, "H2O": 6}},
+  {"equation": "O + H2 <=> H + OH", "reactants": {"O": 1.0, "H2": 1.0}, "products": {"H": 1.0, "OH": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 3", "type": "elementary", "rate": {"A": 38700.0, "b": 2.7, "Ea": 6260}},
+  {"equation": "O + HO2 <=> OH + O2", "reactants": {"O": 1.0, "HO2": 1.0}, "products": {"OH": 1.0, "O2": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 4", "type": "elementary", "rate": {"A": 20000000000000.0, "b": 0, "Ea": 0}},
+  {"equation": "O + H2O2 <=> OH + HO2", "reactants": {"O": 1.0, "H2O2": 1.0}, "products": {"OH": 1.0, "HO2": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 5", "type": "elementary", "rate": {"A": 9630000.0, "b": 2, "Ea": 4000}},
+  {"equation": "H + O2 + M <=> HO2 + M", "reactants": {"H": 1.0, "O2": 1.0}, "products": {"HO2": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 33", "type": "three_body", "rate": {"A": 2.8e+18, "b": -0.86, "Ea": 0}, "efficiencies": {"AR": 0, "H2O": 0, "N2": 0, "O2": 0}},
+  {"equation": "H + 2 O2 <=> HO2 + O2", "reactants": {"H": 1.0, "O2": 2.0}, "products": {"HO2": 1.0, "O2": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 34", "type": "elementary", "rate": {"A": 2.08e+19, "b": -1.24, "Ea": 0}},
+  {"equation": "H + O2 + H2O <=> HO2 + H2O", "reactants": {"H": 1.0, "O2": 1.0, "H2O": 1.0}, "products": {"HO2": 1.0, "H2O": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 35", "type": "elementary", "rate": {"A": 1.126e+19, "b": -0.76, "Ea": 0}},
+  {"equation": "H + O2 + N2 <=> HO2 + N2", "reactants": {"H": 1.0, "O2": 1.0, "N2": 1.0}, "products": {"HO2": 1.0, "N2": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 36", "type": "elementary", "rate": {"A": 2.6e+19, "b": -1.24, "Ea": 0}},
+  {"equation": "H + O2 + AR <=> HO2 + AR", "reactants": {"H": 1.0, "O2": 1.0, "AR": 1.0}, "products": {"HO2": 1.0, "AR": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 37", "type": "elementary", "rate": {"A": 7e+17, "b": -0.8, "Ea": 0}},
+  {"equation": "H + O2 <=> O + OH", "reactants": {"H": 1.0, "O2": 1.0}, "products": {"O": 1.0, "OH": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 38", "type": "elementary", "rate": {"A": 2.65e+16, "b": -0.6707, "Ea": 17041}},
+  {"equation": "2 H + M <=> H2 + M", "reactants": {"H": 2.0}, "products": {"H2": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 39", "type": "three_body", "rate": {"A": 1e+18, "b": -1, "Ea": 0}, "efficiencies": {"AR": 0.63, "H2": 0, "H2O": 0}},
+  {"equation": "2 H + H2 <=> 2 H2", "reactants": {"H": 2.0, "H2": 1.0}, "products": {"H2": 2.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 40", "type": "elementary", "rate": {"A": 9e+16, "b": -0.6, "Ea": 0}},
+  {"equation": "2 H + H2O <=> H2 + H2O", "reactants": {"H": 2.0, "H2O": 1.0}, "products": {"H2": 1.0, "H2O": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 41", "type": "elementary", "rate": {"A": 6e+19, "b": -1.25, "Ea": 0}},
+  {"equation": "H + OH + M <=> H2O + M", "reactants": {"H": 1.0, "OH": 1.0}, "products": {"H2O": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 43", "type": "three_body", "rate": {"A": 2.2e+22, "b": -2, "Ea": 0}, "efficiencies": {"AR": 0.38, "H2": 0.73, "H2O": 3.65}},
+  {"equation": "H + HO2 <=> O + H2O", "reactants": {"H": 1.0, "HO2": 1.0}, "products": {"O": 1.0, "H2O": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 44", "type": "elementary", "rate": {"A": 3970000000000.0, "b": 0, "Ea": 671}},
+  {"equation": "H + HO2 <=> O2 + H2", "reactants": {"H": 1.0, "HO2": 1.0}, "products": {"O2": 1.0, "H2": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 45", "type": "elementary", "rate": {"A": 44800000000000.0, "b": 0, "Ea": 1068}},
+  {"equation": "H + HO2 <=> 2 OH", "reactants": {"H": 1.0, "HO2": 1.0}, "products": {"OH": 2.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 46", "type": "elementary", "rate": {"A": 84000000000000.0, "b": 0, "Ea": 635}},
+  {"equation": "H + H2O2 <=> HO2 + H2", "reactants": {"H": 1.0, "H2O2": 1.0}, "products": {"HO2": 1.0, "H2": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 47", "type": "elementary", "rate": {"A": 12100000.0, "b": 2, "Ea": 5200}},
+  {"equation": "H + H2O2 <=> OH + H2O", "reactants": {"H": 1.0, "H2O2": 1.0}, "products": {"OH": 1.0, "H2O": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 48", "type": "elementary", "rate": {"A": 10000000000000.0, "b": 0, "Ea": 3600}},
+  {"equation": "OH + H2 <=> H + H2O", "reactants": {"OH": 1.0, "H2": 1.0}, "products": {"H": 1.0, "H2O": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 84", "type": "elementary", "rate": {"A": 216000000.0, "b": 1.51, "Ea": 3430}},
+  {"equation": "2 OH (+ M) <=> H2O2 (+ M)", "reactants": {"OH": 2.0}, "products": {"H2O2": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 85", "type": "falloff", "rate": {"A": 74000000000000.0, "b": -0.37, "Ea": 0}, "low": {"A": 2.3e+18, "b": -0.9, "Ea": -1700}, "troe": [0.7346, 94, 1756, 5182], "efficiencies": {"AR": 0.7, "H2": 2, "H2O": 6}},
+  {"equation": "2 OH <=> O + H2O", "reactants": {"OH": 2.0}, "products": {"O": 1.0, "H2O": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 86", "type": "elementary", "rate": {"A": 35700.0, "b": 2.4, "Ea": -2110}},
+  {"equation": "OH + HO2 <=> O2 + H2O", "reactants": {"OH": 1.0, "HO2": 1.0}, "products": {"O2": 1.0, "H2O": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 87", "type": "elementary", "rate": {"A": 14500000000000.0, "b": 0, "Ea": -500}, "duplicate": true},
+  {"equation": "OH + H2O2 <=> HO2 + H2O", "reactants": {"OH": 1.0, "H2O2": 1.0}, "products": {"HO2": 1.0, "H2O": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 88", "type": "elementary", "rate": {"A": 2000000000000.0, "b": 0, "Ea": 427}, "duplicate": true},
+  {"equation": "OH + H2O2 <=> HO2 + H2O", "reactants": {"OH": 1.0, "H2O2": 1.0}, "products": {"HO2": 1.0, "H2O": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 89", "type": "elementary", "rate": {"A": 1.7e+18, "b": 0, "Ea": 29410}, "duplicate": true},
+  {"equation": "2 HO2 <=> O2 + H2O2", "reactants": {"HO2": 2.0}, "products": {"O2": 1.0, "H2O2": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 115", "type": "elementary", "rate": {"A": 130000000000.0, "b": 0, "Ea": -1630}, "duplicate": true},
+  {"equation": "2 HO2 <=> O2 + H2O2", "reactants": {"HO2": 2.0}, "products": {"O2": 1.0, "H2O2": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 116", "type": "elementary", "rate": {"A": 420000000000000.0, "b": 0, "Ea": 12000}, "duplicate": true},
+  {"equation": "OH + HO2 <=> O2 + H2O", "reactants": {"OH": 1.0, "HO2": 1.0}, "products": {"O2": 1.0, "H2O": 1.0}, "reversible": true, "source": "GRI30", "source_id": "GRI-3.0 tepkime 287", "type": "elementary", "rate": {"A": 5000000000000000.0, "b": 0, "Ea": 17330}, "duplicate": true}
+ ]
+}
