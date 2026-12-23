@@ -395,16 +395,22 @@ class TestP17B3_05KunyeKokeni:
 # OH-D21-04 — regresyon çiftinin künyesi kaydın KENDİSİNDE (ONARIM)
 # ===========================================================================
 class TestOHD21_04RegresyonKunyesi:
-    def test_abs_ile_htpb_ciftinin_AYNI_olmasi_beyan_edilir(self):
+    def test_abs_ciftinin_kaynaksiz_oldugu_kayitta_yazar(self):
         """ÖLÇÜLDÜ (taban): iki yakıt birebir (3,68e-05, 0,555) taşıyor ve
-        ürünün yayımladığı kayıtta ödünç olduğunu söyleyen alan YOKTU."""
+        ürünün yayımladığı kayıtta ödünç olduğunu söyleyen alan YOKTU.
+
+        3.1.0 (karar K1): HTPB çifti düzeldi, ikizlik bitti; "HTPB'den ödünç"
+        gerekçesi ABS için geçersizleşti. ABS'nin sayısı değişmedi. Kayıt artık
+        çiftin yayımlanmış kaynağı OLMADIĞINI söyler ve boş künye taşır
+        (Whitmore'un ölçümü gibi gösterilemez)."""
         from hrma.data.propellant_database import PropellantDatabase
         db = PropellantDatabase().database
-        assert (db['abs']['regression_a'], db['abs']['regression_n']) == \
+        assert (db['abs']['regression_a'], db['abs']['regression_n']) != \
                (db['htpb']['regression_a'], db['htpb']['regression_n'])
         assert db['abs']['regression_is_independent'] is False
-        assert 'BORROWED' in db['abs']['regression_basis']
-        assert 'Whitmore' in db['abs']['regression_source']
+        assert db['abs']['regression_source'] is None
+        assert 'UNSOURCED' in db['abs']['regression_basis']
+        assert 'Whitmore & Stoddard 2020' in db['abs']['regression_basis']
 
     def test_bagimsiz_olcumler_boyle_isaretli(self):
         from hrma.data.propellant_database import PropellantDatabase
@@ -426,11 +432,12 @@ class TestOHD21_04RegresyonKunyesi:
             assert k['citation'] is None and k['independent'] is False
             assert 'UNVALIDATED' in k['basis']
 
-    def test_sayilar_DEGISMEDI(self):
-        """Künye onarımı SAYIYA dokunmaz (taban ef527ae değerleri)."""
+    def test_katalog_sayilari_literal(self):
+        """Künye onarımı SAYIYA dokunmaz (taban ef527ae değerleri); yalnız
+        ``htpb`` 3.1.0'da karar K1 ile değişti (eski 3,68e-5 / 0,555)."""
         from hrma.data.propellant_database import (
             HYBRID_REGRESSION_COEFFICIENTS as C)
-        assert C['htpb'] == {'a': 3.68e-5, 'n': 0.555}
+        assert C['htpb'] == {'a': 1.876e-4, 'n': 0.347}
         assert C['abs'] == {'a': 3.68e-5, 'n': 0.555}
         assert C['paraffin'] == {'a': 1.17e-4, 'n': 0.62}
         assert C['pe'] == {'a': 4.19e-5, 'n': 0.498}

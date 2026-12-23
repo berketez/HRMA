@@ -1778,6 +1778,10 @@
             'panel.structural.mvReasonMelting',
             'The wall temperature is at or above the melting point of its '
             + 'material.'],
+        wall_temperature_not_solved: [
+            'panel.structural.mvReasonNotSolved',
+            'The temperature of the load-carrying wall was not solved, so no '
+            + 'strength verdict is given.'],
         wall_temperature_above_derating_curve_data: [
             'panel.structural.mvReasonDerating',
             'The wall temperature is above the end of the strength-derating '

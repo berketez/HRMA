@@ -1,0 +1,14 @@
+{
+ "schema": "hrma.cfd3d.a5.kurulum_olcut/1",
+ "yazildi": "2026-12-23, kaba çözüm ve prova koşularından ÖNCE (A16 kulvarı). Sonuca göre değiştirilmez.",
+ "kapsam": "Yalnız KURULUM ölçütleri. A5 kabulü data/cfd3d_referans/a5/olcut_a5.json'dadır (kilitli) ve burada verilmez.",
+ "olcutler": {
+  "S1": {"ad": "Kontur: çıkış x ve r metindeki 18,40 ve kök 38 ile; dört Kulite istasyonu metinle", "sinir_rt": 0.01, "ek": "TOP biçimine en büyük artık <= 0,02 r*; 37 port"},
+  "S2": {"ad": "Konturun bağımsız sınanması: viskozsuz duvar basıncı ile NPR 50'nin ayrılmamış portları (x/r* 1,6 – 8,5)", "sinir_bagil": 0.07, "sinir_rms": 0.04, "dayanak": "CFD2B_DOGRULAMA D1 ile aynı sınır"},
+  "S3": {"ad": "Kaba kararlı RANS-SA, NPR 25: ayrılma oluşur ve başlangıcı deneyde", "beklenen_x_rt": 6.0, "sinir_rt": 0.45, "dayanak": "B12 s. 12 ve s. 9 (port aralığı); Şekil 6a'da en küçük basınç 5,80"},
+  "S4": {"ad": "Ayrılma yeri başlangıç tahminine bağlı değil (kesme 5 ve 8 r*)", "sinir_rt": 0.2},
+  "S5": {"ad": "Tam çevre ağı (N_teta 48): sözleşme denetimi geçer, serbest akım kalıntısı", "sinir": 1e-13},
+  "S6": {"ad": "Prova: koşu süre bütçesinde durur, ara kayıt yazar, kaldığı yerden bit-aynı sürer, ilerleme satırı yazar; kütle akısı sonlu", "sure_dk": 10},
+  "S7": {"ad": "Kaba çözüm tam çevreye taşınınca kütle ve enerji toplamı", "sinir_bagil": 0.01}
+ }
+}

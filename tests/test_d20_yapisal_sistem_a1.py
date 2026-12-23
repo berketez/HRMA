@@ -182,10 +182,14 @@ class TestP5B404YanmaSuresiKapisi:
         çözümle 1e-9 bağıl mertebede ÖRTÜŞMELİ. r_dot[0] başlangıç
         yarıçapında değerlendirildiği için şemadan bağımsızdır ve
         DEĞİŞMEMİŞTİR (regresyon koruması olarak aynen bırakıldı).
+
+        3.1.0 (karar K1): HTPB çifti 0,132·G^0,555 -> 0,417·G^0,347 olduğu
+        için iki literal yenilendi (eskileri 57,19246801281036 mm ve
+        2,062853288584799 mm/s). Şema ve kapalı çözüm kıyası aynıdır.
         """
         d = RegressionAnalyzer().analyze_regression_vs_time(dict(REG_TABAN))
-        assert d['port_diameter'][-1] == 57.19246801281036
-        assert d['regression_rate'][0] == 2.062853288584799
+        assert d['port_diameter'][-1] == 64.17707334736927
+        assert d['regression_rate'][0] == 2.3254900970349115
         assert d['time'][-1] == 10.0
         assert d['integration_scheme'] == 'runge_kutta_4'
         # Kapalı çözüm — sayı burada YENİDEN TANIMLANMAZ, katsayılar
@@ -315,11 +319,13 @@ class TestP5B405KatsayiVeGeometriKapisi:
         # (``test_saglikli_egri_BIT_AYNI``) gerekçesi aynen geçerli —
         # çivilenmiş 57,265776718965974 mm açık Euler kesme hatasıydı
         # (+%0,128), şema RK4 olduğu için kapalı çözüme oturdu.
+        # 3.1.0: yeni HTPB çifti; eski literaller 57,19246801281036 mm ve
+        # 2,062853288584799 mm/s (kardeş bekçideki gerekçe).
         kod, j = _reg_uc(istemci)
         assert kod == 200
         rd = j['regression_data']
-        assert rd['port_diameter'][-1] == 57.19246801281036
-        assert rd['regression_rate'][0] == 2.062853288584799
+        assert rd['port_diameter'][-1] == 64.17707334736927
+        assert rd['regression_rate'][0] == 2.3254900970349115
 
 
 # ===========================================================================

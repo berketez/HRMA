@@ -241,7 +241,7 @@ K4_KUNYE_EN = (
 KOD_METNI_EN = {
     'TANK_YOK': 'A solid motor has no liquid propellant tank; slosh does not apply.',
     'TANK_GEOMETRISI_YAYIMLANMADI': 'The motor result does not publish the diameter and length of this tank; no table can be built.',
-    'TANK_GEOMETRISI_DIK_SILINDIR_DEGIL': "The published tank volume does not satisfy V = π/4·D²·L; the motor's tank cannot be taken as a flat-capped upright cylinder.",
+    'TANK_GEOMETRISI_DIK_SILINDIR_DEGIL': 'The published tank volume does not match the published diameter, length and head shape; the tank is not used.',
     'YOGUNLUK_YAYIMLANMADI': 'The motor does not publish the liquid density of this tank.',
     'YUKLENEN_KUTLE_YAYIMLANMADI': 'The motor does not publish the liquid mass loaded into this tank.',
     'TUKETIM_YAYIMLANMADI': 'The motor does not publish the consumption of this tank (flow rate or blowdown history); no fill history.',
@@ -501,6 +501,21 @@ def _silindir_kapali_bicim_mi(tablo):
             and tablo.yontem == _tablo.YONTEM_KAPALI_BICIM)
 
 
+def _motor_govdesi(tablo):
+    """Motorun başlıklı tankının silindirik gövdesi ya da None (3.1.0 A1)."""
+    from hrma.analysis.tank_mass_properties import barrel_of_motor_tank
+    return barrel_of_motor_tank(tablo.geometri)
+
+
+def _bagintinin_derinligi(tablo, satir):
+    """Silindir bağıntılarının derinliği: düz silindirde h, başlıklı motor
+    tankında h_eş = V/(πR²) (CALKANTI §A.1.3)."""
+    if _silindir_kapali_bicim_mi(tablo):
+        return satir['h_m']
+    from hrma.analysis.tank_mass_properties import equivalent_depth_m
+    return equivalent_depth_m(tablo.geometri, satir['doluluk'])
+
+
 def zaman_ekseni(tablo, m_t, g_tek=None, nu=None):
     """Motorun m(t) serisinden zaman ekseni satırları (§A.6).
 
@@ -516,7 +531,8 @@ def zaman_ekseni(tablo, m_t, g_tek=None, nu=None):
     rho = tablo.sivi['rho_kg_m3']
     V = tablo.geometri['V_ic_m3']
     R = tablo.geometri['R_ref_m']
-    silindir = _silindir_kapali_bicim_mi(tablo)
+    silindir = (_silindir_kapali_bicim_mi(tablo)
+                or _motor_govdesi(tablo) is not None)
     noktalar = [(t, m, None) for t, m in zip(ts, ms)]
     for (t0, m0), (t1, m1) in zip(zip(ts, ms), zip(ts[1:], ms[1:])):
         if m1 == m0:
@@ -549,7 +565,8 @@ def zaman_ekseni(tablo, m_t, g_tek=None, nu=None):
             r['f1_sabit_geff_hz'] = w / (2.0 * math.pi)
             if silindir and nu is not None and s.get('h_m'):
                 r['zeta_ceper_sabit_geff'] = _sa.duz_ceper_sonumu(
-                    R, s['h_m'], nu, g_tek)
+                    R, _bagintinin_derinligi(tablo, dict(s, doluluk=d)), nu,
+                    g_tek)
         r['durum'] = s['durum']
         r['sebep'] = list(s['sebep'])
         satirlar.append(r)
@@ -558,7 +575,8 @@ def zaman_ekseni(tablo, m_t, g_tek=None, nu=None):
 
 def yukler(tablo, g):
     """İki genlik düzeyinde SP-8009 yükleri, doluluk ızgarasında (§A.4)."""
-    if not _silindir_kapali_bicim_mi(tablo):
+    govde = _motor_govdesi(tablo)
+    if not _silindir_kapali_bicim_mi(tablo) and govde is None:
         return {'durum': 'HESAPLANMADI',
                 'sebep': ['YUK_BAGINTISI_DIK_SILINDIR_ICIN']}
     R = tablo.geometri['R_ref_m']
@@ -572,11 +590,19 @@ def yukler(tablo, g):
     for s in tablo.satirlar:
         if s['durum'] == _tablo.DURUM_RET:
             continue
-        y = _sa.silindir_yukleri(R, s['h_m'], rho, g)
+        if govde is not None and not govde[0] <= s['h_m'] <= govde[1]:
+            continue        # yüzey başlıkta: bağıntının yarıçapı yok
+        h = _bagintinin_derinligi(tablo, s)
+        y = _sa.silindir_yukleri(R, h, rho, g)
         out['doluluk'].append(s['doluluk'])
+        # Taban basıncı gerçek iç tabanda: başlığın derinlik farkı eklenir.
+        ek_p = {'p_taban_Pa': rho * g * (s['h_m'] - h)}
         for d in duzeyler:
             for a in alanlar:
-                out['duzeyler'][d][a].append(y['duzeyler'][d][a])
+                v = y['duzeyler'][d][a]
+                if v is not None and govde is not None and a in ek_p:
+                    v = v + ek_p[a]
+                out['duzeyler'][d][a].append(v)
             out['duzeyler'][d]['sebep'].append(y['duzeyler'][d]['sebep'])
     return out
 
@@ -598,7 +624,7 @@ BAFL_HEDEF_KAYNAGI = 'HRMA_VARSAYILANI_6DOF_ZETA_MIN_DEGIL'
 
 def bafl_onerisi(tablo, d0):
     """Yüklü dolulukta tek halka bafl önerisi ve ×2 bandı (§A.5)."""
-    if not _silindir_kapali_bicim_mi(tablo):
+    if not _silindir_kapali_bicim_mi(tablo) and _motor_govdesi(tablo) is None:
         return {'durum': 'HESAPLANMADI',
                 'sebep': ['BAFL_BAGINTISI_DIK_SILINDIR_ICIN']}
     s = tablo.ara(d0) if d0 is not None else None
@@ -607,7 +633,8 @@ def bafl_onerisi(tablo, d0):
                 'sebep': ['YUKLU_DOLULUK_IZGARA_DISI']}
     R = tablo.geometri['R_ref_m']
     derinlik = _imza(_sa.CylindricalTankSlosh.analyze, 'baffle_depth_ratio')
-    ts = _sa.CylindricalTankSlosh(R, s['h_m'])
+    ts = _sa.CylindricalTankSlosh(
+        R, _bagintinin_derinligi(tablo, dict(s, doluluk=d0)))
     oneri = ts.recommend_baffle(depth_ratio=derinlik)
     out = {'durum': 'HESAPLANDI', 'doluluk': d0, 'h_m': s['h_m'],
            'derinlik_orani': derinlik,

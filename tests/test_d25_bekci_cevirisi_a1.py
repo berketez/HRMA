@@ -23,6 +23,7 @@ Her iddia, savunduğu kusuru gördüğü TERS MUTASYONLA doğrulanmıştır; kan
 """
 
 import ast
+import functools
 import pathlib
 import re
 
@@ -229,6 +230,7 @@ def _konu_tasiyor(cagri, ozneler):
     return False
 
 
+@functools.lru_cache(maxsize=1)
 def _kurulum_kredili_testler():
     """Gövdesi iddiasız VE krediyi veren çağrıların HİÇBİRİ testin konusunu
     almayan testler — yani iddia testin konusuna değil kuruluma ait.

@@ -392,7 +392,7 @@ class TestKalem4KapPaneli:
                         if f"'panel.vessel.help.{anahtar}':" in x]
             assert len(satirlar) == 2
             assert any('two-layer' in x for x in satirlar)
-            assert any('katmanlı rejeneratif' in x for x in satirlar)
+            assert any('layer regenerative' in x for x in satirlar)
         assert 'auto_sized in the result' not in t
 
 

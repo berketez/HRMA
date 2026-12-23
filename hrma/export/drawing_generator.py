@@ -1,24 +1,25 @@
-"""Gerçek teknik çizim üretimi: ölçülü PDF paketi + DXF imalat çizimi.
+"""Teknik resim: ölçülü PDF yaprakları ve 1:1 DXF.
 
-Eski durum (Opus/keşif denetimi): "technical drawings" yalnız JSON sözlüğüydü,
-popup butonları alert'ten ibaretti. Bu modül:
+Kesit, ölçüler ve ayrıntılar parametrik CAD planının profillerinden çizilir
+(``motor_assembly.build_plan``; STEP ve STL aynı plandan çıkar). Yapraklar:
+tam kesit ve parça tablosu, nozul ayrıntısı ve gaz yüzü koordinatları,
+enjektör yüzü ya da pintle, soğutma kanalı kesiti, ölçü ve malzeme tablosu.
 
-1. `generate_drawing_pdf`  — kaleido ile mevcut Plotly mühendislik kesitini
-   (create_improved_motor_cross_section — çözücüyle AYNI geometri kaynağı)
-   rasterleştirip reportlab ile antetli, boyut tablolu çok sayfalı çizim
-   PDF'ine dönüştürür (kesit + enjektör yüz deseni + boyut/malzeme tabloları).
-2. `generate_dxf` — ezdxf ile 2D imalat çizimi: iç akış yolu konturu ve
-   lüle dış duvarı (``cad_visualization.nozzle_wall_profile``, STEP/STL ile
-   TEK lüle kaynağı), kamara dış duvarı, grain profili; katman ayrımı
-   (CONTOUR / OUTLINE / NOZZLE_WALL / CENTERLINE / TEXT).
-   DXF her CAD yazılımında açılır (DWG kapalı format olduğundan DXF verilir).
+- ``generate_drawing_pdf``: A3 vektör PDF (ReportLab), antetteki ölçekte.
+- ``generate_dxf``: aynı yapraklar mm cinsinden gerçek boyda, bağlı ölçü
+  varlıklarıyla; eski kontur katmanları (CONTOUR, NOZZLE_WALL …) durur.
 
-Her iki üretici de dosya YOLU döndürür; Flask endpoint'i dosyayı stream eder.
+Ölçünün yanındaki kısaltma sayının kaynağını söyler: [H] hesap,
+[K] kullanıcı, [S] standart, [Y] yerleşim, [T] tipik.
+
+İki üretici de dosya YOLU döndürür. Tarayıcı ya da kaleido kullanılmaz.
+
+Dil: ``lang='tr'`` yalnız Türkçe yazar (ondalık virgül); ``'en'`` ve dilsiz
+çağrı yaprak yazılarını iki dilde, tablo değerlerini İngilizce yazar.
 """
 
-import io
+import functools
 import os
-import json
 import re
 from datetime import datetime
 
@@ -26,6 +27,9 @@ import numpy as np
 
 from hrma.export.export_workspace import (
     atomic_produce, new_workspace, purge_stale_workspaces)
+from hrma.export.rapor_sozluk import (
+    VARSAYILAN_DIL, cevir, dil_baglami, etkin_dil, metin as sozluk_metni,
+    olcu_metni)
 from hrma.utils.input_guard import (
     finite_number, finite_positive, safe_name)
 
@@ -37,6 +41,22 @@ from hrma.utils.input_guard import (
 DXF_INSUNITS_MILLIMETERS = 4
 #: ÖH V3 CAD A2 · U5 — ilişkisel ölçü varlıklarının (DIMENSION) katmanı.
 DXF_DIMENSION_LAYER = 'DIMENSIONS'
+#: DXF'te alt alta duran yaprakların arasındaki boşluk [mm].
+DXF_SHEET_GAP_MM = 50.0
+
+
+def _iki(tr, en):
+    """Yaprak yazısı: Türkçe belgede yalnız Türkçe, öbürlerinde iki dil."""
+    return tr if etkin_dil() == 'tr' else f'{tr} / {en}'
+
+
+def _belge_dili(uretici):
+    """Üreticiye ``lang`` ekler; desteklenmeyen dil ``ValueError`` verir."""
+    @functools.wraps(uretici)
+    def sarili(motor_results, out_path=None, lang=None):
+        with dil_baglami(VARSAYILAN_DIL if lang is None else lang):
+            return uretici(motor_results, out_path)
+    return sarili
 
 
 def _num(v, fb):
@@ -62,7 +82,7 @@ NOT_RESOLVED = 'NOT AVAILABLE FROM THE ANALYSIS'
 from hrma.export.cad_visualization import (  # noqa: E402,F401
     GRAIN_AXIAL_MIN_SLACK_MM, GRAIN_AXIAL_POSITION_FRACTION)
 from hrma.export.motor_geometry import (  # noqa: E402
-    EXPORT_AXIS, EXPORT_AXIS_NOTE, MESH_BUILD_AXIS)
+    EXPORT_AXIS, EXPORT_AXIS_NOTE)
 #: Eksen sözleşmesi (P9B2-28). ÖH V3 CAD A2 (A1 devri D-A2-4): bu metin ÖH
 #: D26'dan beri YANLIŞTI — "the STL meshes ... are built about +Z - rotate
 #: them 90 deg about Y" diyordu, oysa D26 STL paketini dosyaya yazarken +X'e
@@ -75,19 +95,7 @@ AXIS_CONVENTION_NOTE = (
 #: PDF ölçü tablosunun eksen satırı — aynı tek kaynaktan.
 AXIS_CONVENTION_ROW = (
     'motor axis = +' + EXPORT_AXIS + ' in this drawing, in the STEP solids '
-    'and in the STL files (x = 0 at the injector face); the STL meshes are '
-    'built about +' + MESH_BUILD_AXIS + ' in memory and rotated to +'
-    + EXPORT_AXIS + ' when written, so the exports open together without '
-    'rotating anything')
-#: Lüle et kalınlığı bu görünüşte ÇİZİLMEZ: dış profil yok, dolayısıyla
-#: ölçülendirilmez de. "WALL THICKNESS" ölçüsü YALNIZ kamaraya aittir
-#: (P9B2-29).
-NOZZLE_WALL_NOT_DRAWN_NOTE = (
-    'NOZZLE WALL: the nozzle outer profile is NOT drawn and NOT dimensioned '
-    'in this view; the WALL THICKNESS dimension above belongs to the chamber '
-    'only. The STEP export builds the nozzle wall from a declared generator '
-    'rule (see the nozzle part name in the STEP package), not from an analysis'
-)
+    'and in the STL files (x = 0 at the injector face)')
 
 
 #: V301 CAD-2 kalem 6: DXF lüle dış duvarının katmanı. Kamara dış duvarı
@@ -117,29 +125,20 @@ def _nozzle_wall_note_dxf(profile):
             'to the chamber only')
 
 
-def _nozzle_wall_note(motor_results):
-    """Lüle et beyanı — STEP'in GERÇEKTEN kullandığı kaynağı söyler.
+def _nozzle_wall_note(motor_results, plan):
+    """Ölçü tablosunun lüle eti satırı: çizilen et ve kaynağı.
 
-    ÖH V3 CAD A1 · H2: STEP lülesi artık çözücü et yayımlıyorsa onu çizer
-    (``cad_visualization._nozzle_wall_design``, tek kaynak). Sabit not
-    (``NOZZLE_WALL_NOT_DRAWN_NOTE``) "generator rule, not from an analysis"
-    diyordu; hibritte bu artık YANLIŞ olurdu. Et yayımlanmamışsa sabit not
-    aynen basılır.
-
-    V301 CAD-2 kalem 6: bu metin artık YALNIZ PDF ölçü tablosu içindir
-    (PDF kesiti lüle etini ölçülendirmez). DXF lüle duvarını çizer ve kendi
-    satırını :func:`_nozzle_wall_note_dxf` ile basar.
-    """
+    Kanallı motorda lüle ayrı parça değildir (astar ve ceket çıkışa kadar
+    tek parçadır); et onların satırındadır."""
     from hrma.export.cad_visualization import _nozzle_wall_design
+    if not plan['parts']:
+        return 'not drawn: the chamber wall is not published'
+    if not any(p['role'] == 'nozzle_housing' for p in plan['parts']):
+        return ('no separate nozzle part: the channelled liner and the jacket '
+                'run in one piece to the nozzle exit')
     design = _nozzle_wall_design(motor_results)
-    if not design['published']:
-        return NOZZLE_WALL_NOT_DRAWN_NOTE
-    return ('NOZZLE WALL: the nozzle outer profile is NOT drawn and NOT '
-            'dimensioned in this view; the WALL THICKNESS dimension above '
-            'belongs to the chamber only. The STEP export builds the nozzle '
-            f"wall {design['thickness_m'] * 1000.0:.2f} mm from "
-            f"{design['source']} (see the nozzle part name in the STEP "
-            'package)')
+    return (f"{design['thickness_m'] * 1000.0:.2f} mm, drawn in this "
+            f"drawing and in the STEP and STL files [{design['source']}]")
 
 
 def _grain_layout(motor_results, chamber_length_mm, grain_length_mm):
@@ -319,22 +318,6 @@ def _mm_text(value, pattern='{:.1f}'):
     return pattern.format(value) + ' mm'
 
 
-def _wrap(text, width):
-    """Uzun metni sabit genişlikte satırlara böler (sayfadan taşma olmasın)."""
-    words = str(text).split()
-    if not words:
-        return ['']
-    lines, cur = [], words[0]
-    for w in words[1:]:
-        if len(cur) + 1 + len(w) <= width:
-            cur += ' ' + w
-        else:
-            lines.append(cur)
-            cur = w
-    lines.append(cur)
-    return lines
-
-
 def _unit_note(units):
     """Alan-başına birim çözümünü tek satırlık beyana çevirir."""
     labels = {
@@ -391,195 +374,1184 @@ class DrawingRendererUnavailable(RuntimeError):
     """
 
 
-def _render_or_raise(fig, width, height):
-    """Teknik çizim figürünü PNG'ye çevirir; render edilemezse yükseltir.
-
-    chart_render katmanı kaleido asılmasını zaman aşımıyla keser (Windows
-    2026-07-20 saha hatası). Teknik çizimler shape-temellidir → matplotlib
-    emniyet çizicisi anlamlı görüntü üretemez (allow_fallback=False); None
-    dönerse RuntimeError yükseltilir ve çağıran sayfa mevcut except yoluyla
-    'render failed' notunu basar — istek asla asılı kalmaz.
-    """
-    from hrma.export.chart_render import figure_png
-    png = figure_png(fig, width=width, height=height, scale=2,
-                     allow_fallback=False)
-    if not png:
-        raise RuntimeError('chart renderer (kaleido) unavailable or timed out')
-    return png
-
-
 # ---------------------------------------------------------------------------
-# PDF çizim paketi
+# ÇİZİM MOTORU (CV-8, 23 Ara 2026): plan profilinden yaprak -> PDF ve DXF
 # ---------------------------------------------------------------------------
+# Her yaprak bir kez kurulur (kâğıt mm'si, A3 yatay) ve iki yazıcıya gider:
+# PDF vektör olarak kâğıt ölçeğinde, DXF 1:1 gerçek ölçüde (çerçeve ölçek
+# kadar büyütülür, ölçüler DIMENSION varlığıdır). Çizgilerin hepsi CAD
+# planının profilidir; STEP ve STL'nin kurulduğu kayıtlarla aynıdır.
 
-def _cross_section_png(motor_results, width=1500, height=520):
-    """Mühendislik kesitini kaleido ile PNG'ye rasterleştirir (bayt döner)."""
-    import plotly.io as pio
-    from hrma.visualization.visualization import create_improved_motor_cross_section
+#: Kâğıt (ISO 216 A3 yatay) ve çerçeve payları (ISO 5457: sol 20, öteki 10).
+SHEET_W_MM, SHEET_H_MM = 420.0, 297.0
+FRAME = (20.0, 10.0, 410.0, 287.0)
+#: Yazı yükseklikleri [mm] (ISO 3098-1 dizisi: 2,5 / 3,5 / 5).
+TEXT_SMALL, TEXT_H, TEXT_TITLE = 2.5, 3.5, 5.0
+#: Büyük harf yüksekliğinin yazı puntosuna oranı (DejaVu Sans: 0,729).
+CAP_RATIO = 0.729
+#: Çizgi kalınlıkları [mm] (ISO 128-2: kalın 0,5, ince 0,25).
+WIDE, NARROW = 0.5, 0.25
+#: Ok boyu [mm], ölçü sırası aralığı ve çizimden ilk uzaklık (ISO 129-1).
+ARROW, DIM_STEP, DIM_FIRST = 3.0, 8.0, 10.0
+#: Ölçü yazısının ölçü çizgisinden yüksekliği [mm].
+DIM_TEXT_GAP = 1.2
+#: Tercih edilen ölçekler: 1 mm kâğıt = kaç mm motor (ISO 5455; 2,5 ara ölçek).
+SCALES = (0.02, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 2.5, 5.0, 10.0, 20.0, 50.0,
+          100.0)
+#: Yazıların arasında kalması gereken en az boşluk [mm].
+TEXT_CLEARANCE = 0.4
 
-    fig_json = create_improved_motor_cross_section(motor_results)
-    fig = pio.from_json(fig_json)
-    # Baskı için beyaz-üstü-koyu yerine açık tema tercih edilir (çizim kağıdı)
-    fig.update_layout(paper_bgcolor='white', plot_bgcolor='white',
-                      font=dict(color='#1a2733'),
-                      title_font=dict(color='#1a2733'))
-    fig.update_xaxes(gridcolor='rgba(30,60,90,0.15)',
-                     tickfont=dict(color='#1a2733'),
-                     title_font=dict(color='#1a2733'))
-    fig.update_yaxes(gridcolor='rgba(30,60,90,0.15)',
-                     tickfont=dict(color='#1a2733'),
-                     title_font=dict(color='#1a2733'))
-    return _render_or_raise(fig, width=width, height=height)
+#: Yaprak katmanı -> (DXF katmanı, renk, çizgi tipi, kalınlık).
+SHEET_LAYERS = {
+    'outline': ('PARTS', 7, 'CONTINUOUS', WIDE),
+    'edge': ('EDGES', 8, 'CONTINUOUS', NARROW),
+    'hatch': ('HATCH', 8, 'CONTINUOUS', 0.13),
+    'center': ('AXES', 3, 'CENTER', NARROW),
+    'dim': (DXF_DIMENSION_LAYER, 2, 'CONTINUOUS', NARROW),
+    'note': ('NOTES', 7, 'CONTINUOUS', NARROW),
+    'frame': ('FRAME', 7, 'CONTINUOUS', WIDE),
+}
+#: Uzun künye satırlarının katmanı: dosyada durur, çizimde kapalıdır.
+DXF_PROVENANCE_LAYER = 'TEXT'
+
+#: Tarama: rol -> (açı°, aralık mm, çapraz mı). Metal parçalar komşusundan
+#: ayrılsın diye sırayla yön değiştirir.
+HATCH_OF_ROLE = {'propellant': (0.0, 2.4, True), 'thermal': (45.0, 1.4, True)}
+METAL_HATCH = ((45.0, 2.6, False), (135.0, 2.6, False), (45.0, 1.7, False),
+               (135.0, 1.7, False))
+
+#: Parça adları (TR, EN); listede olmayan ad plan adıyla yazılır.
+PART_NAMES = {
+    'case_tube': ('Gövde borusu', 'Case tube'),
+    'forward_closure': ('Ön kapak', 'Forward closure'),
+    'injector_plate': ('Enjektör plakası', 'Injector plate'),
+    'injector_face_plate': ('Enjektör plakası', 'Injector plate'),
+    'chamber_liner_pre': ('Ön oda astarı', 'Pre-chamber liner'),
+    'chamber_liner_post': ('Arka oda astarı', 'Post-chamber liner'),
+    'fuel_grain': ('Yakıt bloğu', 'Fuel grain'),
+    'grain_segment': ('Yakıt dilimi', 'Grain segment'),
+    'liner_tube': ('Astar borusu', 'Liner tube'),
+    'insulation_tube': ('Yalıtım borusu', 'Insulation tube'),
+    'nozzle_housing': ('Nozul gövdesi', 'Nozzle housing'),
+    'chamber_liner_wall': ('Oda astarı', 'Chamber liner'),
+    'cooling_jacket': ('Soğutma ceketi', 'Cooling jacket'),
+    'pintle_post': ('Pintle direği', 'Pintle post'),
+}
 
 
-def _injector_face_png(motor_results, size=700):
-    """Enjektör yüz deseni: orifis yerleşimi ölçekli daire deseni (PNG bayt).
+#: Dilsiz çağrının yazılarını değiştirmeyen Türkçe adlar: Türkçe belgede
+#: ``PART_NAMES``te olmayan parça ve paket README'sindeki çizilmeyen parçalar.
+PART_NAMES_TR = {
+    'ablative_liner': 'Ablatif astar',
+    'aft_closure_nozzle_retainer': 'Arka kapak ve nozul tutucu',
+    'aft_flange_nozzle_retainer': 'Arka flanş ve nozul tutucu',
+    'aft_insulation': 'Arka yalıtım',
+    'closure_bolts': 'Kapak cıvataları',
+    'coolant_manifolds': 'Soğutucu manifoldları',
+    'forward_insulation': 'Ön yalıtım',
+    'fuel_manifold_ring': 'Yakıt manifold halkası',
+    'head_and_nozzle_flanges': 'Kafa ve nozul flanşları',
+    'igniter': 'Ateşleyici',
+    'igniter_port': 'Ateşleyici girişi',
+    'mount_gimbal_flange': 'Bağlantı ve gimbal flanşı',
+    'nozzle_entry_liner': 'Nozul giriş astarı',
+    'oring_seals': 'O-ring contalar',
+    'oring_seals_and_bolts': 'O-ring contalar ve cıvatalar',
+    'oxidizer_inlet_port': 'Oksitleyici girişi',
+    'oxidizer_manifold_dome': 'Oksitleyici manifold kubbesi',
+    'propellant_inlets': 'İtici girişleri',
+    'regen_channels': 'Soğutma kanalları',
+    'retaining_ring': 'Tutma segmanı',
+    'throat_insert': 'Boğaz parçası',
+}
 
-    Delik sayısı/çapı TEK doğruluk kaynağından okunur: cad_visualization
-    ._injector_spec (motor sonucundaki injector_design). Aynı motor koşusunda
-    ekrandaki enjektör grafiği, bu imalat çizimi ve CAD sözlüğü farklı sayılar
-    gösteriyordu (2026-07-19 denetimi, kritik bulgu: 50 delik x 0.94 mm ekranda,
-    5 delik x 2.26 mm çizimde). Değer yoksa desen çizilmez; sayfa "not
-    available" notuyla basılır — uydurma delik sayısı çizilmez.
-    """
-    import plotly.graph_objects as go
-    import plotly.io as pio
 
-    from hrma.export.cad_visualization import (
-        _injector_spec, pintle_type_claimed)
+def part_name_tr(name):
+    """Parçanın Türkçe belgedeki adı; adı bilinmeyen parça plan adıyla."""
+    return PART_NAMES_TR.get(name) or part_title(name)[0]
 
-    md = motor_results or {}
-    # V301 bilinen C2: pintle'da yüz deseni EŞDEĞER orifis planı değildir
-    # (çözücünün beyanı: "The pintle is NOT drilled this way"); yüz görünüşü
-    # STEP/STL ile TEK çözümleyiciden (``pintle_cad_geometry``) çizilir.
-    if pintle_type_claimed(md):
-        return _render_or_raise(_pintle_face_figure(md, size), width=size,
-                                height=size)
-    spec = _injector_spec(md)
-    D_ch = _num(md.get('chamber_diameter'), 0.1) * 1000
-    n = spec['n_orifices']
-    d_h = spec['orifice_diameter_mm']
-    if not n or not d_h:
-        raise ValueError('injector orifice count/diameter not available in the '
-                         'motor result (injector_design missing)')
-    n = int(n)
-    inj_type = str(spec['type'] or 'injector')
 
-    fig = go.Figure()
-    R = D_ch / 2
-    theta = np.linspace(0, 2 * np.pi, 100)
-    fig.add_trace(go.Scatter(x=R * np.cos(theta), y=R * np.sin(theta),
-                             mode='lines', line=dict(color='#1a2733', width=2),
-                             name=f'Plate Ø{D_ch:.1f} mm'))
-    # Orifisler eş merkezli halkalara dağıtılır (0.38R ve 0.7R).
-    #
-    # ÖH D24 / P9B2-21 — ÇİZİLEN DELİK SAYISI BAŞLIKTAKİ SAYIYA EŞİTTİR.
-    # ÖLÇÜLDÜ (taban 88a29d3, ``once.json`` M5): ``n = 1`` için başlık
-    # "INJECTOR FACE - 1 x d1.20 mm" yazarken yüzde **2** daire çiziliyordu
-    # (n = 2, 3, 7, 20 doğruydu; kusur yalnız tek orifiste).
-    # Kök: halka payı ``max(1, round(n * frac))`` idi; ikinci halkanın payı
-    # ``round(1 x 0,33) = 0`` çıkınca ``max(1, 0)`` onu 1'e YÜKSELTİYOR,
-    # koşul ``placed + 0 <= n`` de doğru olduğu için düzeltici dal hiç
-    # çalışmıyordu. Tek orifisli bir enjektörün imalat çizimini okuyan kişi
-    # iki delik deliyordu.
-    #
-    # Artık paylar ÖNCE hesaplanır, toplamı n'e eşitlenir ve payı sıfır olan
-    # halka ÇİZİLMEZ. Sayı uydurulmaz: n ne ise o kadar daire iner.
-    halkalar = ((0.7 * R, 0.67), (0.38 * R, 0.33))
-    paylar = [int(round(n * frac)) for _, frac in halkalar]
-    paylar[0] = max(0, min(n, paylar[0]))
-    paylar[-1] = n - sum(paylar[:-1])
-    for (ring_r, _frac), k in zip(halkalar, paylar):
-        if k <= 0:
+def part_title(name):
+    """Plan adı -> (TR, EN). Dilim adındaki sıra korunur."""
+    m = re.match(r'^(.*?)_(\d+)_of_(\d+)$', name)
+    tr, en = PART_NAMES.get(m.group(1) if m else name,
+                            (name.replace('_', ' '),) * 2)
+    return ((f'{tr} {m.group(2)}/{m.group(3)}',
+             f'{en} {m.group(2)}/{m.group(3)}') if m else (tr, en))
+
+
+def _text_width(metin, yukseklik, kalin=False):
+    """Yazının kâğıttaki genişliği [mm] (iki yazıcı da aynı yazı tipi)."""
+    from reportlab.pdfbase import pdfmetrics
+    from hrma.export.pdf_generator import (
+        RAPOR_YAZI_TIPI, RAPOR_YAZI_TIPI_KALIN, rapor_yazi_tiplerini_kaydet)
+    rapor_yazi_tiplerini_kaydet()
+    return pdfmetrics.stringWidth(
+        metin, RAPOR_YAZI_TIPI_KALIN if kalin else RAPOR_YAZI_TIPI,
+        yukseklik / CAP_RATIO)
+
+
+def _mm_label(v):
+    """Ölçü sayısı: 0,01 mm çözünürlük, sondaki sıfırlar atılır."""
+    return olcu_metni(f'{v:.2f}'.rstrip('0').rstrip('.'))
+
+
+class DrawingSheet:
+    """Tek yaprak: kâğıt mm'sinde çizim ögeleri + ölçüler.
+
+    ``den``: ölçek paydası (motor mm / kâğıt mm). ``origin``: motor
+    çerçevesinin (0, 0) noktasının kâğıttaki yeri; DXF aynı noktayı
+    çizimin sıfırına koyar."""
+
+    def __init__(self, title, den, origin):
+        self.title = title                  # (TR, EN)
+        self.den = float(den)
+        self.origin = origin
+        self.items = []
+        self.texts = []                     # yerleşim denetimi için kutular
+        self.problems = []
+
+    # -- koordinat -----------------------------------------------------
+    def P(self, x, y):
+        return (self.origin[0] + x / self.den, self.origin[1] + y / self.den)
+
+    # -- ögeler --------------------------------------------------------
+    def poly(self, pts, layer='outline', closed=False):
+        self.items.append(('poly', layer, [self.P(*p) for p in pts], closed))
+
+    def paper_line(self, p, q, layer='note'):
+        self.items.append(('poly', layer, [p, q], False))
+
+    def circle(self, c, r, layer='outline'):
+        self.items.append(('circle', layer, self.P(*c), r / self.den))
+
+    def hatch(self, region, spec):
+        """Bölgenin (shapely, motor mm) tarama çizgileri."""
+        self.items.append(('lines', 'hatch', [
+            (self.P(*a), self.P(*b)) for a, b in _hatch_lines(
+                region, spec, self.den)]))
+
+    def text(self, x, y, metin, h=TEXT_H, anchor='l', bold=False,
+             layer='note', check=True):
+        """Kâğıt koordinatında yazı; ``anchor``: l, c, r (taban çizgisi)."""
+        w = _text_width(metin, h, bold)
+        x0 = x - {'l': 0.0, 'c': w / 2.0, 'r': w}[anchor]
+        self.items.append(('text', layer, (x0, y), metin, h, bold))
+        if check:
+            self.texts.append((x0, y - 0.25 * h, x0 + w, y + h, metin))
+
+    # -- ölçüler -------------------------------------------------------
+    def dim(self, p1, p2, base, vertical, label, text_at):
+        """Doğrusal ölçü. ``p1``, ``p2``: motor mm; ``base``: ölçü çizgisinin
+        kâğıttaki yeri (yatayda y, düşeyde x); ``text_at``: yazının kâğıttaki
+        orta noktası (taban çizgisi)."""
+        a, b = self.P(*p1), self.P(*p2)
+        self.items.append(('dim', 'dim', p1, p2, a, b, base, vertical, label,
+                           text_at))
+        w = _text_width(label, TEXT_H)
+        x, y = text_at
+        self.texts.append((x - w / 2.0, y - 0.25 * TEXT_H, x + w / 2.0,
+                           y + TEXT_H, label))
+
+    def leader(self, target, elbow, metin, side):
+        """Gösterme çizgisi: ok ``target``ta (motor mm), yazı ``elbow``da."""
+        t = self.P(*target)
+        w = _text_width(metin, TEXT_H)
+        self.items.append(('leader', 'dim', t, elbow,
+                           (elbow[0] + (w + 1.0) * side, elbow[1])))
+        self.text(elbow[0] + 0.5 * side, elbow[1] + 1.0, metin,
+                  anchor='l' if side > 0 else 'r', layer='dim')
+
+    # -- denetim -------------------------------------------------------
+    def overlaps(self):
+        """Birbirine değen ya da çerçeveyi aşan yazılar (boş = temiz)."""
+        out = list(self.problems)
+        t = self.texts
+        for i, a in enumerate(t):
+            if (a[0] < FRAME[0] or a[1] < FRAME[1] or a[2] > FRAME[2]
+                    or a[3] > FRAME[3]):
+                out.append(('outside_frame', a[4], None))
+            for b in t[i + 1:]:
+                if (min(a[2], b[2]) - max(a[0], b[0]) > -TEXT_CLEARANCE
+                        and min(a[3], b[3]) - max(a[1], b[1])
+                        > -TEXT_CLEARANCE):
+                    out.append(('texts_overlap', a[4], b[4]))
+        return out
+
+
+def _hatch_lines(region, spec, den):
+    """Taranan bölgenin çizgileri (motor mm); aralık kâğıt mm'sidir."""
+    from shapely.geometry import LineString
+    aci, aralik, capraz = spec
+    out = []
+    x0, y0, x1, y1 = region.bounds
+    cx, cy = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+    R = 0.5 * float(np.hypot(x1 - x0, y1 - y0))
+    for a in ([aci, aci + 90.0] if capraz else [aci]):
+        c, s = np.cos(np.radians(a)), np.sin(np.radians(a))
+        d = aralik * den
+        # Aynı parçanın bütün bölgeleri aynı fazda taranır.
+        ref = -cx * s + cy * c
+        k0 = int(np.ceil((ref - R) / d))
+        for k in range(k0, int(np.floor((ref + R) / d)) + 1):
+            t = k * d - ref
+            ox, oy = cx - t * s, cy + t * c
+            kes = region.intersection(LineString(
+                [(ox - R * c, oy - R * s), (ox + R * c, oy + R * s)]))
+            for g in getattr(kes, 'geoms', [kes]):
+                if g.geom_type == 'LineString' and g.length > 0:
+                    out.append((g.coords[0], g.coords[-1]))
+    return out
+
+
+# -- plan -> kesit bölgeleri -------------------------------------------------
+class SectionPart:
+    """Kesit düzlemindeki parça: üst ve alt yarı bölgeleri (shapely)."""
+
+    def __init__(self, record, number, spec):
+        from shapely.geometry import Polygon
+        self.record, self.number, self.spec = record, number, spec
+        #: Kesilen deliklerin ``(x0, x1, halka yarıçapı, çap, işaret)``ı.
+        self.bores = []
+        geo = record['geometry']
+        ust = Polygon([(x, r) for x, r in geo['profile_rz_mm']]).buffer(0)
+        self.envelope = ust
+        self.channel = None
+        alt = ust
+        if geo['kind'] == 'channel_array':
+            k = geo['channels']
+            taban = [tuple(p) for s in k['floor_segments']
+                     for p in s['points']]
+            tavan = ust.bounds[3] + 1.0
+            self.channel = Polygon(taban + [
+                (taban[-1][0], tavan), (taban[0][0], tavan)]).buffer(
+                    0).intersection(ust)
+            ust = ust.difference(self.channel)
+            # Alt yarıda (180°) kesit düzlemi kanala mı kaburgaya mı denk
+            # geliyor: en yakın kanalın düzlemden yanal uzaklığı.
+            adim = 360.0 / k['count']
+            sapma = abs((180.0 - k['phase_deg'] + adim / 2.0) % adim
+                        - adim / 2.0)
+            r_min = min(p[1] for p in taban)
+            if r_min * np.sin(np.radians(sapma)) < k['width_mm'] / 2.0:
+                alt = ust
+        elif geo['kind'] == 'extrude_section':
+            alt = ust = self._ports(geo, ust)
+        for h in geo.get('holes') or ():
+            if h.get('incline_deg'):
+                continue        # eğik delik kesitte elips olur; yüzde gösterilir
+            for yari, acilar in (('ust', 0.0), ('alt', 180.0)):
+                ofset = min(abs((acilar - h.get('phase_deg', 0.0)
+                                 - 360.0 * i / h['n'] + 180.0) % 360.0
+                                - 180.0) for i in range(h['n']))
+                if ofset > 1e-6:
+                    continue
+                from shapely.geometry import box
+                b = self.envelope.bounds
+                self.bores.append((b[0], b[2], h['ring_r_mm'], h['d_mm'],
+                                   1.0 if yari == 'ust' else -1.0))
+                delik = box(b[0] - 1.0, h['ring_r_mm'] - h['d_mm'] / 2.0,
+                            b[2] + 1.0, h['ring_r_mm'] + h['d_mm'] / 2.0)
+                if yari == 'ust':
+                    ust = ust.difference(delik)
+                else:
+                    alt = alt.difference(delik)
+        self.upper, self.lower = ust, alt
+
+    @staticmethod
+    def _ports(geo, zarf):
+        """Dairesel olmayan port: +Y ışını boyunca dolu yarıçap aralığı."""
+        from shapely.geometry import LineString, Point, Polygon, box
+        from shapely.ops import unary_union
+        out = zarf
+        for port in geo['ports']:
+            sekil = unary_union([
+                Point(*q['center_mm']).buffer(q['r_mm'], 256)
+                if q['type'] == 'circle' else Polygon(q['points_mm'])
+                for q in port['primitives']])
+            isin = sekil.intersection(LineString(
+                [(0.0, 0.0), (geo['outer_radius_mm'], 0.0)]))
+            for g in getattr(isin, 'geoms', [isin]):
+                if g.is_empty or g.geom_type != 'LineString':
+                    continue
+                r0, _y, r1, _y = g.bounds
+                out = out.difference(box(port['x0_mm'], r0, port['x1_mm'],
+                                         r1))
+        return out
+
+
+def _section_parts(plan):
+    parcalar, metal = [], 0
+    for i, p in enumerate(plan['parts'], 1):
+        spec = HATCH_OF_ROLE.get(p['role'])
+        if spec is None:
+            spec = METAL_HATCH[metal % len(METAL_HATCH)]
+            metal += 1
+        parcalar.append(SectionPart(p, i, spec))
+    return parcalar
+
+
+def _draw_bores(sheet, part, dx=0.0):
+    """Kesilen deliğin arkada görünen ağız kenarları ve ekseni."""
+    for x0, x1, r, d, s in part.bores:
+        for x in (x0, x1):
+            sheet.poly([(x + dx, s * (r - d / 2.0)),
+                        (x + dx, s * (r + d / 2.0))], 'edge')
+        pay = 2.5 * sheet.den
+        sheet.poly([(x0 + dx - pay, s * r), (x1 + dx + pay, s * r)],
+                   'center')
+
+
+def _polygons(g):
+    if g.is_empty:
+        return []
+    return [q for q in getattr(g, 'geoms', [g]) if q.geom_type == 'Polygon'
+            and q.area > 1e-9]
+
+
+def _draw_section(sheet, parts, window=None):
+    """Tam kesit: tarama, parça çevreleri, arkadaki kenarlar, eksen.
+
+    ``window``: ``(x0, x1)`` verilirse o aralık çizilir ve kesik uçlar
+    kırık çizgiyle kapanır."""
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+    kirp = None
+    if window:
+        R = max(p.envelope.bounds[3] for p in parts) + 1.0
+        kirp = box(window[0], -R, window[1], R)
+    gorunen = []
+    for p in parts:
+        for bolge, s in ((p.upper, 1.0), (p.lower, -1.0)):
+            if kirp is not None:
+                bolge = bolge.intersection(kirp)
+            for q in _polygons(bolge):
+                ayna = [(x, s * r) for x, r in q.exterior.coords]
+                from shapely.geometry import Polygon
+                yuz = Polygon(ayna, [[(x, s * r) for x, r in h.coords]
+                                     for h in q.interiors])
+                sheet.hatch(yuz, p.spec)
+                sheet.poly(ayna[:-1], 'outline', closed=True)
+                for h in q.interiors:
+                    sheet.poly([(x, s * r) for x, r in h.coords][:-1],
+                               'outline', closed=True)
+        if kirp is None or p.envelope.within(kirp):
+            _draw_bores(sheet, p)
+        gorunen.append(p.envelope if kirp is None
+                       else p.envelope.intersection(kirp))
+    # Kesit düzleminin arkasında görünen çember kenarları: iç konturun
+    # basamakları eksenin iki yanını birleştirir.
+    birlik = unary_union([g for g in gorunen if not g.is_empty])
+    for x, r in _inner_steps(birlik):
+        if r > 0.0 and not (window and any(
+                abs(x - xk) < 1e-6 and p.envelope.bounds[0] < xk - 1e-6
+                and p.envelope.bounds[2] > xk + 1e-6
+                for xk in window for p in parts)):
+            sheet.poly([(x, r), (x, -r)], 'edge')
+    x0, _r0, x1, r1 = birlik.bounds
+    pay = 5.0 * sheet.den
+    sheet.poly([(x0 - pay, 0.0), (x1 + pay, 0.0)], 'center')
+    if window:
+        for xk in window:
+            if any(p.envelope.bounds[0] < xk - 1e-6
+                   and p.envelope.bounds[2] > xk + 1e-6 for p in parts):
+                r_kesik = max(q.bounds[3] for p in parts for q in _polygons(
+                    p.envelope.intersection(box(xk - 1e-3, 0.0, xk + 1e-3,
+                                                1e5))))
+                _break_line(sheet, xk, r_kesik)
+    return birlik.bounds
+
+
+def _break_line(sheet, x, r):
+    """Kısmi görünüşün kesik ucu (ISO 128-3 zikzak)."""
+    h = 3.0 * sheet.den
+    z = 1.2 * sheet.den
+    sheet.poly([(x, r + h), (x, h), (x - z, h / 3.0), (x + z, -h / 3.0),
+                (x, -h), (x, -r - h)], 'edge')
+
+
+def _inner_steps(birlik):
+    """Gaz yolundaki basamaklar: ``[(x, küçük yarıçap)]``."""
+    basamak = set()
+    for q in _polygons(birlik):
+        nok = list(q.exterior.coords)
+        for (xa, ra), (xb, rb) in zip(nok, nok[1:]):
+            if abs(xa - xb) <= 1e-6 and abs(ra - rb) > 1e-3:
+                r = min(ra, rb)
+                # Yalnız eksene bakan basamak: altında malzeme yoktur.
+                from shapely.geometry import LineString
+                if r > 1e-6 and not birlik.buffer(-1e-6).intersects(
+                        LineString([(xa, 0.0), (xa, r - 1e-3)])):
+                    basamak.add((round(xa, 6), round(r, 6)))
+    return sorted(basamak)
+
+
+def _fit_scale(genislik, yukseklik, w, h):
+    """Görünüşü ``w x h`` mm kâğıda sığdıran en büyük standart ölçek."""
+    gerek = max(genislik / w, yukseklik / h)
+    return next((s for s in SCALES if s >= gerek), gerek)
+
+
+def _scale_text(den):
+    return (f'1:{_mm_label(den)}' if den >= 1.0
+            else f'{_mm_label(1.0 / den)}:1')
+
+
+# -- ölçü yerleşimi ----------------------------------------------------------
+def _stack_dims(sheet, dims, base, vertical, sign):
+    """Ölçüleri üst üste sıralara dizer; aynı sırada yazılar değmez.
+
+    ``dims``: ``[(p1, p2, etiket)]`` (motor mm); ``base``: ilk sıranın kâğıt
+    koordinatı; ``sign``: sıraların ilerlediği yön."""
+    siralar = []
+    e = 1 if vertical else 0
+    for p1, p2, etiket in sorted(dims, key=lambda d: abs(d[0][e] - d[1][e])):
+        a, b = sorted((sheet.P(*p1)[e], sheet.P(*p2)[e]))
+        w = _text_width(etiket, TEXT_H)
+        if vertical:
+            # Yazı yatay durur ve ölçü çizgisinin yanındadır: sıra genişliği
+            # yazı kadardır, bu yüzden her düşey ölçü kendi sırasını alır.
+            siralar.append([(a, b, w)])
+            yer = base + sign * sum(
+                max(q[2] for q in s) + 6.0 for s in siralar[:-1])
+            sheet.dim(p1, p2, yer, True, etiket,
+                      (yer + sign * (w / 2.0 + 1.5), (a + b) / 2.0
+                       - TEXT_H / 2.0))
             continue
-        for i in range(k):
-            a = 2 * np.pi * i / k
-            cx, cy = ring_r * np.cos(a), ring_r * np.sin(a)
-            fig.add_shape(type='circle',
-                          x0=cx - d_h / 2, x1=cx + d_h / 2,
-                          y0=cy - d_h / 2, y1=cy + d_h / 2,
-                          line=dict(color='#c0392b', width=1.5))
-    if sum(paylar) != n:                    # sözleşme: çizim = başlık
-        raise ValueError(
-            'injector_face_orifice_count_mismatch: the face pattern would '
-            'draw %d holes while the title states %d; no drawing is issued '
-            'with a hole count the analysis did not produce.'
-            % (sum(paylar), n))
-    fig.update_layout(
-        title=(f'INJECTOR FACE - {n} x d{d_h:.2f} mm ({inj_type}); '
-               f'ring layout shown schematically'),
-        paper_bgcolor='white', plot_bgcolor='white',
-        font=dict(color='#1a2733'),
-        xaxis=dict(title='mm', scaleanchor='y', scaleratio=1,
-                   range=[-R * 1.15, R * 1.15]),
-        yaxis=dict(title='mm', range=[-R * 1.15, R * 1.15]),
-        showlegend=False, width=size, height=size,
-    )
-    return _render_or_raise(fig, width=size, height=size)
+        if b - a < w + 2 * ARROW + 1.0:     # sığmıyor: yazı sağ dışarıda
+            orta = b + ARROW + 2.0 + w / 2.0
+            aralik = (a - ARROW - 2.0, orta + w / 2.0 + 1.0)
+        else:
+            orta = (a + b) / 2.0
+            aralik = (a - 1.0, b + 1.0)
+        for i, s in enumerate(siralar):
+            if all(aralik[0] > q[1] or aralik[1] < q[0] for q in s):
+                break
+        else:
+            siralar.append([])
+            i = len(siralar) - 1
+        siralar[i].append(aralik)
+        y = base + sign * DIM_STEP * i
+        sheet.dim(p1, p2, y, False, etiket, (orta, y + DIM_TEXT_GAP))
+    return len(siralar)
 
 
-def _pintle_face_figure(motor_results, size=700):
-    """V301 bilinen C2 — pintle enjektörün yüz görünüşü (plotly figürü).
+def _dim_label(plan_part, ad, onek=''):
+    """``Ø103,23 [H]``: değer ve kaynak kısaltması plan kaydından."""
+    from hrma.export.bom_export import source_tag
+    d = (plan_part.get('dims') or {}).get(ad)
+    if not isinstance(d, dict) or d.get('value') is None:
+        return None
+    return f"{onek}{_mm_label(d['value'])} [{source_tag(d.get('source'))}]"
 
-    Sayılar STEP/STL ile AYNI çözümleyiciden (``pintle_cad_geometry``):
-    kamara deliği, yüz plakası yayımlanmışsa anülüs deliği, direk ve uç
-    deliklerinin açısal yerleri (delikler direğin YAN yüzündedir; yüzden
-    bakışta direk çevresinde radyal çentik olarak gösterilir). Kanonik
-    geometri yoksa ``PintleCADError`` yükselir; sayfa adlı gerekçeyi basar,
-    eşdeğer orifisli düz plaka ÇİZİLMEZ.
-    """
-    import plotly.graph_objects as go
 
-    from hrma.export.cad_visualization import pintle_cad_geometry
+def _part_by_role(plan, *roller):
+    return next((p for p in plan['parts'] if p['role'] in roller), None)
 
-    md = motor_results or {}
-    geo = pintle_cad_geometry(md)
-    R = _num(md.get('chamber_diameter'), None) * 1000.0 / 2.0
-    theta = np.linspace(0, 2 * np.pi, 181)
-    fig = go.Figure()
 
-    def daire(r, renk, kalinlik, kesik=False):
-        fig.add_trace(go.Scatter(
-            x=r * np.cos(theta), y=r * np.sin(theta), mode='lines',
-            line=dict(color=renk, width=kalinlik,
-                      dash='dash' if kesik else 'solid')))
+# -- yapraklar ---------------------------------------------------------------
+#: Balon okunun parça boyundaki yeri (oran), parça numarasına göre.
+BALLOON_AT = (0.5, 0.28, 0.72, 0.4, 0.6)
 
-    daire(R, '#1a2733', 2)
-    if geo['plate_t'] is not None:
-        daire(geo['bore'] / 2.0, '#1a2733', 1.5)
+
+def _balloons(sheet, parts, y, x_lo, x_hi):
+    """Parça numaraları: üstte eşit aralıklı balonlar, oklar kesişmez."""
+    hedef = []
+    for p in parts:
+        q = max(_polygons(p.upper), key=lambda g: g.area, default=None)
+        if q is None:
+            continue
+        # İç içe uzun parçaların okları üst üste binmesin: her parça kendi
+        # boyunun başka bir yerinden gösterilir.
+        lo, _r, hi, _r1 = q.bounds
+        n = q.intersection(_strip(lo + (hi - lo) * BALLOON_AT[
+            p.number % len(BALLOON_AT)]))
+        n = (max(_polygons(n), key=lambda g: g.area, default=q)
+             .representative_point())
+        hedef.append([n.x, n.y, p])
+    hedef.sort(key=lambda h: (h[0], h[1]))
+    n = len(hedef)
+    if not n:
+        return
+    aralik = 11.0
+    ist = [sheet.P(h[0], h[1])[0] for h in hedef]
+    yer = list(ist)
+    for i in range(1, n):
+        yer[i] = max(yer[i], yer[i - 1] + aralik)
+    kay = max(0.0, yer[-1] - x_hi)
+    yer = [v - kay for v in yer]
+    for i in range(n - 2, -1, -1):
+        yer[i] = min(yer[i], yer[i + 1] - aralik)
+    if yer[0] < x_lo:
+        yer = [x_lo + aralik * i for i in range(n)]
+    for (x, r, p), bx in zip(hedef, yer):
+        t = sheet.P(x, r)
+        sheet.items.append(('balloon', 'note', (bx, y), 4.2, t))
+        sheet.text(bx, y - TEXT_H / 2.0, str(p.number), anchor='c',
+                   bold=True)
+
+
+def _parts_table(sheet, plan, liste, x, y_ust, satir=5.2):
+    """Parça listesi: numara, ad (TR / EN), malzeme, kütle."""
+    sutun = (0.0, 10.0, 78.0, 128.0, 150.0)
+    baslik = ('No', _iki('Parça', 'Part'), _iki('Malzeme', 'Material'),
+              _iki('Kütle', 'Mass') + ' [kg]')
+    y = y_ust
+    sheet.paper_line((x, y), (x + sutun[-1] + 14.0, y), 'frame')
+    for i, b in enumerate(baslik):
+        sheet.text(x + sutun[i] + 1.0, y - satir + 1.5, b, TEXT_SMALL,
+                   bold=True)
+    y -= satir
+    sheet.paper_line((x, y), (x + sutun[-1] + 14.0, y), 'frame')
+    for r in liste['rows'][:9]:
+        hucre = (str(r['item']), part_name_tr(r['name'])
+                 if etkin_dil() == 'tr' else ' / '.join(part_title(r['name'])),
+                 cevir(r['material']) or '-',
+                 '-' if r['mass_kg'] is None
+                 else olcu_metni(f"{r['mass_kg']:.3f}"))
+        for i, m in enumerate(hucre):
+            sinir = sutun[i + 1] - sutun[i] - 1.5 if i < 3 else 20.0
+            while _text_width(m, TEXT_SMALL) > sinir and len(m) > 3:
+                m = m[:-2].rstrip() + '…' if not m.endswith('…') \
+                    else m[:-2].rstrip() + '…'
+            sheet.text(x + sutun[i] + 1.0, y - satir + 1.5, m, TEXT_SMALL)
+        y -= satir
+        sheet.paper_line((x, y), (x + sutun[-1] + 14.0, y), 'note')
+    if len(liste['rows']) > 9:
+        sheet.text(x + 1.0, y - satir + 1.5,
+                   _iki(f"+{len(liste['rows']) - 9} parça, tam liste CSV'de",
+                        'more in the CSV list'), TEXT_SMALL)
+
+
+def _general_sheet(plan, parts, liste):
+    """Yaprak 1: bütün motorun tam kesiti."""
+    x0 = min(p.envelope.bounds[0] for p in parts)
+    x1 = max(p.envelope.bounds[2] for p in parts)
+    R = max(p.envelope.bounds[3] for p in parts)
+    den = _fit_scale(x1 - x0, 2 * R, 240.0, 100.0)
+    cx = 215.0 - (x0 + x1) / 2.0 / den
+    if _part_by_role(plan, 'propellant') is None:
+        # İç çap gaz yolunda ölçülür: solda tek, sağda iki ölçü sırası.
+        cx -= 14.0
+    s = DrawingSheet(('TAM KESİT', 'FULL SECTION'), den, (cx, 205.0))
+    _draw_section(s, parts)
+    y_ust, y_alt = 205.0 + R / den, 205.0 - R / den
+    _balloons(s, parts, min(y_ust + 16.0, FRAME[3] - 8.0), FRAME[0] + 12.0,
+              FRAME[2] - 12.0)
+    # Boylar altta: kapak, kamara, nozul, toplam.
+    kasa = _part_by_role(plan, 'case', 'jacket') or plan['parts'][0]
+    kapak = _part_by_role(plan, 'closure')
+    alt = []
+    L = kasa['dims'].get('chamber_length_mm', {}).get('value')
+    if L is not None:
+        alt.append(((0.0, -R), (L, -R),
+                    _dim_label(kasa, 'chamber_length_mm')))
+        if x1 - L > 1e-6:
+            alt.append(((L, -R), (x1, -R), f'{_mm_label(x1 - L)} [H]'))
+    if kapak is not None:
+        alt.append(((x0, -R), (0.0, -R), _dim_label(kapak, 'thickness_mm')))
+    alt.append(((x0, -R), (x1, -R), f'{_mm_label(x1 - x0)} [H]'))
+    _stack_dims(s, alt, y_alt - DIM_FIRST, False, -1.0)
+    # Çaplar: solda kasa, sağda nozul çıkışı.
+    D = kasa['dims'].get('bore_diameter_mm', {}).get('value')
+    r_dis = (kapak or kasa)['bbox_mm']['r_mm'][1]
+    sol = [((x0, -r_dis), (x0, r_dis), f'Ø{_mm_label(2 * r_dis)} [H]')]
+    if D is not None and _part_by_role(plan, 'propellant') is None and L:
+        # Boş kamarada iç çap gaz yolunun içinde ölçülür.
+        etiket = _dim_label(kasa, 'bore_diameter_mm', 'Ø')
+        x_ic = s.P(0.3 * L, 0.0)[0]
+        s.dim((0.3 * L, -D / 2.0), (0.3 * L, D / 2.0), x_ic, True, etiket,
+              (x_ic + 1.5 + _text_width(etiket, TEXT_H) / 2.0, 205.0 + 3.0))
+    elif D is not None:
+        sol.insert(0, ((0.0, -D / 2.0), (0.0, D / 2.0),
+                       _dim_label(kasa, 'bore_diameter_mm', 'Ø')))
+    _stack_dims(s, sol, s.P(x0, 0)[0] - DIM_FIRST, True, -1.0)
+    luleli = next((p for p in plan['parts']
+                   if 'exit_diameter_mm' in p['dims']), None)
+    if luleli is not None:
+        De = luleli['dims']['exit_diameter_mm']['value']
+        _stack_dims(s, [((x1, -De / 2.0), (x1, De / 2.0), _dim_label(
+            luleli, 'exit_diameter_mm', 'Ø')),
+            ((x1, -R), (x1, R), f'Ø{_mm_label(2 * R)} [H]')][
+                :2 if R > max(r_dis, De / 2.0) + 1e-6 else 1],
+            s.P(x1, 0)[0] + DIM_FIRST, True, 1.0)
+    for harf, x in _channel_stations(plan):
+        r = max(p.envelope.intersection(_strip(x)).bounds[3] for p in parts
+                if not p.envelope.intersection(_strip(x)).is_empty)
+        for i in (1.0, -1.0):
+            y = i * (r + 2.0 * den)
+            s.items.append(('poly', 'frame', [
+                s.P(x, y), s.P(x, y + i * 5.0 * den)], False))
+        s.text(s.P(x, 0)[0] + 1.5, s.P(0, r)[1] + 3.0, harf, TEXT_H,
+               bold=True)
+    _parts_table(s, plan, liste, FRAME[0] + 5.0, 78.0)
+    return s
+
+
+def _strip(x):
+    from shapely.geometry import box
+    return box(x - 1e-3, 0.0, x + 1e-3, 1e5)
+
+
+def _channel_stations(plan):
+    """Kanal kesitlerinin harfi ve yeri: kamara ortası (C), boğaz (D)."""
+    astar = next((p for p in plan['parts']
+                  if p['geometry']['kind'] == 'channel_array'), None)
+    if astar is None:
+        return []
+    k = astar['geometry']['channels']
+    x_oda = 0.5 * (k['x_start_mm'] + min(
+        k['x_end_mm'], astar['dims']['chamber_length_mm']['value']))
+    return [('C', x_oda), ('D', _throat(astar)[0])]
+
+
+def _throat(luleli):
+    """Boğaz istasyonu: gaz yüzünün en küçük yarıçaplı noktası (x, r)."""
+    return min(((x, r) for x, r in luleli['geometry']['profile_rz_mm']
+                if r > 0.0), key=lambda p: p[1])
+
+
+def _nozzle_sheet(plan, parts):
+    """Yaprak 2: nozul kısmi kesiti, boğaz ve çıkış ölçüleri."""
+    luleli = next((p for p in plan['parts']
+                   if 'throat_diameter_mm' in p['dims']), None)
+    if luleli is None:
+        return None
+    kasa = _part_by_role(plan, 'case', 'jacket')
+    L = (kasa or luleli)['dims'].get('chamber_length_mm', {}).get('value')
+    x1 = max(p.envelope.bounds[2] for p in parts)
+    xt, rt = _throat(luleli)
+    if L is None:
+        L = luleli['bbox_mm']['x_mm'][0]
+    x0 = L - 0.12 * (x1 - L)
+    R = max(p.envelope.bounds[3] for p in parts)
+    den = _fit_scale(x1 - x0, 2 * R, 230.0, 160.0)
+    s = DrawingSheet(('AYRINTI A: NOZUL', 'DETAIL A: NOZZLE'), den,
+                     (205.0 - (x0 + x1) / 2.0 / den, 175.0))
+    _draw_section(s, parts, window=(x0, x1))
+    y_alt = s.P(0.0, -R)[1]
+    alt = [((L, -R), (x1, -R), f'{_mm_label(x1 - L)} [H]')]
+    if xt - L > 1e-6:
+        alt = [((L, -R), (xt, -rt), f'{_mm_label(xt - L)} [H]'),
+               ((xt, -rt), (x1, -R), f'{_mm_label(x1 - xt)} [H]')] + alt
+    _stack_dims(s, alt, y_alt - DIM_FIRST, False, -1.0)
+    # Boğaz: ölçü çizgisi gaz yolunda, yazı eksenin üstünde.
+    etiket = _dim_label(luleli, 'throat_diameter_mm', 'Ø')
+    ust = s.P(0.0, R)[1]
+    s.leader((xt, rt), (s.P(xt, 0)[0] + 14.0, ust + 6.0),
+             f"{_iki('boğaz', 'throat')} {etiket}", 1)
+    De = luleli['dims'].get('exit_diameter_mm', {}).get('value')
+    if De:
+        _stack_dims(s, [((x1, -De / 2.0), (x1, De / 2.0), _dim_label(
+            luleli, 'exit_diameter_mm', 'Ø'))], s.P(x1, 0)[0] + DIM_FIRST,
+            True, 1.0)
+    D = (kasa or luleli)['dims'].get('bore_diameter_mm', {}).get('value')
+    if D:
+        _stack_dims(s, [((L, -D / 2.0), (L, D / 2.0), _dim_label(
+            kasa, 'bore_diameter_mm', 'Ø'))], s.P(x0, 0)[0] - DIM_FIRST,
+            True, -1.0)
+        # Kamara cidarı aynı ölçü çizgisinin üstünde: iç yüzden dış yüze.
+        r_dis = max((p.envelope.intersection(_strip(L - 1e-2)).bounds[3]
+                     for p in parts if not p.envelope.intersection(
+                         _strip(L - 1e-2)).is_empty), default=D / 2.0)
+        if r_dis > D / 2.0 + 1e-6:
+            bx = s.P(x0, 0)[0] - DIM_FIRST
+            cidar = _dim_label(kasa, 'wall_thickness_mm')
+            if any(p['role'] == 'jacket' for p in plan['parts']):
+                cidar = f'{_mm_label(r_dis - D / 2.0)} [H]'
+            s.dim((L, D / 2.0), (L, r_dis), bx, True,
+                  f'{cidar or _mm_label(r_dis - D / 2.0) + " [H]"}',
+                  (bx, s.P(0, r_dis)[1] + ARROW + 4.0))
+    # Et kalınlığı: çıkışta, dış yüze ok.
+    et = _dim_label(luleli, 'wall_thickness_mm')
+    if et and luleli['role'] == 'nozzle_housing':
+        dis = max(r for x, r in luleli['geometry']['profile_rz_mm']
+                  if abs(x - x1) < 1e-6)
+        s.leader((x1, -dis), (s.P(x1, 0)[0] + 8.0, s.P(0, -dis)[1] - 6.0),
+                 f"{_iki('et', 'wall')} {et}", 1)
+    _contour_table(s, luleli, L)
+    return s
+
+
+#: Koordinat tablosundaki istasyon sayısı.
+CONTOUR_TABLE_STATIONS = 12
+
+
+def _gas_face_points(luleli, x_bas):
+    """``{x: r}``: planın ``HOT_GAS`` etiketli kenarlarının noktaları.
+
+    Dış yüz ve kanal tabanı burada olamaz: normal yönde ötelendikleri için
+    istasyonları gaz yüzünden farklıdır."""
+    geo = luleli['geometry']
+    return {round(x, 6): r for g, e in zip(geo.get('segments') or (),
+                                           geo.get('edge_tags') or ())
+            if 'HOT_GAS' in e for x, r in g['points'] if x >= x_bas - 1e-6}
+
+
+def _contour_table(sheet, luleli, x_bas):
+    """Gaz yüzünün koordinatları: planın eğri noktalarından seçilen
+    istasyonlar (ara değer üretilmez)."""
+    nok = _gas_face_points(luleli, x_bas)
+    if len(nok) < CONTOUR_TABLE_STATIONS:
+        return
+    xs = sorted(nok)
+    xt, _rt = _throat(luleli)
+    # Eşit aralıklı hedefe en yakın plan noktası; düz (konik) bölümde ara
+    # nokta yoktur, iki ucu yeter.
+    sec = {min(xs, key=lambda x: abs(x - (xs[0] + (xs[-1] - xs[0]) * i
+                                          / (CONTOUR_TABLE_STATIONS - 1))))
+           for i in range(CONTOUR_TABLE_STATIONS)}
+    sec.add(min(xs, key=lambda x: abs(x - xt)))
+    x0, y = FRAME[0] + 5.0, FRAME[1] + 40.0
+    en = 15.2
+    sheet.text(x0 + 1.0, y + 2.0,
+               _iki('Gaz yüzü koordinatları', 'gas face coordinates')
+               + ' [mm], x = 0 ' + _iki('enjektör yüzü', 'injector face'),
+               TEXT_SMALL, bold=True)
+    sutun = sorted(sec)
+    for i, (ad, deger) in enumerate((('x', lambda v: v),
+                                     ('r', lambda v: nok[v]))):
+        sheet.paper_line((x0, y), (x0 + 7.0 + en * len(sutun), y), 'frame')
+        sheet.text(x0 + 1.5, y - 5.0, ad, TEXT_SMALL, bold=True)
+        for j, v in enumerate(sutun):
+            sheet.text(x0 + 7.0 + en * (j + 0.5), y - 5.0,
+                       olcu_metni(f'{deger(v):.2f}'), TEXT_SMALL, 'c')
+        y -= 7.0
+    sheet.paper_line((x0, y), (x0 + 7.0 + en * len(sutun), y), 'frame')
+
+
+def _injector_sheet(plan, motor_results):
+    """Yaprak 3: enjektör yüzü (kamaradan bakış) ve plaka kesiti."""
+    plaka = _part_by_role(plan, 'injector_plate')
+    if plaka is None:
+        return None
+    profil = plaka['geometry']['profile_rz_mm']
+    xs = [p[0] for p in profil]
+    rs = [p[1] for p in profil]
+    xa, xb, R, r_ic = min(xs), max(xs), max(rs), min(rs)
+    den = _fit_scale(2 * R, 2 * R, 150.0, 150.0)
+    s = DrawingSheet(('AYRINTI B: ENJEKTÖR YÜZÜ', 'DETAIL B: INJECTOR FACE'),
+                     den, (140.0, 180.0))
+    s.circle((0.0, 0.0), R)
+    if r_ic > 0.0:
+        s.circle((0.0, 0.0), r_ic)
+    pay = 6.0 * den
+    s.poly([(-R - pay, 0.0), (R + pay, 0.0)], 'center')
+    # Altta kısa: çap ölçüsünün yazısına değmez.
+    s.poly([(0.0, -R - 0.3 * pay), (0.0, R + pay)], 'center')
+    delikler = plaka['geometry'].get('holes') or []
+    from hrma.export.bom_export import source_tag
+    for i, h in enumerate(delikler):
+        s.circle((0.0, 0.0), h['ring_r_mm'], 'center')
+        for k in range(h['n']):
+            a = np.radians(h.get('phase_deg', 0.0) + 360.0 * k / h['n'])
+            s.circle((h['ring_r_mm'] * np.cos(a), h['ring_r_mm'] * np.sin(a)),
+                     h['d_mm'] / 2.0)
+        # Gösterme çizgisi sağ üstteki deliğe; yazılar sağda alt alta.
+        k = min(range(h['n']), key=lambda q: abs(
+            (h.get('phase_deg', 0.0) + 360.0 * q / h['n'] - 40.0 + 180.0)
+            % 360.0 - 180.0))
+        a = np.radians(h.get('phase_deg', 0.0) + 360.0 * k / h['n'])
+        devre = {'oxidizer': _iki('oksitleyici', 'oxidizer'),
+                 'fuel': _iki('yakıt', 'fuel')}.get(h['circuit'],
+                                                    h['circuit'])
+        egim = (f", {_mm_label(abs(h['incline_deg']))}° "
+                + _iki('eğik', 'inclined')
+                if h.get('incline_deg') else '')
+        y = 262.0 - 14.0 * i
+        s.leader((h['ring_r_mm'] * np.cos(a), h['ring_r_mm'] * np.sin(a)),
+                 (232.0, y), f"{h['n']} × Ø{_mm_label(h['d_mm'])} [H] "
+                 f'{devre}{egim}', 1)
+        s.text(233.0, y - 5.0, _iki('daire', 'circle') + ' Ø'
+               f"{_mm_label(2 * h['ring_r_mm'])} "
+               f"[{source_tag(h.get('ring_source'))}]", TEXT_H, layer='dim')
+    _stack_dims(s, [((-R, -R), (R, -R), f'Ø{_mm_label(2 * R)} [H]')],
+                s.P(0, -R)[1] - DIM_FIRST, False, -1.0)
+    # Plaka kesiti: yüzün sağında, aynı ölçekte (eksen yatay).
+    kes = SectionPart(plaka, 1, METAL_HATCH[0])
+    x_kes = (330.0 - s.origin[0]) * den - (xa + xb) / 2.0
+    for bolge, isaret in ((kes.upper, 1.0), (kes.lower, -1.0)):
+        from shapely.geometry import Polygon
+        for q in _polygons(bolge):
+            nok = [(x + x_kes, isaret * r) for x, r in q.exterior.coords]
+            s.hatch(Polygon(nok), kes.spec)
+            s.poly(nok[:-1], closed=True)
+    _draw_bores(s, kes, x_kes)
+    s.poly([(xa + x_kes - pay, 0.0), (xb + x_kes + pay, 0.0)], 'center')
+    et = _dim_label(plaka, 'thickness_mm')
+    if et:
+        _stack_dims(s, [((xa + x_kes, -R), (xb + x_kes, -R), et)],
+                    s.P(0, -R)[1] - DIM_FIRST, False, -1.0)
+    s.text(s.P(x_kes + (xa + xb) / 2.0, 0)[0], s.P(0, R)[1] + 9.0,
+           _iki('plaka kesiti', 'plate section'), TEXT_H, 'c')
+    s.text(140.0, s.P(0, R)[1] + 9.0,
+           _iki('kamaradan bakış', 'seen from the chamber'), TEXT_H, 'c')
+    return s
+
+
+def _pintle_sheet(motor_results):
+    """Yaprak 3 (pintle): direk, anülüs ve uç delikleri kanonik geometriden."""
+    from hrma.export.cad_visualization import (
+        PintleCADError, pintle_cad_geometry, pintle_type_claimed)
+    if not pintle_type_claimed(motor_results):
+        return None
+    try:
+        g = pintle_cad_geometry(motor_results)
+    except PintleCADError:
+        return None
+    if g['not_drawn_reason']:
+        return None
+    R = (g['plate_r'] if g['plate_t'] is not None
+         else motor_results['chamber_diameter'] * 500.0)
+    den = _fit_scale(2 * R, 2 * R, 150.0, 150.0)
+    s = DrawingSheet(('AYRINTI B: PINTLE ENJEKTÖR',
+                      'DETAIL B: PINTLE INJECTOR'), den, (140.0, 180.0))
+    pay = 6.0 * den
+    s.circle((0.0, 0.0), R)
+    s.circle((0.0, 0.0), g['bore'] / 2.0)
+    s.circle((0.0, 0.0), g['d_post'] / 2.0)
+    s.poly([(-R - pay, 0.0), (R + pay, 0.0)], 'center')
+    # Altta kısa: çap ölçüsünün yazısına değmez.
+    s.poly([(0.0, -R - 0.3 * pay), (0.0, R + pay)], 'center')
+    r = g['d_post'] / 2.0
+    for i in range(g['n_holes']):
+        a = 2 * np.pi * i / g['n_holes']
+        s.poly([(r * np.cos(a), r * np.sin(a)),
+                ((r - g['hole_depth']) * np.cos(a),
+                 (r - g['hole_depth']) * np.sin(a))], 'edge')
+    a = np.radians(35.0)
+    satir = [(r, f"{_iki('direk', 'post')} Ø{_mm_label(g['d_post'])} [H]"),
+             (g['bore'] / 2.0, f"{_iki('anülüs', 'annulus')} "
+              f"Ø{_mm_label(g['bore'])} [H]")]
+    for i, (q, metin) in enumerate(satir):
+        s.leader((q * np.cos(a), q * np.sin(a)), (232.0, 262.0 - 14.0 * i),
+                 metin, 1)
+    if g['n_holes']:
+        s.text(233.0, 234.0, f"{g['n_holes']} × Ø{_mm_label(g['d_hole'])} "
+               '[H] ' + _iki('uç deliği', 'tip holes'), TEXT_H, layer='dim')
+    s.text(233.0, 226.0, _iki(
+        'Eşdeğer orifis planı delinmez.',
+        'The equivalent orifice plan is not drilled.'), TEXT_SMALL)
+    _stack_dims(s, [((-R, -R), (R, -R), f'Ø{_mm_label(2 * R)} [H]')],
+                s.P(0, -R)[1] - DIM_FIRST, False, -1.0)
+    return s
+
+
+def _channel_sheet(plan):
+    """Yaprak 4: soğutma kanalının kamara ve boğaz kesitleri (üçer kanal)."""
+    from shapely.geometry import Point, Polygon, box
+    from shapely.ops import unary_union
+    astar = next((p for p in plan['parts']
+                  if p['geometry']['kind'] == 'channel_array'), None)
+    if astar is None:
+        return None
+    ceket = _part_by_role(plan, 'jacket')
+    k = astar['geometry']['channels']
+    n, w = k['count'], k['width_mm']
+
+    def yaricaplar(profil, x):
+        from shapely.geometry import LineString
+        kes = Polygon([(a, b) for a, b in profil]).buffer(0).intersection(
+            LineString([(x, 0.0), (x, 1e4)]))
+        b = kes.bounds
+        return b[1], b[3]
+    (_h1, x_oda), (_h2, xt) = _channel_stations(plan)
+    taban = [tuple(p) for s_ in k['floor_segments'] for p in s_['points']]
+    kesitler = []
+    for x, ad in ((x_oda, ('KESİT C-C: KAMARA', 'SECTION C-C: CHAMBER')),
+                  (xt, ('KESİT D-D: BOĞAZ', 'SECTION D-D: THROAT'))):
+        ri, ro = yaricaplar(astar['geometry']['profile_rz_mm'], x)
+        rf = float(np.interp(x, [p[0] for p in taban], [p[1] for p in taban]))
+        rj = (yaricaplar(ceket['geometry']['profile_rz_mm'], x)[1]
+              if ceket is not None else ro)
+        kesitler.append((x, ad, ri, rf, ro, rj))
+    en = max(2.0 * q[5] * np.sin(np.radians(1.62 * 360.0 / n))
+             for q in kesitler)
+    boy = max(q[5] - q[2] * np.cos(np.radians(1.62 * 360.0 / n))
+              for q in kesitler)
+    den = _fit_scale(en, boy, 210.0, 55.0)
+    s = DrawingSheet(('AYRINTI: SOĞUTMA KANALLARI',
+                      'DETAIL: COOLANT CHANNELS'), den, (0.0, 0.0))
+    for j, (x, ad, ri, rf, ro, rj) in enumerate(kesitler):
+        # Kesit +Y yönünde üç kanal gösterir; kanal ekseni düşeydir.
+        cx, cy = 150.0, 222.0 - 108.0 * j
+        dx, dy = cx * den, cy * den - (ri + rj) / 2.0
+        yarim = np.radians(1.5 * 360.0 / n)
+        dilim = Polygon([(0.0, 0.0)] + [
+            (3 * rj * np.sin(t), 3 * rj * np.cos(t))
+            for t in np.linspace(-yarim, yarim, 9)])
+
+        def halka(a, b):
+            return Point(0.0, 0.0).buffer(b, 512).difference(
+                Point(0.0, 0.0).buffer(a, 512)).intersection(dilim)
+        from shapely import affinity
+        kanal = unary_union([affinity.rotate(
+            box(-w / 2.0, rf, w / 2.0, 2 * ro), -360.0 * i / n,
+            origin=(0.0, 0.0)) for i in (-1, 0, 1)])
+        astar_yz = halka(ri, ro).difference(kanal)
+        for bolge, spec in ((astar_yz, METAL_HATCH[0]),
+                            (halka(ro, rj) if rj > ro else None,
+                             METAL_HATCH[1])):
+            if bolge is None:
+                continue
+            for q in _polygons(bolge):
+                q = affinity.translate(q, dx, dy)
+                s.hatch(q, spec)
+                s.poly(list(q.exterior.coords)[:-1], closed=True)
+        s.poly([(dx, dy + ri - 4 * den), (dx, dy + rj + 4 * den)], 'center')
+        ust = (dy + rj) / den
+        s.text(cx, ust + 26.0, _iki(*ad), TEXT_H, 'c', bold=True)
+        s.text(cx, ust + 20.0, f'x = {_mm_label(x)} mm, {n} '
+               + _iki('kanal', 'channels'), TEXT_H, 'c')
+        # Kanal genişliği üstte, derinlik ve cidarlar sağda.
+        s.dim((dx - w / 2.0, dy + ro), (dx + w / 2.0, dy + ro), ust + 8.0,
+              False, _dim_label(astar, 'channel_width_mm') or '',
+              (cx + w / den / 2.0 + ARROW + 3.0 + _text_width(
+                  _dim_label(astar, 'channel_width_mm') or '', TEXT_H) / 2.0,
+               ust + 8.8))
+        sag = dx + rj * np.sin(yarim)
+        satirlar = [
+            ((0.0, ri), (0.0, rf), f'{_mm_label(rf - ri)} [H]',
+             _iki('sıcak cidar', 'hot wall')),
+            ((0.0, rf), (0.0, ro), _dim_label(astar, 'channel_depth_mm')
+             or f'{_mm_label(ro - rf)} [H]', _iki('kanal', 'channel'))]
+        if rj > ro:
+            satirlar.append(((0.0, ro), (0.0, rj), f'{_mm_label(rj - ro)} [H]',
+                             _iki('ceket', 'jacket')))
+        kaburga = 2.0 * rf * np.sin(np.pi / n) - w
+        alt = (dy + ri * np.cos(yarim)) / den - 9.0
+        for i, (_p, _q, deger, ad_) in enumerate(reversed(satirlar)):
+            orta = (_p[1] + _q[1]) / 2.0
+            hx = dx + (0.0 if 'kanal' in ad_ else (w * 0.9))
+            s.leader((hx, dy + orta * (1.0 if 'kanal' in ad_ else np.cos(
+                np.arcsin(min(1.0, (hx - dx) / orta))))),
+                (sag / den + 8.0, (dy + rj) / den + 2.0 - 11.0 * i),
+                f'{deger} {ad_}', 1)
+        s.text(cx, alt, _iki('kaburga dibi', 'rib root')
+               + f' {_mm_label(kaburga)} [H]', TEXT_H, 'c', layer='dim')
+        s.text(cx, alt - 6.0, _iki('gaz yüzü', 'gas face')
+               + f' Ø{_mm_label(2 * ri)} [H]', TEXT_H, 'c', layer='dim')
+    return s
+
+
+def build_sheets(plan, motor_results, liste):
+    """Bütün çizim yaprakları, sırayla."""
+    parts = _section_parts(plan)
+    yaprak = [_general_sheet(plan, parts, liste), _nozzle_sheet(plan, parts),
+              _pintle_sheet(motor_results)
+              or _injector_sheet(plan, motor_results),
+              _channel_sheet(plan)]
+    return [y for y in yaprak if y is not None]
+
+
+def _title_block(sheet, ad, sira, toplam, tarih, plan):
+    """Antet (sağ alt) + çerçeve + kaynak kısaltmaları."""
+    from hrma.export.bom_export import SOURCE_TAG_TEXT
+    x0, y0, x1, y1 = FRAME
+    kose = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    sheet.items.append(('poly', 'frame', kose, True))
+    bx, by = x1 - 170.0, y0 + 40.0
+    sheet.items.append(('poly', 'frame', [(bx, y0), (bx, by), (x1, by)],
+                        False))
+    for y in (y0 + 10.0, y0 + 25.0):
+        sheet.paper_line((bx, y), (x1, y))
+    for x in (bx + 45.0, bx + 85.0, bx + 125.0):
+        sheet.paper_line((x, y0), (x, y0 + 10.0))
+    t = sheet.text
+    t(bx + 3.0, y0 + 31.0, ad, TEXT_TITLE, bold=True)
+    t(x1 - 3.0, y0 + 34.0, 'HRMA ön tasarım çizimi', TEXT_SMALL, 'r')
+    if etkin_dil() == 'tr':
+        t(bx + 3.0, y0 + 15.5, sheet.title[0], TEXT_H, bold=True)
     else:
-        daire(geo['bore'] / 2.0, '#8a93a0', 1, kesik=True)
-    daire(geo['d_post'] / 2.0, '#c0392b', 1.5)
-    r_p = geo['d_post'] / 2.0
-    for i in range(geo['n_holes']):
-        a = 2 * np.pi * i / geo['n_holes']
-        fig.add_shape(type='line', x0=r_p * np.cos(a), y0=r_p * np.sin(a),
-                      x1=(r_p - geo['hole_depth']) * np.cos(a),
-                      y1=(r_p - geo['hole_depth']) * np.sin(a),
-                      line=dict(color='#c0392b', width=1.5))
-    if geo['n_holes']:
-        delik = (f"{geo['n_holes']} x d{geo['d_hole']:.2f} mm radial tip "
-                 f"holes at L_s {geo['skip']:.2f} mm")
+        t(x1 - 3.0, y0 + 29.0, 'preliminary design drawing', TEXT_SMALL, 'r')
+        t(bx + 3.0, y0 + 18.5, sheet.title[0], TEXT_H, bold=True)
+        t(bx + 3.0, y0 + 12.5, sheet.title[1], TEXT_H)
+    t(x1 - 3.0, y0 + 18.5, 'plan ' + plan['plan_signature'], TEXT_SMALL, 'r')
+    t(x1 - 3.0, y0 + 12.5, _iki('genel tolerans belirtilmedi',
+                                'no general tolerance given'), 2.0, 'r')
+    for x, bas, deger in (
+            (bx, _iki('Ölçek', 'Scale'), _scale_text(sheet.den)),
+            (bx + 45.0, _iki('Tarih', 'Date'), tarih),
+            (bx + 85.0, _iki('Birim', 'Unit'), 'mm'),
+            (bx + 125.0, _iki('Yaprak', 'SHEET'), f'{sira}/{toplam}')):
+        t(x + 2.0, y0 + 6.5, bas, 2.0)
+        t(x + 2.0, y0 + 1.8, deger, TEXT_H, bold=True)
+    kisa = {'H': _iki('hesap', 'calculated'), 'K': _iki('kullanıcı', 'user'),
+            'S': _iki('standart', 'standard'),
+            'Y': _iki('yerleşim', 'placement'), 'T': _iki('tipik', 'typical')}
+    assert set(kisa) == set(SOURCE_TAG_TEXT)
+    t(x0 + 5.0, y0 + 2.5, '   '.join(f'[{k}] {v}' for k, v in kisa.items()),
+      2.0)
+
+
+def _arrow(p, yon):
+    """Dolu ok başı (15°, ISO 129-1): uç ``p``de, ``yon`` ucun yönü."""
+    x, y = p
+    ux, uy = yon
+    e = ARROW * np.tan(np.radians(8.0))
+    return [(x, y), (x - ARROW * ux + e * uy, y - ARROW * uy - e * ux),
+            (x - ARROW * ux - e * uy, y - ARROW * uy + e * ux)]
+
+
+def _dim_lines(item):
+    """Ölçünün kâğıttaki çizgileri ve ok başları: ``(çizgiler, oklar)``."""
+    (_t, _l, _p1, _p2, a, b, base, dusey, etiket, yer) = item
+    e = 1 if dusey else 0
+    a, b = (a, b) if a[e] <= b[e] else (b, a)
+    if dusey:
+        pa, pb = (base, a[1]), (base, b[1])
+        uz = [((a[0] + np.sign(base - a[0]) * 1.0, a[1]),
+               (base + np.sign(base - a[0]) * 1.5, a[1])),
+              ((b[0] + np.sign(base - b[0]) * 1.0, b[1]),
+               (base + np.sign(base - b[0]) * 1.5, b[1]))]
     else:
-        delik = 'no tip holes'
-    plaka = (f"annulus bore d{geo['bore']:.2f} mm"
-             if geo['plate_t'] is not None else
-             f"annulus bore d{geo['bore']:.2f} mm (dashed: faceplate not "
-             'modelled)')
-    fig.update_layout(
-        title=dict(text=(
-            f"INJECTOR FACE - pintle: post d{geo['d_post']:.2f} mm<br>"
-            f"{plaka}<br>{delik}<br>the equivalent orifice plan is NOT "
-            'drilled'), font=dict(size=13)),
-        margin=dict(t=130),
-        paper_bgcolor='white', plot_bgcolor='white',
-        font=dict(color='#1a2733'),
-        xaxis=dict(title='mm', scaleanchor='y', scaleratio=1,
-                   range=[-R * 1.15, R * 1.15]),
-        yaxis=dict(title='mm', range=[-R * 1.15, R * 1.15]),
-        showlegend=False, width=size, height=size,
-    )
-    return fig
+        pa, pb = (a[0], base), (b[0], base)
+        uz = [((a[0], a[1] + np.sign(base - a[1]) * 1.0),
+               (a[0], base + np.sign(base - a[1]) * 1.5)),
+              ((b[0], b[1] + np.sign(base - b[1]) * 1.0),
+               (b[0], base + np.sign(base - b[1]) * 1.5))]
+    birim = (0.0, 1.0) if dusey else (1.0, 0.0)
+    ters = (-birim[0], -birim[1])
+    dar = b[e] - a[e] < 2 * ARROW + 1.0
+    if dar:     # oklar dışarıdan
+        d = ARROW + 2.0
+        cizgi = [((pa[0] - d * birim[0], pa[1] - d * birim[1]), pa),
+                 (pa, pb), (pb, (pb[0] + d * birim[0], pb[1] + d * birim[1]))]
+        oklar = [_arrow(pa, birim), _arrow(pb, ters)]
+    else:
+        cizgi = [(pa, pb)]
+        oklar = [_arrow(pa, ters), _arrow(pb, birim)]
+    return uz + cizgi, oklar
+
+
+def _sheet_to_pdf(c, sheet):
+    """Yaprağı ReportLab tuvaline basar (vektör)."""
+    from reportlab.lib.units import mm as MM
+    from hrma.export.pdf_generator import (RAPOR_YAZI_TIPI,
+                                           RAPOR_YAZI_TIPI_KALIN)
+
+    def kalem(katman):
+        _ad, _renk, tip, kal = SHEET_LAYERS[katman]
+        c.setLineWidth(kal * MM)
+        c.setDash([6 * MM, 1.2 * MM, 0.8 * MM, 1.2 * MM]
+                  if tip == 'CENTER' else [])
+        c.setStrokeGray(0.45 if katman == 'hatch' else 0.0)
+
+    def cizgi(p, q):
+        c.line(p[0] * MM, p[1] * MM, q[0] * MM, q[1] * MM)
+
+    def ucgen(nok, dolu=True):
+        y = c.beginPath()
+        y.moveTo(nok[0][0] * MM, nok[0][1] * MM)
+        for p in nok[1:]:
+            y.lineTo(p[0] * MM, p[1] * MM)
+        y.close()
+        c.drawPath(y, stroke=0, fill=1 if dolu else 0)
+    c.setFillGray(0.0)
+    c.setLineJoin(1)
+    for it in sheet.items:
+        kalem(it[1])
+        if it[0] == 'poly':
+            y = c.beginPath()
+            y.moveTo(it[2][0][0] * MM, it[2][0][1] * MM)
+            for p in it[2][1:]:
+                y.lineTo(p[0] * MM, p[1] * MM)
+            if it[3]:
+                y.close()
+            c.drawPath(y)
+        elif it[0] == 'lines':
+            for p, q in it[2]:
+                cizgi(p, q)
+        elif it[0] == 'circle':
+            c.circle(it[2][0] * MM, it[2][1] * MM, it[3] * MM)
+        elif it[0] == 'text':
+            c.setFont(RAPOR_YAZI_TIPI_KALIN if it[5] else RAPOR_YAZI_TIPI,
+                      it[4] / CAP_RATIO * MM)
+            c.drawString(it[2][0] * MM, it[2][1] * MM, it[3])
+        elif it[0] == 'dim':
+            cizgiler, oklar = _dim_lines(it)
+            for p, q in cizgiler:
+                cizgi(p, q)
+            for o in oklar:
+                ucgen(o)
+            c.setFont(RAPOR_YAZI_TIPI, TEXT_H / CAP_RATIO * MM)
+            c.drawCentredString(it[9][0] * MM, it[9][1] * MM, it[8])
+        elif it[0] == 'leader':
+            cizgi(it[2], it[3])
+            cizgi(it[3], it[4])
+            v = np.array(it[2]) - np.array(it[3])
+            ucgen(_arrow(it[2], tuple(v / np.hypot(*v))))
+        elif it[0] == 'balloon':
+            (bx, by), r, hedef = it[2], it[3], it[4]
+            v = np.array(hedef) - np.array((bx, by))
+            v = v / np.hypot(*v)
+            c.circle(bx * MM, by * MM, r * MM)
+            cizgi((bx + r * v[0], by + r * v[1]), hedef)
+            c.circle(hedef[0] * MM, hedef[1] * MM, 0.5 * MM, fill=1)
+    c.setDash([])
+    c.setStrokeGray(0.0)
+
+
+def _sheet_to_dxf(msp, sheet, dy):
+    """Yaprağı model uzayına 1:1 ölçüde koyar; ``dy``: dikey kaydırma [mm]."""
+    N = sheet.den
+
+    def M(p):
+        return ((p[0] - sheet.origin[0]) * N,
+                (p[1] - sheet.origin[1]) * N + dy)
+
+    def oz(katman):
+        ad, _renk, tip, _k = SHEET_LAYERS[katman]
+        return {'layer': ad, 'linetype': tip}
+
+    def dolu(nok, katman):
+        msp.add_solid([M(nok[0]), M(nok[1]), M(nok[2])],
+                      dxfattribs=oz(katman))
+    for it in sheet.items:
+        a = oz(it[1])
+        if it[0] == 'poly':
+            msp.add_lwpolyline([M(p) for p in it[2]], close=it[3],
+                               dxfattribs=a)
+        elif it[0] == 'lines':
+            for p, q in it[2]:
+                msp.add_line(M(p), M(q), dxfattribs=a)
+        elif it[0] == 'circle':
+            msp.add_circle(M(it[2]), it[3] * N, dxfattribs=a)
+        elif it[0] == 'text':
+            msp.add_mtext(it[3], dxfattribs={
+                **a, 'char_height': it[4] * N, 'insert': M(it[2]),
+                'attachment_point': 7, 'style': 'HRMA'})
+        elif it[0] == 'dim':
+            _t, _l, p1, p2, _a, _b, base, dusey, etiket, yer = it
+            taban = M((base, 0.0) if dusey else (0.0, base))
+            onek = 'Ø' if etiket.startswith('Ø') else ''
+            ek = etiket[etiket.index(' ['):]
+            msp.add_linear_dim(
+                base=taban, p1=(p1[0], p1[1] + dy), p2=(p2[0], p2[1] + dy),
+                angle=90.0 if dusey else 0.0, text=f'{onek}<>{ek}',
+                location=M((yer[0], yer[1] + TEXT_H / 2.0)),
+                text_rotation=0.0, dimstyle='EZDXF', override={
+                    # EZDXF biçimi metre çizip santimetre yazar (dimlfac
+                    # 100); burada çizim birimi mm'dir ve ölçü mm yazılır.
+                    'dimlfac': 1.0,
+                    'dimdsep': ord(',' if etkin_dil() == 'tr' else '.'),
+                    'dimtxt': TEXT_H * N, 'dimasz': ARROW * N,
+                    'dimexe': 1.5 * N, 'dimexo': 1.0 * N, 'dimblk': '',
+                    'dimdec': 2, 'dimzin': 8, 'dimgap': 0.6 * N,
+                    'dimtxsty': 'HRMA', 'dimtmove': 2, 'dimtad': 0},
+                dxfattribs={'layer': DXF_DIMENSION_LAYER}).render()
+        elif it[0] == 'leader':
+            msp.add_lwpolyline([M(it[2]), M(it[3]), M(it[4])], dxfattribs=a)
+            v = np.array(it[2]) - np.array(it[3])
+            dolu(_arrow(it[2], tuple(v / np.hypot(*v))), it[1])
+        elif it[0] == 'balloon':
+            (bx, by), r, hedef = it[2], it[3], it[4]
+            v = np.array(hedef) - np.array((bx, by))
+            v = v / np.hypot(*v)
+            msp.add_circle(M((bx, by)), r * N, dxfattribs=a)
+            msp.add_line(M((bx + r * v[0], by + r * v[1])), M(hedef),
+                         dxfattribs=a)
+            msp.add_circle(M(hedef), 0.5 * N, dxfattribs=a)
 
 
 def _pintle_schedule_value(motor_results, spec):
@@ -605,18 +1577,7 @@ def _pintle_schedule_value(motor_results, spec):
     return '; '.join(parca)
 
 
-#: Ölçü tablosunda bir değer sütununun sığdığı karakter sayısı (Helvetica 10,
-#: 140 mm sütun başlangıcı). Satır kırma ve sayfa hesabı AYNI sayıyı kullanır.
-SCHEDULE_WRAP_COLUMNS = 62
-#: Tablo satırlarının dikey yerleşimi [mm]: ilk satır, sarılmış devam satırı,
-#: tablo başlığının üst kenarı ve antet şeridinin üstünde bırakılan alt sınır.
-SCHEDULE_ROW_MM = 8.0
-SCHEDULE_WRAP_MM = 6.0
-SCHEDULE_TOP_MM = 45.0
-SCHEDULE_BOTTOM_MM = 30.0
-
-
-def _schedule_rows(motor_results, d):
+def _schedule_rows(motor_results, d, plan=None):
     """Ölçü ve malzeme tablosunun (etiket, değer) satırları.
 
     ``generate_drawing_pdf``ten AYRILDI (ÖH Z2): sayfa sayısı satırlardan
@@ -630,8 +1591,12 @@ def _schedule_rows(motor_results, d):
         _injector_spec, _nozzle_exit_angle_deg, _nozzle_family,
         _nozzle_half_angles, _wall_sf_basis_text, pintle_type_claimed)
 
+    if plan is None:
+        plan = _drawing_plan(motor_results, motor_results)[0] or {'parts': []}
     wall_design = _chamber_wall_design(motor_results)
-    wall_m, wall_src = wall_design['thickness_m'], wall_design['source']
+    from hrma.export.step_export import drawn_wall_source
+    wall_m = wall_design['thickness_m']
+    wall_src = drawn_wall_source(wall_design, plan)
     _mat_key, mat_name, _rho = _chamber_material(motor_results)
     spec = _injector_spec(motor_results)
     conv_deg, div_deg, noz_type = _nozzle_half_angles(motor_results)
@@ -761,165 +1726,450 @@ def _schedule_rows(motor_results, d):
         # analysis" diyordu; A1 · H2'den beri hibrit STEP lülesi çözücünün
         # yayımladığı eti çizer (DXF notuyla tek kaynak). Eksen satırı STL
         # paketinin hâlâ +Z'de olduğunu söylüyordu (D-A2-4).
-        ('Nozzle wall thickness',
-         'NOT DIMENSIONED IN THIS DRAWING - '
-         + _nozzle_wall_note(motor_results)[len('NOZZLE WALL: '):]),
+        ('Nozzle wall thickness', _nozzle_wall_note(motor_results, plan)),
         ('Axis convention', AXIS_CONVENTION_ROW),
     ] + tail_rows
 
 
-def _paginate_rows(rows, page_h, mm):
-    """Satırları yapraklara böler; her yaprak (etiket, sarılmış_satırlar).
+def _drawing_plan(ham, motor_results):
+    """Çizimin CAD planı ve parça listesi (katı kurulmaz).
 
-    ÖH Z2 ölçümü (27 Ağustos 2026): tablo TEK sayfaya basılıyordu ve son
-    satır y = **-258 pt**'ye düşüyordu — antet şeridi 68 pt'de olduğuna göre
-    sayfanın 46 cm altı. Yani "Pressure test requirement" ve "Input length
-    units" gibi satırlar PDF'in içindeydi ama KÂĞITTA yoktu (metin çıkarıcı
-    görüyor, okuyan göremiyor). Cidar künyesi satırları eklenince taşma
-    büyüdüğü için yerleşim burada kapatıldı: sığmayan satır yeni yaprağa
-    geçer, yaprak sayısı antette yazar.
-    """
-    wrapped = [(label, _wrap(val, SCHEDULE_WRAP_COLUMNS) or [''])
-               for label, val in rows]
-    top = page_h - SCHEDULE_TOP_MM * mm - 4.0 * mm
-    bottom = SCHEDULE_BOTTOM_MM * mm
-    pages, y = [[]], top
-    for label, chunks in wrapped:
-        height = (SCHEDULE_ROW_MM + SCHEDULE_WRAP_MM * (len(chunks) - 1)) * mm
-        if pages[-1] and (y - height) < bottom:
-            pages.append([])
-            y = top
-        pages[-1].append((label, chunks))
-        y -= height
-    return pages
+    Plan STEP ve STL ile aynı işlevden, aynı girdiyle kurulur
+    (``step_export.build_export_plan``); kurulamıyorsa adlı ret."""
+    from hrma.export.step_export import (
+        StepExportDataError, build_export_plan)
+    try:
+        plan, _notlar = build_export_plan(ham)
+    except StepExportDataError as hata:
+        if [k.get('reason') for k in hata.invalid_fields] == ['not_supplied']:
+            # Yalnız cidar yayımlanmamış: parça çizilemez, gaz yolu çizilir.
+            return None, None
+        raise DrawingGeometryError(str(hata)) from hata
+    from hrma.export.bom_export import plan_parts_list
+    return plan, plan_parts_list(plan, ham)
 
 
-def generate_drawing_pdf(motor_results, out_path=None):
-    """Antetli, çok sayfalı teknik çizim PDF'i üretir; dosya yolu döner."""
-    from reportlab.lib.pagesizes import A4, landscape
-    from reportlab.lib.units import mm as MM
-    from reportlab.lib.utils import ImageReader
-    from reportlab.pdfgen import canvas as rl_canvas
-
-    # Birim TEK noktada çözülür; sayfa 1 kesiti ve enjektör deseni de aynı
-    # normalize sözlükten üretilir (aksi hâlde tablo mm, kesit metre olurdu).
-    motor_results, d = _prepare(motor_results)
+def drawing_sheets(motor_results):
+    """Motorun çizim yaprakları (``DrawingSheet`` listesi) ve planı."""
+    md, d = _prepare(motor_results)
     _require_drawable(d)
     if d['grain'] is not None:
-        _grain_section_gate(motor_results, 'Technical drawing PDF')
-    # Ad dosya yoluna giriyor: mutlak yol / '..' geçmesin (K-1).
-    name = safe_name((motor_results or {}).get('motor_name'))
-    stamp = datetime.now().strftime('%Y-%m-%d')
+        _grain_section_gate(md, 'Technical drawing')
+    plan, liste = _drawing_plan(motor_results, md)
+    if plan is None:
+        return ([_gas_path_sheet(md, d)],
+                {'parts': [], 'plan_signature': '-'}, md, d)
+    return build_sheets(plan, md, liste), plan, md, d
 
-    # D1: dosya adı GÜN çözünürlüklüydü ve paylaşılan /tmp köküne yazıyordu —
-    # aynı motor adıyla gelen iki eşzamanlı istek aynı dosyayı eziyordu.
-    # Artık her iş kendi mkdtemp dizinini alır; ad çakışması imkânsız.
+
+def _gas_path_sheet(md, d):
+    """Cidarı yayımlanmayan motor: yalnız gaz yolu ve ölçüleri."""
+    from hrma.export.cad_visualization import nozzle_wall_profile
+    L, rc = d['L'], d['D_ch'] / 2.0
+    ic = [(L + z, r) for z, r in nozzle_wall_profile(md, unit='mm')['inner']]
+    x1, r1 = ic[-1]
+    R = max(rc, r1)
+    den = _fit_scale(x1, 2 * R, 240.0, 110.0)
+    s = DrawingSheet(('GAZ YOLU (CİDAR YOK)', 'GAS PATH (NO WALL)'), den,
+                     (215.0 - x1 / 2.0 / den, 195.0))
+    for i in (1.0, -1.0):
+        s.poly([(0.0, i * rc)] + [(x, i * r) for x, r in ic])
+    s.poly([(0.0, rc), (0.0, -rc)])
+    s.poly([(x1, r1), (x1, -r1)], 'edge')
+    s.poly([(-5.0 * den, 0.0), (x1 + 5.0 * den, 0.0)], 'center')
+    _stack_dims(s, [((0.0, -R), (L, -R), f'{_mm_label(L)} [H]'),
+                    ((0.0, -R), (x1, -R), f'{_mm_label(x1)} [H]')],
+                s.P(0.0, -R)[1] - DIM_FIRST, False, -1.0)
+    _stack_dims(s, [((0.0, -rc), (0.0, rc), f'Ø{_mm_label(2 * rc)} [H]')],
+                s.P(0.0, 0.0)[0] - DIM_FIRST, True, -1.0)
+    _stack_dims(s, [((x1, -r1), (x1, r1), f'Ø{_mm_label(2 * r1)} [H]')],
+                s.P(x1, 0.0)[0] + DIM_FIRST, True, 1.0)
+    xt, rt = min(ic, key=lambda p: p[1])
+    s.leader((xt, rt), (s.P(xt, 0.0)[0] + 12.0, s.P(0.0, R)[1] + 8.0),
+             f"{_iki('boğaz', 'throat')} Ø{_mm_label(2 * rt)} [H]", 1)
+    s.text(FRAME[0] + 6.0, 70.0, 'Cidar kalınlığı sonuçta yok; dış yüz ve '
+           'parçalar çizilmedi. İmalat için kullanılamaz.', TEXT_H, bold=True)
+    if etkin_dil() != 'tr':
+        s.text(FRAME[0] + 6.0, 64.0, 'The result publishes no wall '
+               'thickness; the outer profile and the parts are not drawn. '
+               'Not for manufacture.', TEXT_H)
+    return s
+
+
+@_belge_dili
+def generate_drawing_pdf(motor_results, out_path=None):
+    """Teknik resim PDF'i (A3, vektör): kesit, ayrıntılar, ölçü tablosu.
+
+    ``lang``: ``'tr'`` ya da ``'en'`` (``_belge_dili`` ekler).
+
+    Çizim plan profilinden doğrudan PDF'e yazılır; tarayıcı tabanlı grafik
+    çizicisi (kaleido) kullanılmaz, onun durması çizimi durdurmaz."""
+    from reportlab.lib.units import mm as MM
+    from reportlab.pdfgen import canvas as rl_canvas
+
+    yapraklar, plan, md, d = drawing_sheets(motor_results)
+    name = safe_name((md or {}).get('motor_name'))
+    stamp = datetime.now().strftime('%Y-%m-%d')
     if out_path is None:
         purge_stale_workspaces()
         out_path = os.path.join(new_workspace('hrma_drawings_'),
                                 f'{name}_drawings_{stamp}.pdf')
     out_path = os.path.abspath(out_path)
+    yapraklar = yapraklar + _schedule_sheets(_schedule_rows(md, d, plan))
+    for i, y in enumerate(yapraklar, 1):
+        _title_block(y, name, i, len(yapraklar), stamp, plan)
 
-    page_w, page_h = landscape(A4)
-    # Yazma ATOMİK: reportlab doğrudan hedefe yazarsa yarım PDF okunabilir.
-    work_path = out_path + '.part'
-    c = rl_canvas.Canvas(work_path, pagesize=landscape(A4))
-
-    def title_block(page_title, sheet, total):
-        """Standart antet: alt şerit — proje / sayfa / tarih / ölçek notu."""
-        c.setLineWidth(1.2)
-        c.rect(10 * MM, 10 * MM, page_w - 20 * MM, page_h - 20 * MM)
-        c.setLineWidth(0.8)
-        c.line(10 * MM, 24 * MM, page_w - 10 * MM, 24 * MM)
-        c.setFont('Helvetica-Bold', 11)
-        c.drawString(14 * MM, 18 * MM, f'HRMA — {name}')
-        c.setFont('Helvetica', 9)
-        c.drawString(14 * MM, 13 * MM,
-                     'HRMA — solver-generated geometry')
-        c.setFont('Helvetica-Bold', 10)
-        c.drawRightString(page_w - 14 * MM, 18 * MM, page_title)
-        c.setFont('Helvetica', 9)
-        c.drawRightString(page_w - 14 * MM, 13 * MM,
-                          f'{stamp}  ·  SHEET {sheet}/{total}  ·  DIMS IN mm  ·  NOT TO SCALE')
-
-    # Tablo satırları ÖNCE kurulur: sayfa sayısı buradan çıkar ve antetteki
-    # "SHEET x/y" ilk sayfada doğru yazılabilsin (aşağıdaki _schedule_rows
-    # sayfaya sığmayan satırları yeni yaprağa taşır).
-    rows = _schedule_rows(motor_results, d)
-    schedule_pages = _paginate_rows(rows, page_h, MM)
-    # ÖH Z5S / P9B2-30: enjektör yaprağı YALNIZ sonuç bir enjektör iddia
-    # ediyorsa basılır. Katı motorda enjektör yoktur; "render failed" yazan
-    # boş bir yaprak, olmayan bir parçayı hata gibi göstermektir.
-    has_injector_sheet = _motor_claims_injector(motor_results)
-    total_sheets = 1 + (1 if has_injector_sheet else 0) + len(schedule_pages)
-
-    # ---- Sayfa 1: Eksenel kesit ----
-    title_block('MOTOR AXIAL CROSS-SECTION', 1, total_sheets)
-    try:
-        png = _cross_section_png(motor_results)
-        img = ImageReader(io.BytesIO(png))
-        c.drawImage(img, 15 * MM, 40 * MM, width=page_w - 30 * MM,
-                    height=page_h - 70 * MM, preserveAspectRatio=True,
-                    anchor='c')
-    except Exception as exc:  # kaleido/figür hatası
-        # ÖH D16 / P16B4-16 — FAIL-CLOSED. Not basılmaya devam eder (belge
-        # yarım kalmasın diye değil, kanıt olsun diye), ama paket teslim
-        # EDİLMEZ: çağıran aşağıdaki istisnayı görür ve uç adı konmuş bir
-        # hata döner. Ayrıntı: DrawingRendererUnavailable docstring'i.
-        c.setFont('Helvetica', 12)
-        c.drawString(20 * MM, page_h / 2, f'Cross-section render failed: {exc}')
-        c.showPage()
+    def _yaz(gecici):
+        c = rl_canvas.Canvas(gecici, pagesize=(SHEET_W_MM * MM,
+                                               SHEET_H_MM * MM))
+        tr = etkin_dil() == 'tr'
+        c.setTitle(f"{name} - HRMA {'teknik çizimi' if tr else 'technical drawing'}")
+        c.setSubject(f"CAD plan{'ı' if tr else ''} {plan['plan_signature']}")
+        for y in yapraklar:
+            _sheet_to_pdf(c, y)
+            c.showPage()
         c.save()
-        try:
-            os.remove(work_path)
-        except OSError:
-            pass
-        raise DrawingRendererUnavailable(
-            'the axial cross-section sheet could not be drawn '
-            f'({exc}); a technical drawing package without its drawing is '
-            'not written') from exc
-    c.showPage()
-
-    # ---- Sayfa 2: Enjektör yüzü (YALNIZ enjektörü olan motorda) ----
-    if has_injector_sheet:
-        title_block('INJECTOR FACE PATTERN', 2, total_sheets)
-        try:
-            png = _injector_face_png(motor_results)
-            img = ImageReader(io.BytesIO(png))
-            side = min(page_w - 60 * MM, page_h - 70 * MM)
-            c.drawImage(img, (page_w - side) / 2, 38 * MM, width=side,
-                        height=side, preserveAspectRatio=True, anchor='c')
-        except Exception as exc:
-            c.setFont('Helvetica', 12)
-            c.drawString(20 * MM, page_h / 2,
-                         f'Injector render failed: {exc}')
-        c.showPage()
-
-    # ---- Sayfa 3+: Boyut ve malzeme tablosu ----
-    first_schedule_sheet = 2 + (1 if has_injector_sheet else 0)
-    for sheet_index, page_rows in enumerate(schedule_pages):
-        title_block('DIMENSION & MATERIAL SCHEDULE'
-                    + ('' if len(schedule_pages) == 1
-                       else f' ({sheet_index + 1}/{len(schedule_pages)})'),
-                    first_schedule_sheet + sheet_index, total_sheets)
-        y = page_h - 45 * MM
-        c.setFont('Helvetica-Bold', 11)
-        c.drawString(30 * MM, y, 'PARAMETER')
-        c.drawString(140 * MM, y, 'VALUE / SPEC')
-        y -= 4 * MM
-        c.line(30 * MM, y, page_w - 30 * MM, y)
-        c.setFont('Helvetica', 10)
-        for label, chunks in page_rows:
-            for i, chunk in enumerate(chunks):
-                y -= 6 * MM if i else 8 * MM
-                if i == 0:
-                    c.drawString(30 * MM, y, label)
-                c.drawString(140 * MM, y, chunk)
-        c.showPage()
-
-    c.save()
-    os.replace(work_path, out_path)
+    atomic_produce(out_path, _yaz)
     return out_path
+
+
+#: Ölçü tablosu: satır yüksekliği, değer sütununun yeri ve genişliği [mm].
+SCHEDULE_LINE_MM = 4.6
+SCHEDULE_TR_X_MM = 58.0
+SCHEDULE_VALUE_X_MM = 142.0
+SCHEDULE_VALUE_W_MM = 255.0
+SCHEDULE_TOP_MM = 268.0
+SCHEDULE_BOTTOM_MM = 56.0
+
+
+#: Tablo satır adlarının Türkçesi (değerlerinki ``SCHEDULE_VALUE_TR``).
+SCHEDULE_LABEL_TR = {
+    'Chamber inner diameter': 'Kamara iç çapı',
+    'Chamber length': 'Kamara boyu',
+    'Chamber wall thickness': 'Kamara cidar kalınlığı',
+    'Structural sizing recommends': 'Yapısal hesabın önerdiği et',
+    'Safety factor at the drawn wall': 'Çizilen cidarın emniyet katsayısı',
+    'Safety factor basis': 'Emniyet katsayısının dayanağı',
+    'Wall thickness note': 'Cidar notu',
+    'Grain length': 'Yakıt bloğu boyu',
+    'Port diameter (initial)': 'Port çapı (başlangıç)',
+    'Port diameter (final)': 'Port çapı (son)',
+    'Solid grain': 'Yakıt bloğu',
+    'Throat diameter': 'Boğaz çapı',
+    'Exit diameter': 'Çıkış çapı',
+    'Expansion ratio': 'Genişleme oranı',
+    'Nozzle type / half angles': 'Nozul tipi / yarım açılar',
+    'Injector (pintle)': 'Enjektör (pintle)',
+    'Injector orifices': 'Enjektör orifisleri',
+    'Injector pressure drop': 'Enjektör basınç düşümü',
+    'Chamber material': 'Kamara malzemesi',
+    'Nozzle material': 'Nozul malzemesi',
+    'Injector material': 'Enjektör malzemesi',
+    'Pressure test requirement': 'Basınç deneyi gereği',
+    'Input length units': 'Girdi uzunluk birimi',
+    'Nozzle angle source': 'Nozul açısının kaynağı',
+    'Nozzle wall thickness': 'Nozul eti',
+    'Axis convention': 'Eksen kuralı',
+    'Nozzle exit half angle': 'Nozul çıkış yarım açısı',
+    'Grain axial position': 'Yakıt bloğunun eksendeki yeri',
+}
+
+
+#: Tablo değerlerinin Türkçesi: (İngilizce şablon, Türkçe şablon). Şablon
+#: metnin tamamıyla eşleşir, ``{ad}`` parçaları aynı tabloyla çevrilir. İlk
+#: eşleşen geçerlidir; burada olmayan metin rapor sözlüğüne gider.
+SCHEDULE_VALUE_TR = (
+    # -- çözülemeyen değer
+    ('NOT AVAILABLE - not produced by this analysis run - {neden}',
+     'YOK: çizilemedi ({neden})'),
+    ('NOT AVAILABLE - not produced by this analysis run',
+     'YOK: bu analiz bu değeri üretmedi'),
+    (NOT_RESOLVED, 'YOK: analiz sonucunda bulunmuyor'),
+    ('NOT PUBLISHED BY THIS ANALYSIS', 'BU ANALİZ YAYIMLAMADI'),
+    ('not available', 'yok'),
+    ('n/a', 'yok'),
+    # -- kamara cidarı
+    ('{et} mm  [{kaynak}]', '{et} mm [{kaynak}]'),
+    ('{kaynak}; channelled liner and jacket drawn as two solids, {n} '
+     'channels of {w} x {d} mm cut',
+     '{kaynak}; kanallı astar ve ceket iki ayrı katı çizildi, {w} × {d} mm '
+     'ölçüsünde {n} kanal açıldı'),
+    ('structural analysis (as-designed wall thickness, verified against the '
+     'pressure load) [{blok}]',
+     'yapısal analiz (tasarım cidarı, basınç yüküne karşı doğrulandı) '
+     '[{blok}]'),
+    ('structural analysis (as-designed wall thickness, SIZED to the design '
+     'safety factor target - NOT a pressure-load verification) [{blok}]',
+     'yapısal analiz (tasarım cidarı, hedef emniyet katsayısına göre '
+     'BOYUTLANDIRILDI; basınç yükü doğrulaması DEĞİLDİR) [{blok}]'),
+    ('structural analysis (as-designed wall thickness; this analysis does '
+     'not state whether the wall was checked against the pressure load) '
+     '[{blok}]',
+     'yapısal analiz (tasarım cidarı; cidarın basınç yüküne karşı denetlenip '
+     'denetlenmediği analizde belirtilmiyor) [{blok}]'),
+    ('structural analysis (recommended thickness) [{blok}]',
+     'yapısal analiz (önerilen kalınlık) [{blok}]'),
+    ('structural analysis (thickness used in the stress check) [{blok}]',
+     'yapısal analiz (gerilme denetiminde kullanılan kalınlık) [{blok}]'),
+    ('chamber_analysis', 'kamara analizi'),
+    ('case_analysis', 'gövde analizi'),
+    ('chamber_structure', 'kamara yapısı'),
+    ('{sf}  ** BELOW 1.0 - THE DRAWN WALL FAILS **  (NOT a verification)',
+     "{sf} ** 1,0'IN ALTINDA: ÇİZİLEN CİDAR DAYANMAZ ** (doğrulama DEĞİL)"),
+    ('{sf}  ** BELOW 1.0 - THE DRAWN WALL FAILS **',
+     "{sf} ** 1,0'IN ALTINDA: ÇİZİLEN CİDAR DAYANMAZ **"),
+    ('{sf}  (NOT a verification)', '{sf} (doğrulama DEĞİL)'),
+    ('safety factor computed on the drawn (as-designed) wall thickness',
+     'emniyet katsayısı çizilen (tasarım) cidar kalınlığıyla hesaplandı'),
+    ('{ana} The design target was {hedef} and is reported separately as '
+     'design_safety_factor_target.',
+     '{ana} Tasarım hedefi {hedef} idi, ayrıca yayımlanır.'),
+    ('NOT a verification: the wall was sized to the design safety factor '
+     'target, so the factor reported by the structural block is that target '
+     'read back.',
+     'Doğrulama DEĞİL: cidar hedef emniyet katsayısına göre boyutlandırıldı; '
+     'yapısal hesabın verdiği katsayı o hedefin geri okunmasıdır.'),
+    ('this analysis publishes no safety factor computed on the drawn wall, '
+     'and it does not state whether the wall was checked against the '
+     'pressure load.',
+     'bu analiz çizilen cidar için hesaplanmış emniyet katsayısı '
+     'yayımlamıyor; cidarın basınç yüküne karşı denetlenip denetlenmediğini '
+     'de belirtmiyor.'),
+    ('drawn wall is the as-designed {a} mm; the structural sizing '
+     'recommends {b} mm. {hukum}',
+     'çizilen cidar tasarım değeri olan {a} mm; yapısal hesap {b} mm '
+     'öneriyor. {hukum}'),
+    ('Safety factors reported for this motor belong to the as-designed {a} '
+     'mm wall, NOT to the recommended one.',
+     'Bu motorun emniyet katsayıları {a} mm tasarım cidarına aittir, '
+     'önerilen cidara DEĞİL.'),
+    ('The reported safety factor is the design target read back (the wall '
+     'was sized to it), NOT a safety factor measured on the drawn wall.',
+     'Yazılan emniyet katsayısı tasarım hedefinin geri okunmasıdır (cidar '
+     'ona göre boyutlandırıldı); çizilen cidarda hesaplanmış bir katsayı '
+     'DEĞİLDİR.'),
+    ('This analysis publishes no safety factor measured on the drawn wall, '
+     'so no safety margin is claimed for it here.',
+     'Bu analiz çizilen cidarda hesaplanmış emniyet katsayısı yayımlamıyor; '
+     'burada emniyet payı bildirilmez.'),
+    # -- yakıt bloğu
+    ('NOT MODELLED: the analysis result carries no solid grain geometry (no '
+     'grain_design, grain_length or port diameter). A liquid bipropellant '
+     'engine has no grain; nothing is drawn in its place.',
+     'MODELLENMEDİ: analiz sonucunda katı yakıt bloğu geometrisi yok (blok '
+     'boyu ve port çapı verilmemiş). Çift itici akışkanlı sıvı motorda yakıt '
+     'bloğu bulunmaz; yerine bir şey çizilmedi.'),
+    ('axial position from the solver layout: front face at {x} mm from the '
+     'injector face = pre_chamber_length published by this run ({b}); '
+     'pre_chamber_length {on} + grain {g} + post_chamber_length {arka} = '
+     '{L} mm closes the chamber',
+     'eksendeki yer çözücünün yerleşiminden: ön yüz enjektör yüzünden {x} mm '
+     'uzakta = bu çözümün ön oda boyu ({b}); ön oda {on} + yakıt bloğu {g} + '
+     'arka oda {arka} = {L} mm, kamara boyuyla kapanıyor'),
+    ('axial position from the solver layout: front face at {x} mm from the '
+     'injector face = pre_chamber_length published by this run ({b}); '
+     'post_chamber_length is not published, so the layout closure against '
+     'the chamber length is not checked',
+     'eksendeki yer çözücünün yerleşiminden: ön yüz enjektör yüzünden {x} mm '
+     'uzakta = bu çözümün ön oda boyu ({b}); arka oda boyu yayımlanmadığı '
+     'için yerleşimin kamara boyuyla kapandığı denetlenmedi'),
+    ('axial position ASSUMED: front face at {x} mm from the injector face, '
+     'generator layout rule {k} x max({m} mm, chamber length - grain stack '
+     'length), kept inside the chamber; NO solver publishes the axial '
+     'position of the grain',
+     'eksendeki yer VARSAYIM: ön yüz enjektör yüzünden {x} mm uzakta; '
+     'program yerleşim kuralı {k} × max({m} mm, kamara boyu - yakıt yığını '
+     'boyu), kamaranın içinde tutulur; yakıt bloğunun eksendeki yerini '
+     'hiçbir çözücü yayımlamıyor'),
+    # -- nozul
+    ('{tip}; conv {a}, div {b} [{kunye}]',
+     '{tip}; yakınsak {a}, ıraksak {b} [{kunye}]'),
+    ('{a} deg', '{a}°'),
+    ('SOURCE NOT STATED', 'KAYNAĞI BELİRTİLMEDİ'),
+    ('GENERATOR DEFAULT', 'PROGRAM VARSAYIMI'),
+    ('src: {ad}', 'kaynak: {ad}'),
+    ('user_input', 'kullanıcı girdisi'),
+    ('conical_default_30_15', 'konik, varsayılan 30°/15°'),
+    ('bell', 'çan'),
+    ('bell_{n}', '%{n} çan'),
+    ('angle source NOT STATED by this analysis run (no '
+     'nozzle_angles.angles_source)',
+     'açının kaynağı bu analizde BELİRTİLMEDİ'),
+    ('angles_source = "{ad}" - GENERATOR DEFAULT angles, NOT a user input '
+     'and NOT an optimised contour',
+     '{ad}: PROGRAM VARSAYIMI açılar; kullanıcı girdisi ya da eniyilenmiş '
+     'kontur DEĞİL'),
+    ('angles_source = "{ad}"', '{ad}'),
+    ('{a} deg - this is the angle that sets the divergence loss ((1+cos '
+     '{b})/2); machine the contour to it. The divergence half angle above is '
+     'the {anlam}',
+     '{a}°: ıraksama kaybını ((1+cos {b})/2) bu açı belirler; kontur buna '
+     'göre işlenir. Yukarıdaki ıraksak yarım açı: {anlam}'),
+    ('same as the divergence half angle - {anlam}',
+     'ıraksak yarım açıyla aynı: {anlam}'),
+    ('throat angle; the wall angle decreases toward the exit',
+     'boğaz açısı; cidar açısı çıkışa doğru küçülür'),
+    ('constant half angle', 'sabit yarım açı'),
+    ('not drawn: the chamber wall is not published',
+     'çizilmedi: kamara cidarı yayımlanmadı'),
+    ('no separate nozzle part: the channelled liner and the jacket run in '
+     'one piece to the nozzle exit',
+     'ayrı nozul parçası yok: kanallı astar ve ceket nozul çıkışına kadar '
+     'tek parçadır'),
+    ('{et} mm, drawn in this drawing and in the STEP and STL files '
+     '[{kaynak}]',
+     '{et} mm; bu çizimde, STEP ve STL dosyalarında aynı et çizildi '
+     '[{kaynak}]'),
+    ('two-layer regenerative wall stack published by this run '
+     '(structural_analysis.chamber_structure: liner {a} mm + channels {b} '
+     'mm + closeout {c} mm); the cooling jacket covers the nozzle to its '
+     'exit',
+     'bu çözümün iki katmanlı rejeneratif cidarı (astar {a} mm + kanal {b} '
+     'mm + dış kabuk {c} mm); soğutma ceketi nozulu çıkışına kadar sarar'),
+    ('nozzle_geometry.wall_thickness published by this run (basis: {d}, '
+     'sized to nozzle_geometry.wall_safety_factor = {sf})',
+     'bu çözümün nozul eti (dayanağı: {d}; emniyet katsayısı {sf} olacak '
+     'biçimde boyutlandırıldı)'),
+    ('nozzle_geometry.wall_thickness published by this run (basis: {d})',
+     'bu çözümün nozul eti (dayanağı: {d})'),
+    ('nozzle_geometry.wall_thickness published by this run',
+     'bu çözümün nozul eti'),
+    ('{ana}; the throat diameter could not be resolved either, so the '
+     'generator fallback {d} mm was used inside that rule',
+     '{ana}; boğaz çapı da çözülemedi, kuralda program yedeği {d} mm '
+     'kullanıldı'),
+    ('{ana}; the two-layer jacket stack could not be resolved ({neden})',
+     '{ana}; iki katmanlı ceketin katmanları çözülemedi ({neden})'),
+    ('ASSUMED generator rule max({a} mm, {b} x throat diameter) - this run '
+     'publishes no nozzle_geometry.wall_thickness and NO structural or '
+     'thermal analysis of the nozzle was performed',
+     'VARSAYILAN program kuralı: max({a} mm, {b} × boğaz çapı); bu çözüm '
+     'nozul eti yayımlamıyor, nozulun yapısal ya da ısıl analizi '
+     'YAPILMADI'),
+    ('insert_plus_structural_housing', 'boğaz parçası + yapısal gövde'),
+    ('structural_throat_rule', 'boğazda yapısal kural'),
+    ('manufacturing_minimum', 'imalat alt sınırı'),
+    # -- enjektör
+    ('{n} x d{d} mm ({tip})', '{n} × Ø{d} mm ({tip})'),
+    ('type n/a', 'tipi belirtilmedi'),
+    ('{ana}; equivalent plan {n} x d{d} mm NOT drilled',
+     '{ana}; eşdeğer plan {n} × Ø{d} mm DELİNMEZ'),
+    ('post d{a} mm; annulus bore d{b} mm; no tip holes',
+     'direk Ø{a} mm; anülüs deliği Ø{b} mm; uç deliği yok'),
+    ('post d{a} mm; annulus bore d{b} mm; {n} x d{c} mm tip holes at L_s '
+     '{s} mm',
+     'direk Ø{a} mm; anülüs deliği Ø{b} mm; {n} × Ø{c} mm uç deliği, '
+     'L_s = {s} mm'),
+    ('injector_type_conflict', 'enjektör tipi bildirimleri çelişiyor'),
+    ('pintle_geometry_not_published', 'pintle geometrisi yayımlanmadı'),
+    ('not_a_finite_positive_length', 'ölçü geçerli bir uzunluk değil'),
+    ('inconsistent_with_post', 'anülüs deliği direk çapıyla uyuşmuyor'),
+    ('tangential_holes_not_drawable', 'teğetsel uç delikleri çizilemiyor'),
+    ('unknown_tip_hole_mode', 'uç deliği düzeni tanınmıyor'),
+    ('chamber_diameter_not_published', 'kamara çapı yayımlanmadı'),
+    ('annulus_bore_not_inside_chamber', 'anülüs deliği kamaraya sığmıyor'),
+    ('plate_diameter_not_published', 'plaka çapı yayımlanmadı'),
+    ('annulus_bore_not_inside_plate', 'anülüs deliği plakaya sığmıyor'),
+    # -- genel
+    ('1.5 x MEOP hydrostatic before firing',
+     'ateşlemeden önce 1,5 × MEOP basıncında hidrostatik deney'),
+    ('all dimensions printed in mm; input resolved as {birimler}',
+     'bütün ölçüler mm; girdinin birimi: {birimler}'),
+    ('normalised motor_geometry (SI)', 'motor geometrisi (SI, metre)'),
+    ('declared m', 'metre (bildirilmiş)'),
+    ('declared mm', 'milimetre (bildirilmiş)'),
+    ('inferred m', 'metre (değerden çıkarıldı)'),
+    ('inferred mm', 'milimetre (değerden çıkarıldı)'),
+    ('declared:m', 'metre, bildirilmiş'),
+    ('declared:mm', 'milimetre, bildirilmiş'),
+    ('si', 'metre, değerden çıkarıldı'),
+    ('mm', 'milimetre, değerden çıkarıldı'),
+    ('motor_geometry', 'motor geometrisi'),
+    (AXIS_CONVENTION_ROW,
+     f'motor ekseni bu çizimde, STEP ve STL dosyalarında +{EXPORT_AXIS} '
+     '(x = 0 enjektör yüzü)'),
+)
+
+
+@functools.lru_cache(maxsize=1)
+def _schedule_value_patterns():
+    """``SCHEDULE_VALUE_TR`` + iki katmanlı cidar notu, derlenmiş."""
+    from hrma.export.cad_visualization import (
+        TWO_LAYER_DRAWING_NOTE_EN, TWO_LAYER_DRAWING_NOTE_KEY)
+    ek = (('{kaynak}; ' + TWO_LAYER_DRAWING_NOTE_EN, '{kaynak}; '
+           + sozluk_metni(TWO_LAYER_DRAWING_NOTE_KEY, 'tr')),)
+    return tuple((re.compile(re.sub(r'\\\{(\w+)\\\}', r'(?P<\1>.+?)',
+                                    re.escape(en)), re.S), tr)
+                 for en, tr in ek + SCHEDULE_VALUE_TR)
+
+
+def schedule_value_tr(metin):
+    """Ölçü tablosu değerinin Türkçesi.
+
+    Karşılığı olmayan metin aynen döner ve rapor sözlüğünün
+    ``cevrilmeyen_kaydi`` listesine girer."""
+    metin = str(metin)
+    for desen, tr in _schedule_value_patterns():
+        m = desen.fullmatch(metin)
+        if m:
+            # Birim listesi virgülle ayrılmış adlardır, her biri ayrı çevrilir.
+            return re.sub(r'\{(\w+)\}', lambda y: ', '.join(
+                schedule_value_tr(p) for p in (
+                    m.group(y.group(1)).split(', ')
+                    if y.group(1) == 'birimler' else (m.group(y.group(1)),))),
+                tr)
+    ad = sozluk_metni('report.value.' + metin, 'tr')
+    return ad if ad is not None else cevir(metin, 'tr')
+
+
+def _schedule_sheets(rows):
+    """Ölçü ve malzeme tablosu; sığmayan satır yeni yaprağa geçer."""
+    tr = etkin_dil() == 'tr'
+    # Türkçe yaprakta tek ad sütunu vardır, değer sütunu ona yaslanır.
+    x_deger = FRAME[0] + 6.0 + SCHEDULE_TR_X_MM if tr else SCHEDULE_VALUE_X_MM
+    en_cok = SCHEDULE_VALUE_W_MM + SCHEDULE_VALUE_X_MM - x_deger
+
+    def bol(metin):
+        satirlar, son = [], ''
+        for k in str(metin).split():
+            aday = f'{son} {k}'.strip()
+            if son and _text_width(aday, TEXT_SMALL) > en_cok:
+                satirlar.append(son)
+                son = k
+            else:
+                son = aday
+        return satirlar + [son]
+    sayfalar, y = [[]], SCHEDULE_TOP_MM
+    for ad, deger in rows:
+        parca = bol(schedule_value_tr(deger) if tr else deger)
+        boy = SCHEDULE_LINE_MM * len(parca) + 1.6
+        if sayfalar[-1] and y - boy < SCHEDULE_BOTTOM_MM:
+            sayfalar.append([])
+            y = SCHEDULE_TOP_MM
+        sayfalar[-1].append((y, ad, parca))
+        y -= boy
+    out = []
+    for i, sayfa in enumerate(sayfalar, 1):
+        ek = f' ({i}/{len(sayfalar)})' if len(sayfalar) > 1 else ''
+        s = DrawingSheet((f'ÖLÇÜ VE MALZEME TABLOSU{ek}',
+                          f'DIMENSION & MATERIAL SCHEDULE{ek}'), 1.0,
+                         (0.0, 0.0))
+        s.text(FRAME[0] + 6.0, SCHEDULE_TOP_MM + 7.0,
+               _iki('Ölçü', 'Parameter'), TEXT_H, bold=True)
+        s.text(x_deger, SCHEDULE_TOP_MM + 7.0, _iki('Değer', 'Value'),
+               TEXT_H, bold=True)
+        s.paper_line((FRAME[0] + 4.0, SCHEDULE_TOP_MM + 4.5),
+                     (FRAME[2] - 4.0, SCHEDULE_TOP_MM + 4.5), 'frame')
+        for y, ad, parca in sayfa:
+            s.text(FRAME[0] + 6.0, y,
+                   SCHEDULE_LABEL_TR.get(ad, ad) if tr else ad, TEXT_SMALL)
+            if ad in SCHEDULE_LABEL_TR and not tr:
+                s.text(FRAME[0] + 6.0 + SCHEDULE_TR_X_MM, y,
+                       SCHEDULE_LABEL_TR[ad], TEXT_SMALL)
+            for k, m in enumerate(parca):
+                s.text(x_deger, y - SCHEDULE_LINE_MM * k, m, TEXT_SMALL)
+        out.append(s)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1023,6 +2273,7 @@ def save_dxf_deterministic(doc, path):
     doc.saveas(path)
 
 
+@_belge_dili
 def generate_dxf(motor_results, out_path=None):
     """2D imalat çizimi (DXF R2010): iç akış yolu + kamara + grain profili.
 
@@ -1036,10 +2287,7 @@ def generate_dxf(motor_results, out_path=None):
     # verilir; aksi hâlde ham katı/sıvı yanıtında kontur 1000× büyük çıkıyordu
     # (ölçüldü: ham katı girdide z aralığı 0..174 848 mm, normalize edilmişte
     # 0..174.7 mm).
-    motor_results, d = _prepare(motor_results)
-    _require_drawable(d)
-    if d['grain'] is not None:
-        _grain_section_gate(motor_results, 'DXF manufacturing drawing')
+    yapraklar, plan, motor_results, d = drawing_sheets(motor_results)
     # Ad dosya yoluna giriyor: mutlak yol / '..' geçmesin (K-1).
     name = safe_name((motor_results or {}).get('motor_name'))
     if out_path is None:
@@ -1056,9 +2304,14 @@ def generate_dxf(motor_results, out_path=None):
     doc.layers.add('CONTOUR', color=1)      # kırmızı — iç akış yolu
     doc.layers.add('OUTLINE', color=5)      # mavi — dış duvarlar
     doc.layers.add('CENTERLINE', color=3)   # yeşil — eksen
-    doc.layers.add('TEXT', color=7)
-    # ÖH V3 CAD A2 · U5: ilişkisel ölçü varlıkları (DIMENSION) ayrı katmanda.
-    doc.layers.add(DXF_DIMENSION_LAYER, color=2)
+    # Uzun künye satırları dosyada kalır, çizimde görünmez: okuyan yazıları
+    # NOTES katmanındadır. Katmanı açan kaynağın tam metnini görür.
+    doc.layers.add(DXF_PROVENANCE_LAYER, color=7).off()
+    for ad, renk, tip, _kal in SHEET_LAYERS.values():
+        doc.layers.add(ad, color=renk, linetype=tip)
+    doc.styles.add('HRMA', font='DejaVuSans.ttf')
+    doc.header['$LTSCALE'] = yapraklar[0].den
+    doc.header['$PROJECTNAME'] = f"HRMA plan {plan['plan_signature']}"
     msp = doc.modelspace()
 
     L, rc = d['L'], d['D_ch'] / 2
@@ -1071,7 +2324,6 @@ def generate_dxf(motor_results, out_path=None):
     meta = noz_profile['meta']
     noz = [(L + z, r) for z, r in noz_profile['inner']]
     noz_dis = [(L + z, r) for z, r in noz_profile['outer']]
-    noz_et = noz_profile['wall']
 
     upper = [(0.0, rc)] + noz
     lower = [(z, -r) for z, r in upper]
@@ -1122,7 +2374,10 @@ def generate_dxf(motor_results, out_path=None):
                else 'chamber only (the jacket does not reach the nozzle '
                     'exit)')
             + f"; {iki['n_channels'] if iki['n_channels'] else '-'} channels "
-            'NOT cut (channel/rib layer drawn as its envelope)')
+            + ('cut in the liner (section on layer PARTS)' if any(
+                p['geometry']['kind'] == 'channel_array'
+                for p in plan['parts']) else
+               'NOT cut (channel/rib layer drawn as its envelope)'))
 
     # Kamara dış duvarı — kalınlık YALNIZ yapısal analizden gelir.
     # A8: burası da ``chamber_analysis`` anahtarını arıyor, katı/sıvı motorda
@@ -1318,29 +2573,16 @@ def generate_dxf(motor_results, out_path=None):
         msp.add_text(text, dxfattribs={'layer': 'TEXT', 'height': 5.0}
                      ).set_placement((x, y))
 
-    # ÖH V3 CAD A2 · U5 — ilişkisel ölçüler. ÖLÇÜLDÜ (7 Eki CAD kontrolü):
-    # bu çizimdeki bütün ölçüler serbest TEXT'ti; CAD'de ölçü varlığı yoktu.
-    # TEXT satırları AYNEN kalır (okuyan bekçiler ve kullanıcılar var);
-    # yanlarına geometriye bağlı DIMENSION varlıkları eklenir.
-    def _olcu(p1, p2, base, angle=0.0):
-        msp.add_linear_dim(base=base, p1=p1, p2=p2, angle=angle,
-                           dimstyle='EZDXF',
-                           dxfattribs={'layer': DXF_DIMENSION_LAYER}).render()
+    # Yapraklar: her biri 1:1 ölçüde, çerçevesi ölçeği kadar büyük; alt alta.
+    # Birinci yaprağın kesiti motorun kendi koordinatlarındadır.
+    dy, tarih = 0.0, datetime.now().strftime('%Y-%m-%d')
+    for i, y in enumerate(yapraklar, 1):
+        _title_block(y, name, i, len(yapraklar), tarih, plan)
+        if i > 1:
+            dy -= (y.den * (SHEET_H_MM - y.origin[1]) + DXF_SHEET_GAP_MM)
+        _sheet_to_dxf(msp, y, dy)
+        dy -= y.den * y.origin[1]
 
-    y_ust = rc + (wall if wall is not None else 0.0)
-    _olcu((0.0, rc), (L, rc), (0.0, y_ust + 25.0))                 # L_chamber
-    _olcu((L * 0.25, -rc), (L * 0.25, rc), (-25.0, 0.0),
-          angle=90.0)                                              # Ø bore
-    if wall is not None:
-        _olcu((L * 0.5, rc), (L * 0.5, rc + wall),
-              (L * 0.5 + 15.0, rc), angle=90.0)                    # cidar
-    # V301 CAD-2 kalem 6: lüle eti çıkış yüzünde ölçülendirilir.
-    x_cikis, r_cikis = noz[-1]
-    _olcu((x_cikis, r_cikis), (x_cikis, r_cikis + noz_et),
-          (x_cikis + 15.0, r_cikis), angle=90.0)                   # lüle eti
-
-    # Yazma ATOMİK (D1): yarım DXF HTTP 200 ile indirilmesin. Sınıf
-    # tablosu yazımdan önce SABİT sırayla kurulur (CADI D-T6-2).
     atomic_produce(out_path,
                    lambda yol: save_dxf_deterministic(doc, yol))
     return out_path

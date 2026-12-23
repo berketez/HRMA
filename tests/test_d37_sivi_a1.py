@@ -621,11 +621,11 @@ def test_s2_kunye_imalat_tabani_baglayinca_bunu_soyler(istemci):
     # L-B (v3.0.1, SV-05): RP-1 rejeneratifte 2 mm cidarda istasyon marşı
     # tepe cidarı erime üstünde çözüyor -> yapı hükmü geri çekilir ve
     # safety_factor_basis tanı metnine döner. Kipe göre kurulan cümle
-    # GEÇERLİLİK İÇİ koşumda sınanır: film tipi (1B cidar çözücüsü yok,
-    # hüküm beyanlı hedef sıcaklıkta). Kalınlık ve gereksinim zarfı
-    # soğutma tipinden bağımsızdır.
+    # GEÇERLİLİK İÇİ koşumda sınanır: ablatif (arkasındaki kabuğun sıcaklığı
+    # çözülmez, hüküm beyanlı hedefte). 3.1.0'da film tipi de çözülüyor.
+    # Kalınlık ve gereksinim zarfı soğutma tipinden bağımsızdır.
     d = _sivi(istemci, chamber_pressure=30, mixture_ratio=2.2,
-              cooling_type='film_cooling', film_cooling_percent=5.0)
+              cooling_type='ablative', max_wall_temp=800)
     cs = d['structural_analysis']['chamber_structure']
     assert cs['design_mode'] == 'size'
     assert cs['model_validity_limit_exceeded'] is False
@@ -666,13 +666,16 @@ def _ornek_govdesi():
 
 @pytest.fixture(scope='module')
 def ornek_marssiz(istemci):
-    """L-B (v3.0.1, SV-05): ÖRNEK'in film tipli hâli. RP-1 rejeneratif
+    """L-B (v3.0.1, SV-05): ÖRNEK'in ablatif hâli. RP-1 rejeneratif
     örnekte istasyon marşı 2 mm cidarı 2876,6 K çözüyor (erime üstü) ve
     yapı hükmü geri çekiliyor; GEÇERLİLİK İÇİ referans gereken bekçiler
-    (FEA hedefi, imalat tabanı cümlesi) aynı geometriyi film tipinde koşar
-    (1B cidar çözücüsü yok, hüküm beyanlı 800 K hedefte)."""
+    (FEA hedefi, imalat tabanı cümlesi) aynı geometriyi ablatif tipte koşar
+    (kabuk sıcaklığı çözülmez, hüküm beyanlı 800 K hedefte)."""
     g = _ornek_govdesi()
-    g.update(cooling_type='film_cooling', film_cooling_percent=5.0)
+    # 3.1.0 (23 Ara): film tipinde gaz yüzü sıcaklığı artık çözülüyor
+    # (NASA SP-125 Eş. 4-34) ve bu motorda sınırın üstünde; geçerlilik içi
+    # ikiz ablatif tiptir (kabuk sıcaklığı beyanlı hedefte, sayılar aynı).
+    g.update(cooling_type='ablative')
     # V301/T-ÇAPA-D: ÖRNEK kulvarı (5fa435893) örnek sıvıyı CuCrZr + kullanıcı
     # cidarı 1 mm ile yeniden kurdu; bu fikstürün bekçileri (Ş2 FEA hedefi,
     # Ş5 imalat tabanı) HRMA'nın BOYUTLANDIRDIĞI cidarın fiziğini ölçer ve

@@ -1,7 +1,7 @@
 {
-  "tag": "v3.0.6",
-  "dmg_bytes": 346060802,
-  "exe_bytes": 264090789,
-  "_source": "Yayımlanan v3.0.6 varlıklarının gerçek boyutları: `gh release view v3.0.6 --json assets` (16 Kas 2026 ölçümü) — HRMA-Setup-3.0.6-macOS.dmg 346 060 802 B (sha256 ec203811…9363), HRMA-Setup-3.0.6.exe 264 090 789 B (sha256 9fa0f3f2…eb0b); yayın 2026-11-10T11:33:38Z, etiket → 0dc1bef37. Aynı sayılar docs/scofield/raw/OH/V306/ana-model/TEYIT_RAPORU_v306.md §8 tablosunda.",
-  "_note": "16 Kas 2026 (3.0.7 SÜREÇ kalem 6): iki taban da TEK yayından, v3.0.6'dan. Önceki dosya karışıktı: DMG 3.0.5 (344 744 305 B, hdiutil convert yöntemi), EXE hâlâ v3.0.0 (276 087 608 B); 3.0.6 kapısı bu yüzden EXE'yi '−%4' ölçtü, oysa yayındaki 3.0.5 EXE'sine göre +1,2 MB idi. Kural: her yayından sonra taban o yayının gerçek varlık boyutlarına çekilir; `tag` tek sürüm adı taşır ve `_source` iki varlığın adını yazar (bekçi: tests/test_paket_cikti_manifesti.py::test_boyut_tabani_tek_yayinin_varliklari). Eski not (28 Eki): DMG tabanı `hdiutil convert -format ULMO` yöntemine sıfırlanmıştı; 3.0.6 DMG'si de bu yöntemle üretildi."
+  "tag": "v3.0.7",
+  "dmg_bytes": 349258399,
+  "exe_bytes": 267212035,
+  "_source": "Yayımlanan v3.0.7 varlıklarının gerçek boyutları: `gh release view v3.0.7 --json assets` (20 Kas 2026 ölçümü) — HRMA-Setup-3.0.7-macOS.dmg 349 258 399 B (sha256 312b6ba7…764e), HRMA-Setup-3.0.7.exe 267 212 035 B (sha256 b290fd26…69f6); yayın 2026-11-20T10:08:47Z, etiket → 6e35556ae. Aynı sayılar docs/scofield/raw/OH/V307/ana-model/TEYIT_RAPORU_v307.md §1 tablosunda.",
+  "_note": "20 Kas 2026: taban v3.0.7'ye çekildi (yayından sonra, 3.0.8 sürüm adı commit'inden önce; v3.0.6 tabanı o commit'te bayatlardı). 16 Kas 2026 (3.0.7 SÜREÇ kalem 6): iki taban da TEK yayından, v3.0.6'dan. Önceki dosya karışıktı: DMG 3.0.5 (344 744 305 B, hdiutil convert yöntemi), EXE hâlâ v3.0.0 (276 087 608 B); 3.0.6 kapısı bu yüzden EXE'yi '−%4' ölçtü, oysa yayındaki 3.0.5 EXE'sine göre +1,2 MB idi. Kural: her yayından sonra taban o yayının gerçek varlık boyutlarına çekilir; `tag` tek sürüm adı taşır ve `_source` iki varlığın adını yazar (bekçi: tests/test_paket_cikti_manifesti.py::test_boyut_tabani_tek_yayinin_varliklari). Eski not (28 Eki): DMG tabanı `hdiutil convert -format ULMO` yöntemine sıfırlanmıştı; 3.0.6 DMG'si de bu yöntemle üretildi."
 }

@@ -389,7 +389,10 @@ ASCII_SLIP = re.compile(
     # görünmez — ölçülen alternatif (kökü tümden silmek) 'hızlı' sınıfının
     # tamamını kör ederdi.
     r'yaricap|hiz(?!a)|agir|asagi|yukari|kaydir|kisim|kisa|sinir|sart|sekil|sema|'
-    r'islem|isaret|cok|tum|hic|acik|kapali|sayi|tasiyici|cevir|kati|sivi'
+    # 'sivi' kökü 'sıvı' içindir; 'sivil' (alacakaranlık adı, 3.1.0) doğru
+    # yazımdır. 'sivi', 'sivinin', 'sivilar' hâlâ yakalanır, yalnız 'sivil'
+    # ve ekleri değil.
+    r'islem|isaret|cok|tum|hic|acik|kapali|sayi|tasiyici|cevir|kati|sivi(?!l(?!ar))'
     r')'
 )
 

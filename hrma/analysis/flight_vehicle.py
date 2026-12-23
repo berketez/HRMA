@@ -170,6 +170,26 @@ DRAWN_NOZZLE_ENVELOPE_SOURCE = (
 ENVELOPE_PROFILE_MATCH_REL_TOL = 1e-9
 
 
+def _cooled_jacket_outer_radius_mm(motor: Dict, prof: Dict) -> float:
+    """Kanallı soğutma ceketinin çizilen en büyük yarıçapı [mm]; yoksa 0.
+
+    3.1.0: tam montaj (STEP, STL, 3B sekmesi) ceketi gaz yüzüne DİK kalınlıkla
+    kurar (``cad_jacket.normal_offset_stations``); ``nozzle_wall_profile`` aynı
+    kalınlığı yarıçap yönünde ekler. Eğik çıkışta fark t·(1/cos θ − 1):
+    örnek 25 kN motorda çapta 0,108 mm. Zarf çizilen katıdan okunur.
+    """
+    from hrma.export import cad_jacket as cj
+    try:
+        olcu = cj.read_regen_wall(motor)
+    except cj.RegenGeometryError:
+        return 0.0                    # kanallı ceket çizilmiyor
+    kapak = olcu.get('closeout')
+    t = (olcu['hot_wall'][0] + olcu['channel_depth'][0]
+         + (kapak[0] if kapak is not None else 0.0))
+    return max(r for _x, r in cj.normal_offset_stations(
+        [[float(z), float(r)] for z, r in prof['inner']], float(t)))
+
+
 def _drawn_nozzle_outer_od_m(motor: Any) -> Tuple[Optional[float], str]:
     """Çizilen lülenin EN BÜYÜK dış çapı [m] — CAD'in katı profili (tek kaynak).
 
@@ -190,6 +210,7 @@ def _drawn_nozzle_outer_od_m(motor: Any) -> Tuple[Optional[float], str]:
         md, _rapor = normalise_export_geometry(copy.deepcopy(motor))
         prof = nozzle_wall_profile(md, unit='mm', require_solved_length=True)
         r_max = max(float(r) for _z, r in prof['outer'])
+        r_max = max(r_max, _cooled_jacket_outer_radius_mm(motor, prof))
         meta = prof.get('meta') or {}
     except Exception as exc:          # noqa: BLE001 — neden adıyla döner
         return None, ('drawn nozzle profile not resolved (%s)'
@@ -349,7 +370,9 @@ def _single_item(key: str, mass: Optional[float]) -> List[Dict[str, Any]]:
 
 def _tank_entry(key: str, d_m: Optional[float], l_m: Optional[float],
                 v_m3: Optional[float],
-                pressure_vessel: Any = None) -> Optional[Dict[str, Any]]:
+                pressure_vessel: Any = None,
+                head_type: Any = None,
+                profile_rz_mm: Any = None) -> Optional[Dict[str, Any]]:
     """Tank kaydı; çap ya da boy yoksa ``None`` (uydurulmaz).
 
     V307/UÇUŞ-GÖVDE: ``diameter_m`` / ``length_m`` tankın İÇ ölçüleridir
@@ -359,19 +382,55 @@ def _tank_entry(key: str, d_m: Optional[float], l_m: Optional[float],
     okunur: ``wall_thickness_m`` (silindir cidarı) ve
     ``end_closure_thickness_m`` (baş / kapak). Yayımlanmamışsa ``None``
     (uydurulmaz); gövde türetimi o durumu adıyla söyler.
+
+    3.1.0 A1 (CV-9): motor başlık tipini yayımlıyorsa (``head_type``)
+    ``length_m`` boşluğun uçtan uca iç boyudur ve düz olmayan başlıkta
+    kayıt iç profili de taşır (``inner_profile_rz_m``, (r, z) m; aynı
+    meridyen ``tank_mass_properties.TankMeridian``): dizilim, sıvı sütununun
+    ağırlık merkezi ve çalkantı aynı eğriyi okur. Düz başlıkta alan yoktur.
     """
     if d_m is None or l_m is None or d_m <= 0.0 or l_m <= 0.0:
         return None
     pv = pressure_vessel if isinstance(pressure_vessel, dict) else {}
     cidar = _mm_to_m(pv.get('wall_thickness_used_mm'))
     bas = _mm_to_m(pv.get('head_thickness_available_mm'))
-    return {'key': key, 'diameter_m': float(d_m), 'length_m': float(l_m),
-            'volume_m3': (float(v_m3) if v_m3 is not None and v_m3 > 0.0
-                          else None),
-            'wall_thickness_m': (cidar if cidar is not None and cidar > 0.0
-                                 else None),
-            'end_closure_thickness_m': (bas if bas is not None and bas > 0.0
-                                        else None)}
+    kayit = {'key': key, 'diameter_m': float(d_m), 'length_m': float(l_m),
+             'volume_m3': (float(v_m3) if v_m3 is not None and v_m3 > 0.0
+                           else None),
+             'wall_thickness_m': (cidar if cidar is not None and cidar > 0.0
+                                  else None),
+             'end_closure_thickness_m': (bas if bas is not None and bas > 0.0
+                                         else None)}
+    profil = tank_inner_profile_m(head_type, float(d_m), float(l_m),
+                                  profile_rz_mm)
+    if profil is not None:
+        kayit['head_type'] = head_type
+        kayit['inner_profile_rz_m'] = profil
+    return kayit
+
+
+def tank_inner_profile_m(head_type: Any, d_m: float, l_m: float,
+                         profile_rz_mm: Any = None):
+    """Motorun tank başlığından iç profil [(r, z), m] ya da ``None`` (düz /
+    başlık tipi yayımlanmamış / tanınmayan). Yeni geometri kurulmaz."""
+    from hrma.analysis import tank_mass_properties as _tmp
+    if head_type == _tmp.HEAD_PROFILE:
+        try:
+            p = _tmp.profil_dogrula(profile_rz_mm)
+        except ValueError:
+            return None
+        return [[float(r) / 1000.0, float(z - p[0, 1]) / 1000.0]
+                for r, z in p]
+    k = _tmp.HEAD_DEPTH_TO_RADIUS.get(head_type) if isinstance(
+        head_type, str) else None
+    if not k:
+        return None
+    r = 0.5 * d_m
+    try:
+        m = _tmp.TankMeridian(head_type, r, l_m - 2.0 * k * r, 1.0, 1.0)
+    except ValueError:
+        return None
+    return [list(q) for q in m.inner_profile_rz()]
 
 
 def _liquid_tank_diameter_m(blok: Any) -> Optional[float]:
@@ -416,7 +475,8 @@ def _liquid_tanks(results: Dict) -> Optional[List[Dict[str, Any]]]:
         kayit = _tank_entry(key, _liquid_tank_diameter_m(pt.get(key)),
                             _mm_to_m(dim.get('length')),
                             hacim_l / 1000.0 if hacim_l is not None else None,
-                            _get(pt, key, 'pressure_vessel'))
+                            _get(pt, key, 'pressure_vessel'),
+                            dim.get('head_type'), dim.get('profile_rz_mm'))
         if kayit is None:
             return None        # bir tank okunamıyorsa toplam da bilinmez
         out.append(kayit)
@@ -432,7 +492,8 @@ def _hybrid_tanks(eng: Dict) -> Optional[List[Dict[str, Any]]]:
                         _num(blok.get('tank_length_m')),
                         _num(blok.get('tank_volume_m3')),
                         _get(eng, 'oxidizer_tank_pressure_vessel',
-                             'pressure_vessel'))
+                             'pressure_vessel'),
+                        blok.get('head_type'))
     return None if kayit is None else [kayit]
 
 
@@ -637,7 +698,8 @@ def _normalize_hybrid(results: Dict) -> Dict[str, Any]:
         'vehicle_items_not_in_engine': [],
         **_tank_fields(_hybrid_tanks(eng),
                        'the oxidizer tank as the hybrid engine sized it '
-                       '(oxidizer_tank_slosh: V = pi/4 D^2 L); the fuel grain '
+                       '(oxidizer_tank_slosh.tank_volume_m3: barrel + both '
+                       'heads); the fuel grain '
                        'is inside the motor case'),
         # P4B3-08: alanın ADI DIŞ çap; kamara deliği değil (bkz. yardımcı).
         'engine_od_m': od_m,
@@ -935,8 +997,8 @@ def _normalize_liquid(results: Dict) -> Dict[str, Any]:
             is not None else _liquid_overall_length_m(results, kd)),
         **_tank_fields(_liquid_tanks(results),
                        'the oxidizer and fuel tanks as the liquid engine sized '
-                       'them (propellant_tanks.*.dimensions: V = pi/4 D^2 L, '
-                       'loaded propellant + ullage)'),
+                       'them (propellant_tanks.*.dimensions.volume: barrel + '
+                       'both heads, loaded propellant + ullage)'),
     }
 
 
@@ -967,7 +1029,9 @@ _PA_PER_BAR = 1.0e5
 
 def _referans_basinc_pa(node: Dict) -> Optional[float]:
     p_bar = _num(_get(node, *_REFERANS_BASINC_YOLU))
-    return p_bar * _PA_PER_BAR if (p_bar is not None and p_bar > 0.0) else None
+    # E6: 0 bar (vakumda tasarlanan motor) geçerli bir başvuru basıncıdır;
+    # yok sayılırsa itki yerde de vakum değerinde uçar.
+    return p_bar * _PA_PER_BAR if (p_bar is not None and p_bar >= 0.0) else None
 
 
 def _cikis_alani_capdan(d_mm: Optional[float]) -> Optional[float]:
@@ -1506,6 +1570,10 @@ def tank_outer_diameter_m(tank: Any) -> Optional[float]:
     if d is None:
         return None
     cidar = _num(tank.get('wall_thickness_m'))
+    if tank.get('inner_profile_rz_m') is not None and cidar is not None:
+        # 3.1.0 A1: şekilli başlığın eti gövdeninkinden kalınsa teğet
+        # çizgisindeki dış çapı o belirler.
+        cidar = max(cidar, _num(tank.get('end_closure_thickness_m')) or 0.0)
     return d + 2.0 * cidar if cidar is not None else d
 
 
@@ -1739,6 +1807,8 @@ def vehicle_with_loaded_tanks(motor_type: str, results: Dict,
             t2['diameter_m'] = y['diameter_m']
             t2['length_m'] = y['length_m']
             t2['volume_m3'] = y['volume_m3']
+            t2.pop('inner_profile_rz_m', None)
+            t2.pop('head_type', None)
             t2['loaded_geometry'] = {'tank_id': y['tank_id'],
                                      'profile_rz_m': y['profile_rz_m']}
         tanklar.append(t2)
@@ -1899,7 +1969,7 @@ def _layout_tank_items(vehicle: Dict[str, Any]
                          'd': _num(t.get('diameter_m')),
                          'l': _num(t.get('length_m')),
                          'profile': (t.get('loaded_geometry') or {}).get(
-                             'profile_rz_m')}
+                             'profile_rz_m') or t.get('inner_profile_rz_m')}
     return out, ''
 
 

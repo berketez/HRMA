@@ -48,6 +48,10 @@ class TestB113HtpbSapmaKapisi:
     a=3,680e-05 / n=0,5550 ile — yani HTPB'nin birebir aynısıyla — koşup
     warn.hybrid.htpb_coeff_bias uyarısını ALMIYORDU (sessiz kalan yakıt
     sayısı 2). Ölçülen sapma −%39,5 aynı olduğu hâlde beyan farklıydı.
+
+    3.1.0 (karar K1): HTPB çifti 1,876e-4 / 0,347 oldu, ``abs`` eski çiftte
+    kaldı. Kural aynı (uyarı FİİLEN kullanılan çifte bakar), bu yüzden ``abs``
+    listeden çıktı; onun bildirimi ``regression_coeff_unsourced``.
     """
 
     HTPB = HYBRID_REGRESSION_COEFFICIENTS['htpb']
@@ -62,7 +66,7 @@ class TestB113HtpbSapmaKapisi:
         return (np.isclose(float(m.a), self.HTPB['a'], rtol=1e-9)
                 and np.isclose(float(m.n), self.HTPB['n'], rtol=1e-9))
 
-    @pytest.mark.parametrize('yakit', ['htpb', 'abs', 'sorbitol', 'wax_xyz'])
+    @pytest.mark.parametrize('yakit', ['htpb', 'sorbitol', 'wax_xyz'])
     def test_htpb_katsayisiyla_kosan_her_yakit_sapmayi_duyuruyor(self, yakit):
         m = self._koş(yakit)
         assert self._htpb_katsayisi_yururlukte(m), (
@@ -80,7 +84,7 @@ class TestB113HtpbSapmaKapisi:
             assert any('regression_coefficients(' in d
                        for d in m._defaults_used)
 
-    @pytest.mark.parametrize('yakit', ['pla', 'paraffin', 'pmma', 'pe'])
+    @pytest.mark.parametrize('yakit', ['abs', 'pla', 'paraffin', 'pmma', 'pe'])
     def test_kendi_katsayisi_olan_yakitta_uyari_SUSUYOR(self, yakit):
         m = self._koş(yakit)
         assert not self._htpb_katsayisi_yururlukte(m)

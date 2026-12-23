@@ -5284,7 +5284,9 @@ function displayInjectorTable(injectorData, yalnizSatirlar) {
         injectorRows.push([T('app.rep.plateGoverning', 'Plate Governing Load Case'),
                            plk.governing_load_case === 'startup_shutdown'
                                ? T('app.rep.plateCaseStartup', 'start/shutdown')
-                               : T('app.rep.plateCaseOperating', 'operating'), '-']);
+                               : plk.governing_load_case === 'start_ram'
+                                   ? T('app.rep.plateCaseRam', 'start ram')
+                                   : T('app.rep.plateCaseOperating', 'operating'), '-']);
         injectorRows.push([T('app.rep.plateLoadStartup',
                              'Plate Load, Start/Shutdown (feed pressure against vacuum)'),
                            fmt(plkSt.delta_P_bar, 2), 'bar']);

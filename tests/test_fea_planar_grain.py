@@ -227,7 +227,7 @@ class TestLameDogrulama:
         # vM oturduysa gerinim çoktan oturmuştur (ölçüldü: tur tur ~10x
         # daha küçük değişim); beyan iki metriği de adlandırır.
         assert ref.acceptance['converged'] is True
-        assert 'port lif gerinimi' in ref.meta['beyan']
+        assert 'port fibre strain' in ref.meta['beyan']
         assert 'von Mises' in ref.meta['beyan']
 
 
@@ -276,7 +276,7 @@ class TestStarYogunlasma:
         r_out = geom['outer_diameter_mm'] / 2000.0      # m
         # Uç yarıçapı beyandan okunur: 'star (N uç, uç derinliği D mm ...'
         import re as _re
-        depth_mm = float(_re.search(r'uç derinliği ([0-9.]+) mm',
+        depth_mm = float(_re.search(r'point depth ([0-9.]+) mm',
                                     geom['kesit']).group(1))
         r_tip = geom['core_diameter_mm'] / 2000.0 + depth_mm / 1000.0
         n_sym = star['symmetry_fraction']
@@ -300,7 +300,7 @@ class TestStarYogunlasma:
         _bates, star = kosular
         conv = star['convergence']
         if not conv['converged']:
-            assert 'TEKİL' in conv['beyan'].upper() or 'YAKINSAMADI' in \
+            assert 'SINGULAR' in conv['beyan'].upper() or 'NOT CONVERGE' in \
                 conv['beyan'].upper()
 
 
@@ -394,7 +394,7 @@ class TestGecersizGirdi:
     def test_tam_halka_serbest_dis_yuzey_tekil_red(self):
         mesh = build_grain_section_mesh(GRAIN_RING_A, GRAIN_RING_B, 16, 4,
                                         symmetry_fraction=1)
-        with pytest.raises(ValueError, match='rijit cisim|tekil'):
+        with pytest.raises(ValueError, match='rigid-body|singular'):
             solve_plane_strain_section(
                 mesh, Material(E=6.0e6, nu=0.4995, name='m'), GRAIN_RING_P,
                 outer_bc='free')
@@ -402,7 +402,7 @@ class TestGecersizGirdi:
     def test_180_derece_dilim_serbest_dis_yuzey_tekil_red(self):
         mesh = build_grain_section_mesh(GRAIN_RING_A, GRAIN_RING_B, 8, 4,
                                         symmetry_fraction=2)
-        with pytest.raises(ValueError, match='paralel|tekil'):
+        with pytest.raises(ValueError, match='parallel|singular'):
             solve_plane_strain_section(
                 mesh, Material(E=6.0e6, nu=0.4995, name='m'), GRAIN_RING_P,
                 outer_bc='free')
@@ -421,7 +421,7 @@ class TestGecersizGirdi:
         kaymis = np.stack([0.005 + 0.001 * np.cos(th),
                            0.001 * np.sin(th)], axis=1)
         sampler = port_radius_sampler_from_polygon(kaymis)
-        with pytest.raises(ValueError, match='yıldız-şekilli'):
+        with pytest.raises(ValueError, match='star-shaped'):
             sampler(np.array([np.pi]))
 
 
@@ -548,7 +548,7 @@ class TestUcSozlesmesi:
         assert meta['girdiler']['_source'].endswith('run_planar_grain_fea')
         assert isinstance(meta['not_modelled'], list) and meta['not_modelled']
         # Viskoelastisite beyanı zorunlu (lineer elastik ön boyutlandırma).
-        assert any('VİSKOELAST' in str(m).upper()
+        assert any('VISCOELAST' in str(m).upper()
                    for m in meta['not_modelled'])
 
     def test_kabul_hukmu_uca_akar(self, bates_fea):
@@ -681,7 +681,7 @@ class TestMeshUreticisi:
         assert mesh.sym_end_nodes.size == mesh.n_radial + 1
         assert mesh.sym_start_angle == pytest.approx(0.0)
         assert mesh.sym_end_angle == pytest.approx(2.0 * np.pi / 6.0)
-        assert 'AYNA SİMETRİ' in mesh.meta['simetri']
+        assert 'MIRROR SYMMETRY' in mesh.meta['simetri']
 
     def test_elemanlar_ccw_ve_pozitif_alan(self):
         mesh = build_grain_section_mesh(GRAIN_RING_A, GRAIN_RING_B, 12, 4,
@@ -795,15 +795,15 @@ class TestKabulOlcutuBeyani:
         """Beyan iki metriği de ADLANDIRIR ve kabul ölçütü ÖNCE gelir:
         kullanıcı kabul kararını gerinimden okur, vM kontur çözünürlüğüdür."""
         beyan = bates_varsayilan_ref.meta['beyan']
-        assert 'port lif gerinimi' in beyan
+        assert 'port fibre strain' in beyan
         assert 'von Mises' in beyan
-        assert beyan.index('KABUL ÖLÇÜTÜ') < beyan.index('von Mises')
-        assert 'KABUL ÖLÇÜTÜ YAKINSADI' in beyan
-        assert 'YAKINSAMADI' in beyan          # vM tarafı dürüstçe söylenir
+        assert beyan.index('ACCEPTANCE CRITERION') < beyan.index('von Mises')
+        assert 'ACCEPTANCE CRITERION CONVERGED' in beyan
+        assert 'DID NOT CONVERGE' in beyan          # vM tarafı dürüstçe söylenir
 
     def test_tek_tur_denetlenemedi(self):
         """max_rounds=0: karşılaştırılacak tur yok — iki metrik de None/False,
-        beyan DENETLENEMEDİ der (yakınsamış gibi sunulmaz)."""
+        beyan COULD NOT BE CHECKED der (yakınsamış gibi sunulmaz)."""
         ref = solve_grain_with_refinement(
             GRAIN_RING_A, GRAIN_RING_B,
             Material(E=6.0e6, nu=0.4995, name='htpb'),
@@ -812,4 +812,4 @@ class TestKabulOlcutuBeyani:
         assert ref.converged is False
         assert ref.acceptance['rel_change'] is None
         assert ref.acceptance['converged'] is False
-        assert 'DENETLENEMEDİ' in ref.meta['beyan']
+        assert 'COULD NOT BE CHECKED' in ref.meta['beyan']

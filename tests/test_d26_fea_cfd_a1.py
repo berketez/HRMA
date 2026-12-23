@@ -579,7 +579,7 @@ class TestOHD1601KapiHukumBuyuklugunde:
             'kisit_duyarliligi') or {}
         yy = kd.get('yayimlanan_kip_yakinsamasi') or {}
         beyan = yy.get('beyan') or ''
-        assert 'BU KOŞUMDA' in beyan, beyan[-200:]
+        assert 'IN THIS RUN' in beyan, beyan[-200:]
         assert 'max_von_mises_hukum' in beyan
         assert 'FAIL-CLOSED' not in beyan, (
             'hüküm büyüklüğü kurulduğu hâlde beyan fail-closed diyor')

@@ -1142,7 +1142,8 @@ TERS_MUAFIYET = {
                                 '`column_separation`',
         'model': 'model adı — panel hükmü (`status`) ve basınçları basıyor',
     }),
-    'cfd': (('panels/cfd_panel.js',), {
+    # 3.1.0: akış sonucunu iki ekran basar; 2B katsayılar ve karar yeni ekranda.
+    'cfd': (('panels/cfd_panel.js', '../ui/js/analiz/cfd.js'), {
         # ÖH D19 / P7B3-30 kardeşi P7B4-09: çözücünün çıkış sınır ölçümü
         # (subsonic_cells / cells_total / anchored / unanchored_warning /
         # _basis) uca AYNEN taşındı. Panel bu bloğu ayrı bir kutu olarak
@@ -1156,6 +1157,17 @@ TERS_MUAFIYET = {
                      'çizmiyor; kullanıcıya ulaşan yüzü panelin bastığı '
                      '`inputs.back_pressure_basis` cümlesidir (P7B4-09), '
                      'blok makine-okur dayanak olarak yayımlanır',
+        # 3.1.0 (A13): 2B katsayılar ve kullanılabilirlik kararı.
+        'discharge_coefficient_2d_order_observed':
+            'ağ ailesinde ölçülen mertebe; ekran belirsizliği (%) basar',
+        'isp_ratio_2d_to_1d_order_observed':
+            'bkz. `discharge_coefficient_2d_order_observed`',
+        'nozzle_performance_2d': 'ham debi ve itki (kg/s, N); ekran bunların '
+                                 '1B değere oranını basar',
+        'outlet_backflow_cells': 'kararın girdisi; ekranda karar nedeninin '
+                                 'cümlesi olarak çıkar',
+        'section_mach': 'kesit boyunca akı ağırlıklı Mach dizisi; dışa '
+                        'aktarım ve kıyas içindir',
     }),
     'fea/structural': (('fea_panel.js',), {
         'input_field': 'köprünün hangi istek alanını kullandığı — tanı '

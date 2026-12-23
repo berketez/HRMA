@@ -1,0 +1,1304 @@
+{
+ "_sema": "hrma.cfd3d.deney/1",
+ "_status": "RECONSTRUCTED",
+ "kimlik": "dlr_tic_2007",
+ "baslik": "DLR-TIC soğuk akış, FSCD/ATAC çalıştayı vaka 1A (Stark & Hagemann 2007) — ortalama duvar basıncı, ayrılma konumu, şok sistemi",
+ "yeniden_kurulum": {
+  "nitelik": "tam",
+  "aciklama": "Kontur SH07 s. 8 Tablo 3'te X/R*, R/R* olarak 153 satır (yakınsak −4,5 R*'den çıkışa 9,0 R*) yayımlanmış; bir satır sıra dışı tekrar olduğu için atıldı (152 nokta). Boğaz eğrilik yarıçapı ayrıca gerekmez: boğaz bölgesi 0,05 R* aralıklı noktalarla verilmiş. Önceki okuma notları (LULE-1b özet satır 'DLR-TIC', stark_genin_2015.md) konturun Frey 2001 tezine bağlı olduğunu yazıyordu; bu kartta s. 8 Tablo 3 bulundu — o hüküm DÜZELTİLDİ.",
+  "varsayimlar": [],
+  "bekci": "tools/olc_cfd3d_veri.py kontur_denetle (X kesin artan, boğaz X = 0 R/R* = 1, ıraksakta R azalmıyor, çıkış L/R* = 9,0 ve R_e/R* = 3,744 beyanla uyumlu); tests/cfd3d/test_olc_cfd3d_veri.py"
+ },
+ "kaynaklar": {
+  "SH07": {
+   "kunye": "Stark, R., Hagemann, G., 'Current status of numerical flow prediction for separated nozzle flows', 2nd European Conference for Aerospace Sciences (EUCASS), 2007, oturum 2.12 (Unsteady aerodynamics / after-body and nozzle aerodynamics). DLR elib 49262 (B2 v4 §2.3.6 erişim ölçümü). Bildiri numarası PDF'te yok — DOĞRULANMADI.",
+   "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Stark_Hagemann_2007_EUCASS_DLR-TIC_cold_flow.pdf",
+   "md5": "3b8572790a4a613bb9b7e3b6128c990e",
+   "sayfa_notu": "PDF sayfası (8 sayfa); bu kartta pdftotext -f N -l N ile tek tek doğrulandı.",
+   "kullanilan_sayfalar": {
+    "s. 1": "§2: kuru gaz N₂; toplam basınç 2,5·10⁶ N/m², toplam sıcaklık 283 K (yerleşme odası ile daralma arasında ölçülmüş); yatay test standı (Şek. 1)",
+    "s. 2": "§2.2: akrilik TIC, boğaz çapı 20 mm, ıraksak boy 90 mm, cidar 11,5 mm, tasarım Mach 5,15; kontur 3 eksenel düzlemde ölçülmüş, tasarımdan sapma < 5 µm; numune yerden 1,2 m yukarıda yatay standda; portlar akış yönünde 2,5 mm aralıkla boğazdan başlıyor; teflon boru + Kulite XT-154-190M; boru frekans yanıtı 330 Hz, alçak geçiren süzgeç 160 Hz, örnekleme 1 kHz; §2.3: p0/pa = 25,25'te X/R* = 6,6 (teğet-kesişim tanımı)",
+    "s. 2-3": "§3: CFD ayrılmayı −%34 … +%4 aralığında, çoğunlukla aşağı tahmin ediyor; SST tipik −%10; k-ω ve SA daha iyi",
+    "s. 3": "Şek. 4: deney + 19 CFD + TDK (MOC) tam akış profili + p_sep/p_a = 1/Ma_sep ölçütü; Şek. 5: geri akış bölgesinde p_b,maks CFD'de deneyden %1-4 yüksek",
+    "s. 4": "§3.2: Mach diski CFD'de −%18'e kadar aşağı",
+    "s. 7": "Tablo 1: ayrılma konumu (deney 6,6; 19 CFD); Tablo 2: eksenel Mach diski konumu (deney 9,85)",
+    "s. 8": "Tablo 3: kontur (X/R*, R/R*), deney duvar basıncı (X/R*, P_wall/P0; 27 nokta), eğik şok, yansıyan şok, kayma çizgisi, Mach diski koordinatları"
+   }
+  },
+  "SG15": {
+   "kunye": "Stark, R., Génin, C., 'Flow Separation in Rocket Nozzles under High Altitude Condition', DLR Lampoldshausen. Konferans adı/yılı PDF'te yok (ISSW30, 2015 — okuma notundan, DOĞRULANMADI).",
+   "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Stark_Genin_2015_ISSW30_separation_high_altitude.pdf",
+   "kullanilan_sayfalar": {
+    "s. 3": "TIC, Ma_D = 5,15, çıkış duvar Mach'ı Ma_e = 4,4; ALÜMİNYUM numune, cidar 11 mm, R_th = 10 mm; 14 port, Kulite XT-154-190M, ölçüm aralığı 1 bar, doğruluk %0,5; 160 Hz süzgeç, 1 kHz",
+    "s. 4": "ayrılma konumu tanımı: bir sensör konumunda ölçülen en düşük basınç ayrılma başlangıcını işaretler"
+   }
+  },
+  "S05": {
+   "kunye": "Stark, R. H., 'Flow Separation in Rocket Nozzles, a Simple Criteria', AIAA 2005-3940 (dosya adından; PDF 1. sayfası künye için bu kartta okunmadı — sayfa doğrulanmadı).",
+   "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Stark_2005_AIAA-2005-3940_flow_separation_simple_criteria.pdf",
+   "kullanilan_sayfalar": {
+    "s. 2": "PSP (basınca duyarlı boya) ile ayrılma konumu tespiti"
+   }
+  },
+  "M20": {
+   "kunye": "Martelli ve ark., arXiv:1906.08500v1 (olcut_a5.json kaynaklar.M20 ile aynı künye)",
+   "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Martelli_2020_JFM888_arXiv1906.08500_TIC_FSS_DDES.pdf",
+   "kullanilan_sayfalar": {
+    "(martelli_2020_tic.json)": "σ tepesi tanımı"
+   }
+  }
+ },
+ "vaka": {
+  "tesis": "DLR Lampoldshausen P6.2 soğuk akış tesisi, yatay serbest duran test standı (yükseklik odası DEĞİL); jet ortam havasına çıkıyor (SH07 s. 1-2, Şek. 1)",
+  "gaz": "kuru gaz azot (N₂)",
+  "p0": {
+   "deger": 2500000.0,
+   "birim": "Pa",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "SH07 s. 1 §2"
+   ]
+  },
+  "T0": {
+   "deger": 283.0,
+   "birim": "K",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "SH07 s. 1 §2"
+   ]
+  },
+  "npr": {
+   "deger": 25.25,
+   "birim": "1",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "SH07 s. 2 §2.3 (p0/pa = 25,25)"
+   ]
+  },
+  "pa": {
+   "deger": 99009.9,
+   "birim": "Pa",
+   "durum": "TURETILMIS",
+   "kaynak": [
+    "p0 / npr; bu betik"
+   ]
+  },
+  "gamma": {
+   "deger": null,
+   "birim": "1",
+   "durum": "KAYNAK_VERMIYOR",
+   "kaynak": [
+    "SH07 γ ve R vermiyor; koşum N₂ özelliğini HRMA gaz modülünden alır (kural 11), bu dosyada sabit YAZILMAZ"
+   ]
+  },
+  "duvar": "rijit, akrilik cam; ısıl koşul SH07'de yok (soğuk akış, oda sıcaklığı yakını — DOĞRULANMADI); koşumda adyabatik duvar HRMA_SECIMI olarak beyan edilir",
+  "rejim": "ayrılmış, aşırı genleşmiş TIC; Mach diski lüle dışında (X/R* ≈ 9,85 > çıkış 9,0)",
+  "olcum_turu": "zaman ortalamalı duvar basıncı (160 Hz süzgeç, 1 kHz örnekleme) — dalgalanma istatistiği YOK"
+ },
+ "geometri": {
+  "kontur": {
+   "tur": "TIC (kesilmiş ideal kontur), tasarım Mach 5,15",
+   "noktalar_x_r_bolu_rt": [
+    [
+     -4.5,
+     2.0
+    ],
+    [
+     -4.0,
+     2.0
+    ],
+    [
+     -3.0,
+     2.0
+    ],
+    [
+     -2.6,
+     2.0
+    ],
+    [
+     -2.59,
+     2.0
+    ],
+    [
+     -2.588,
+     2.0
+    ],
+    [
+     -2.58,
+     2.0
+    ],
+    [
+     -2.55,
+     1.999
+    ],
+    [
+     -2.5,
+     1.996
+    ],
+    [
+     -2.45,
+     1.99
+    ],
+    [
+     -2.4,
+     1.982
+    ],
+    [
+     -2.35,
+     1.971
+    ],
+    [
+     -2.3,
+     1.958
+    ],
+    [
+     -2.25,
+     1.941
+    ],
+    [
+     -2.2,
+     1.922
+    ],
+    [
+     -2.165,
+     1.906
+    ],
+    [
+     -2.16,
+     1.904
+    ],
+    [
+     -2.15,
+     1.899
+    ],
+    [
+     -1.25,
+     1.48
+    ],
+    [
+     -0.44,
+     1.102
+    ],
+    [
+     -0.43,
+     1.097
+    ],
+    [
+     -0.4,
+     1.083
+    ],
+    [
+     -0.35,
+     1.063
+    ],
+    [
+     -0.3,
+     1.046
+    ],
+    [
+     -0.25,
+     1.032
+    ],
+    [
+     -0.2,
+     1.02
+    ],
+    [
+     -0.15,
+     1.011
+    ],
+    [
+     -0.1,
+     1.005
+    ],
+    [
+     -0.05,
+     1.001
+    ],
+    [
+     0.0,
+     1.0
+    ],
+    [
+     0.05,
+     1.002
+    ],
+    [
+     0.101,
+     1.01
+    ],
+    [
+     0.15,
+     1.023
+    ],
+    [
+     0.2,
+     1.04
+    ],
+    [
+     0.25,
+     1.057
+    ],
+    [
+     0.3,
+     1.075
+    ],
+    [
+     0.35,
+     1.094
+    ],
+    [
+     0.399,
+     1.113
+    ],
+    [
+     0.45,
+     1.133
+    ],
+    [
+     0.501,
+     1.154
+    ],
+    [
+     0.552,
+     1.175
+    ],
+    [
+     0.599,
+     1.194
+    ],
+    [
+     0.65,
+     1.216
+    ],
+    [
+     0.7,
+     1.237
+    ],
+    [
+     0.749,
+     1.258
+    ],
+    [
+     0.802,
+     1.281
+    ],
+    [
+     0.849,
+     1.302
+    ],
+    [
+     0.898,
+     1.323
+    ],
+    [
+     0.951,
+     1.346
+    ],
+    [
+     1.002,
+     1.369
+    ],
+    [
+     1.05,
+     1.39
+    ],
+    [
+     1.099,
+     1.411
+    ],
+    [
+     1.148,
+     1.433
+    ],
+    [
+     1.199,
+     1.455
+    ],
+    [
+     1.25,
+     1.478
+    ],
+    [
+     1.302,
+     1.5
+    ],
+    [
+     1.351,
+     1.522
+    ],
+    [
+     1.4,
+     1.543
+    ],
+    [
+     1.45,
+     1.565
+    ],
+    [
+     1.501,
+     1.587
+    ],
+    [
+     1.548,
+     1.607
+    ],
+    [
+     1.6,
+     1.629
+    ],
+    [
+     1.649,
+     1.65
+    ],
+    [
+     1.702,
+     1.672
+    ],
+    [
+     1.751,
+     1.693
+    ],
+    [
+     1.801,
+     1.714
+    ],
+    [
+     1.852,
+     1.735
+    ],
+    [
+     1.899,
+     1.755
+    ],
+    [
+     1.95,
+     1.776
+    ],
+    [
+     2.002,
+     1.797
+    ],
+    [
+     2.05,
+     1.817
+    ],
+    [
+     2.099,
+     1.837
+    ],
+    [
+     2.152,
+     1.858
+    ],
+    [
+     2.201,
+     1.878
+    ],
+    [
+     2.251,
+     1.898
+    ],
+    [
+     2.301,
+     1.918
+    ],
+    [
+     2.352,
+     1.938
+    ],
+    [
+     2.398,
+     1.956
+    ],
+    [
+     2.45,
+     1.976
+    ],
+    [
+     2.501,
+     1.996
+    ],
+    [
+     2.549,
+     2.014
+    ],
+    [
+     2.601,
+     2.034
+    ],
+    [
+     2.649,
+     2.053
+    ],
+    [
+     2.698,
+     2.071
+    ],
+    [
+     2.751,
+     2.091
+    ],
+    [
+     2.801,
+     2.109
+    ],
+    [
+     2.85,
+     2.128
+    ],
+    [
+     2.9,
+     2.146
+    ],
+    [
+     2.95,
+     2.164
+    ],
+    [
+     3.0,
+     2.183
+    ],
+    [
+     3.005,
+     2.185
+    ],
+    [
+     3.097,
+     2.218
+    ],
+    [
+     3.2,
+     2.254
+    ],
+    [
+     3.299,
+     2.289
+    ],
+    [
+     3.399,
+     2.324
+    ],
+    [
+     3.501,
+     2.359
+    ],
+    [
+     3.598,
+     2.392
+    ],
+    [
+     3.702,
+     2.427
+    ],
+    [
+     3.801,
+     2.459
+    ],
+    [
+     3.901,
+     2.492
+    ],
+    [
+     4.003,
+     2.525
+    ],
+    [
+     4.099,
+     2.556
+    ],
+    [
+     4.203,
+     2.588
+    ],
+    [
+     4.301,
+     2.619
+    ],
+    [
+     4.401,
+     2.65
+    ],
+    [
+     4.501,
+     2.68
+    ],
+    [
+     4.603,
+     2.711
+    ],
+    [
+     4.609,
+     2.713
+    ],
+    [
+     4.699,
+     2.739
+    ],
+    [
+     4.802,
+     2.77
+    ],
+    [
+     4.9,
+     2.798
+    ],
+    [
+     4.999,
+     2.826
+    ],
+    [
+     5.099,
+     2.855
+    ],
+    [
+     5.2,
+     2.883
+    ],
+    [
+     5.301,
+     2.911
+    ],
+    [
+     5.403,
+     2.939
+    ],
+    [
+     5.5,
+     2.965
+    ],
+    [
+     5.597,
+     2.991
+    ],
+    [
+     5.701,
+     3.018
+    ],
+    [
+     5.8,
+     3.044
+    ],
+    [
+     5.9,
+     3.07
+    ],
+    [
+     6.0,
+     3.095
+    ],
+    [
+     6.101,
+     3.121
+    ],
+    [
+     6.202,
+     3.146
+    ],
+    [
+     6.298,
+     3.169
+    ],
+    [
+     6.401,
+     3.195
+    ],
+    [
+     6.498,
+     3.218
+    ],
+    [
+     6.602,
+     3.243
+    ],
+    [
+     6.7,
+     3.266
+    ],
+    [
+     6.799,
+     3.289
+    ],
+    [
+     6.898,
+     3.312
+    ],
+    [
+     6.998,
+     3.335
+    ],
+    [
+     7.099,
+     3.358
+    ],
+    [
+     7.2,
+     3.38
+    ],
+    [
+     7.302,
+     3.403
+    ],
+    [
+     7.397,
+     3.423
+    ],
+    [
+     7.5,
+     3.446
+    ],
+    [
+     7.604,
+     3.468
+    ],
+    [
+     7.7,
+     3.488
+    ],
+    [
+     7.798,
+     3.509
+    ],
+    [
+     7.903,
+     3.531
+    ],
+    [
+     8.001,
+     3.551
+    ],
+    [
+     8.1,
+     3.571
+    ],
+    [
+     8.2,
+     3.591
+    ],
+    [
+     8.3,
+     3.611
+    ],
+    [
+     8.4,
+     3.631
+    ],
+    [
+     8.502,
+     3.65
+    ],
+    [
+     8.603,
+     3.67
+    ],
+    [
+     8.697,
+     3.688
+    ],
+    [
+     8.903,
+     3.726
+    ],
+    [
+     8.999,
+     3.744
+    ],
+    [
+     9.0,
+     3.744
+    ]
+   ],
+   "birim": "X/R*, R/R* (R* = boğaz yarıçapı = 10 mm)",
+   "durum": "KAYNAKLI (SH07 s. 8 Tablo 3)",
+   "ham_satir_sayisi": 153,
+   "atilan_satirlar": [
+    {
+     "ham_sira": 120,
+     "x": "4.900",
+     "r": "2.798",
+     "neden": "aynı (X, R) çifti tabloda daha önce var; sıra dışı tekrar"
+    }
+   ],
+   "imalat_sapmasi": {
+    "deger": 5e-06,
+    "birim": "m",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "SH07 s. 2 (3 eksenel düzlemde < 5 µm)"
+    ]
+   },
+   "beyan": {
+    "L_bolu_rt": 9.0,
+    "Re_bolu_rt": 3.744
+   }
+  },
+  "R_bogaz": {
+   "deger": 0.01,
+   "birim": "m",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "SH07 s. 2 (boğaz çapı 20 mm)"
+   ]
+  },
+  "L_iraksak": {
+   "deger": 0.09,
+   "birim": "m",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "SH07 s. 2 (ıraksak boy 90 mm)"
+   ],
+   "not": "Tablo 3 çıkışı X/R* = 9,000 → 90 mm, metinle uyumlu"
+  },
+  "cidar_kalinligi": {
+   "deger": 0.0115,
+   "birim": "m",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "SH07 s. 2"
+   ]
+  },
+  "tasarim_mach": {
+   "deger": 5.15,
+   "birim": "1",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "SH07 s. 2",
+    "SG15 s. 3"
+   ]
+  },
+  "alan_orani": {
+   "deger": 14.0175,
+   "birim": "1",
+   "durum": "TURETILMIS",
+   "kaynak": [
+    "(R_e/R*)² Tablo 3'ten; bu betik"
+   ]
+  },
+  "mach_1b_cikis": {
+   "deger": 4.305,
+   "birim": "1",
+   "durum": "TURETILMIS",
+   "kaynak": [
+    "A/A* → izantropik M, γ = 1,4 (HRMA_SECIMI); bu betik"
+   ],
+   "not": "tek boyutlu ortalama; duvar Mach'ı değildir"
+  },
+  "cikis_duvar_mach": {
+   "deger": 4.4,
+   "birim": "1",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "SG15 s. 3"
+   ],
+   "uyari": "SG15 numunesi ALÜMİNYUM, cidar 11 mm (SH07 numunesi akrilik, 11,5 mm). SG15 hangi kesme boyuna ait olduğunu yazmıyor; SG15 port listesi X/R 12,04'e kadar gidiyor (s. 4 Şek. 5) → SG15 numunesi 9 R*'den UZUN olabilir. Bu değerin 9,0 R* kontura ait olduğu DOĞRULANMADI; kıyas büyüklüğü olarak KULLANILMAZ, yalnız bağlam."
+  },
+  "cikis_duvar_acisi": {
+   "deger": 10.62,
+   "birim": "derece",
+   "durum": "TURETILMIS",
+   "kaynak": [
+    "Tablo 3 son iki farklı nokta (8,903 → 8,999); bu betik"
+   ],
+   "belirsizlik": 0.6
+  },
+  "en_buyuk_duvar_acisi": {
+   "deger": 24.27,
+   "birim": "derece",
+   "durum": "TURETILMIS",
+   "kaynak": [
+    "Tablo 3 ardışık noktalar, X/R* ≈ 1.224; bu betik"
+   ]
+  }
+ },
+ "olcumler": {
+  "duvar_basinci": {
+   "aciklama": "Zaman ortalamalı duvar basıncı P_wall/P0, tek akış yönü port dizisi; NPR = 25,25",
+   "noktalar": [
+    {
+     "x_bolu_rt": 0.0,
+     "x_pm": 0.5,
+     "pw_bolu_p0": 0.378,
+     "pw_pm": 0.0005
+    },
+    {
+     "x_bolu_rt": 0.285,
+     "x_pm": 0.0005,
+     "pw_bolu_p0": 0.1395,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 0.47,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.1275,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 0.93,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.0869,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 1.39,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.0658,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 1.65,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.0564,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 1.87,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.0512,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 2.07,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.045,
+     "pw_pm": 0.0005
+    },
+    {
+     "x_bolu_rt": 2.34,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.041,
+     "pw_pm": 0.0005
+    },
+    {
+     "x_bolu_rt": 2.81,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.0345,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 3.26,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.028,
+     "pw_pm": 0.0005
+    },
+    {
+     "x_bolu_rt": 3.75,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.024,
+     "pw_pm": 0.0005
+    },
+    {
+     "x_bolu_rt": 4.24,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.0202,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 4.72,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.0173,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 5.2,
+     "x_pm": 0.05,
+     "pw_bolu_p0": 0.0153,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 5.68,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.0137,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 6.17,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.0122,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 6.41,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.0118,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 6.65,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.0165,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 6.9,
+     "x_pm": 0.05,
+     "pw_bolu_p0": 0.028,
+     "pw_pm": 0.0005
+    },
+    {
+     "x_bolu_rt": 7.1,
+     "x_pm": 0.05,
+     "pw_bolu_p0": 0.0316,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 7.4,
+     "x_pm": 0.05,
+     "pw_bolu_p0": 0.0338,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 7.63,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.0352,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 7.89,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.0358,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 8.12,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.0364,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 8.36,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.0369,
+     "pw_pm": 5e-05
+    },
+    {
+     "x_bolu_rt": 8.62,
+     "x_pm": 0.005,
+     "pw_bolu_p0": 0.0373,
+     "pw_pm": 5e-05
+    }
+   ],
+   "durum": "KAYNAKLI (SH07 s. 8 Tablo 3)",
+   "belirsizlik": {
+    "tablo_yuvarlama": "her noktada x_pm / pw_pm = yazılan son basamağın yarısı (TURETILMIS)",
+    "olcum_belirsizligi": {
+     "deger": null,
+     "birim": "1",
+     "durum": "KAYNAK_VERMIYOR",
+     "kaynak": [
+      "SH07 sensör doğruluğu vermiyor (s. 2 yalnız 'statik kalibre edildi')"
+     ]
+    },
+    "sg15_aktarilmaz": "SG15 s. 3 aynı tip sensör (XT-154-190M) için 1 bar aralık / %0,5 doğruluk veriyor; SH07'de boğaz portunda p_w = 0,378·25 bar ≈ 9,5 bar > 1 bar olduğundan SH07 aralığı farklı olmalı → aktarılmadı."
+   },
+   "port_konumlari_notu": "SH07 s. 2 portların 2,5 mm (0,25 R*) aralıkla boğazdan başladığını yazıyor; Tablo 3 konumları düzgün değil (0; 0,285; 0,47; 0,93; …) — kaynak açıklamıyor (eksik/bozuk portlar olabilir). Kıyas Tablo 3 konumlarında yapılır.",
+   "nokta_sayisi": 27
+  },
+  "ayrilma": {
+   "x_sep_bolu_rt": {
+    "deger": 6.6,
+    "birim": "1 (X/R*)",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "SH07 s. 2 §2.3",
+     "SH07 s. 7 Tablo 1"
+    ]
+   },
+   "x_sep_belirsizligi": {
+    "deger": 0.25,
+    "birim": "1 (X/R*)",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "SH07 s. 2 port aralığı 2,5 mm / R* 10 mm"
+    ],
+    "not": "tanımlar arası fark port aralığı mertebesinde (LULE-1b karşılaştırma satır 14)"
+   },
+   "en_dusuk_p": {
+    "x_bolu_rt": {
+     "deger": 6.41,
+     "birim": "1 (X/R*)",
+     "durum": "TURETILMIS",
+     "kaynak": [
+      "Tablo 3'ün en düşük P_wall/P0 noktası; bu betik"
+     ]
+    },
+    "pw_bolu_p0": {
+     "deger": 0.0118,
+     "birim": "1",
+     "durum": "KAYNAKLI",
+     "kaynak": [
+      "SH07 s. 8 Tablo 3"
+     ]
+    },
+    "duvar_mach_izantropik": {
+     "deger": 3.575,
+     "birim": "1",
+     "durum": "TURETILMIS",
+     "kaynak": [
+      "p_w/p0 → izantropik M, γ = 1,4 (HRMA_SECIMI); bu betik"
+     ],
+     "not": "SW07 s. 3: Ma > 2,5'te ayrılma açıkça türbülanslı → bu vaka türbülanslı ayrılma tarafında"
+    }
+   },
+   "teget_kesisim_yeniden_uretim": {
+    "x_bolu_rt": {
+     "deger": 6.543,
+     "birim": "1 (X/R*)",
+     "durum": "TURETILMIS",
+     "kaynak": [
+      "bu betik: en dik ardışık port aralığı teğeti ∩ ekli profilin son iki noktasından doğrusal dış değerleme"
+     ]
+    },
+    "fark_yayimlanana": {
+     "deger": -0.057,
+     "birim": "1 (X/R*)",
+     "durum": "TURETILMIS",
+     "kaynak": [
+      "bu betik"
+     ]
+    },
+    "en_dik_aralik": [
+     6.65,
+     6.9
+    ],
+    "yorum": "SH07'nin vakum profili (TDK/MOC) tablo olarak yayımlanmadı; bu denemede vakum profili yerine ölçülen ekli profil kullanıldı (HRMA_SECIMI). Fark bir port aralığından küçük → tanım tablo verisinden yeniden üretilebilir."
+   },
+   "p_b_maks_bolu_pa": {
+    "deger": 0.9418,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "Tablo 3'te ayrılma sonrası en büyük P_wall/P0 × NPR; bu betik"
+    ],
+    "not": "SH07 s. 3 Şek. 5a ile karşılaştırma için bilgi"
+   }
+  },
+  "sok_sistemi": {
+   "koordinatlar_x_y_bolu_rt": {
+    "egik_sok": [
+     [
+      9.1086,
+      2.6562
+     ],
+     [
+      9.2077,
+      2.6069
+     ],
+     [
+      9.3367,
+      2.5479
+     ],
+     [
+      9.4556,
+      2.4987
+     ],
+     [
+      9.5945,
+      2.4297
+     ],
+     [
+      9.7036,
+      2.3706
+     ],
+     [
+      9.8227,
+      2.2916
+     ],
+     [
+      9.9714,
+      2.2327
+     ]
+    ],
+    "yansiyan_sok": [
+     [
+      9.9714,
+      2.2327
+     ],
+     [
+      10.1197,
+      2.293
+     ],
+     [
+      10.2581,
+      2.3532
+     ],
+     [
+      10.4164,
+      2.3937
+     ],
+     [
+      10.5648,
+      2.4341
+     ],
+     [
+      10.733,
+      2.4647
+     ]
+    ],
+    "kayma_cizgisi": [
+     [
+      9.9714,
+      2.2327
+     ],
+     [
+      10.1197,
+      2.293
+     ],
+     [
+      10.2581,
+      2.3532
+     ],
+     [
+      10.4164,
+      2.3937
+     ],
+     [
+      10.5648,
+      2.4341
+     ],
+     [
+      10.733,
+      2.4647
+     ]
+    ],
+    "mach_diski": [
+     [
+      9.8596,
+      0.2242
+     ],
+     [
+      9.8786,
+      0.4529
+     ],
+     [
+      9.8779,
+      0.6617
+     ],
+     [
+      9.8772,
+      0.8505
+     ],
+     [
+      9.8962,
+      1.0792
+     ],
+     [
+      9.9252,
+      1.2881
+     ],
+     [
+      9.9343,
+      1.5168
+     ],
+     [
+      9.9336,
+      1.7355
+     ],
+     [
+      9.9427,
+      1.9542
+     ],
+     [
+      9.9421,
+      2.1132
+     ],
+     [
+      9.9714,
+      2.2327
+     ]
+    ]
+   },
+   "durum": "KAYNAKLI (SH07 s. 8 Tablo 3; renkli şlirenden ölçülmüş, s. 2 Şek. 3)",
+   "mach_diski_eksenel": {
+    "deger": 9.85,
+    "birim": "1 (X/R*)",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "SH07 s. 7 Tablo 2"
+    ]
+   },
+   "uclu_nokta": {
+    "deger": [
+     9.9714,
+     2.2327
+    ],
+    "birim": "1 (X/R*, Y/R*)",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "SH07 s. 8 Tablo 3 (eğik şok, Mach diski ve yansıyan şokun ortak noktası)"
+    ]
+   },
+   "kaynak_anomalisi": "Tablo 3'te 'Reflected Shock' ve 'Slip Line' sütunları birebir AYNI 6 nokta — kayma çizgisi bağımsız veri DEĞİL; kıyasta kullanılmaz."
+  }
+ },
+ "x_sep_tanimi": {
+  "tanim": "teget_kesisim",
+  "metin": "En dik duvar basıncı gradyanı boyunca çizilen teğetin vakum (tam akış) duvar basıncı profiliyle kesiştiği eksenel konum, X/R* (SH07 s. 2 §2.3).",
+  "cfd_cikarimi": "R-4/C-5c koşumu x_sep'i AYNI tanımla çıkarır: teğet, koşumun kendi duvar basıncında en dik ardışık hücre/port aralığından; vakum profili, aynı çözücünün AYRILMASIZ (tam akış) koşumundan. Deneyin Tablo 3 port konumlarında örneklenmiş CFD basıncıyla da ikinci değer raporlanır (HRMA_SECIMI). Başka tanımla çıkarılan x_sep C6/C7 kıyasında kullanılmaz.",
+  "bilinen_tanimlar": [
+   "en_dusuk_p_portu",
+   "psp",
+   "sigma_tepesi",
+   "teget_kesisim"
+  ],
+  "tanim_kaynaklari": {
+   "en_dusuk_p_portu": "SG15 s. 4",
+   "teget_kesisim": "SH07 s. 2",
+   "sigma_tepesi": "M20 (martelli_2020_tic.json)",
+   "psp": "S05 s. 2"
+  },
+  "diger_tanimlarla_degerler": {
+   "en_dusuk_p_portu": {
+    "deger": 6.41,
+    "birim": "1 (X/R*)",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "Tablo 3; bu betik"
+    ]
+   },
+   "sigma_tepesi": {
+    "deger": null,
+    "birim": "1 (X/R*)",
+    "durum": "KAYNAK_VERMIYOR",
+    "kaynak": [
+     "SH07 yalnız ortalama basınç veriyor (160 Hz süzgeç)"
+    ]
+   },
+   "psp": {
+    "deger": null,
+    "birim": "1 (X/R*)",
+    "durum": "KAYNAK_VERMIYOR",
+    "kaynak": [
+     "SH07'de PSP ölçümü yok"
+    ]
+   }
+  },
+  "kaynak": [
+   "CFD-S A-9",
+   "LULE-1b hrma_karsilastirma satır 14"
+  ]
+ },
+ "kullanim": {
+  "C6": "R-4 (S32b-7) 2B RANS-SA: ortalama ayrılma konumu + duvar basıncı; bant R-4'ün kendi kilidinde (deney belirsizliği ∪ tablo yuvarlama ∪ port aralığı) — bu dosya bant KİLİTLEMEZ",
+  "C7": "C-5c (S32c-9) 3B tam çevre RANS: çevresel ortalama aynı tanımla",
+  "R-5": "SST ikinci model (yayılım raporu)",
+  "A4_basarisizlik": "B2 v5 §6.4: bu dosya RECONSTRUCTED → 'deney verisi yeniden kurulamadı' sınıfı DLR-TIC için DÜŞER (R-4 sonuç dosyası bu sınıfı yalnız bu dosya yok/şemaya uymuyorsa yazabilir)",
+  "A5": "A5 vakası DEĞİL (yalnız ortalama, dalgalanma istatistiği yok)"
+ },
+ "bilgi": {
+  "cfd_sonuclari_deney_degildir": "SH07 s. 7 Tablo 1-2 CFD sonuçları kıyas HEDEFİ değildir; yalnız bağlam: SA çözümleri X_sep/R* 6,53 (−%1,1), 6,87 (+%4,1), 6,44 (−%2,4); SA değişik 5,16 (−%21,8); SST standart −%9,1 … −%17,4; toplam aralık −%34,4 … +%4,1.",
+  "mach_diski_cfd": "SH07 s. 7 Tablo 2: CFD Mach diski −%18 … +%0,1",
+  "gecis_sinifi": "SW07 s. 3 (Re ≈ 10⁶; Ma < 2,25 laminer benzeri, > 2,5 türbülanslı) → ayrılma önü izantropik duvar Mach'ı türbülanslı tarafta (TURETILMIS, yukarıda)"
+ },
+ "uyarilar": [
+  "Kaynak anomalisi 1: Tablo 3 kontur 3. sütununda X = 4,900 satırı sıra dışı tekrar (5,800 ile 5,900 arasında); birebir aynı olduğu için atıldı — geometri değişmez.",
+  "Kaynak anomalisi 2: 'Reflected Shock' ve 'Slip Line' koordinatları aynı — kayma çizgisi kıyas dışı.",
+  "Kaynak anomalisi 3: port konumları metindeki 2,5 mm düzgün aralıkla birebir uyuşmuyor; Tablo 3 konumları esas.",
+  "Ölçüm belirsizliği SH07'de yok; bant yalnız tablo yuvarlama + port aralığından kurulabilir — R-4 kilidi bunu açıkça yazmalı.",
+  "Gaz N₂ (hava değil); γ/R bu dosyada sabit değil, HRMA gaz modülünden.",
+  "Çıkış duvar Mach'ı 4,4 (SG15) bu kontura ait olduğu doğrulanmadan kullanılmaz."
+ ],
+ "acik_kalemler": [
+  "Ölçüm belirsizliği: Stark & Wagner 2006 (AIAA 2006-5208, SH07 kaynak 14) ya da Frey 2001 tezi gerekebilir — yerelde YOK (rapor 'erişim yok' listesi).",
+  "Vakum (MOC) duvar basıncı profili sayısal olarak yayımlanmamış; teğet-kesişim CFD'de çözücünün kendi tam akış koşumuyla kurulur."
+ ]
+}

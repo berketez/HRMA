@@ -973,7 +973,7 @@
                         <span data-i18n="liq.ui.valve_closure_time">Valve Closure Time</span> <span class="unit">(ms)</span> <span class="optional-mark" data-i18n="liq.ui.optional_mark">(optional)</span>
                         <div class="tooltip">
                             <div class="tooltip-icon">?</div>
-                            <span class="tooltip-text" data-i18n="liq.ui.valve_closure_time_tip">Main valve closure time for the water-hammer transient. Leave empty - the analysis then assumes instantaneous closure (full Joukowsky surge, the conservative upper bound) and declares that assumption. Closure slower than the pipe period reduces the surge (Michaud).</span>
+                            <span class="tooltip-text" data-i18n="liq.ui.valve_closure_time_tip">Main valve closure time for the water-hammer transient. Leave empty - the analysis then assumes instantaneous closure (full Joukowsky surge, the conservative upper bound) and declares that assumption. Closure slower than the pipe period reduces the surge only as far as the valve really throttles the flow; with a low-loss valve the surge stays close to the full value.</span>
                         </div>
                     </label>
                     <input type="number" id="valve_closure_time_ms" value="" step="1" min="0.1" max="600000" placeholder="—">
@@ -1162,7 +1162,7 @@
                         <span data-i18n="liq.ui.injector_material">Injector Plate Material</span> <span class="optional-mark" data-i18n="liq.ui.optional_mark">(optional)</span>
                         <div class="tooltip">
                             <div class="tooltip-icon">?</div>
-                            <span class="tooltip-text" data-i18n="liq.ui.injector_material_tip">Material of the injector face plate. Used in the injector plate structural check: a clamped circular plate (Roark Table 11.2, case 10b) of the chamber diameter, with ASME PG-52 ligament efficiency from the fuel + oxidizer hole plan (all holes at the larger diameter, conservative), in two load cases: operating (the injector pressure drop) and start/shutdown (the absolute manifold pressure, chamber pressure + injector pressure drop, against vacuum, while the chamber is not pressurised; Huzel and Huang, NASA SP-125, p. 129). The plate is sized for the Structural Safety Factor (on room-temperature yield strength) in the case that needs the thicker plate and rounded up to the next standard plate; the verdict is the lower safety factor of the two. The page has no plate-thickness input. Pressure surges (water hammer) and thermal stress are not modelled. That plate is also the injector mass in the engine dry mass and the plate the CAD draws (one plate, one number). Not run for pintle, coaxial and swirl elements (no drilled-hole plan; the result says why). Empty: the check is not run and the injector is not weighed (not in the dry mass). An unknown name is rejected.</span>
+                            <span class="tooltip-text" data-i18n="liq.ui.injector_material_tip">Material of the injector face plate. Used in the injector plate structural check: a clamped circular plate (Roark Table 11.2, case 10b) of the chamber diameter, with the smallest ASME PG-52 ligament efficiency of the drawn hole pattern, the igniter opening and the fuel gallery included, in two load cases: operating (the injector pressure drop) and start/shutdown (the absolute manifold pressure, chamber pressure + injector pressure drop, against vacuum, while the chamber is not pressurised; Huzel and Huang, NASA SP-125, p. 129). The plate is sized for the Structural Safety Factor (on room-temperature yield strength) in the case that needs the thicker plate and rounded up to the next standard plate; the verdict is the lower safety factor of the two. The page has no plate-thickness input. Pressure surges (water hammer) and thermal stress are not modelled. That plate is also the injector mass in the engine dry mass and the plate the CAD draws (one plate, one number). Not run for pintle, coaxial and swirl elements (no drilled-hole plan; the result says why). Empty: the check is not run and the injector is not weighed (not in the dry mass). An unknown name is rejected.</span>
                         </div>
                     </label>
                     <select id="injector_material" autocomplete="off"><option value="" selected data-i18n="liq.ui.injector_material_not_selected">Not selected (plate check not run)</option><!-- {% for o in liquid_injector_material_options().options %} --><option value="{{ o.value }}" data-i18n="liq.injmat.{{ o.material_key }}"{% for pr in o.properties %} data-{{ pr.id|replace('_', '-') }}="{{ pr.value }}"{% endfor %}>{{ o.name }}</option><!-- {% endfor %} --></select>
@@ -1470,6 +1470,36 @@
                     </label>
                     <input type="number" id="film_cooling_percent" value="0" step="0.5" min="0" max="30">
                 </div>
+                <div class="form-group" data-cooling-only="dump_cooling">
+                    <label for="dump_coolant_percent">
+                        <span data-i18n="liq.ui.dump_coolant">Dumped Coolant Share</span> <span class="unit">(%)</span> <span class="optional-mark" data-i18n="liq.ui.optional_mark">(optional)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="liq.ui.dump_coolant_tip">Fuel diverted through the cooling channels and discharged overboard at the nozzle exit, as a percentage of the TOTAL fuel flow (core + film + dumped). There is no default: with the field empty the jacket and the wall temperature are not solved. The dumped flow is added to the propellant budget and lowers the delivered Isp; its own thrust is listed separately. Accepted 0-60 %.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="dump_coolant_percent" value="" step="0.5" min="0" max="60">
+                </div>
+                <div class="form-group" data-cooling-only="dump_cooling">
+                    <label for="dump_channel_height">
+                        <span data-i18n="liq.ui.dump_height">Dump Channel Height</span> <span class="unit">(mm)</span> <span class="optional-mark" data-i18n="liq.ui.optional_mark">(optional)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="liq.ui.dump_height_tip">Depth of the dump-cooling channels, mm. A small dumped flow needs a shallow channel to keep its velocity. Empty: the same channel as regenerative cooling (2 mm, deepened if the coolant uses up its pressure). A value you enter is not changed. Accepted 0.2-10 mm.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="dump_channel_height" value="" step="0.1" min="0.2" max="10">
+                </div>
+                <div class="form-group" data-cooling-only="dump_cooling">
+                    <label for="dump_nozzle_area_ratio">
+                        <span data-i18n="liq.ui.dump_eps">Dump Outlet Area Ratio</span> <span class="unit">(-)</span> <span class="optional-mark" data-i18n="liq.ui.optional_mark">(optional)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="liq.ui.dump_eps_tip">Area ratio of the outlet nozzle of the dumped coolant (exit area / throat area). Empty: sonic outlet without a divergent part. Used only for the thrust of the dumped coolant. Accepted 1-100.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="dump_nozzle_area_ratio" value="" step="0.5" min="1" max="100">
+                </div>
                 <div class="form-group">
                     <label for="coolant_inlet_temp">
                         <span data-i18n="liq.ui.coolant_inlet_temperature">Coolant Inlet Temperature</span> <span class="unit">(K)</span>
@@ -1610,6 +1640,23 @@
                         <option value="A2-70">A2-70</option>
                     </select>
                 </div>
+                <!-- 3.1.0 A1 (CV-9): tank başlığı. Boş değer motorun
+                     varsayılanıdır (2:1 elipsoidal); anahtar o zaman
+                     gövdeye girmez. -->
+                <div class="form-group">
+                    <label for="tank_head_type">
+                        <span data-i18n="liq.ui.tank_head_type">Tank Head Shape</span> <span class="optional-mark" data-i18n="liq.ui.optional_mark">(optional)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="liq.ui.tank_head_type_tip">Shape of the two propellant tank ends. Tank length, tank mass, the pressure check and the CAD files all use this shape. A flat plate needs a much thicker end; it is sized for bending.</span>
+                        </div>
+                    </label>
+                    <select id="tank_head_type">
+                        <option value="" selected data-i18n="liq.ui.tank_head_ellipsoidal">2:1 ellipsoidal (standard)</option>
+                        <option value="hemispherical" data-i18n="liq.ui.tank_head_hemispherical">Hemispherical</option>
+                        <option value="flat" data-i18n="liq.ui.tank_head_flat">Flat plate</option>
+                    </select>
+                </div>
                 <div class="form-group">
                     <label for="engine_mount">
                         <span data-i18n="liq.ui.engine_mount_type">Engine Mount Type</span>
@@ -1680,6 +1727,63 @@
                         </div>
                     </label>
                     <input type="number" id="gimbal_bolt_count" step="1" min="3" placeholder="e.g. 12 - min 3, blank: no loads" data-i18n-placeholder="liq.attr.gimbal_blank_min_3">
+                </div>
+                <div class="form-group">
+                    <label for="gimbal_material">
+                        <span data-i18n="liq.ui.b16_gimbal_material">Gimbal Material</span> <span class="optional-mark" data-i18n="liq.ui.optional_mark">(optional)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="liq.ui.b16_gimbal_material_tip">Alloy of the gimbal, thrust frame and pipe clamps. Read only by the full engine assembly; left blank, the gimbal and the feed lines are not drawn.</span>
+                        </div>
+                    </label>
+                    <select id="gimbal_material">
+                        <option value="" data-i18n="liq.ui.b16_gimbal_material_yok">Not selected</option>
+                        <option value="inconel_718" data-i18n="liq.ui.b16_gimbal_material_inconel_718">Inconel 718</option>
+                        <option value="steel_4340" data-i18n="liq.ui.b16_gimbal_material_steel_4340">Steel 4340</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="thrust_offset_mm">
+                        <span data-i18n="liq.ui.b16_thrust_offset_mm">Thrust Line Offset</span> <span class="unit">(mm)</span> <span class="optional-mark" data-i18n="liq.ui.optional_mark">(optional)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="liq.ui.b16_thrust_offset_mm_tip">Distance between the thrust line and the gimbal axis. Adds a moment that the actuators hold.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="thrust_offset_mm" step="any" min="0">
+                </div>
+                <div class="form-group">
+                    <label for="slew_acceleration_deg_s2">
+                        <span data-i18n="liq.ui.b16_slew_acceleration_deg_s2">Gimbal Slew Acceleration</span> <span class="unit">(°/s²)</span> <span class="optional-mark" data-i18n="liq.ui.optional_mark">(optional)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="liq.ui.b16_slew_acceleration_deg_s2_tip">Angular acceleration of the gimballed engine; sets the inertia share of the actuator force.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="slew_acceleration_deg_s2" step="any" min="0">
+                </div>
+                <div class="form-group">
+                    <label for="actuator_supply">
+                        <span data-i18n="liq.ui.b16_actuator_supply">Actuator Supply</span> <span class="optional-mark" data-i18n="liq.ui.optional_mark">(optional)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="liq.ui.b16_actuator_supply_tip">Hydraulic supply of the gimbal actuators. Only the fuel pump discharge can be read from the engine result.</span>
+                        </div>
+                    </label>
+                    <select id="actuator_supply">
+                        <option value="" data-i18n="liq.ui.b16_actuator_supply_yok">Not selected</option>
+                        <option value="fuel_pump_discharge" data-i18n="liq.ui.b16_actuator_supply_fuel_pump_discharge">Fuel pump discharge</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="line_load_factor_g">
+                        <span data-i18n="liq.ui.b16_line_load_factor_g">Feed Line Load Factor</span> <span class="unit">(g)</span> <span class="optional-mark" data-i18n="liq.ui.optional_mark">(optional)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="liq.ui.b16_line_load_factor_g_tip">Transverse acceleration of the vehicle on the feed lines, in g. Clamps and pipe stress use it; left blank, the feed lines are not drawn.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="line_load_factor_g" step="any" min="0">
                 </div>
                 <div class="form-group">
                     <label for="engine_life_cycles">
@@ -1972,9 +2076,6 @@
                             <div style="text-align: center; margin: 15px 0;">
                                 <button type="button" onclick="generateBasicCAD()" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 10px 20px; border: none; border-radius: 5px; margin: 0 10px; cursor: pointer;" data-i18n="liq.ui.basic_cad_view">
                                     Basic CAD View
-                                </button>
-                                <button type="button" onclick="generateDetailedCAD()" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; padding: 10px 20px; border: none; border-radius: 5px; margin: 0 10px; cursor: pointer;" data-i18n="liq.ui.engineering_cad_view">
-                                    Engineering CAD View
                                 </button>
                             </div>
                             
@@ -5483,6 +5584,19 @@
             
             // V306/DİL-SIVI (M-SIVI-7): kütle/hacim en az 3 anlamlı basamakla.
             const _anl = (typeof liqAnlamliTxt === 'function' ? liqAnlamliTxt : function (v, d) { return numTxt(v, d); });
+            // 3.1.0 A1 (CV-9): başlıklı tankta "Uzunluk" iç boydur; toplam boy,
+            // başlık tipi ve eti ayrı satırdır. 3.0.7 kaydında satır çıkmaz.
+            const _tankBaslikSatirlari = function (d) {
+                if (!d || !d.head_type || d.overall_length_mm == null) return '';
+                const ad = {
+                    ellipsoidal_2_1: T('liq.js.head_ellipsoidal', '2:1 ellipsoidal'),
+                    hemispherical: T('liq.js.head_hemispherical', 'hemispherical'),
+                    flat: T('liq.js.head_flat', 'flat plate'),
+                    profile: T('liq.js.head_profile', 'from your tank file')
+                }[d.head_type] || '-';
+                return `<tr><td>${T('liq.js.overall_length', 'Overall Length:')}</td><td>${numTxt(d.overall_length_mm, 0)} mm</td></tr>`
+                    + `<tr><td>${T('liq.js.tank_head', 'Heads:')}</td><td>${ad}, ${numTxt(d.head_thickness_mm, 1)} mm</td></tr>`;
+            };
             // Oxidizer Tank Card
             const oxTankCard = document.createElement('div');
             oxTankCard.className = 'subsystem-card';
@@ -5491,6 +5605,7 @@
                 <table class="spec-table">
                     <tr><td>${T('liq.js.diameter', 'Diameter:')}</td><td>${numTxt(tankData.oxidizer_tank.dimensions.diameter, 0)} mm</td></tr>
                     <tr><td>${T('liq.js.length', 'Length:')}</td><td>${numTxt(tankData.oxidizer_tank.dimensions.length, 0)} mm</td></tr>
+                    ${_tankBaslikSatirlari(tankData.oxidizer_tank.dimensions)}
                     <tr><td>${T('liq.js.volume', 'Volume:')}</td><td>${_anl(tankData.oxidizer_tank.dimensions.volume, 0)} L</td></tr>
                     <tr><td>${T('liq.js.wall_thickness', 'Wall Thickness:')}</td><td>${numTxt(tankData.oxidizer_tank.dimensions.wall_thickness, 1)} mm</td></tr>
                     <tr><td>${T('liq.js.propellant_mass', 'Propellant Mass:')}</td><td>${_anl(tankData.oxidizer_tank.propellant_data.mass, 0)} kg</td></tr>
@@ -5509,6 +5624,7 @@
                 <table class="spec-table">
                     <tr><td>${T('liq.js.diameter', 'Diameter:')}</td><td>${numTxt(tankData.fuel_tank.dimensions.diameter, 0)} mm</td></tr>
                     <tr><td>${T('liq.js.length', 'Length:')}</td><td>${numTxt(tankData.fuel_tank.dimensions.length, 0)} mm</td></tr>
+                    ${_tankBaslikSatirlari(tankData.fuel_tank.dimensions)}
                     <tr><td>${T('liq.js.volume', 'Volume:')}</td><td>${_anl(tankData.fuel_tank.dimensions.volume, 0)} L</td></tr>
                     <tr><td>${T('liq.js.wall_thickness', 'Wall Thickness:')}</td><td>${numTxt(tankData.fuel_tank.dimensions.wall_thickness, 1)} mm</td></tr>
                     <tr><td>${T('liq.js.propellant_mass', 'Propellant Mass:')}</td><td>${_anl(tankData.fuel_tank.propellant_data.mass, 0)} kg</td></tr>
@@ -6322,7 +6438,9 @@
                               'the larger required thickness itself, above the standard plate table')),
                       gov: (b.governing_load_case === 'startup_shutdown'
                           ? T('liq.ui.injplate_case_startup', 'start/shutdown')
-                          : T('liq.ui.injplate_case_operating', 'operating')),
+                          : b.governing_load_case === 'start_ram'
+                              ? T('liq.ui.injplate_case_ram', 'start ram')
+                              : T('liq.ui.injplate_case_operating', 'operating')),
                       pm: numTxt(b.manifold_pressure_bar, 1),
                       q2: numTxt(st.delta_P_bar, 1),
                       sf2: numTxt(st.safety_factor, 2),
@@ -6342,8 +6460,9 @@
                     + 'safety factor {sf1}, {t1} mm required. Target safety factor '
                     + '{sf} on yield; the verdict is the lower of the two. Clamped '
                     + 'circular plate (Roark 11.2 case 10b), plate diameter {d} mm, '
-                    + 'ligament efficiency {eta} ({n} holes taken at {dh} mm, '
-                    + 'conservative). The start/shutdown load is a quasi-static '
+                    + 'smallest ligament efficiency of the drawn hole pattern {eta} '
+                    + '({n} holes, largest {dh} mm); the igniter opening and the fuel '
+                    + 'gallery are included. The start/shutdown load is a quasi-static '
                     + 'upper bound that excludes pressure surges. Water hammer, '
                     + 'dynamic amplification, thermal stress and fatigue are not '
                     + 'modelled.');
@@ -6462,6 +6581,12 @@
                 // künyesinde söyler (film tipinde %5 literatür varsayılanı,
                 // başka tipte 'no film coolant').
                 film_cooling_percent: liqOptNum('film_cooling_percent'),
+                // v3.1.0 A33: yalnız dışarı atmalı soğutmada; boşsa gönderilmez.
+                ...(document.getElementById('cooling_type').value === 'dump_cooling' ? {
+                    dump_coolant_percent: liqOptNum('dump_coolant_percent'),
+                    dump_channel_height: liqOptNum('dump_channel_height'),
+                    dump_nozzle_area_ratio: liqOptNum('dump_nozzle_area_ratio')
+                } : {}),
                 coolant_inlet_temp: liqOptNum('coolant_inlet_temp'),
                 max_wall_temp: liqOptNum('max_wall_temp'),
                 
@@ -6562,7 +6687,8 @@
                 feed_line_length_m: optNum('feed_line_length_m'),
                 feed_line_diameter_mm: optNum('feed_line_diameter_mm'),
                 feed_line_material: optChoice('feed_line_material'),
-                pressurization_type: optChoice('pressurization_type')
+                pressurization_type: optChoice('pressurization_type'),
+                tank_head_type: optChoice('tank_head_type')
             };
             // Cıvata boyutu/sınıfı yalnız sayı girildiyse gönderilir: çözücü
             // de ancak o zaman okur; sayı yokken "not sized" beyanının yanında
@@ -9102,7 +9228,12 @@
             if (!cr) return null;
             const geo = cr.motor_geometry;
             if (!geo) return null;
-            return Object.assign({}, geo, { motor_name: _liquidMotorName() });
+            // CV-8: kanal sığma hükmü geometri bloğunda yoktur; gönderilmezse
+            // CAD iki katmanlı cidarı tek parça çizer.
+            return Object.assign({}, geo, {
+                motor_name: _liquidMotorName(),
+                cooling_system: cr.cooling_system,
+            });
         }
 
         function _triggerLiquidDownload(blob, filename) {
@@ -9854,117 +9985,9 @@
             }
         }
         
-        async function generateDetailedCAD() {
-            try {
-                // Show loading message
-                ensureCadContainerVisible();
-                const cadContainer = document.getElementById('cad_visualization');
-                cadContainer.innerHTML = '<div style="display: flex; align-items: center; justify-content: center; height: 100%; font-size: 18px; color: #666;">' + T('liq.js.generating_detailed_engineering_cad', 'Generating detailed engineering CAD...') + '</div>';
-                
-                // v2.6.27 (ÖH D15 · P12bB1-03): panel geometriyi UYDURUYORDU.
-                // Ölçüldü: boğaz çapı ÖLÜ form alanından (50,0 mm ⟷ çözücü
-                // 30,811 mm, +%62,3 — üstelik alan çözücünün kendi beyanında
-                // `reported_for_comparison`), lüle boyu `chamber_length × 0,75`
-                // uydurma kuralından (−%35,5), enjektör deseni ve delik sayısı
-                // SABİT (unlike_impinging / 24), hesap yokken de itki 5000 N ve
-                // Isp 320 s uydurulup üç boyutlu bir motor çiziliyordu.
-                // Artık: (a) kardeş düğmeyle (generateBasicCAD) aynı kapı —
-                // hesap yoksa çizim yok; (b) her ölçü çözücünün yayımladığı
-                // sayıdır; (c) kesit sözlükleri (injector_design/cooling_system)
-                // olduğu gibi geçirilir, böylece _cross_section_basis kendi
-                // künyesini ÇÖZÜCÜDEN kurar (arayüz sabiti okumadığını kendisi
-                // yazıyor). Birim: uç mm bekler; cr.throat/exit METRE.
-                const cr = window.currentResults || {};
-                if (!(typeof cr.thrust === 'number' && cr.thrust > 0)) {
-                    const uyari = T('liq.msg.please_run_motor_analysis_first_to',
-                        'Please run motor analysis first to generate CAD visualization.');
-                    cadContainer.innerHTML =
-                        '<p style="text-align:center; color:#7d97a5; padding:40px;">'
-                        + uyari + '</p>';
-                    showWarning(uyari);
-                    return;
-                }
-                const injTypeEl = document.getElementById('injector_type');
-                const motorData = {
-                    motor_name: _liquidMotorName(),
-                    chamber_diameter: cr.chamber_diameter,
-                    chamber_length: cr.chamber_length,
-                    throat_diameter: (typeof cr.throat_diameter === 'number')
-                        ? cr.throat_diameter * 1000 : undefined,
-                    exit_diameter: (typeof cr.exit_diameter === 'number')
-                        ? cr.exit_diameter * 1000 : undefined,
-                    nozzle_length: liquidNozzleLengthMm(cr),
-                    injector_type: (injTypeEl && injTypeEl.value) || undefined,
-                    injector_design: cr.injector_design || undefined,
-                    cooling_system: cr.cooling_system || undefined,
-                    structural_analysis: cr.structural_analysis || undefined,
-                    chamber_pressure: cr.chamber_pressure,
-                    thrust: cr.thrust,
-                    isp: cr.isp_vacuum
-                };
-                
-                // Make API call for detailed CAD
-                const response = await fetch('/api/detailed-cad/liquid', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json'
-                    },
-                    body: JSON.stringify(motorData)
-                });
-                
-                if (response.ok) {
-                    const result = await response.json();
-                    
-                    // Parse and display the detailed CAD
-                    const plotData = JSON.parse(result.cad_data);
-                    
-                    if (typeof Plotly !== 'undefined') {
-                        liquidPlot(cadContainer, plotData.data, plotData.layout);
-                        updateCadDescription('detailed', result.component_details);
-                    } else {
-                        cadContainer.innerHTML = '<div style="padding: 20px; text-align: center;">' + T('liq.js.plotly_library_required_for_detailed_cad', 'Plotly library required for detailed CAD visualization') + '</div>';
-                    }
-                    
-                } else {
-                    const errorData = await response.json();
-                    cadContainer.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--hd-red, #ff5d73);">${(globalThis.escapeNoticeText || String)(TF('liq.js.detailed_cad_generation_failed', { error: errorData.error }, 'Detailed CAD generation failed: {error}'))}</div>`;
-                }
-                
-            } catch (error) {
-                console.error(T('liq.msg.detailed_cad_error', 'Detailed CAD error:'), error);
-                const cadContainer = document.getElementById('cad_visualization');
-                cadContainer.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--hd-red, #ff5d73);">Error: ${(globalThis.escapeNoticeText || String)(error.message)}</div>`;
-            }
-        }
-        
         function updateCadDescription(cadType, componentDetails) {
             const explanationDiv = document.querySelector('#thrust_time_traj_content .chart-explanation');
             
-            if (cadType === 'detailed' && componentDetails) {
-                explanationDiv.innerHTML = `
-                    <p><strong>${T('liq.js.engineering_cad_view', 'Engineering CAD View:')}</strong>${T('liq.js.detailed_engineering_visualization_with_cross_se', 'Detailed engineering visualization with cross-section')}</p>
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin: 15px 0;">
-                        <div>
-                            <h4>${T('liq.js.component_details', 'Component Details:')}</h4>
-                            <ul>
-                                <li><strong>${T('liq.js.injector', 'Injector:')}</strong> ${((typeof _liqAdi === 'function') ? _liqAdi('injector_type', componentDetails.injector.type) : (componentDetails.injector.type))} (${TF('liq.js.n_holes', { n: componentDetails.injector.hole_count }, '{n} holes')})</li>
-                                <li><strong>${T('liq.js.cooling', 'Cooling:')}</strong> ${((typeof _liqAdi === 'function') ? _liqAdi('cooling_type', componentDetails.cooling.type) : (componentDetails.cooling.type))} (${TF('liq.js.n_channels', { n: componentDetails.cooling.channel_count }, '{n} channels')})</li>
-                                <li><strong>${T('liq.js.coolant', 'Coolant:')}</strong> ${((typeof _liqAdi === 'function') ? _liqAdi('fuel_type', componentDetails.cooling.coolant) : (componentDetails.cooling.coolant))}</li>
-                            </ul>
-                        </div>
-                        <div>
-                            <h4>${T('liq.js.materials', 'Materials:')}</h4>
-                            <ul>
-                                <li><strong>${T('liq.js.chamber', 'Chamber:')}</strong> ${componentDetails.materials.chamber}</li>
-                                <li><strong>${T('liq.ui.nozzle', 'Nozzle:')}</strong> ${componentDetails.materials.nozzle}</li>
-                                <li><strong>${T('liq.js.injector', 'Injector:')}</strong> ${componentDetails.materials.injector}</li>
-                            </ul>
-                        </div>
-                    </div>
-                    <div style="background: var(--hd-inset, #0a1524); padding: 10px; border-radius: 5px; margin: 10px 0;">
-                        <strong>${T('liq.js.views', 'Views:')}</strong>${T('liq.js.left_external_assembly_right_internal_cross', 'Left - External Assembly | Right - Internal Cross-Section')}</div>
-                `;
-            } else {
                 explanationDiv.innerHTML = `
                     <p><strong>${T('liq.js.basic_cad_view', 'Basic CAD View:')}</strong>${T('liq.ui.3d_cad_visualization_of_liquid_rocket', '3D CAD visualization of liquid rocket engine assembly')}</p>
                     <ul>
@@ -9975,7 +9998,6 @@
                         <li><strong>${T('liq.ui.interactive', 'Interactive:')}</strong>${T('liq.ui.rotate_drag_zoom_scroll_pan_shift', 'Rotate (drag), zoom (scroll), pan (shift+drag)')}</li>
                     </ul>
                 `;
-            }
         }
         
         // ==================================================================

@@ -475,7 +475,33 @@ def sablon_data_i18n_kullanimi():
     return found
 
 
+def excel_kullanimi():
+    """Excel kitabının (E5, 3.1.0) çağırdığı ``xls.*`` anahtarları.
+
+    ``ui/js/aktarim/excel.js`` anahtarı ``X('aile.ad')`` ile ya da
+    ``X('aile.' + ad)`` ile kurar. İkincisinde ``ad`` ya o dosyanın kendi
+    sütun adıdır ya motorun yanıt alanı/kodudur; ikisi de aranır, bulunmayan
+    anahtar ölü sayılır (aile toptan bağışlanmaz)."""
+    kaynak = read(REPO_ROOT / 'hrma/static/ui/js/aktarim/excel.js')
+    adlar = set(re.findall(r'[A-Za-z_][\w.]*', kaynak))
+    aileler = set(re.findall(r"X\('(\w+)\.' \+ ", kaynak))
+    motor = set()
+    for path in (REPO_ROOT / 'hrma').rglob('*.py'):
+        motor |= set(re.findall(r"""['"]([\w ]+)['"]""", read(path)))
+    kullanilan = set()
+    for k in EN:
+        if not k.startswith('xls.'):
+            continue
+        aile, _, ad = k[4:].partition('.')
+        if k[4:] in adlar or (aile in aileler
+                              and (ad in adlar or ad in motor)):
+            kullanilan.add(k)
+    return kullanilan
+
+
 USED = used_keys()
+for _k in excel_kullanimi():
+    USED.setdefault(_k, set()).add('excel.js')
 SABLON_KULLANIMI = sablon_kullanimi()
 #: Şablonların ``data-i18n`` ile çağırdığı anahtarlar (OH-D33-32).
 SABLON_DATA_I18N = sablon_data_i18n_kullanimi()
@@ -645,9 +671,7 @@ def _ayrintili(anahtarlar):
 #: İM DEĞİL ENVANTER: liste ``test_sablon_ceviri_borcu_tam_kume`` ile TAM
 #: KÜME olarak kilitlenir — yeni bir sözlüksüz anahtar da, ödenmiş bir
 #: borcun listede unutulması da KIRMIZI verir. Sessiz geçiş yok.
-SABLON_CEVIRI_BORCU = (
-    'fx.toc.modelGapNotice',
-)
+SABLON_CEVIRI_BORCU = ()     # 22 Ara 2026: kalan tek kalem ödendi
 
 
 #: ÖH D34 · kulvar ``kabuk-erisilebilirlik`` — SÖZLÜĞE DEVREDİLEN ANAHTARLAR.

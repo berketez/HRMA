@@ -294,6 +294,27 @@ def yanit_ayrilmali(client):
 
 
 @pytest.fixture(scope='module')
+def yanit_inceltilmis(client):
+    """Kalıntı geçmişi inceltilecek kadar UZUN koşu: soğuk başlangıç.
+
+    SAYI 10 (bb14756cc): çekirdek kuruluyken uç, yürüyüşe C++ kökünden başlar
+    ve geçmiş ``CFD_RESIDUAL_MAX_POINTS``ın altında kalır; ``yanit_ayrilmali``
+    inceltmeyi artık sınamaz. Bütçesini kendi yazan kullanıcının koşusu soğuk
+    başlar (``app.py``: tavan = band üstü değilse); tavan band üstünden bir
+    eksiktir. Çekirdek olsun olmasın aynı koşu (ölçüldü: 2216 adım).
+    """
+    from hrma.app import _cfd_iteration_budget_band
+    r = _sessiz(client.post, UC, json=govde(
+        P_ambient_Pa=P_ORTAM_AYRILMALI,
+        max_iterations=_cfd_iteration_budget_band()[1] - 1))
+    assert r.status_code == 200, r.get_data(as_text=True)[:400]
+    j = r.get_json()
+    assert j['cfd']['inputs']['initial_state'] == 'isentropic_guess'
+    assert j['cfd']['converged'] is True
+    return j
+
+
+@pytest.fixture(scope='module')
 def yanit_vakum(client):
     """P_ortam = 0: ayrılma ölçütü TANIMSIZ, köprü hüküm VERMEZ (~1,5 s).
 
@@ -1262,11 +1283,16 @@ class TestCizim:
         assert cagri['layout']['yaxis']['type'] == 'log', (
             'kalıntı doğrusal eksende — 11 mertebelik düşüş görünmez')
 
-    def test_inceltme_beyani_ve_tam_sayilar_ekranda(self, cizilmis,
-                                                    yanit_ayrilmali):
-        res = yanit_ayrilmali['cfd']['residual_history']
+    def test_inceltme_beyani_ve_tam_sayilar_ekranda(self, tmp_path,
+                                                    motor_hibrit,
+                                                    yanit_inceltilmis):
+        res = yanit_inceltilmis['cfd']['residual_history']
         assert res['decimated'] is True, 'vaka değişmiş: inceltme beklenirdi'
-        html = gorunum(cizilmis)
+        assert res['n_total'] > res['n_returned']
+        html = gorunum(kos_panel(
+            tmp_path, motorType='hybrid', results=motor_hibrit,
+            response=yanit_inceltilmis, select=['nozzle_flow', 'cfd'],
+            runs=1))
         assert str(res['n_total']) in html, 'ham nokta sayısı beyan edilmemiş'
         assert str(res['n_returned']) in html, 'çizilen nokta sayısı beyan edilmemiş'
         # İnceltmenin gizleyebileceği İKİ sayı TAM olarak basılmalı.
@@ -1324,13 +1350,20 @@ class TestDurustluk:
                                                   yanit_yakinsamayan):
         """Köprü hükmü 'suspect' ise ayrılma rozeti KABUL rengi alamaz."""
         sep = yanit_yakinsamayan['cfd']['separation']
-        assert sep['judgment_confidence'] == 'suspect', 'vaka değişmiş'
+        # 3.1.0 (23 Ara 2026): sınır mertebesi 2'de oturmamış alanın duvar
+        # basıncı negatife inebiliyor; köprü o zaman HÜKÜM VERMEYİ reddeder
+        # (bridge_refused). İki hâlde de ayrılma rozeti kabul rengi alamaz.
+        reddetti = sep.get('bridge_refused') is True
+        assert reddetti or sep['judgment_confidence'] == 'suspect', \
+            'vaka değişmiş'
         for sinif, metin in rozetler(gorunum(kotu)):
             if 'SEPARATION' in metin.upper() and 'SUSPECT' not in metin.upper():
                 assert sinif != 'ok', (
                     f'oturmamış alana verilmiş hüküm yeşil basılmış: {metin!r}')
-        assert any('SUSPECT' in t.upper() for _k, t in rozetler(gorunum(kotu))), (
-            'şüphe etiketi ekranda görünmüyor')
+        if not reddetti:
+            assert any('SUSPECT' in t.upper()
+                       for _k, t in rozetler(gorunum(kotu))), (
+                'şüphe etiketi ekranda görünmüyor')
 
     def test_butce_uyarisi_gorunur_ve_hukum_degil(
             self, tmp_path, motor_hibrit_butce, yanit_hibrit_butce):

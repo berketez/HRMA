@@ -94,7 +94,8 @@ class TestTankModeliSivi:
         assert [t['tank_id'] for t in g['tanklar']] == ['oksitleyici', 'yakit']
         for t in g['tanklar']:
             st.dogrula(t['tablo'])          # sözleşme doğrulayıcısı
-            assert t['tablo_yolu'] == 'silindir_kapali_bicim'
+            # 3.1.0 A1 (CV-9): motorun tankı 2:1 elips başlıklıdır.
+            assert t['tablo_yolu'] == 'profil_sayisal_se'
             assert len(t['tablo']['satirlar']) == len(st.DOLULUK_IZGARASI)
 
     def test_g_eff_verilmezse_g0_beyanli(self, client, sivi):

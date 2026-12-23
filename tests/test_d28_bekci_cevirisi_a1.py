@@ -301,6 +301,13 @@ SUPURME_ADSIZ_SAYI_TAVANI = 0
 #: arar — uzun ve ayırt edici bir dizgenin rastlantıyla eşleşmesi
 #: ölçülmedi; ölçülen çakışma SAYIDAYDI.
 SUPURME_ADSIZ_METIN_YERLERI = {
+    ('tests/test_v310_tasarim_onarim.py',
+     'test_distance_table_names_exist_in_the_engine'):
+        'V310/C13 (23 Ara) — aranan şey KISIT ADI (motor kaynağında geçen '
+        'dizge), sayı değil.',
+    ('tests/test_belge_tutarliligi.py', 'test_kapsam_degerleri_kodla_ayni'):
+        'V310/A21 (23 Ara) — aranan şey ağ düzeyinin ADIYLA birlikte yazılan '
+        'boyutu (`kaba` 60×12 gibi bir dizge), yalın sayı değil.',
     ('tests/test_v306_dil_kati.py', 'test_tr_ekranda_mesh_degil_ag'):
         'V306/DİL-KATI D7 (9 Kas) — aranan şey TERİM (TR sözlük değerinde '
         '"MESH" kalmaması, ham \'mesh.meta\' öneki), sayı değil; '
