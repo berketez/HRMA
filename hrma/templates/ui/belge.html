@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" data-ekran="belge" data-belge="{{ ekran }}" data-surum="{{ surum }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>HRMA</title>
+    <link rel="stylesheet" href="/static/css/fonts.css">
+    <link rel="stylesheet" href="/static/ui/css/temel.css">
+    <link rel="stylesheet" href="/static/ui/css/uygulama.css">
+    <link rel="stylesheet" href="/static/ui/css/urun.css">
+    <link rel="stylesheet" href="/static/ui/css/belge.css">
+    <script>window.HRMA_APP_VERSION = '{{ surum }}';</script>
+    <!-- Sözlükler: çekirdek + bu ekranın okuduğu eski sayfanınki + yeni arayüz -->
+    <script src="/static/js/i18n.js"></script>
+    <script src="/static/js/i18n_common.js"></script>
+    <script src="/static/js/i18n_shell.js"></script>
+{%- if ekran == 'formuller' %}
+    <script src="/static/js/i18n_formulas.js"></script>
+{%- endif %}
+    <script src="/static/ui/i18n/i18n_ui.js"></script>
+    <script src="/static/ui/i18n/i18n_ui_belge.js"></script>
+{%- if ekran in ('formuller', 'kilavuz') %}
+    <!-- Formül dizgisi: eski sayfanın kendi kopyası; hangi düğümün dizileceğini
+         belge/ortak.js söyler (sayfa taranmaz) -->
+    <script>window.MathJax = { startup: { typeset: false }, options: { enableMenu: false } };</script>
+    <script async src="/static/vendor/mathjax-3-tex-svg.js"></script>
+{%- endif %}
+{%- if ekran == 'kilavuz' %}
+    <script src="/static/js/user_guide.js"></script>
+{%- endif %}
+{%- if ekran == 'ayarlar' %}
+    <!-- Ayarların kendisi: denetimler ve davranış bugünkü pencerenindir -->
+    <script src="/static/js/field_help.js"></script>
+    <script src="/static/js/update_check.js"></script>
+    <script src="/static/js/bug_report.js"></script>
+    <script src="/static/js/settings_panel.js"></script>
+{%- endif %}
+</head>
+<body>
+    <section id="ekran" class="e-belge"></section>
+{%- if belge %}
+    <script type="application/json" id="belgeVerisi">{{ belge|tojson }}</script>
+{%- endif %}
+    <script type="module" src="/static/ui/js/belge/giris.js"></script>
+</body>
+</html>

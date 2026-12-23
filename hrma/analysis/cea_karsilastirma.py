@@ -1098,14 +1098,18 @@ def _build_solid_cea_identical(motor, results: Dict) -> Dict[str, Any]:
     anahtar = motor._cea_composition_key()
     pc = _sonlu(getattr(motor, 'P_c', None))
     pa = _sonlu(getattr(motor, 'ambient_pressure_bar', None))
-    if pc is None or pa is None or pc <= 0 or pa <= 0 or pc <= pa:
+    if pc is None or pa is None or pc <= 0 or pa < 0 or pc <= pa:
         return _unavailable(
             'operating_point_not_defined',
             'chamber pressure and ambient pressure must be finite with '
             'Pc > Pa; got %r, %r' % (pc, pa), kind=CEA_KIND_SOLID_IDENTICAL,
             propellant_key=anahtar,
             hrma_thermochemistry_source=_SOLID_THERMO_SOURCE_CEA)
-    sol = solid_cea_solution(anahtar, pc, pa)
+    # E6: ortam lüle tasarım tabanının (1 kPa) altındaysa ya da sıfırsa
+    # "P_e = P_ortam" optimumu yoktur: hazne satırları kıyaslanır, lüle
+    # satırları adıyla atlanır.
+    pa_lule = motor._nozzle_design_pressure_bar()
+    sol = solid_cea_solution(anahtar, pc, max(pa, pa_lule))
     if sol.get('status') != 'available':
         r = sol.get('reason') or {}
         return _unavailable(r.get('code', 'cea_call_failed'),
@@ -1116,6 +1120,14 @@ def _build_solid_cea_identical(motor, results: Dict) -> Dict[str, Any]:
                                 _SOLID_THERMO_SOURCE_CEA))
     oda = sol['chamber']
     lule = sol.get('nozzle')
+    if pa < pa_lule:
+        lule = None
+        sol = dict(sol, nozzle_reason={
+            'code': 'optimum_expansion_not_applicable',
+            'message': 'below %g bar ambient (vacuum included) HRMA expands '
+                       'the nozzle to %g bar, not to the ambient pressure, so '
+                       'the CEA optimum for P_e = P_ambient is not the same '
+                       'nozzle' % (pa_lule, pa_lule)})
     c_th = _sonlu(motor._c_star_theoretical())
     kat = 'NASA CEA at this Pc (thermochemistry_source = nasa_cea_at_pc)'
     satirlar = [

@@ -557,7 +557,7 @@ def test_boyutlandirilan_cidarda_cozulmemis_sicaklik_dogrulama_vaat_etmez():
     assert ps['wall_thickness_source'] == 'sized_by_hrma'
     gerekce = ps['vessel_status_basis']
     assert 'not an independent verification' in gerekce
-    assert "Supply 'case_thickness' (mm) to obtain one" not in gerekce
+    assert 'Enter the case wall thickness to obtain one' not in gerekce
     assert 'case wall temperature was not solved' in gerekce
 
 

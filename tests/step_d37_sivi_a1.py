@@ -38,8 +38,17 @@ def test_f18a_montaj_step_dosyasi_beyani_tasir(istemci):  # noqa: F811
 
 
 def test_d12_sigmayan_kullanici_n_step_dosyasinda(istemci):  # noqa: F811
-    """D12 uçtan uca: üretilen montaj STEP metninde n = kullanıcının N'si."""
+    """D12 uçtan uca: boğaza sığmayan kanal sayısıyla imalat dosyası çıkmaz.
+
+    3.1.0: 80 kanallı istekte eskiden dosya "NOT_MODELLED (n=80 …)" künyesiyle
+    çıkıyordu. Plan artık çözücünün ``channel_count_fit.n_max`` sınırını okur
+    ve üretici alanı adıyla reddeder (sığmayan kanal imal edilemez)."""
+    import pytest
+    from hrma.export.step_export import StepExportDataError
     d = _sivi(istemci, cooling_channels=80)
-    assert d['cooling_system']['channel_count_fit']['n_max'] != 80
-    metin = _montaj_metni(d, 'hrma-d37-sivi-step80-')
-    assert 'cooling_channels: NOT_MODELLED (n=80, w=3.00 mm' in metin
+    fit = d['cooling_system']['channel_count_fit']
+    assert fit['status'] == 'does_not_fit' and fit['n_max'] < 80
+    with pytest.raises(StepExportDataError) as ret:
+        _montaj_metni(d, 'hrma-d37-sivi-step80-')
+    assert 'cooling_system.cooling_channels' in str(ret.value)
+    assert '..%s' % float(fit['n_max']) in str(ret.value)

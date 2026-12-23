@@ -368,7 +368,14 @@ def _sema_kalintisi(sonuc, izgara, second_order=True):
                             f['pressure_Pa'], LULE_GAMMA)
     res, _ = residual_axisym(U, izgara, LULE_GAMMA, LULE_R, LULE_P0, LULE_T0,
                              Pb=LULE_PB, second_order=second_order,
-                             geom=precompute_geometry(izgara))
+                             geom=precompute_geometry(izgara),
+                             # Çözümün KENDİ sınır mertebesi (E2, 23 Ara
+                             # 2026): residual_axisym'in varsayılanı 1,
+                             # sürücününki 3.1.0'dan beri 2 (C1). Beyandan
+                             # okunur; 1 ile ölçülünce aynı alan 3,65e-02,
+                             # 2 ile yayımın kendisi (9,61e-09).
+                             boundary_order=int(
+                                 sonuc['inputs']['boundary_order']))
     vol = izgara.volume
     olcek = ((LULE_P0 / (LULE_R * LULE_T0))
              * np.sqrt(LULE_GAMMA * LULE_R * LULE_T0)
@@ -607,12 +614,62 @@ def test_tetik_gecersiz_esik_reddi(izgara):
 # Korunum bütçesi (örtük yol, açık yolun 1e-10 sınıfı)
 # ---------------------------------------------------------------------------
 
-def test_ortuk_korunum_butcesi(cift_1mrt, cift_muscl):
-    for _, rb in (cift_1mrt, cift_muscl):
+def _hacim_kalintisi_toplami_rel(sonuc, izgara, second_order=True):
+    """|Σ R_ρ·V| / ṁ_giriş — alanın kütle kalıntısının hacim toplamı."""
+    f = sonuc['fields']
+    U = prim_to_cons_axisym(f['rho_kg_m3'], f['u_z_m_s'], f['u_r_m_s'],
+                            f['pressure_Pa'], LULE_GAMMA)
+    res, _ = residual_axisym(
+        U, izgara, LULE_GAMMA, LULE_R, LULE_P0, LULE_T0, Pb=LULE_PB,
+        second_order=second_order, geom=precompute_geometry(izgara),
+        boundary_order=int(sonuc['inputs']['boundary_order']))
+    return float(abs(np.sum(res[..., 0] * izgara.volume))
+                 / sonuc['mass_flow_in_kg_s'])
+
+
+@pytest.fixture(scope='module')
+def ortuk_muscl_derin(izgara):
+    """Örtük MUSCL, bütçe derinliğinde (tol_res 1e-10; conftest'in
+    IZANTROPIK_COZUCU'su bütçeyi aynı derinlikte ölçer)."""
+    return solve_steady_axisym(izgara, max_iters=30000, tol_res=1e-10,
+                               time_integrator='line_implicit_j', **_ORTAK)
+
+
+def test_ortuk_korunum_butcesi(cift_1mrt, ortuk_muscl_derin):
+    """Bütçe YAKINSAMIŞ örtük çözümde 1e-10 sınıfındadır.
+
+    MUSCL ayağı 23 Ara 2026'da ürün toleransından (1e-8) bütçe
+    derinliğine (1e-10) alındı; EŞİK DEĞİŞMEDİ. Artık, hacim kalıntısının
+    toplamıdır (aşağıdaki teleskop testi), yani toleransla küçülür. Örtük
+    MUSCL 60×12, kütle artığı:
+        tol 1e-8 : mertebe 1 → 1,9e-12 · mertebe 2 → 7,4e-10
+        tol 1e-9 : mertebe 1 → 3,6e-11 · mertebe 2 → 1,3e-11
+        tol 1e-10:                      mertebe 2 → 2,6e-14
+    1e-8'de 1e-10'un altında kalmak işaretli kalıntıların şanslı
+    sadeleşmesiydi (mertebe 1'de 1e-9'a inince artık 19 kat BÜYÜYOR).
+    """
+    for rb in (cift_1mrt[1], ortuk_muscl_derin):
+        assert rb['converged'] is True
         assert rb['mass_balance_rel'] < KORUNUM_ESIK
         assert rb['energy_balance_rel'] < KORUNUM_ESIK
         # Kayma duvarında kütle akısı ayrık sıfır (Euler sözleşmesi aynen)
         assert rb['wall_mass_flux_kg_s'] == 0.0
+
+
+def test_ortuk_butce_artigi_hacim_kalintisinin_toplamidir(cift_muscl,
+                                                         izgara):
+    """Şema KORUNUMLUDUR: ürün toleransında kalan bütçe artığı kaçak değil,
+    henüz sönmemiş kalıntıdır.
+
+    Teleskop: Σ R·V = ṁ_giriş − ṁ_çıkış. Yakınsama derinliğinden bağımsız
+    geçerlidir, bu yüzden 1e-8 toleranslı çiftte sınanır. Ölçüldü (23 Ara
+    2026): 7,407313e-10 ⟷ 7,407312e-10, fark 1,7e-16 (ṁ'ye göreli).
+    """
+    for r in cift_muscl:
+        toplam = _hacim_kalintisi_toplami_rel(r, izgara)
+        assert abs(r['scheme_mass_balance_rel'] - toplam) < 1e-13, (
+            r['scheme_mass_balance_rel'], toplam)
+        assert r['wall_mass_flux_kg_s'] == 0.0
 
 
 # ---------------------------------------------------------------------------

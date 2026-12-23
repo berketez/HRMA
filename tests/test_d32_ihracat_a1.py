@@ -184,45 +184,22 @@ class TestIkiUreticiAyniParcaListesi:
             f'yalnız_STL={sorted(stl - step)} yalnız_STEP={sorted(step - stl)}')
 
     @_kati_gerekli
-    def test_plaka_kalinligi_kazanildiginda_ikisi_de_enjektor_cizer(
-            self, sivi, tmp_path):
-        """Fail-closed'ın TERS YÖNÜ: kapı parçayı tümden öldürmez.
-
-        Kalınlık kullanıcının panelinden geldiğinde plaka İKİ üreticide de
-        çizilmelidir; yoksa onarım, kusuru "her şeyi reddet" ile örtmüş
-        olurdu.
-        """
-        r = _panel_plakali(sivi)
+    def test_sigmayan_plaka_iki_ureticide_de_adiyla_yok(self, sivi, tmp_path):
+        """CV-8: plakanın kalınlığı panelden kazanılsa da bu motorun
+        elemanları düz delik olarak sığmaz (plan L01). Parça iki üreticide de
+        yoktur ve README nedenini söyler; eski üretici yerleşimi uydurup
+        çiziyordu."""
+        from hrma.export.bom_export import is_gap
         from hrma.export.cad_visualization import _injector_plate_design
+        from hrma.export.step_export import build_export_plan
+        r = _panel_plakali(sivi)
         assert _injector_plate_design(r)['thickness_m'] == pytest.approx(
             PANEL_PLAKA_MM / 1000.0)
-        step = _step_parcalari(r, tmp_path)
-        assert 'injector' in step, (
-            'plaka kalınlığı kazanıldığı hâlde STEP enjektör çizmiyor — '
-            'kapı parçayı tümden öldürmüş')
-
-    @_kati_gerekli
-    def test_step_plakasi_kalinligi_panelden_okur(self, sivi, tmp_path):
-        """TEK KAYNAK: çizilen kalınlık panelin sayısıdır, kapağın değil.
-
-        Taban ``dd1dcddc``: kalınlık ``cap_design['flat_mm']`` (kamara ön
-        kapağı) idi. Bu bekçi, panelin 6,00 mm'sinin dosyaya indiğini ve
-        künyenin kaynağı adıyla söylediğini ölçer.
-        """
-        from hrma.export.step_export import generate_step_assembly
-        files = _quiet(generate_step_assembly, _panel_plakali(sivi),
-                       out_dir=str(tmp_path), motor_type='liquid')
-        metin = ''.join(open(files['injector'], encoding='utf-8',
-                             errors='ignore').read().split())
-        assert f'plate{PANEL_PLAKA_MM:.2f}mm'.replace(' ', '') in metin, (
-            'enjektör STEP dosyası panelin plaka kalınlığını taşımıyor: '
-            f'{metin[:300]!r}')
-        assert 'injector_results.plate_structural' in metin.replace(
-            '\\X2\\', ''), (
-            'künye kalınlığın KAYNAĞINI söylemiyor')
-        assert 'ASSUMEDplatethickness' not in metin, (
-            'uydurma plaka kalınlığı beyanı geri gelmiş — beyan çözüm '
-            'değildir, kalınlık ÜRETİLMEZ')
+        plan, _notlar = build_export_plan(r, 'liquid')
+        neden = next(n for n in plan['not_modelled'] if n['id'] == 'L01')
+        assert is_gap(neden) and 'do not fit' in neden['reason']
+        assert 'injector' not in _step_parcalari(r, tmp_path)
+        assert 'injector' not in _stl_parcalari(r)
 
     @_kati_gerekli
     def test_cizilmeyen_enjektor_montaj_adinda_beyan_edilir(self, sivi,
@@ -267,10 +244,10 @@ class TestKomplePaketYayimlaniyor:
                         json={'motor_data': sivi_ornek})
         assert r.status_code == 200, r.get_data(as_text=True)[:400]
         adlar = zipfile.ZipFile(BytesIO(r.data)).namelist()
-        stl = {os.path.splitext(os.path.basename(a))[0].lower()
-               for a in adlar if a.startswith('stl/')} - _BIRLESIK
-        step = {os.path.basename(a).rsplit('.', 1)[0].split('_')[-1].lower()
-                for a in adlar if a.startswith('step/')} - _BIRLESIK
+        # CV-8: STL de STEP gibi ``<proje>_<parça>`` adıyla girer.
+        stl, step = ({os.path.basename(a).rsplit('.', 1)[0].split('_')[-1]
+                      .lower() for a in adlar if a.startswith(d)} - _BIRLESIK
+                     for d in ('stl/', 'step/'))
         assert stl and step, f'pakette katı yok: {sorted(adlar)}'
         assert stl == step, (
             f'paketteki iki katı kümesi ayrışıyor: STL={sorted(stl)} '

@@ -306,7 +306,12 @@ class TestEksenKimligi:
             'taşınır. Eksen kapısı gevşetilmiş olabilir '
             '(THERMAL_PROFILE_DOMAIN_TOL).'
             % (ad, kaydirma, 100.0 * KUNYE_SAPMA_ORANI))
-        assert 'eksen' in (sonuc.get('reason') or ''), sonuc.get('reason')
+        # Ret nedeni UÇ kapısıdır: yanıtın kimlik alanı (``missing``) ve
+        # İngilizce iletisi. Boğaz hizası kapısı (P8B2-04) başka ad taşır.
+        assert sonuc['missing'] == [
+            'axial_profile axis (does not match the contour)'], sonuc
+        assert ('the axial_profile axis does not match the contour'
+                in sonuc['reason']), sonuc['reason']
         # Kaydırılmamış profil AYNI çağrıda kabul ediliyor: red, kapının
         # topyekûn kapalı olmasından değil eksen uyuşmazlığından geliyor.
         assert bridge.extract_thermal_inputs(

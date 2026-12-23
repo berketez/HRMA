@@ -189,6 +189,10 @@ class TestOHD2614BosKosumKirmizidir:
                      encoding='utf-8')
         ini = tmp_path / 'pytest.ini'
         ini.write_text('[pytest]\n', encoding='utf-8')
+        # CI, PYTEST_ADDOPTS ile depo eklentisi yükler (-p tools.ci_dilim …);
+        # geçici dizinde koşan bu alt pytest onu bulamaz ve hiç başlamaz.
+        ortam = {k: v for k, v in os.environ.items()
+                 if k not in ('PYTEST_ADDOPTS', 'PYTEST_PLUGINS')}
         ortak = [sys.executable, '-m', 'pytest', '-p', 'no:cacheprovider',
                  '-p', 'no:randomly', '-q', '--no-header', '-c', str(ini)]
 
@@ -196,7 +200,8 @@ class TestOHD2614BosKosumKirmizidir:
         # (USAGE_ERROR), istisna yok, "no tests ran" + "ERROR: not found".
         latin = subprocess.run(
             ortak + [f'{t}::test_bagli'], capture_output=True, text=True,
-            cwd=str(tmp_path), timeout=180)
+            cwd=str(tmp_path),
+            env=ortam, timeout=180)
         assert latin.returncode == PYTEST_DUGUM_BULUNAMADI_CIKIS_KODU, (
             'düğüm bulunamadığında beklenen çıkış kodu 4; alınan '
             f'{latin.returncode}\n{latin.stdout}\n{latin.stderr}')
@@ -206,7 +211,8 @@ class TestOHD2614BosKosumKirmizidir:
         # (b) ``-k`` yolu: seçici hiçbir şeyi tutmaz -> çıkış kodu 5.
         secici = subprocess.run(
             ortak + ['-k', 'test_bagli', str(t)], capture_output=True,
-            text=True, cwd=str(tmp_path), timeout=180)
+            text=True, cwd=str(tmp_path),
+            env=ortam, timeout=180)
         assert secici.returncode == PYTEST_BOS_KOSUM_CIKIS_KODU, (
             'boş seçicide beklenen çıkış kodu 5; alınan '
             f'{secici.returncode}\n{secici.stdout}\n{secici.stderr}')
@@ -217,7 +223,8 @@ class TestOHD2614BosKosumKirmizidir:
         # bekçinin varlığında değil, ADIN YAZILIŞINDA.
         kiril = subprocess.run(
             ortak + [f'{t}::test_baglі'], capture_output=True,
-            text=True, cwd=str(tmp_path), timeout=180)
+            text=True, cwd=str(tmp_path),
+            env=ortam, timeout=180)
         assert kiril.returncode == 0, kiril.stdout + kiril.stderr
         assert not bos_kosum_mu(kiril.returncode,
                                 kiril.stdout + kiril.stderr)

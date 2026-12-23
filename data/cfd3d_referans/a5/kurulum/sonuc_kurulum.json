@@ -1,0 +1,109 @@
+{
+ "schema": "hrma.cfd3d.a5.kurulum_sonuc/1",
+ "tablo": [
+  {
+   "olcut": "S1",
+   "nicelik": "çıkış x farkı [r*]",
+   "deger": 0.0006000000000021544,
+   "sinir": 0.01,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "S1",
+   "nicelik": "çıkış r farkı [r*]",
+   "deger": 0.00701400296897603,
+   "sinir": 0.01,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "S1",
+   "nicelik": "Kulite istasyonu farkı [r*]",
+   "deger": 0.0010000000000012221,
+   "sinir": 0.01,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "S1",
+   "nicelik": "TOP biçimine artık [r*]",
+   "deger": 0.00547,
+   "sinir": 0.02,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "S2",
+   "nicelik": "duvar p, en büyük bağıl fark",
+   "deger": 0.08740423475973702,
+   "sinir": 0.07,
+   "gecti": false,
+   "not_": ""
+  },
+  {
+   "olcut": "S2",
+   "nicelik": "duvar p, RMS bağıl fark",
+   "deger": 0.03504524115759709,
+   "sinir": 0.04,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "bilgi",
+   "nicelik": "x/r* 3,0 portu dışında en büyük",
+   "deger": 0.046137161099329194,
+   "sinir": null,
+   "gecti": null,
+   "not_": "port bütün NPR'lerde aynı sapmayı gösteriyor"
+  },
+  {
+   "olcut": "S3",
+   "nicelik": "ayrılma başlangıcı x/r* (son an)",
+   "deger": 5.690185669291338,
+   "sinir": 0.45,
+   "gecti": true,
+   "not_": "hedef 6.0; t = 0.51 ms, son %30: 5.69 – 5.69"
+  },
+  {
+   "olcut": "S4",
+   "nicelik": "başlangıç tahmininden bağımsızlık",
+   "deger": null,
+   "sinir": 0.2,
+   "gecti": null,
+   "not_": "ikinci başlangıç koşulmadı"
+  },
+  {
+   "olcut": "S5",
+   "nicelik": "serbest akım kalıntısı, 333600 hücre",
+   "deger": 1.9555097950431047e-15,
+   "sinir": 1e-13,
+   "gecti": true,
+   "not_": "kapanış 3.6e-16"
+  },
+  {
+   "olcut": "S6",
+   "nicelik": "prova: istatistik adımı",
+   "deger": 0,
+   "sinir": null,
+   "gecti": null,
+   "not_": "KISMEN: bütçede durdu, ara kaydı var: True, sürdürüldü: True, 19 ilerleme satırı, t = 2.45e-05 s; bit-aynılık burada ölçülmedi (A17 testi Z6)"
+  },
+  {
+   "olcut": "S7",
+   "nicelik": "nozuldaki kütle toplamı, bağıl fark",
+   "deger": 0.006609099930957374,
+   "sinir": 0.01,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "S7",
+   "nicelik": "nozuldaki enerji toplamı, bağıl fark",
+   "deger": 0.0060917656371096696,
+   "sinir": 0.01,
+   "gecti": true,
+   "not_": ""
+  }
+ ]
+}

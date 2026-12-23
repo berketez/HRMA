@@ -749,6 +749,10 @@ AD_DUZELTMELERI: Tuple[AdDuzeltmesi, ...] = (
                  (('name_tr', 'Temeșvar', 'Temeşvar'),), _ROMENCE),
     AdDuzeltmesi('places', 1159127789, 'ROU',
                  (('name_tr', 'Tulca', 'Tulça'),), 'Türkçe yerleşik ad (Tulça)'),
+    AdDuzeltmesi('places', 1159124807, 'USA',
+                 (('name_tr', 'Srping Hill', 'Spring Hill'),),
+                 "NE yazım hatası: aynı kaydın NAME ve NAME_EN alanı 'Spring Hill' "
+                 '(Florida, Wikidata Q2321558)'),
 )
 
 

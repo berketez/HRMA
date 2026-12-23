@@ -124,7 +124,7 @@ class TestSentetikVVadi:
 
     def test_ham_oteleme_ince_orneklemede_dejenere(self):
         """İnceltme ham çentiği çözer → elemanlar ters döner (ölçüldü)."""
-        with pytest.raises(ValueError, match='ters dönmüş|dejenere'):
+        with pytest.raises(ValueError, match='inverted|degenerate'):
             build_wall_mesh(V_KONTUR, V_T, 64, 4, outer_curvature_floor=0.0,
                             inner_kink_tol_rad=0.0)
 
@@ -165,8 +165,8 @@ class TestSentetikVVadi:
         assert bolgeler, 'uygulama bölgesi beyanı boş'
         assert any(a - 0.002 <= 0.060 <= b + 0.002 for a, b in bolgeler)
         # Gerekçe beyanda: iyi-konumluluk + imal edilebilirlik.
-        assert 'iyi-konumluluk' in tm['_basis']
-        assert 'takım' in tm['_basis']
+        assert 'well-posedness' in tm['_basis']
+        assert 'tool' in tm['_basis']
 
 
 # ---------------------------------------------------------------------------
@@ -209,7 +209,7 @@ class TestTetiklenmeyenGeometriler:
         mesh = build_wall_mesh(V_KONTUR, V_T, 32, 4, offset_mode='radial')
         tm = mesh.meta['dis_yuzey_egrilik_tabani']
         assert tm['outer_curvature_floor_m'] is None
-        assert 'radyal' in tm['taban_kaynagi']
+        assert 'radial' in tm['taban_kaynagi']
         assert tm['uygulama_bolgesi_z_m'] == []
 
     def test_gecersiz_taban_reddedilir(self):

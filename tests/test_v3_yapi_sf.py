@@ -331,9 +331,13 @@ class TestOrnekHibrit:
         # V306/HİBRİT-KÜTLE (kalem 6): kuru kütle enjektör plakasını da
         # içerir (CAD injector_mass ile aynı sayı; motorla uçar). Toplam yine
         # dökümün kendi kalemlerinden, aynı işlem sırasıyla kurulur.
+        # 3.1.0: oksitleyici tankının kabuğu da kalemdir (enjektörden önce
+        # eklenir).
         assert w['injector_weight'] > 0.0
+        assert w['oxidizer_tank_weight'] > 0.0
         assert w['total_weight'] == (w['chamber_weight'] + w['nozzle_weight']
                                      + w['end_caps_weight']
+                                     + w['oxidizer_tank_weight']
                                      + w['injector_weight'])
         kd = ornek_hibrit['design_summary']['key_dimensions']
         assert kd['dry_mass_estimate_kg'] == w['total_weight']

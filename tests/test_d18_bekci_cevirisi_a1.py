@@ -18,6 +18,7 @@ içinde, buradaki iddia kapının geri gelmediğini sınar).
 """
 
 import ast
+import functools
 import json
 import re
 from pathlib import Path
@@ -575,7 +576,16 @@ def _urun_yuzunun_cagirdiklari(rotalar=None):
 #: ``/api/map-packs/labels`` ve ``/api/tile/<layer_key>/<int:z>/<int:x>/<int:y>``,
 #: ``_testin_cagirdiklari`` haritasında başka HİÇBİR anahtar değişmedi
 #: (152 anahtar, yalnız bu iki kurala bu dosya eklendi).
-COZULEMEYEN_ROTA_CAGRISI_TAVANI = 23
+#:
+#: V310/E2 (23 Ara 2026): 3.1.0'ın blueprint uçları ve modül sabitinden
+#: kurulan adresler ölçümü 112'ye çıkardı. TAVAN YÜKSELTİLMEDİ; ÇÖZÜCÜ
+#: ALTINCI KEZ GENİŞLETİLDİ (``_ModulOrtami`` … ``_genis_cozum``, gerekçe
+#: orada). Ölçüm 112 -> 7, tavan ölçüme indirildi. Kalan yedisi çalışma
+#: anında doğar: ``url_map``ten süzülen kapı listesi (3), uç
+#: kataloğu kaydı, STL indirme bağlantısı, hiç çağrılmayan (ölü)
+#: ``_get`` yardımcısı ve ``/yeni/`` önekini de kabul eden sayfa dosyası
+#: taraması. ``TestP13B208UcPanelEnvanteri``nin iki kümesi değişmedi.
+COZULEMEYEN_ROTA_CAGRISI_TAVANI = 7
 
 
 #: ``sorted(X)`` / ``list(X)`` / ``tuple(X)`` gibi sarmalayıcılar dizge
@@ -958,6 +968,582 @@ def _onekten_rotalar(onek, rotalar):
     return bulgu
 
 
+# ---------------------------------------------------------------------------
+# V310/E2 (23 Ara 2026) — ROTA ÇÖZÜCÜNÜN ALTINCI GENİŞLEMESİ
+#
+# 3.1.0'ın yeni uçları blueprint'lerde duruyor ve testleri ucu modül
+# sabitinden kuruyor (``UC + '/capabilities'``, ``f'{ag.SAVED}/{ad}/open'``)
+# ya da sunucunun verdiği adresi çağırıyor (``a['result_url']``). Ölçüm 112
+# çözülemeyen çağrı veriyordu (tavan 23). İki kök vardı: rota tablosu yalnız
+# ``app.py``yi okuyordu, çözücü de adı ifadenin İÇİNDE izlemiyordu.
+#
+# Aşağıdaki değerlendirici bir ifadeyi ŞABLON kümesine çevirir; bilinmeyen
+# parça ``_BILINMEZ`` ile durur. Tahmin yoktur: şablonun bilinmeyen segmenti
+# yalnız Flask kuralının DEĞİŞKEN segmentine oturur ve bir adın bağlandığı
+# değerlerden biri bile çözülmezse çağrı çözülmemiş sayılır.
+# ---------------------------------------------------------------------------
+_BILINMEZ = '\x00'
+_DERINLIK_SINIRI = 12
+_SABLON_SINIRI = 400
+_ISLEV = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+_KAVRAMA = (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)
+
+
+class _ModulOrtami:
+    """Bir modülün ad çözüm ortamı: ebeveynler, ithaller, çağrı yerleri."""
+
+    _onbellek = {}
+
+    def __init__(self, agac):
+        self.agac = agac
+        self.ust = {}
+        self.cagrilar = {}
+        self.ithal = {}
+        for d in ast.walk(agac):
+            for c in ast.iter_child_nodes(d):
+                self.ust[id(c)] = d
+            if isinstance(d, ast.Call):
+                f = d.func
+                if isinstance(f, ast.Name):
+                    self.cagrilar.setdefault(f.id, []).append((d, 0))
+                elif (isinstance(f, ast.Attribute)
+                      and getattr(f.value, 'id', '') in ('self', 'cls')):
+                    self.cagrilar.setdefault(f.attr, []).append((d, 1))
+            elif isinstance(d, ast.Import):
+                for a in d.names:
+                    if a.asname:
+                        self.ithal[a.asname] = (a.name, None)
+            elif isinstance(d, ast.ImportFrom) and d.module and not d.level:
+                for a in d.names:
+                    self.ithal[a.asname or a.name] = (d.module, a.name)
+        self._bilinen_rotalar = None
+
+    @classmethod
+    def dosyadan(cls, yol):
+        anahtar = str(yol)
+        if anahtar not in cls._onbellek:
+            try:
+                ortam = cls(ast.parse(yol.read_text(encoding='utf-8')))
+            except (OSError, SyntaxError, UnicodeDecodeError):
+                ortam = None
+            cls._onbellek[anahtar] = ortam
+        return cls._onbellek[anahtar]
+
+    @classmethod
+    def modulden(cls, ad):
+        """Depo içi ``hrma.``/``tests.`` modülü (dışarısı okunmaz)."""
+        if ad.split('.')[0] not in ('hrma', 'tests'):
+            return None
+        yol = KOK.joinpath(*ad.split('.'))
+        for aday in (yol.with_suffix('.py'), yol / '__init__.py'):
+            if aday.is_file():
+                return cls.dosyadan(aday)
+        return None
+
+    def saranlar(self, dugum):
+        d = self.ust.get(id(dugum))
+        while d is not None:
+            yield d
+            d = self.ust.get(id(d))
+
+
+def _hedefe_oturt(hedef, ad, oge):
+    """``uc, govde`` hedefinde ``ad``ın karşılığı (yoksa ``None``)."""
+    if isinstance(hedef, ast.Name):
+        return oge if hedef.id == ad else None
+    if isinstance(hedef, (ast.Tuple, ast.List)):
+        for i, h in enumerate(hedef.elts):
+            if ad not in set(_hedef_adlari(h)):
+                continue
+            if oge is None:
+                return None
+            ortam, dugum = oge
+            if (isinstance(dugum, (ast.Tuple, ast.List))
+                    and len(dugum.elts) == len(hedef.elts)):
+                return _hedefe_oturt(h, ad, (ortam, dugum.elts[i]))
+            return None
+    return None
+
+
+def _modul_dugumu(ortam, ad, derinlik=0):
+    """Modül düzeyinde TEK KEZ atanan ad ya da depo içi ithal -> düğüm."""
+    atamalar = [d.value for d in ortam.agac.body if isinstance(d, ast.Assign)
+                for h in d.targets if isinstance(h, ast.Name) and h.id == ad]
+    atamalar += [d.value for d in ortam.agac.body
+                 if isinstance(d, ast.AnnAssign) and d.value is not None
+                 and isinstance(d.target, ast.Name) and d.target.id == ad]
+    if atamalar:
+        return (ortam, atamalar[0]) if len(atamalar) == 1 else None
+    if ad in ortam.ithal and derinlik < _DERINLIK_SINIRI:
+        modul, nesne = ortam.ithal[ad]
+        uzak = _ModulOrtami.modulden(modul) if nesne else None
+        if uzak is not None:
+            return _modul_dugumu(uzak, nesne, derinlik + 1)
+    return None
+
+
+def _nitelik_dugumu(ortam, dugum):
+    """``ag.PREFIX`` (modül) ya da ``self.UC`` (sınıf) -> atanan düğüm."""
+    taban = getattr(dugum.value, 'id', None)
+    if taban in ('self', 'cls'):
+        for s in ortam.saranlar(dugum):
+            if isinstance(s, ast.ClassDef):
+                return _sinif_dugumu(ortam, s, dugum.attr)
+        return None
+    if taban in ortam.ithal:
+        modul, nesne = ortam.ithal[taban]
+        uzak = _ModulOrtami.modulden(
+            '%s.%s' % (modul, nesne) if nesne else modul)
+        if uzak is not None:
+            return _modul_dugumu(uzak, dugum.attr)
+    return None
+
+
+def _sinif_dugumu(ortam, sinif, ad):
+    atamalar = [d.value for d in sinif.body if isinstance(d, ast.Assign)
+                for h in d.targets if isinstance(h, ast.Name) and h.id == ad]
+    return (ortam, atamalar[0]) if len(atamalar) == 1 else None
+
+
+def _parametre_ogeleri(ortam, islev, ad, d):
+    """Parametrenin aldığı değer düğümleri; bilinmiyorsa ``[None]``."""
+    bulgu = []
+    for sus in getattr(islev, 'decorator_list', ()):
+        if not (isinstance(sus, ast.Call) and len(sus.args) >= 2
+                and getattr(sus.func, 'attr', '') == 'parametrize'
+                and isinstance(sus.args[0], ast.Constant)):
+            continue
+        sutunlar = [a.strip() for a in str(sus.args[0].value).split(',')]
+        if ad not in sutunlar:
+            continue
+        satirlar = _ogeler(ortam, sus.args[1], d + 1)
+        if satirlar is None:
+            return [None]
+        for so, sd in satirlar:
+            if (isinstance(sd, ast.Call)
+                    and getattr(sd.func, 'attr', '') == 'param'):
+                sd = (sd.args[0] if len(sutunlar) == 1 and sd.args
+                      else ast.Tuple(elts=sd.args))
+            if len(sutunlar) == 1:
+                bulgu.append((so, sd))
+            elif (isinstance(sd, (ast.Tuple, ast.List))
+                  and len(sd.elts) == len(sutunlar)):
+                bulgu.append((so, sd.elts[sutunlar.index(ad)]))
+            else:
+                bulgu.append(None)
+        return bulgu or [None]
+    if isinstance(islev, ast.Lambda):
+        return [None]
+    adlar = [a.arg for a in islev.args.posonlyargs + islev.args.args]
+    yalniz_ad = [a.arg for a in islev.args.kwonlyargs]
+    varsayilan = dict(zip(adlar[::-1], islev.args.defaults[::-1]))
+    varsayilan.update({a: v for a, v in zip(yalniz_ad, islev.args.kw_defaults)
+                       if v is not None})
+    cagrilan = {islev.name}
+    ev = ortam.ust.get(id(islev))
+    if isinstance(ev, _ISLEV) and any(          # fikstürün döndürdüğü işlev
+            isinstance(r, ast.Return) and getattr(r.value, 'id', '')
+            == islev.name for r in ast.walk(ev)):
+        cagrilan.add(ev.name)
+    for c in sorted(cagrilan):
+        for cagri, kayma in ortam.cagrilar.get(c, ()):
+            if (c == islev.name and isinstance(ev, _ISLEV)
+                    and ev not in ortam.saranlar(cagri)):
+                continue             # iç işlevin adı yalnız sahibinde görünür
+            kw = {k.arg: k.value for k in cagri.keywords if k.arg}
+            konum = adlar.index(ad) - kayma if ad in adlar else None
+            if ad in kw:
+                bulgu.append((ortam, kw[ad]))
+            elif (konum is not None and 0 <= konum < len(cagri.args)
+                  and not any(isinstance(a, ast.Starred)
+                              for a in cagri.args[:konum + 1])):
+                bulgu.append((ortam, cagri.args[konum]))
+            elif ad in varsayilan:
+                bulgu.append((ortam, varsayilan[ad]))
+            else:
+                bulgu.append(None)
+    return bulgu or [None]
+
+
+def _kosulla_bilinen_onek(dongu, ad):
+    """Döngü gövdesindeki ``assert a.startswith('/static/')`` koşulu.
+
+    Ad çalışma anında gelir ama test, çağırmadan ÖNCE adresin önekini
+    şart koşar; önek o koşuldan kesindir.
+    """
+    for d in dongu.body:
+        if (isinstance(d, ast.Assert) and isinstance(d.test, ast.Call)
+                and getattr(d.test.func, 'attr', '') == 'startswith'
+                and getattr(d.test.func.value, 'id', '') == ad
+                and len(d.test.args) == 1):
+            a = d.test.args[0]
+            ogeler = a.elts if isinstance(a, ast.Tuple) else [a]
+            if all(isinstance(x, ast.Constant) for x in ogeler):
+                return [ast.BinOp(left=x, op=ast.Add(),
+                                  right=ast.Constant(value=_BILINMEZ))
+                        for x in ogeler]
+    return None
+
+
+def _donguden_ogeler(ortam, dongu, ad, d):
+    """``for uc, govde in LISTE`` hedefindeki adın öğe düğümleri."""
+    ogeler = _ogeler(ortam, dongu.iter, d + 1)
+    if ogeler is None:
+        kosul = _kosulla_bilinen_onek(dongu, ad)
+        return [(ortam, k) for k in kosul] if kosul else [None]
+    return [_hedefe_oturt(dongu.target, ad, o) for o in ogeler]
+
+
+def _ad_dugumleri(ortam, dugum, d):
+    """``ast.Name`` -> bağlandığı değer düğümleri (``None`` = bilinmiyor)."""
+    ad = dugum.id
+    onceki = dugum
+    for s in ortam.saranlar(dugum):
+        bulgu = []
+        if isinstance(s, _KAVRAMA):
+            for g in s.generators:
+                if ad in set(_hedef_adlari(g.target)):
+                    ogeler = _ogeler(ortam, g.iter, d + 1)
+                    bulgu += ([None] if ogeler is None else
+                              [_hedefe_oturt(g.target, ad, o) for o in ogeler])
+        elif (isinstance(s, (ast.For, ast.AsyncFor)) and onceki in s.body
+              and ad in set(_hedef_adlari(s.target))
+              and not any(ad in set(_hedef_adlari(h))
+                          for x in ast.walk(s) if isinstance(x, ast.Assign)
+                          for h in x.targets)):
+            bulgu = _donguden_ogeler(ortam, s, ad, d)    # en yakın döngü
+        elif isinstance(s, _ISLEV) and onceki not in getattr(
+                s, 'decorator_list', ()):
+            for x in ast.walk(s):
+                if isinstance(x, ast.Assign):
+                    for h in x.targets:
+                        if ad not in set(_hedef_adlari(h)):
+                            continue
+                        if isinstance(h, ast.Name):
+                            bulgu.append((ortam, x.value))
+                        else:
+                            bulgu += [_hedefe_oturt(h, ad, o) for o in
+                                      _degerin_dugumleri(ortam, x.value, d)]
+                elif isinstance(x, (ast.For, ast.AsyncFor)):
+                    if ad in set(_hedef_adlari(x.target)):
+                        bulgu += _donguden_ogeler(ortam, x, ad, d)
+                elif isinstance(x, (ast.AugAssign, ast.NamedExpr,
+                                    ast.AnnAssign)):
+                    if ad in set(_hedef_adlari(x.target)):
+                        bulgu.append(None)
+                elif isinstance(x, ast.withitem) and x.optional_vars:
+                    if ad in set(_hedef_adlari(x.optional_vars)):
+                        bulgu.append(None)
+            a = s.args
+            if ad in [p.arg for p in a.posonlyargs + a.args + a.kwonlyargs]:
+                bulgu += _parametre_ogeleri(ortam, s, ad, d)
+        elif isinstance(s, ast.ClassDef) and isinstance(onceki, (
+                *_ISLEV, ast.Assign)):
+            tek = _sinif_dugumu(ortam, s, ad)     # süsleme sınıf adını görür
+            if tek is not None:
+                bulgu.append(tek)
+        if bulgu:
+            return bulgu
+        onceki = s
+    return [_modul_dugumu(ortam, ad)]
+
+
+def _degerin_dugumleri(ortam, dugum, d):
+    """Demet beklenen ifade -> aday düğümler (``ORNEKLER[tip]`` -> hepsi)."""
+    if isinstance(dugum, ast.Subscript):
+        s = _sozluk_dugumu(ortam, dugum.value, d + 1)
+        if s is not None:
+            so, sd = s
+            secili = [v for k, v in zip(sd.keys, sd.values)
+                      if isinstance(dugum.slice, ast.Constant)
+                      and isinstance(k, ast.Constant)
+                      and k.value == dugum.slice.value]
+            return [(so, v) for v in (secili or sd.values)]
+    return [(ortam, dugum)]
+
+
+def _sozluk_dugumu(ortam, dugum, d):
+    if d > _DERINLIK_SINIRI:
+        return None
+    if isinstance(dugum, ast.Dict):
+        return ortam, dugum
+    tek = None
+    if isinstance(dugum, ast.Name):
+        adaylar = _ad_dugumleri(ortam, dugum, d + 1)
+        tek = adaylar[0] if len(adaylar) == 1 else None
+    elif isinstance(dugum, ast.Attribute):
+        tek = _nitelik_dugumu(ortam, dugum)
+    return None if tek is None else _sozluk_dugumu(tek[0], tek[1], d + 1)
+
+
+def _ogeler(ortam, dugum, d=0):
+    """Dolaşılan ifadenin öğe düğümleri; bilinmiyorsa ``None``."""
+    if d > _DERINLIK_SINIRI:
+        return None
+    if isinstance(dugum, (ast.Tuple, ast.List, ast.Set)):
+        bulgu = []
+        for e in dugum.elts:
+            if isinstance(e, ast.Starred):
+                ic = _ogeler(ortam, e.value, d + 1)
+                if ic is None:
+                    return None
+                bulgu += ic
+            else:
+                bulgu.append((ortam, e))
+        return bulgu
+    if isinstance(dugum, ast.Dict):
+        return [(ortam, k) for k in dugum.keys]
+    if isinstance(dugum, _KAVRAMA) and not isinstance(dugum, ast.DictComp):
+        return [(ortam, dugum.elt)]
+    if isinstance(dugum, ast.BinOp) and isinstance(dugum.op, ast.Add):
+        sol = _ogeler(ortam, dugum.left, d + 1)
+        sag = _ogeler(ortam, dugum.right, d + 1)
+        return None if sol is None or sag is None else sol + sag
+    if isinstance(dugum, ast.Call):
+        f = dugum.func
+        if getattr(f, 'id', '') in _SEFFAF_SARMALAYICILAR and dugum.args:
+            return _ogeler(ortam, dugum.args[0], d + 1)
+        if (isinstance(f, ast.Attribute) and not dugum.args
+                and f.attr in ('items', 'values', 'keys')):
+            s = _sozluk_dugumu(ortam, f.value, d + 1)
+            if s is None:
+                return None
+            so, sd = s
+            return [(so, {'items': ast.Tuple(elts=[k, v]), 'values': v,
+                          'keys': k}[f.attr])
+                    for k, v in zip(sd.keys, sd.values)]
+        return None
+    if isinstance(dugum, ast.Name):
+        adaylar = _ad_dugumleri(ortam, dugum, d + 1)
+    elif isinstance(dugum, ast.Attribute):
+        adaylar = [_nitelik_dugumu(ortam, dugum)]
+    else:
+        return None
+    bulgu = []
+    for a in adaylar:
+        ic = None if a is None else _ogeler(a[0], a[1], d + 1)
+        if ic is None:
+            return None
+        bulgu += ic
+    return bulgu
+
+
+def _bilinmeyeni_daralt(s):
+    return re.sub(_BILINMEZ + '+', _BILINMEZ, s)
+
+
+def _birlestir(parcalar):
+    sonuc = {''}
+    for p in parcalar:
+        sonuc = {a + b for a in sonuc for b in p}
+        if len(sonuc) > _SABLON_SINIRI:
+            return {_BILINMEZ}
+    return {_bilinmeyeni_daralt(s) for s in sonuc}
+
+
+def _sablonlar(ortam, dugum, d=0):
+    """İfadenin alabileceği dizge ŞABLONLARI (``_BILINMEZ`` = boşluk)."""
+    if d > _DERINLIK_SINIRI:
+        return {_BILINMEZ}
+    if isinstance(dugum, ast.Constant):
+        return set() if dugum.value is None else {str(dugum.value)}
+    if isinstance(dugum, ast.JoinedStr):
+        return _birlestir([
+            _sablonlar(ortam, p, d + 1) if isinstance(p, ast.Constant)
+            else {_BILINMEZ} if p.format_spec is not None
+            else _sablonlar(ortam, p.value, d + 1) for p in dugum.values])
+    if isinstance(dugum, ast.BinOp) and isinstance(dugum.op, ast.Add):
+        return _birlestir([_sablonlar(ortam, dugum.left, d + 1),
+                           _sablonlar(ortam, dugum.right, d + 1)])
+    if isinstance(dugum, ast.BinOp) and isinstance(dugum.op, ast.Mod):
+        return {_bilinmeyeni_daralt(re.sub(
+            r'%(?:\([^)]*\))?[-#0 +]*[\d.]*[a-zA-Z]', _BILINMEZ, s))
+            for s in _sablonlar(ortam, dugum.left, d + 1)}
+    if isinstance(dugum, ast.IfExp):
+        return (_sablonlar(ortam, dugum.body, d + 1)
+                | _sablonlar(ortam, dugum.orelse, d + 1))
+    if (isinstance(dugum, ast.Call) and getattr(dugum.func, 'attr', '')
+            == 'format' and isinstance(dugum.func, ast.Attribute)):
+        return {_bilinmeyeni_daralt(re.sub(r'\{[^}]*\}', _BILINMEZ, s))
+                for s in _sablonlar(ortam, dugum.func.value, d + 1)}
+    if isinstance(dugum, ast.Name):
+        adaylar = _ad_dugumleri(ortam, dugum, d + 1)
+    elif isinstance(dugum, ast.Attribute):
+        adaylar = [_nitelik_dugumu(ortam, dugum)]
+    elif isinstance(dugum, ast.Subscript):
+        if _sozluk_dugumu(ortam, dugum.value, d + 1) is not None:
+            adaylar = _degerin_dugumleri(ortam, dugum, d)
+        elif (isinstance(dugum.slice, ast.Constant)
+              and str(dugum.slice.value).endswith('_url')):
+            return _yanittaki_adres(ortam, dugum.slice.value)
+        else:
+            return {_BILINMEZ}
+    else:
+        return {_BILINMEZ}
+    bulgu = set()
+    for a in adaylar:
+        bulgu |= {_BILINMEZ} if a is None else _sablonlar(a[0], a[1], d + 1)
+    return bulgu
+
+
+def _suslemedeki_rotalar(ortam, islev, alicilar=None):
+    """``@bp.route(PREFIX + '/x')`` süslemelerinin Flask kuralları."""
+    bulgu = set()
+    for sus in getattr(islev, 'decorator_list', ()):
+        if (isinstance(sus, ast.Call) and isinstance(sus.func, ast.Attribute)
+                and sus.func.attr in ('route', 'get', 'post', 'put', 'delete')
+                and sus.args):
+            alici = getattr(sus.func.value, 'id', None)
+            if alicilar is not None and alici not in alicilar:
+                continue
+            onek = '' if alicilar is None else alicilar[alici]
+            bulgu |= {onek + s for s in _sablonlar(ortam, sus.args[0])
+                      if _BILINMEZ not in s}
+    return bulgu
+
+
+def _blueprint_rotalari():
+    """Blueprint'lerin kuralları + Flask'ın kendi statik kuralı.
+
+    ``url_map`` ile eşitliği ``test_d24_bekci_cevirisi_a1.py`` ölçer: yeni
+    bir blueprint bu süzgecin dışında kalırsa orada adıyla görünür.
+    """
+    bulgu = {'/static/<path:filename>'}
+    for p in sorted((KOK / 'hrma').rglob('*.py')):
+        if p.name == 'app.py' or 'Blueprint(' not in p.read_text(
+                encoding='utf-8'):
+            continue
+        ortam = _ModulOrtami.dosyadan(p)
+        alicilar = {}
+        for d in ast.walk(ortam.agac):
+            if (isinstance(d, ast.Assign) and isinstance(d.value, ast.Call)
+                    and getattr(d.value.func, 'id', '') == 'Blueprint'):
+                onek = [k.value for k in d.value.keywords
+                        if k.arg == 'url_prefix']
+                deger = _sablonlar(ortam, onek[0]) if onek else {''}
+                for h in d.targets:
+                    if len(deger) == 1 and _BILINMEZ not in ''.join(deger):
+                        alicilar[getattr(h, 'id', '')] = ''.join(deger)
+        for d in ast.walk(ortam.agac):
+            if isinstance(d, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                bulgu |= _suslemedeki_rotalar(ortam, d, alicilar)
+    return bulgu
+
+
+_BUTUN_ROTALAR = set()
+
+
+def _butun_rotalar():
+    """``app.py`` + blueprint kuralları (tek okuma, önbellekli)."""
+    if not _BUTUN_ROTALAR:
+        _BUTUN_ROTALAR.update(_app_rotalari() | _blueprint_rotalari())
+    return _BUTUN_ROTALAR
+
+
+def _sablondan_rotalar(sablon, rotalar):
+    """Şablonun oturduğu Flask kuralları; bilinmeyen parça yalnız DEĞİŞKEN
+    segmente oturur, sorgu dizgesi yoldan ayrılır."""
+    yol = sablon.split('?', 1)[0]
+    if _BILINMEZ not in yol:
+        return _rotaya_cevir(yol, rotalar)
+    parcalar = [x for x in yol.split('/') if x != '']
+    bulgu = set()
+    for r in rotalar:
+        k = [x for x in r.split('/') if x != '']
+        if k and k[-1].startswith('<path:') and len(parcalar) >= len(k):
+            oturan = list(zip(k[:-1], parcalar))
+        elif len(k) == len(parcalar):
+            oturan = list(zip(k, parcalar))
+        else:
+            continue
+        if all(a.startswith('<') or (a == b and _BILINMEZ not in b)
+               for a, b in oturan):
+            bulgu.add(r)
+    return bulgu
+
+
+_URUN_ADRESLERI = []
+
+
+def _urun_adresleri():
+    """Ürünün yanıta yazdığı ``*_url`` alanları: (alan, şablonlar, rotalar).
+
+    ``rotalar`` alanı yazan görünümün kendi kurallarıdır; alan bir
+    yardımcıda yazılıyorsa modülün bütün kuralları.
+    """
+    if _URUN_ADRESLERI:
+        return _URUN_ADRESLERI
+    for p in sorted((KOK / 'hrma').rglob('*.py')):
+        if "_url'" not in p.read_text(encoding='utf-8'):
+            continue
+        ortam = _ModulOrtami.dosyadan(p)
+        if ortam is None:
+            continue
+        hepsi = None
+        for d in ast.walk(ortam.agac):
+            if not isinstance(d, ast.Dict):
+                continue
+            for k, v in zip(d.keys, d.values):
+                if not (isinstance(k, ast.Constant)
+                        and str(k.value).endswith('_url')):
+                    continue
+                s = _sablonlar(ortam, v)
+                if not s or any(not x.startswith('/') for x in s):
+                    continue
+                sahip = set()
+                for ev in ortam.saranlar(d):
+                    if isinstance(ev, _ISLEV):
+                        sahip |= _suslemedeki_rotalar(ortam, ev)
+                if not sahip:
+                    if hepsi is None:
+                        hepsi = set()
+                        for ev in ast.walk(ortam.agac):
+                            hepsi |= _suslemedeki_rotalar(ortam, ev)
+                    sahip = hepsi
+                _URUN_ADRESLERI.append((k.value, s, frozenset(sahip)))
+    return _URUN_ADRESLERI
+
+
+def _yanittaki_adres(ortam, alan):
+    """``a['result_url']`` -> o alanı yazan ürün görünümünün şablonu.
+
+    Aday yalnız bu test modülünün BİLİNEN adresle çağırdığı bir görünümün
+    yazdığı alandır; öyle bir görünüm yoksa bilinmez (tahmin yok).
+    """
+    if ortam._bilinen_rotalar is None:
+        ortam._bilinen_rotalar = set()        # özyineleme koruması
+        rotalar = _butun_rotalar()
+        for c in _rota_cagrilari(ortam.agac):
+            for s in _sablonlar(ortam, c.args[0]):
+                if s.startswith('/'):
+                    ortam._bilinen_rotalar |= _sablondan_rotalar(s, rotalar)
+    bulgu = set()
+    for ad, s, sahip in _urun_adresleri():
+        if ad == alan and sahip & ortam._bilinen_rotalar:
+            bulgu |= s
+    return bulgu or {_BILINMEZ}
+
+
+def _genis_cozum(ortam, arg):
+    """(çözüldü mü, somut yol ve kural kümesi) — bütün adaylar çözülmeli."""
+    rotalar = _butun_rotalar()
+    adaylar = set()
+    sablonlar = _sablonlar(ortam, arg)
+    for s in sablonlar:
+        if not s or s.startswith(_BILINMEZ):
+            return False, set()
+        if not s.startswith('/'):
+            continue                          # bilinen ama rota olmayan dizge
+        if _BILINMEZ not in s:
+            adaylar.add(s)                    # literal sayılır
+            continue
+        kurallar = _sablondan_rotalar(s, rotalar)
+        if not kurallar:
+            return False, set()
+        adaylar |= kurallar
+    return bool(sablonlar), adaylar
+
+
 #: HTTP istemcisi olduğu ADINDAN anlaşılan alıcılar. Eşleşme SÖZCÜK
 #: düzeyindedir (aşağıya bakın), alt dize değil.
 _ISTEMCI_ADLARI = ('client', 'c', 'istemci', 'session', 'requests', 'app',
@@ -1137,6 +1723,7 @@ def _testin_cagirdiklari(rotalar=None):
             continue
         modul, kapsamlar = _fonksiyon_kapsamlari(agac)
         sozlukler = _sozluk_dugumleri(agac)
+        ortam = _ModulOrtami(agac)
         rel = str(p.relative_to(KOK))
         for cagri in _rota_cagrilari(agac):
             arg = cagri.args[0]
@@ -1156,6 +1743,8 @@ def _testin_cagirdiklari(rotalar=None):
                 somut = _sorgu_ekli_somut_yol(arg, kapsam)
                 if somut:
                     adaylar = set(adaylar) | {somut}
+            if not adaylar:
+                adaylar = _genis_cozum(ortam, arg)[1]
             for aday in adaylar:
                 if not (isinstance(aday, str) and aday.startswith('/')):
                     continue
@@ -1165,6 +1754,7 @@ def _testin_cagirdiklari(rotalar=None):
     return bulgu
 
 
+@functools.lru_cache(maxsize=1)
 def _cozulemeyen_rota_cagrilari():
     """Rota gibi görünüp ÇÖZÜLEMEYEN çağrılar (dosya:satır listesi).
 
@@ -1182,11 +1772,19 @@ def _cozulemeyen_rota_cagrilari():
             continue
         modul, kapsamlar = _fonksiyon_kapsamlari(agac)
         sozlukler = _sozluk_dugumleri(agac)
+        ortam = _ModulOrtami(agac)
         rel = str(p.relative_to(KOK))
         for cagri in _rota_cagrilari(agac, yalniz_istemci=True):
             arg = cagri.args[0]
             kapsam = kapsamlar.get(id(cagri), modul)
             if isinstance(arg, ast.Constant):
+                continue
+            # V310/E2: alıcı modülde tanımlı bir SÖZLÜKSE istek değildir
+            # (``CLIENT_ONLY.get(page, {})``); ad ölçütü 'client' sözcüğünü
+            # görüp HTTP sanıyordu.
+            if _sozluk_dugumu(ortam, cagri.func.value, 0) is not None:
+                continue
+            if _genis_cozum(ortam, arg)[0]:
                 continue
             # ÖH V3 taban-b: ``UC[tip]`` — sözlüğün HER değeri gerçek bir
             # Flask kuralına çözülüyorsa çözülmüştür (biri bile çözülmezse

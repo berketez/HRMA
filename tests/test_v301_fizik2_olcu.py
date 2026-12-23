@@ -72,7 +72,11 @@ def test_kati_boy_cizilen_lule_ve_kapak(sonuclar):
     kd = s['design_summary']['key_dimensions']
     md, _ = normalise_export_geometry(copy.deepcopy(s))
     _pts, meta = sample_nozzle_inner_contour(md)
-    kapak = CV._front_cap_design(md)['thickness_mm']
+    # Karar K5 (3.1.0): örnek katıda çizilen kapak bombelidir; motora kattığı
+    # boy kalınlığı değil iç derinliği (2:1 elips, D/4) + kalınlığıdır.
+    cap = CV._front_cap_design(md)
+    assert cap['type'] == 'dished'
+    kapak = md['chamber_diameter'] * 1000.0 / 4.0 + cap['thickness_mm']
     assert kd['nozzle_drawn_length_mm'] == pytest.approx(meta['z_exit'],
                                                          rel=1e-12)
     assert kd['total_length_mm'] == pytest.approx(

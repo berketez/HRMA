@@ -6,6 +6,7 @@ kanıtlanmıştır (``docs/scofield/raw/OH/D18/kati/a1/mutasyon.json``).
 """
 import contextlib
 import io
+import math
 import json
 import os
 import re
@@ -418,6 +419,28 @@ class TestBogazBoyutlandirmaAtfiOlculmemisSebepIcermiyor:
 # ---------------------------------------------------------------------------
 # Çapa: ölçülen sayılar (kalemler arası regresyon kilidi)
 # ---------------------------------------------------------------------------
+def _kapak_elle_kg(motor):
+    """Bombeli kapağın kütlesi, üründen bağımsız: t = P·D/(2S − 0,2P)
+    (ASME UG-32(d)), 2:1 elips kabuğu V = A·t + (M/2)·t² + (2/3)·π·t³."""
+    P = float(motor.P_c) * 0.1
+    a = float(motor._case_inner_diameter()) * 500.0
+    _m, akma, sf, _t = motor._case_design()
+    t = P * 2 * a / (2 * akma * 1e-6 / sf - 0.2 * P)
+    b, e = a / 2.0, math.sqrt(0.75)
+    A = math.pi * a * a * (1.0 + 0.25 / e * math.atanh(e))
+    M2 = math.pi * (b + a * a * math.acos(0.5) / math.sqrt(a * a - b * b))
+    V = A * t + M2 * t * t + 2.0 / 3.0 * math.pi * t ** 3
+    return V * 1e-9 * float(motor._case_density())
+
+
+def _halka_payi_kg(motor):
+    """A36: kabuk kütlesi pi*d*t*L*rho'dan halka kesitine geçince eklenen
+    pay, kapak (%30) ve ateşleyici/montaj (%5) çarpanlarıyla."""
+    t = float(motor._case_design()[3])
+    return (1.05 * 1.30 * float(motor._case_density()) * math.pi * t * t
+            * float(motor._case_inner_length()))
+
+
 def test_olculen_sayilar_capasi():
     """sonra.json'daki ana sayılar. Bu test, kalemlerin ürün etkisini tek
     yerde kilitler; sayı kayarsa yeniden ölçüm gerekir."""
@@ -435,9 +458,19 @@ def test_olculen_sayilar_capasi():
     # yeniden ölçüldü (tolerans aynı).
     # 5,891083551005131 -> 5,895587320354508 kg; küçük motor
     # 0,11537275158817248 -> 0,1160001707418952 kg.
-    assert dokum['total_kg'] == pytest.approx(5.895587320354508, rel=1e-9)
+    # V310/A36 (23 Ara): kabuk halka kesitiyle tartılır, pi*(d + t)*t; çapaya
+    # 1,05*1,30*rho*L*pi*t^2 eklenir (5,895587320354508 -> 6,021419753165826).
+    # Karar K5 (3.1.0, 23 Ara): kapak kütlesi kabuğun %30'u değil, çizilen
+    # bombeli kapağın kendisi. Çapa elle taşınır: %30'luk pay (ve ondan alınan
+    # %5 ateşleyici/montaj payı) çıkar, UG-32(d) kapağı girer.
+    # 6,021419753165826 -> 5,039575884823623 kg; küçük motor aşağıda.
+    assert dokum['total_kg'] == pytest.approx(
+        5.895587320354508 + _halka_payi_kg(e)
+        - 1.05 * (0.30 * dokum['case_kg'] - _kapak_elle_kg(e)), rel=1e-9)
     assert dokum['liner_kg'] == pytest.approx(0.4614371289592694, rel=1e-6)
     kucuk = _motor(chamber_diameter=10.0, grain_length=10.0,
                    core_diameter=3.0)
+    kucuk_kasa = _sessiz(kucuk._dry_mass_breakdown)['case_kg']
     assert float(_sessiz(kucuk._calculate_dry_mass)) == pytest.approx(
-        0.1160001707418952, rel=1e-9)
+        0.1160001707418952 + _halka_payi_kg(kucuk)
+        - 1.05 * (0.30 * kucuk_kasa - _kapak_elle_kg(kucuk)), rel=1e-9)

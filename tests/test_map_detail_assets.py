@@ -439,6 +439,7 @@ KARAR_28_45 = {
     ('places', 1159149403): {'name_tr': ('Yaș', 'Yaş')},                 # ROU
     ('places', 1159135835): {'name_tr': ('Temeșvar', 'Temeşvar')},       # ROU
     ('places', 1159127789): {'name_tr': ('Tulca', 'Tulça')},             # ROU
+    ('places', 1159124807): {'name_tr': ('Srping Hill', 'Spring Hill')},   # NE yazım hatası (A34)
 }
 #: Değişmeyeceği karar metninde ADIYLA yazılanlar (alan: ham NE değeri).
 KARAR_28_45_DEGISMEZ = {
@@ -614,7 +615,7 @@ KARAR_28_45_YER_ADM0 = {1159127441: 'TUR', 1159144591: 'AZE', 1159134155: 'UKR',
                         1159126193: 'SYR', 1159136459: 'KGZ', 1159134335: 'UZB',
                         1159151263: 'ROU', 1159149403: 'ROU', 1159135835: 'ROU',
                         1159127789: 'ROU', 1159150561: 'UKR', 1159134151: 'UKR',
-                        1159147519: 'UKR', 1159134141: 'UKR'}
+                        1159147519: 'UKR', 1159134141: 'UKR', 1159124807: 'USA'}
 
 
 def test_depodaki_etiket_varliklari_karar_28_45_ham_kaynaksiz():

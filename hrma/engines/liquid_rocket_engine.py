@@ -694,6 +694,7 @@ COOLING_CHANNEL_HEIGHT_BASIS = (
 # regen_cooling'de (F-17; künye COOLING_CHANNEL_LAND_BASIS). Buradaki ad
 # geriye uyum için AYNI nesneye bağlanır, sayı ikinci kez yazılmaz.
 from hrma.analysis.regen_cooling import (  # noqa: E402
+    film_enthalpy_table, solve_film_wall_march,
     COOLING_CHANNEL_LAND_M as COOLING_CHANNEL_LAND_DEFAULT_M,
     COOLING_CHANNEL_LAND_BASIS, channel_fit_limit)
 COOLING_CHANNEL_COUNT_MIN, COOLING_CHANNEL_COUNT_MAX = 4, 2000
@@ -725,8 +726,9 @@ WALL_TEMP_DEFAULT_BASIS = (
 WALL_TEMP_DEFAULT_K = {'regenerative': 800.0, 'film_cooling': 900.0,
                        'dump_cooling': 850.0, 'ablative': 1200.0,
                        'radiative': 1800.0}
-#: V306/SIVI-MODEL kalem 5: sıcak cidarı ÇÖZÜLMEYEN soğutma tipleri (ışınımsal
-#: dengesi çözülürse çözülmüş sayılır). Bu tiplerde cidar sıcaklığına bağlı
+#: V306/SIVI-MODEL kalem 5: YAPISAL cidarı çözülmeyebilen soğutma tipleri
+#: (ışınım dengesi / v3.1.0 film marşı çözüldüyse çözülmüş sayılır; ablatifte
+#: yalnız astar yüzeyi bilinir, dump'ta soğutucu kesri modeli yoktur). Bu tiplerde cidar sıcaklığına bağlı
 #: sonuçlar geçerlilik etiketiyle (``cooling_system.wall_temperature_
 #: validity``) ve ``warn.liquid.wall_temperature_assumed`` uyarısıyla çıkar.
 WALL_TEMP_NOT_SOLVED_COOLING_TYPES = ('film_cooling', 'dump_cooling',
@@ -738,6 +740,65 @@ WALL_TEMP_DEPENDENT_RESULTS = (
     'cooling_system: Bartz heat fluxes and heat load (q = h_g*(T_c - T_w) at '
     'this wall temperature)',
 )
+
+# ---------------------------------------------------------------------------
+# v3.1.0 MODEL KALEMLERİ 1 — PASİF / FİLM SOĞUTMADA GAZ YÜZÜ SICAKLIĞI ÇÖZÜLÜR.
+# Film: NASA SP-125 (Huzel & Huang 1967) Eş. 4-34, s. 116 (Hatch ve Papell):
+#     (T_aw - T_wg)/(T_aw - T_co) = exp(-h_g/(G_c*c_pvc*eta_c))
+# Aynı sayfa: denge kurulunca cidara net ısı geçmez (adyabatik cidar), yüzey
+# o istasyondaki film sıcaklığını alır; s. 117: h_g filmli ve filmsiz odada
+# pratik olarak aynıdır (filmsiz Bartz katsayısı kullanılır). Bağıntı,
+#     m_film*eta_c*dH_film = h_g*(T_aw - T_film)*dA
+# enerji dengesinin sabit h_g ve c_p ile integralidir; burada aynı denge
+# istasyon istasyon (yerel h_g, T_aw ve sıcaklığa bağlı film entalpisi) yürür.
+# Işınım: h_g*(T_r - T_w) = eps*sigma*T_w^4 (Sutton & Biblarz 9. baskı
+# Böl. 8.6). Ablatif: astar yüzeyi malzeme kaydının ablasyon sıcaklığındadır.
+# ---------------------------------------------------------------------------
+WALL_SOLVED_PASSIVE_COOLING_TYPES = ('film_cooling', 'ablative', 'radiative')
+#: Film soğutma verimi eta_c. SP-125 s. 116: "determined experimentally";
+#: sıvı film %30-70, gaz film %25-65. Örnek hesap 4-5 (s. 117) 0,5 alır.
+#: HRMA o örneğin değerini kullanır ve bandın iki ucunu sonucun YANINDA
+#: yayımlar (tek sayı kesinlik iddiası taşımaz).
+FILM_COOLING_EFFICIENCY = 0.5
+FILM_COOLING_EFFICIENCY_BAND = (0.25, 0.70)
+#: SAYI/A33 (karar 23 Ara 2026, K8 kuralı): film verimi çözülmez, bu yüzden
+#: emniyet hükmü bandın SICAK ucuyla (0,25) verilir; 0,5'lik değer gösterilir.
+FILM_VERDICT_DISPLAY_LABEL = 'film_nominal_efficiency'
+FILM_VERDICT_BASIS_CODE = 'film_band_hot_end'
+FILM_VERDICT_BASIS = (
+    'the film-cooling efficiency is not solved, so every wall verdict of a '
+    'film-cooled engine uses the hot end of the SP-125 band (efficiency '
+    f'{FILM_COOLING_EFFICIENCY_BAND[0]:g}); the wall at the nominal '
+    'efficiency is shown next to it and enters no verdict')
+FILM_HOT_END_NOT_SOLVED = (
+    'the station march at the hot end of the film-cooling band (efficiency '
+    f'{FILM_COOLING_EFFICIENCY_BAND[0]:g}) did not close, so no wall '
+    'temperature can carry a verdict on this run')
+FILM_COOLING_EFFICIENCY_BASIS = (
+    'film-cooling efficiency 0.5 is the value assumed in NASA SP-125 Sample '
+    'Calculation 4-5 (p. 117); it is NOT solved. SP-125 p. 116 gives 25-65 % '
+    'for gaseous and 30-70 % for liquid films, "determined experimentally" '
+    'for a specific injector: peak_wall_temperature_band_k is the same march '
+    'at 0.70 and 0.25')
+FILM_WALL_MODEL_BASIS = (
+    '1D film-coolant energy march from the injector face to the nozzle exit: '
+    'mdot_film * eta_c * dH_film = h_g * (T_aw - T_film) * dA (NASA SP-125 '
+    'Eq. 4-34, Hatch & Papell, p. 116, with station h_g and T_aw). No net '
+    'heat enters the wall at equilibrium (adiabatic wall, same page), so the '
+    'gas-side wall takes the film temperature. h_g is the Bartz coefficient '
+    'without a film correction (SP-125 p. 117). All film coolant enters at '
+    'the injector face; outer-surface radiation, axial wall conduction and '
+    'endothermic cracking of the coolant are not modelled: each of them '
+    'would lower the wall temperature')
+#: Film entalpisi CoolProp'tan alınan, motorun öteki zincirlerinde CoolProp
+#: akışkanı OLMAYAN yakıtlar (hâl denklemi: Schroeder vd. 2014, CoolProp).
+FILM_COOLPROP_EXTRA = {'ethanol': 'Ethanol'}
+#: Film marşı ``regen_cooling.solve_film_wall_march``tadır (v3.1.0 A33:
+#: rejeneratif + film birleşimi aynı işlevi çağırır; gövde değişmedi).
+#: Gaz yüzü sıcaklığı <-> Bartz sigma sabit noktasının kapanışı [K].
+PASSIVE_WALL_TOL_K = 1e-7
+PASSIVE_WALL_MAX_ITER = 100
+
 
 # L-B (v3.0.1, SV-05) — HEDEF ⟷ ÇÖZÜLEN CİDAR SICAKLIĞI. Kullanıcının
 # max_wall_temp'i bir GEREKSİNİMDİR; çözülen tepe sıcak cidar (RP-1 istasyon
@@ -781,6 +842,23 @@ DUMP_COOLING_BLEED_NOT_MODELLED = (
     'this cooling type - publishing the regenerative numbers under a dump '
     'label would be a silent substitution. The thermal load, the wall '
     'temperatures and the film-cooling chain are unaffected.')
+# v3.1.0 A33 — DUMP SOĞUTMA ÇÖZÜLÜR (kullanıcı payı verdiyse). Pay
+# (``dump_coolant_percent``) kullanıcı girdisidir: SP-125 s. 114 yalnız "small
+# amount" der, sayı vermez; varsayılan UYDURULMAZ, boşsa yukarıdaki beyan
+# aynen kalır. Üst bant girdi korumasıdır (fizik sınırı değil): film bandıyla
+# (%30) birlikte çekirdeğe yakıt kalır.
+DUMP_COOLANT_PCT_MAX = 60.0
+DUMP_JACKET_STATUS_SOLVED = 'SOLVED'
+DUMP_COOLANT_FLOW_BASIS = (
+    'dumped coolant = dump_coolant_percent of the TOTAL fuel flow (core + '
+    'film + dump), drawn from the fuel line IN ADDITION to the core fuel and '
+    'discharged overboard; it never reaches the injector')
+DUMP_COOLING_PARALLEL_BRANCH = (
+    'the dump-cooling jacket is a parallel branch of the fuel line '
+    '(cooling_system.dump_cooling): it discharges overboard, so its pressure '
+    'drop is not in series with the injector and adds nothing to this '
+    'budget. The pumps and lines are sized on the core fuel flow '
+    '(cooling_system.dump_cooling.performance), a lower bound')
 WALL_TEMP_COLD_DEFAULT_K = {'regenerative': 350.0, 'film_cooling': 400.0,
                             'dump_cooling': 380.0, 'ablative': 500.0}
 
@@ -1471,6 +1549,8 @@ PRESSURE_FED_CYCLE_NAME = 'pressure_fed'
 TURBINE_INPUT_FIELDS = ('turbine_inlet_pressure', 'turbine_expansion_ratio')
 #: Bu beyanın ``inputs_not_used`` gerekçe adı.
 TURBINE_INPUT_UNUSED_REASON = 'no_turbine_in_this_cycle'
+#: Dump soğutucusu ağızdan sıvı çıkıyorsa genişleyen kısım iş yapmaz.
+DUMP_AREA_RATIO_UNUSED_REASON = 'dumped_coolant_leaves_as_a_liquid'
 #: ÖH A2 sivi-sogutma · 7. tur (TBA devri): turbopompanın İKİ girdisi daha
 #: basınç beslemeli çevrimde okunmuyor ama API'den gönderilirse sessizce
 #: yutuluyordu. ÖLÇÜLDÜ (docs/scofield/raw/OH/A2/sivi-sogutma/a1/sart7/
@@ -2530,6 +2610,8 @@ JACKET_GATE_DESIGN_PUBLISHED_FIELDS = (
     'cooling_circuit_publication', 'thrust_chamber_isp', 'design_summary',
     # Uç katmanı: .eng yazılmadı bloğu (adlı neden, sayı yok).
     'openrocket',
+    # Uç katmanı (3.1.0): girdinin özeti ve geçerlilik hükmü (sayı değil).
+    'identity', 'identity_status', 'validity',
 )
 #: İtki odası (TCA) özgül itkisi — ``design`` kapsamında motor Isp'sinin
 #: YERİNE değil, YANINDA ve kendi tanımıyla (motor Isp'si bekletilir).
@@ -2857,6 +2939,51 @@ TWO_LAYER_WALL_VALIDITY_BASIS = (
     'an extrapolation or zero, so the structural result of the stack is '
     'outside the validity limit of the structural model and no design '
     'verdict is issued (verdict_withheld).')
+#: SAYI/K11 (karar 22 Ara 2026; A8) — astarın basınç gerilmesi iki terimli.
+LINER_TWO_TERM_BASIS = (
+    'liner pressure stress (membrane + bending, von Mises), per jacket '
+    'station: hoop equilibrium of the section through the channel centre '
+    't*s_liner + t_c*s_closeout = p_gas*r_gas + p_coolant*h with both rings '
+    'at the same hoop strain and zero net axial force, plus the clamped-strip '
+    'bending of the liner over one channel. The verdict and the safety factor '
+    'use this pressure stress only. The thermal part (liner/closeout '
+    'expansion mismatch and the through-wall gradient) is published '
+    'separately as stress_primary_plus_secondary_mpa with the shakedown '
+    'factor 2*Sy/s: below 1 the liner yields on every firing and cycle_life '
+    'decides. Three coefficients are calibrated to 3D elastic sector analyses '
+    'and the result is raised to the safe side of all 78 of them; the '
+    'published / 3D ratio is within stress_ratio_to_3d_band')
+LINER_TWO_TERM_NO_MARCH_BASIS = (
+    'No station march on this run: the pressure stress is evaluated at the '
+    'throat and at the chamber cylinder (largest gas-side radius under the '
+    'chamber pressure), both with the throat wall temperature, which is the '
+    'hottest wall this run knows')
+LINER_TWO_TERM_NOT_GOVERNING_BASIS = (
+    'outside the sizes the two-term stress was checked on in 3D, or without a '
+    'station march, the lower of the two safety factors is the verdict; here '
+    'the strip model with the through-wall thermal stress is lower')
+#: Kapalı formun 3B/kesit çözücüsüyle sınandığı ölçü aralığı (78 kesit;
+#: docs/scofield/raw/OH/V310/astar-omru/kapali_form.json). Dışında sayı
+#: yayımlanır ama hata bandı geçerli değildir ve bunu alan söyler.
+LINER_TWO_TERM_RANGE = {
+    'liner_thickness_mm': (0.7, 2.0), 'closeout_thickness_mm': (1.0, 4.0),
+    'channel_width_mm': (2.0, 3.5), 'channel_height_mm': (1.2, 4.0),
+    'coolant_pressure_bar': (0.0, 150.0)}
+#: Astarın P + ısıl gerilmesi yayımlandığında genleşme farkı "modellenmedi"
+#: listesinden düşer.
+LINER_MISMATCH_ITEM = 'liner_closeout_thermal_expansion_mismatch'
+WALL_LAYERS_NOT_MODELLED_WITH_MISMATCH_BASIS = (
+    'not modelled in this release: creep, the bond strength between lands and '
+    'closeout, and buckling. They are named, not judged. The expansion '
+    'mismatch between liner and closeout is published with the liner '
+    '(stress_primary_plus_secondary_mpa, shakedown_factor); low-cycle fatigue '
+    'of the liner is a separate verdict (cycle_life, /api/liner-life)')
+#: V310/A8 (K11): çevrim ömrü satırının, hesap koşmadan önceki gerekçesi.
+LINER_CYCLE_LIFE_PENDING_REASON = (
+    'not evaluated yet: the liner may yield on every firing because the hot '
+    'copper liner and the cold closeout expand differently; the number of '
+    'firings it survives comes from the cyclic elastoplastic analysis '
+    '(/api/liner-life), not from the pressure-strength verdict above')
 #: Katman hükmünde modellenmeyen kipler (adıyla; kritik değildir).
 WALL_LAYERS_NOT_MODELLED = (
     'low_cycle_fatigue', 'creep', 'liner_closeout_thermal_expansion_mismatch',
@@ -3091,6 +3218,12 @@ CONVERGENT_HALF_ANGLE_BASIS = (
     'point CONVERGENT_HALF_ANGLE_DEG, NOT solved from the contraction contour '
     '- the same angle also sets the convergent cone length used by the '
     'cooling integration, so the two cannot disagree')
+#: SAYI/K7 — toplu ısı tümlevinin yüzeyi (sayının yanında yayımlanır).
+NOZZLE_HEAT_SURFACE_BASIS = (
+    'lateral area of the DRAWN inner contour (nozzle_contour: cosine '
+    'convergent, throat arc, bell or cone), 20 frustum slices per section '
+    'with the slant length pi*(D1+D2)/2*s; up to 3.0.7 both sections were '
+    'straight cones, which left out 8 % of the wetted area of a bell nozzle')
 # Tank boyutlandırma — TEK model (bkz. _size_tank). Besleme sistemi kartı ve
 # ayrıntılı tank tasarımı aynı iki sabiti kullanır; ayrı ayrı gömülüyken
 # (1.20 çarpanı vs 1.15 rezerv + %5 ullage) aynı koşuda iki farklı tank
@@ -3347,6 +3480,9 @@ from hrma.analysis.thermal_protection import (  # noqa: E402
     LINER_STATUS_PARTIALLY_SIZED as TPS_LINER_STATUS_PARTIAL,
     LINER_STATUS_NOT_SIZED as TPS_LINER_STATUS_NOT_SIZED,
     LINER_STATUS_BASIS as TPS_LINER_STATUS_BASIS)
+#: Ablatif kabuğun yanma başındaki sıcaklığı [K]: aynı bloğun çıplak cidar
+#: geçmişinin başlangıcı (``heat_sink_transient`` varsayılanı, 300 K).
+TPS_SHELL_INITIAL_TEMPERATURE_K = 300.0
 # Cidar sıcaklık geçmişi örnekleme tavanı (hibritteki WALL_HISTORY_MAX_POINTS
 # ile aynı gerekçe: yanıt boyutu sınırlanır, son nokta daima korunur).
 TPS_WALL_HISTORY_MAX_POINTS = 200
@@ -3360,6 +3496,68 @@ RELIEF_VALVE_SET_PRESSURE_FACTOR = 1.10
 # bilinçli olarak bağlanmamış beyanındadır); standart oda sıcaklığı
 # referans alınır ve çıktıda belirtilir.
 RELIEF_VALVE_GAS_TEMP_K = 293.15
+
+# --- E6 (23 Ara 2026): TANK BAŞINA DEPOLANMIŞ BASINÇLANDIRMA GAZI KURALI ----
+# Basınç beslemeli motor her çiftte azot yayımlıyordu. LH2 tankında azot
+# donar, LOX tankında çözünür ve yoğuşur; LOX/LH2 motoruna "azot" yazmak
+# yanlış bir reçetedir. Kural tank tank, kaynağıyla:
+#
+# * lh2: azotun üçlü noktası 63,151 K (Span ve ark. 2000, J. Phys. Chem. Ref.
+#   Data 29, 1361), sıvı hidrojen 20,27 K: gaz yüzeyde DONAR. Helyum çok düşük
+#   kaynama noktasıyla uygun gazdır (NASA SP-125, 1967, s. 157).
+# * lox: azot sıvı oksijende çözünür; aynı hacimdeki suya göre yaklaşık dört
+#   kat gaz ister ve oksijeni seyreltir; helyum en az çözünen, yeğlenen
+#   gazdır (Sutton & Biblarz 9. baskı, böl. 6.5, s. 215; azotun LOX'taki
+#   çözünürlüğü: SP-125 s. 167). Kaynak azotu YASAKLAMAZ: kullanıcı seçerse
+#   uygulanır, uyarı verilir.
+# * methane: el kitabı hükmü BULUNMADI; ölçüt fiziktir. Sıvı metan 111,67 K,
+#   azotun kritik sıcaklığı 126,192 K (Span ve ark. 2000): azot yüzeyde
+#   yoğuşabilen bir buhardır. (Uygulamada LOX'la birlikte gelir.)
+# * tabloda olmayan (oda sıcaklığında depolanan) itici: azot. Yüzeyde
+#   yoğuşmaz; ilk sistemlerin yaygın gazı (SP-125 s. 157). Bugünkü davranış.
+#
+# ``liquid_k``: 1 atm doyma sıcaklığı; ``n2_sat_bar``: azotun o sıcaklıktaki
+# doyma basıncı (CoolProp; bekçi: tests/test_v310_basinclandirma_gazi.py).
+NITROGEN_TRIPLE_POINT_K = 63.151
+NITROGEN_CRITICAL_POINT_K = 126.192
+PRESSURANT_TANK_RULES = {
+    'lh2': {
+        'gas': 'helium', 'liquid_k': 20.27, 'n2_sat_bar': None,
+        'basis': ('nitrogen freezes on liquid hydrogen (triple point 63.15 K '
+                  'against 20.27 K); helium stays a gas'),
+        'source': ('NASA SP-125 (1967) p. 157; nitrogen triple point: Span et '
+                   'al., J. Phys. Chem. Ref. Data 29, 1361 (2000)')},
+    'lox': {
+        'gas': 'helium', 'liquid_k': 90.19, 'n2_sat_bar': 3.66,
+        'basis': ('nitrogen dissolves in liquid oxygen: about four times the '
+                  'gas an equal volume of water needs, and it dilutes the '
+                  'oxygen; helium is the preferred, least soluble gas'),
+        'source': ('Sutton & Biblarz, 9th ed., section 6.5, p. 215; NASA '
+                   'SP-125 (1967) p. 167')},
+    'methane': {
+        'gas': 'helium', 'liquid_k': 111.67, 'n2_sat_bar': 16.12,
+        'basis': ('liquid methane is colder than the nitrogen critical point '
+                  '(111.67 K against 126.19 K), so nitrogen condenses on it; '
+                  'physical criterion, no design-handbook statement was '
+                  'found'),
+        'source': ('nitrogen critical point: Span et al., J. Phys. Chem. Ref. '
+                   'Data 29, 1361 (2000)')},
+}
+PRESSURANT_STORABLE_RULE = {
+    'gas': 'nitrogen', 'liquid_k': None, 'n2_sat_bar': None,
+    'basis': ('the propellant is stored at ambient temperature, far above the '
+              'nitrogen critical point; nitrogen stays a gas'),
+    'source': 'NASA SP-125 (1967) p. 157'}
+PRESSURANT_RULE_ALIASES = {'oxygen': 'lox', 'hydrogen': 'lh2', 'ch4':
+                           'methane', 'lch4': 'methane'}
+
+
+def tank_pressurant_rule(propellant):
+    """İticinin tankına uygun depolanmış gaz: ``PRESSURANT_TANK_RULES``
+    kaydı (yoksa oda sıcaklığında depolanan itici kuralı)."""
+    ad = str(propellant or '').strip().lower()
+    return PRESSURANT_TANK_RULES.get(PRESSURANT_RULE_ALIASES.get(ad, ad),
+                                     PRESSURANT_STORABLE_RULE)
 # 'Uzay optimize' (vakum) lüle: mevcut genişleme oranının katı ve tavanı.
 EXPANSION_RATIO_VACUUM_FACTOR = 2.5
 EXPANSION_RATIO_VACUUM_CAP = 300.0
@@ -3502,6 +3700,18 @@ SINGLE_WALL_NOZZLE_WALL_BASIS = (
 #: eleman planı yok) kütle TARTILMAZ — CAD'in pintle kuralıyla aynı ilke:
 #: başka malzemeyle tartılmaz, kalınlık uydurulmaz.
 INJECTOR_MASS_ITEM_KEY = 'injector_assembly'
+#: V310 (B3) — yayımlanan enjektör plakasının dayanağı (yük durumları:
+#: ``part_injector_plate.LOAD_CASES_BASIS``).
+INJECTOR_PLATE_REAL_PATTERN_BASIS = (
+    'Injector face plate as it is drawn (part L01): clamped circular plate '
+    '(Roark Table 11.2 case 10b) with the smallest ligament found along the '
+    'drilled holes of the actual element rings (ASME PG-52 form), the '
+    'igniter opening on the axis solved with the annular plate equation, and '
+    'the fuel gallery layer not counted as bending thickness. The liquid '
+    'page has no plate thickness input, so the plate is SIZED: the next '
+    'standard plate that meets the target safety factor in the operating and '
+    'start/shutdown load cases and does not yield in the start ram check. '
+    'Thermal stress is not modelled.')
 INJECTOR_PLATE_NOT_SIZED_BASIS = (
     'NOT WEIGHED: the injector plate thickness is sized only by the injector '
     'plate structural check (clamped circular plate, Roark Table 11.2 case '
@@ -3801,6 +4011,13 @@ LIQUID_INPUT_BANDS = {
     'cooling_channels': (float(COOLING_CHANNEL_COUNT_MIN),
                          float(COOLING_CHANNEL_COUNT_MAX),
                          'Cooling channel count', ''),
+    # V310/TASARIM-ONARIM: kanal kesitinin iki serbest girdisi (boş = bugünkü
+    # davranış). Genişlik alt ucu NASA NAS8-98042 (1999) s. 6: 0,889 mm; hız
+    # hedefi üst ucu yalnız sayı korumasıdır (gaz soğutucuda SP-8087 s. 62
+    # Mach 0,3 ister, sıvıda 61 m/s).
+    'cooling_channel_width': (0.889, 10.0, 'Cooling channel width', ' mm'),
+    'coolant_velocity_target': (5.0, 500.0, 'Coolant velocity target',
+                                ' m/s'),
     'coolant_flow_percent': (5.0, 100.0, 'Coolant flow fraction', ' %'),
     'coolant_inlet_temp': (20.0, 700.0, 'Coolant inlet temperature', ' K'),
     'max_wall_temp': (300.0, 3000.0, 'Maximum wall temperature', ' K'),
@@ -3823,6 +4040,12 @@ LIQUID_INPUT_BANDS = {
     'turbine_expansion_ratio': (1.2, 60.0, 'Turbine expansion ratio', ''),
     'film_cooling_percent': (0.0, FILM_COOLING_PCT_MAX, 'Film cooling flow',
                              ' %'),
+    # v3.1.0 A33: dump soğutma girdileri (yalnız dump_cooling tipinde okunur).
+    'dump_coolant_percent': (0.0, DUMP_COOLANT_PCT_MAX, 'Dump coolant flow',
+                             ' %'),
+    'dump_channel_height': (0.2, COOLING_CHANNEL_HEIGHT_MAX_M * 1000.0,
+                            'Dump cooling channel height', ' mm'),
+    'dump_nozzle_area_ratio': (1.0, 100.0, 'Dump outlet area ratio', ''),
     'min_throttle': (5.0, 100.0, 'Minimum throttle', ' %'),
     'feed_line_wall_thickness': (0.1, 50.0, 'Feed line wall thickness',
                                  ' mm'),
@@ -4360,6 +4583,10 @@ class LiquidRocketEngine:
         # --- soğutma --------------------------------------------------------
         v = self._override_band('cooling_channels')
         self.cooling_channels_input = None if v is None else int(round(v))
+        v = self._override_band('cooling_channel_width')
+        self.cooling_channel_width_input_m = None if v is None else v / 1000.0
+        self.coolant_velocity_target_input = self._override_band(
+            'coolant_velocity_target')
         v = self._override_band('coolant_flow_percent')
         self.coolant_flow_fraction = (COOLANT_FLOW_FRACTION_DEFAULT
                                       if v is None else v / 100.0)
@@ -4520,6 +4747,18 @@ class LiquidRocketEngine:
             self.film_cooling_percent_source = (
                 'not supplied and the cooling type is not film cooling '
                 '-> no film coolant')
+        # v3.1.0 A33: dışarı atılan soğutucu payı (% toplam yakıt). Boşsa
+        # None: varsayılan yok, ceket çözülmez ve nedeni adıyla yayımlanır.
+        _dump_tipi = self.cooling_type == 'dump_cooling'
+        v = (self._override_band('dump_coolant_percent')
+             if _dump_tipi else None)
+        self.dump_coolant_percent = v if v is not None and v > 0.0 else None
+        v = (self._override_band('dump_channel_height')
+             if _dump_tipi else None)
+        self.dump_channel_height_input_m = None if v is None else v * 1e-3
+        self.dump_nozzle_area_ratio_input = (
+            self._override_band('dump_nozzle_area_ratio')
+            if _dump_tipi else None)
         # Basınçlandırma tipi seçimi (autogenous yalnız CH4/LH2 + LOX
         # turbopompalı konfigürasyonda sayısal olarak boyutlandırılır).
         self.pressurization_choice = self._override_choice(
@@ -4668,6 +4907,23 @@ class LiquidRocketEngine:
         self._turbine_inputs_unused = beyanlar
         return beyanlar
 
+    def _declare_dump_area_ratio_unused(self, dump):
+        """Sıvı çıkan dump soğutucusunda gönderilmiş alan oranını beyan eder.
+
+        Alan yalnız gaz çıkışta okunur (``dump_cooling.dump_discharge``);
+        RP-1'de girilen değer hiçbir sayıyı oynatmıyordu ve söylenmiyordu."""
+        from hrma.analysis.dump_cooling import DUMP_DISCHARGE_LIQUID_BASIS
+        cikis = (dump or {}).get('discharge_vacuum') or {}
+        self._dump_inputs_unused = (
+            self._declare_cycle_inputs_unused(
+                ('dump_nozzle_area_ratio',), DUMP_AREA_RATIO_UNUSED_REASON,
+                "'{field}' was supplied but the dumped coolant leaves the "
+                'jacket as a liquid: a diverging outlet does no work on a '
+                'liquid, so the field changed no result. It is read when the '
+                'coolant leaves as a gas (hydrogen, methane).')
+            if cikis.get('basis') == DUMP_DISCHARGE_LIQUID_BASIS else [])
+        return self._dump_inputs_unused
+
     def _declare_turbopump_inputs_unused(self):
         """Basınç beslemede GÖNDERİLMİŞ turbopompa alanlarını beyan eder.
 
@@ -4809,6 +5065,7 @@ class LiquidRocketEngine:
         # Türbinsiz çevrimde gönderilen türbin alanları (beyan
         # _analyze_detailed_feed_system'de ölçülüp burada yayımlanır).
         beyanlar.extend(getattr(self, '_turbine_inputs_unused', None) or [])
+        beyanlar.extend(getattr(self, '_dump_inputs_unused', None) or [])
         # 7. tur: aynı çevrimde gönderilen turbopompa alanları.
         beyanlar.extend(getattr(self, '_turbopump_inputs_unused', None) or [])
         # V301/L-A (SV-10): turbopompalı çevrimde gönderilen feed_pressure.
@@ -5128,10 +5385,14 @@ class LiquidRocketEngine:
         """V301/L-KABUK — cidar iki katmanlı mı (astar + dış kabuk)?
 
         TEK yüklem: rejeneratif soğutmada (ceket var) evet; ablatif,
-        ışınımlı, yalnız film ve dump soğutmada cidar tek katmandır ve o
-        yolların sayıları bit-aynı kalır.
+        ışınımlı ve yalnız film soğutmada cidar tek katmandır. v3.1.0 A33:
+        payı girilmiş dump ceketi de çift cidardır (SP-125 Şek. 4-33A,
+        "double-wall"); pay girilmemiş dump tek katman kalır (bit-aynı).
         """
-        return bool(getattr(self, 'cooling_type', None) == 'regenerative')
+        tip = getattr(self, 'cooling_type', None)
+        return bool(tip == 'regenerative' or (
+            tip == 'dump_cooling'
+            and getattr(self, 'dump_coolant_percent', None) is not None))
 
     def _liner_thickness(self):
         """(t_astar [m], künye) — rejeneratif cidarın sıcak gaz astarı.
@@ -5180,6 +5441,18 @@ class LiquidRocketEngine:
             'the channels sit on the drawn chamber wall and the RP-1 station '
             'march conducts through that same wall')
 
+    def _coolant_velocity_target_ms(self):
+        """Kanal derinliğini boyutlandıran hız hedefi [m/s]: kullanıcı
+        girdisi ya da ``COOLANT_CHANNEL_TARGET_VELOCITY_MS``."""
+        v = getattr(self, 'coolant_velocity_target_input', None)
+        return COOLANT_CHANNEL_TARGET_VELOCITY_MS if v is None else float(v)
+
+    def _channel_width_basis(self):
+        """Kanal genişliğinin künyesi (girdi ya da motorun seçimi)."""
+        return ('user input (cooling_channel_width)'
+                if getattr(self, 'cooling_channel_width_input_m', None)
+                is not None else COOLING_CHANNEL_WIDTH_BASIS)
+
     def _cooling_channel_geometry(self):
         """Kanal sayısı ve kesiti.
 
@@ -5204,7 +5477,8 @@ class LiquidRocketEngine:
         (``COOLING_CHANNEL_HEIGHT_BASIS`` + ``channel_height_auto_sized``).
         İkisi tek bir beyanla anlatılamaz, bu yüzden iki ayrı metin taşınır.
         """
-        width = COOLING_CHANNEL_WIDTH_DEFAULT_M
+        width = (getattr(self, 'cooling_channel_width_input_m', None)
+                 or COOLING_CHANNEL_WIDTH_DEFAULT_M)
         height = COOLING_CHANNEL_HEIGHT_DEFAULT_M
         # Bağlayıcı eksenel kesit BOĞAZDIR (en küçük gaz yarıçapı).
         d_ref = getattr(self, 'd_t', None) or self._chamber_diameter()
@@ -6522,7 +6796,10 @@ class LiquidRocketEngine:
                     'sensors': ['pressure', 'temperature', 'level', 'mass']
                 },
                 'fuel_tank': {
-                    'volume': self._calculate_tank_volume(mdot_fuel, 'fuel'),  # m³ (None = süre verilmedi)
+                    # V310: film soğutucusu da bu tanktan (tank kartıyla aynı debi).
+                    'volume': self._calculate_tank_volume(
+                        mdot_fuel + self._film_coolant_flow_kg_s(),
+                        'fuel'),  # m³ (None = süre verilmedi)
                     'volume_source': self._tank_volume_source(),
                     'pressure': tank_pressure_bar,  # bar
                     'material': 'Aluminum 2219-T87',
@@ -6540,6 +6817,10 @@ class LiquidRocketEngine:
                 # diyordu.
                 'type': _pressurant_type,
                 'type_basis': _pressurant_basis,
+                # E6: tank başına kural, seçilen gaz ve uygunluk.
+                'tank_gas_rules': self._tank_gas_rules(
+                    {'gaseous_nitrogen': 'nitrogen'}.get(
+                        _pressurant_type, _pressurant_type)),
                 # Türemeyen sayılar KALDIRILDI (bkz. FEED_INSTRUMENTATION_BASIS).
                 'pressurant_tanks': None,
                 'pressurant_tanks_status': FEED_INSTRUMENTATION_STATUS,
@@ -8082,6 +8363,30 @@ class LiquidRocketEngine:
             'design_altitude': altitude  # m
         }
     
+    def _drawn_inner_contour_m(self, chamber_diameter_m, l_conv_m, l_div_m):
+        """Çizilen iç kontur (z, r) [m]; z = 0 hazne çıkışı (SAYI/K7).
+
+        Yayımlanan ``nozzle_contour`` ile AYNI örnekleyici ve AYNI girdiler
+        (``nozzle_design.sample_nozzle_inner_contour``); ikinci bir kontur
+        denklemi yazılmaz.
+        """
+        from hrma.engines.nozzle_design import sample_nozzle_inner_contour
+        tip = getattr(self, 'nozzle_type', NOZZLE_TYPE_DEFAULT)
+        tablo = NOZZLE_TYPE_GEOMETRY.get(
+            tip, NOZZLE_TYPE_GEOMETRY[NOZZLE_TYPE_DEFAULT])
+        noktalar, _ = sample_nozzle_inner_contour({
+            'chamber_diameter': float(chamber_diameter_m),
+            'throat_diameter': float(self.d_t),
+            'exit_diameter': float(self.d_e),
+            'nozzle_angles': {
+                'nozzle_type': tip,
+                'convergent_half_angle_deg': CONVERGENT_HALF_ANGLE_DEG,
+                'divergent_half_angle_deg': tablo['half_angle']},
+            'nozzle_convergent_length': float(l_conv_m),
+            'nozzle_divergent_length': float(l_div_m)})
+        dizi = np.asarray(noktalar, dtype=float) / MM_PER_M
+        return dizi[:, 0], dizi[:, 1]
+
     def calculate_cooling_requirements(self):
         """High-precision cooling system analysis with advanced heat transfer"""
         # Advanced heat transfer calculations based on Bartz correlation
@@ -8100,10 +8405,19 @@ class LiquidRocketEngine:
             round(float(getattr(self, 'film_cooling_percent', 0.0)), 6),
             round(float(getattr(self, 'coolant_flow_fraction', 1.0)), 9),
             getattr(self, 'cooling_channels_input', None),
+            getattr(self, 'cooling_channel_width_input_m', None),
+            getattr(self, 'coolant_velocity_target_input', None),
             # V306/SIVI-CEKET-B: ceket ⟷ çevrim eşli sabit noktasının durumu
             # (eşlenmeyen motorda ikisi de None/False: anahtar aynı kalır).
             bool(getattr(self, '_jacket_cycle_coupling_active', False)),
             getattr(self, '_jacket_cycle_inlet_bar', None),
+            # v3.1.0 MODEL KALEMLERİ 1: pasif/film gaz yüzü sabit noktasının
+            # deneme sıcaklığı (öteki tiplerde hep None).
+            getattr(self, '_passive_wall_trial_K', None),
+            # v3.1.0 A33: dump girdileri (öteki tiplerde hep None).
+            getattr(self, 'dump_coolant_percent', None),
+            getattr(self, 'dump_channel_height_input_m', None),
+            getattr(self, 'dump_nozzle_area_ratio_input', None),
         )
         cached = getattr(self, '_cooling_memo', None)
         if cached is not None and cached[0] == memo_key:
@@ -8112,6 +8426,9 @@ class LiquidRocketEngine:
             self._sc_cooling_failure = copy.deepcopy(cached[2])
             return copy.deepcopy(cached[1])
         self._sc_cooling_failure = None
+        if (self.cooling_type in WALL_SOLVED_PASSIVE_COOLING_TYPES
+                and getattr(self, '_passive_wall_trial_K', None) is None):
+            return self._cooling_with_solved_passive_wall(memo_key)
 
         # Engine geometry
         # DENETIM DUZELTMESI (Bulgu 5): eski kod chamber_length = c_star*1.2/1000
@@ -8157,6 +8474,13 @@ class LiquidRocketEngine:
         # kullanılır (eskiden soğutma tipine gömülü sabitti ve girdi yok
         # sayılıyordu — 2026-07-19 denetimi).
         T_wall_hot, T_wall_cold = self._wall_temperatures()
+        # v3.1.0 MODEL KALEMLERİ 1: film / ablatif / ışınımda gaz yüzü
+        # sıcaklığı kullanıcının HEDEFİ değil, sabit noktanın denemesidir.
+        _pasif_K = getattr(self, '_passive_wall_trial_K', None)
+        if _pasif_K is not None:
+            T_wall_hot = float(_pasif_K)
+            T_wall_cold = (min(T_wall_cold, T_wall_hot)
+                           if self.cooling_type == 'ablative' else T_wall_hot)
 
         # DENETIM DUZELTMESI (Bulgu 6): Bartz sinir tabakasi ozellik duzeltme
         # faktoru sigma eklendi (Bartz 1957, Eq. 7; Sutton 9th ed. Eq. 8-23):
@@ -8272,7 +8596,7 @@ class LiquidRocketEngine:
         #   L_conv = (D_ch − D_t) / (2·tan(θ_conv))   (θ_conv = 30°, nozzle_angles
         #            ile AYNI değer — tek tanım yeri CONVERGENT_HALF_ANGLE_DEG)
         #   L_div  = self.L_nozzle                    (boğaz → çıkış)
-        # Alan elemanı konik yüzey (frustum) formülüyle: dA = π·(D1+D2)/2·s,
+        # Alan elemanı kesik koni (frustum) formülüyle: dA = π·(D1+D2)/2·s,
         # s = √(dx² + ((D2−D1)/2)²) EĞİK uzunluk. Eski dA = π·D·dx eksen
         # uzunluğunu kullanıyordu, bu da yüzeyi eğim kadar küçük gösteriyordu
         # (Sutton & Biblarz 9th ed., Böl. 8; kesik koni yanal alanı).
@@ -8283,11 +8607,21 @@ class LiquidRocketEngine:
         L_div = float(nozzle_length)
         A_t_geom = np.pi * (D_t ** 2) / 4.0
 
+        # SAYI/K7 (karar 22 Ara 2026) — GEOMETRİ ÇİZİLEN KONTUR. Eski kod iki
+        # bölümü de DOĞRUSAL koni sayıyordu; aynı yanıtın çizimi, CAD'i ve
+        # kütlesi kosinüs geçişli yakınsak + boğaz yayı + çandır
+        # (``nozzle_contour``). Dilim uçları artık o konturun yarıçapıdır.
+        _kont_z, _kont_r = self._drawn_inner_contour_m(
+            chamber_diameter, L_conv, L_div)
+        # Konik nozulda çizilen boy, boğaz yayı yüzünden açıdan türetilen
+        # boydan ~%1 uzundur; tümleme çizilen boyu kaplar.
+        L_div_cizilen = float(_kont_z[-1]) - L_conv
+
         def _diameter_at(section, frac):
-            """Bölüm içindeki yerel çap (frac: 0..1, koni doğrusal)."""
-            if section == 'conv':
-                return chamber_diameter - (chamber_diameter - D_t) * frac
-            return D_t + (self.d_e - D_t) * frac
+            """Çizilen konturun yerel çapı (frac: bölüm içinde 0..1)."""
+            z = (L_conv * frac if section == 'conv'
+                 else L_conv + L_div_cizilen * frac)
+            return 2.0 * float(np.interp(z, _kont_z, _kont_r))
 
         Q_nozzle = 0.0
         A_nozzle_total = 0.0
@@ -8300,7 +8634,10 @@ class LiquidRocketEngine:
         # değerleridir (yeniden hesap değil), bu yüzden döngüdeki çözücü
         # değişirse yayımlanan profil de değişir.
         istasyon_profili = []
-        for section, L_section in (('conv', L_conv), ('div', L_div)):
+        # v3.1.0 MODEL KALEMLERİ 1: (dA, h_g, T_aw) — pasif cidar dengesi
+        # entegralin KENDİ elemanlarını okur (ikinci Bartz hesabı yok).
+        _isi_elemanlari = []
+        for section, L_section in (('conv', L_conv), ('div', L_div_cizilen)):
             if L_section <= 0:
                 continue
             dx = L_section / n_segments
@@ -8358,6 +8695,7 @@ class LiquidRocketEngine:
                 q_dot_local = h_g_local * (T_aw_local - T_wall_hot)
                 Q_nozzle += q_dot_local * dA
                 A_nozzle_total += dA
+                _isi_elemanlari.append((dA, h_g_local, T_aw_local))
                 istasyon_profili.append({
                     'section': ('convergent' if section == 'conv'
                                 else 'divergent'),
@@ -8394,13 +8732,37 @@ class LiquidRocketEngine:
         # Soğutulan eksenel uzunluk: hazne + yakınsak koni + ıraksak koni
         nozzle_axial_length = L_conv + L_div
 
+        # v3.1.0 MODEL KALEMLERİ 1 — GAZ YÜZÜ DENGESİ (film/ablatif/ışınım).
+        _pasif = None
+        if _pasif_K is not None:
+            _pasif = self._passive_wall_balance(
+                T_wall_hot, h_gc_chamber, A_chamber, chamber_length,
+                _isi_elemanlari, istasyon_profili, h_gc_throat)
+            self._passive_wall_balance_K = _pasif['hot_K']
+            _film_cozum = _pasif.get('film_march')
+            if _film_cozum is not None:
+                # Film boyunca cidar sıcaklığı değişir: ısı payları marştan
+                # (süperkritik marşın kuralı: tek kaynak). Kapanış kaydının
+                # sürücü farkı aynı ısıyı veren ORTALAMA farktır.
+                Q_chamber = _film_cozum['chamber_heat_w']
+                Q_nozzle = _film_cozum['nozzle_heat_w']
+                q_dot_chamber = Q_chamber / A_chamber
+                for _st, _q in zip(istasyon_profili,
+                                   _film_cozum['nozzle_flux_w_m2']):
+                    _st['heat_flux_W_m2'] = float(_q)
+                self._chamber_heat_closure['driving_delta_T_K'] = float(
+                    q_dot_chamber / h_gc_chamber)
+                self._chamber_heat_closure['chamber_heat_load_W'] = float(
+                    Q_chamber)
+
         total_heat_load = Q_chamber + Q_nozzle
 
         # --- Film soğutma (2026-07-22, denetim madde 6) --------------------
         # Eski ölü bayrak (self.film_cooling hiç set edilmiyordu) kaldırıldı;
         # film_cooling_percent girdisi enerji dengesi modeline bağlandı.
         film = self._film_cooling_analysis(
-            q_dot_chamber, chamber_diameter, chamber_length)
+            q_dot_chamber, chamber_diameter, chamber_length,
+            march=(_pasif or {}).get('film_march'))
         film_cooling_flow = film['film_cooling_flow_kg_s']
         # Film tarafından yutulan ısı rejeneratif soğutucuya GELMEZ
         # (enerji dengesi; HRMA muhasebesi. KU-K1/SP-H1 K15: eski künye
@@ -8432,10 +8794,16 @@ class LiquidRocketEngine:
         peak_heat_flux_kw = None   # marş çözerse oradan, yoksa Bartz'tan
         # ÖH D31 · OH-D25-25 — dump soğutmanın ceket ayağı fail-closed.
         _dump_jacket_not_modelled = (self.cooling_type == 'dump_cooling')
+        dump_cozum = None                      # v3.1.0 A33
         wall_temp_source = ('user input (max wall temperature)'
                             if getattr(self, 'max_wall_temp_input', None)
                             is not None else
                             'assumed (cooling-type default)')
+        if _pasif is not None:
+            wall_temp_source = _pasif['source']
+            if _pasif.get('film_march') is not None:
+                peak_heat_flux_kw = (
+                    _pasif['film_march']['peak_flux_w_m2'] / 1000.0)
         # L-B (v3.0.1, SV-08): 'film_cooling' tipinde rejeneratif ceket
         # YOKTUR (duvarı yalnız film korur; rejeneratif + film birleşimi
         # 'regenerative' tipi + film_cooling_percent ile seçilir). Ölçüldü
@@ -8464,6 +8832,13 @@ class LiquidRocketEngine:
             # (gaz jeneratörü yakıtı pompa çıkışından ceketten önce alınır).
             jacket_budget = max(float(self.mdot_fuel_injector), 0.0)
             coolant_flow = jacket_budget * coolant_flow_fraction
+            _dump_debi = self._dump_coolant_flow_kg_s()
+            if _dump_debi > 0.0:
+                # A33: dump ceketinden yalnız dışarı atılan debi geçer.
+                coolant_flow = _dump_debi
+                if self.dump_channel_height_input_m is not None:
+                    channel_height = self.dump_channel_height_input_m
+                    channel_source += '; channel height: user input'
             coolant_flow_basis = (
                 'regenerative jacket flow = core (burning) fuel flow x '
                 'coolant_flow_fraction. The film coolant is bled from the '
@@ -8530,17 +8905,17 @@ class LiquidRocketEngine:
                 channel_source_geom = channel_source
                 v_probe = coolant_flow / (n_channels * rho_coolant
                                           * channel_width * channel_height)
-                if v_probe > COOLANT_CHANNEL_TARGET_VELOCITY_MS:
+                if v_probe > self._coolant_velocity_target_ms():
                     h_target = coolant_flow / (
                         n_channels * rho_coolant * channel_width
-                        * COOLANT_CHANNEL_TARGET_VELOCITY_MS)
+                        * self._coolant_velocity_target_ms())
                     h_new = min(max(h_target, channel_height),
                                 COOLING_CHANNEL_HEIGHT_MAX_M)
                     if h_new > channel_height:
                         channel_height = h_new
                         channel_source += (
                             '; channel height auto-sized for the '
-                            f'{COOLANT_CHANNEL_TARGET_VELOCITY_MS:.0f} m/s '
+                            f'{self._coolant_velocity_target_ms():.0f} m/s '
                             'design velocity target (Huzel & Huang Ch. 4)')
 
                 # Hydraulic diameter
@@ -8653,7 +9028,36 @@ class LiquidRocketEngine:
                                        detail=str(w))
                         # V306/SIVI-SOĞUTMA (M-SIVI-22): film ⟷ marş beyanı.
                         _film_beyan_sc = self._film_station_march_declaration(
-                            {'film_cooling': film}, regen_march)
+                            {'film_cooling': film}, regen_march,
+                            regen_march.get('march_inputs'))
+            # v3.1.0 A33 — DUMP CEKETİ: aynı marş, aynı kanal, akış yönünde.
+            if self.cooling_type == 'dump_cooling':
+                dump_cozum = self._solve_dump_jacket(
+                    coolant_flow, n_channels, channel_width, channel_height)
+                if dump_cozum.get('status') == 'ok':
+                    _dump_jacket_not_modelled = False
+                    # Isı ve cidarın TEK kaynağı marştır (süperkritik yolun
+                    # kuralı); hazne/lüle payı toplu integralin şeklinden.
+                    scale = (dump_cozum['total_heat_w'] / total_heat_load
+                             if total_heat_load > 0 else 1.0)
+                    Q_chamber *= scale
+                    Q_nozzle *= scale
+                    total_heat_load = heat_to_regen = \
+                        dump_cozum['total_heat_w']
+                    q_dot_chamber = Q_chamber / A_chamber
+                    peak_heat_flux_kw = (
+                        dump_cozum['peak_heat_flux_mw_m2'] * 1000.0)
+                    T_wall_hot = dump_cozum['peak_wall_temperature_k']
+                    T_wall_cold = dump_cozum[
+                        'peak_coolant_side_wall_temperature_k']
+                    channel_height = dump_cozum['channel_height_mm'] / 1000.0
+                    v_coolant = dump_cozum['max_coolant_velocity_m_s']
+                    reynolds = dump_cozum['min_reynolds']
+                    pressure_drop = dump_cozum['pressure_drop_bar']
+                    coolant_temp_rise = dump_cozum['temperature_rise_k']
+                    coolant_flow_basis = DUMP_COOLANT_FLOW_BASIS
+                    wall_temp_source = ('solved (1D station march of the '
+                                        'dump-cooled jacket)')
 
         elif self.cooling_type == 'ablative':
             # Ablative cooling - no active coolant flow.
@@ -8666,9 +9070,17 @@ class LiquidRocketEngine:
             # SİLİNDİ; yerine ikinci bir kalınlık modeli KONMADI.
             pass
             
+        # v3.1.0 MODEL KALEMLERİ 1 (dump): ceket debisi yayımlanmıyorsa ondan
+        # türeyen hız, Reynolds, sıcaklık artışı ve çıkış sıcaklığı da
+        # yayımlanmaz, bunlara dayanan uyarı da üretilmez. ÖLÇÜLDÜ (örnek
+        # 25 kN, dump, coolant_flow_percent = 5): çıkış sıcaklığı 7604 K
+        # yayımlanıyordu (T_c'nin iki katından fazla); %100'de 665 K, yani
+        # yakıtın TAMAMI dışarı atılıyormuş gibi.
+        _ceket_sayisi_yok = _film_no_jacket or _dump_jacket_not_modelled
         # Kanal hızı / basınç düşümü pratik sınırların üstündeyse uyarılır
         # (hesap yine yapılır — kullanıcı kanal sayısını/kesitini görsün).
-        if coolant_flow > 0 and n_channels is not None:
+        if coolant_flow > 0 and n_channels is not None \
+                and not _dump_jacket_not_modelled:
             if v_coolant > COOLANT_VELOCITY_LIMIT_MS:
                 self._warn('warn.liquid.coolant_velocity_above_limit',
                            'warning', v_coolant=round(float(v_coolant)),
@@ -8676,7 +9088,9 @@ class LiquidRocketEngine:
                            n_channels=int(n_channels),
                            width_mm=round(float(channel_width) * 1000.0, 1),
                            height_mm=round(float(channel_height) * 1000.0, 1))
-            if pressure_drop > COOLANT_DP_FRACTION_LIMIT * self.P_c:
+            if pressure_drop > COOLANT_DP_FRACTION_LIMIT * self.P_c \
+                    and self.cooling_type != 'dump_cooling':
+                # (dump ceketi paralel koldur: ΔP'si pompaya eklenmez)
                 self._warn('warn.liquid.coolant_pressure_drop_high', 'warning',
                            dp_bar=round(float(pressure_drop), 1),
                            pct=round(float(pressure_drop)
@@ -8686,12 +9100,17 @@ class LiquidRocketEngine:
         # (girdi: fuel_boiling_point; tek fazlı akış varsayımı bozulur).
         t_exit = getattr(self, 'coolant_inlet_temp',
                          COOLANT_INLET_TEMP_DEFAULT_K) + coolant_temp_rise
+        _dump_ok = (dump_cozum or {}).get('status') == 'ok'
+        if _dump_ok:
+            t_exit = dump_cozum['exit_temperature_k']
         t_boil = getattr(self, 'fuel_boiling_point', None)
-        if t_boil is not None and coolant_flow > 0 and t_exit > t_boil:
+        if _dump_jacket_not_modelled:
+            pass        # çıkış sıcaklığı yok: kaynama denetimi yapılmaz
+        elif t_boil is not None and coolant_flow > 0 and t_exit > t_boil:
             self._warn('warn.liquid.coolant_exit_above_boiling', 'warning',
                        t_exit=round(float(t_exit)),
                        t_boil=round(float(t_boil)))
-        elif t_boil is None and coolant_flow > 0:
+        elif t_boil is None and coolant_flow > 0 and not _dump_ok:
             # V301/L-D (SV-04/NK-59): sayfa boş kaynama noktasını artık gizli
             # 500 K ile göndermiyor. Değer yoksa denetim YAPILMAZ ve bu
             # sessiz kalmaz (beyan; sayı uydurulmaz).
@@ -8716,8 +9135,8 @@ class LiquidRocketEngine:
                 'station static temperature from the isentropic relation '
                 'T/T_c = (1 + (gamma-1)/2 * M^2)^-1 (Sutton & Biblarz 9th '
                 'ed. Eq. 3-7) with M from the area ratio (Eq. 3-14): the '
-                'SUBSONIC root in the convergent cone and the SUPERSONIC '
-                'root in the divergent cone - the same solver the CF / exit '
+                'SUBSONIC root in the convergent section and the SUPERSONIC '
+                'root in the divergent section - the same solver the CF / exit '
                 'pressure chain uses. The driving temperature is then the '
                 'adiabatic wall temperature T_aw = T + r*(T_c - T), '
                 'r = Pr^(1/3)'),
@@ -8728,13 +9147,15 @@ class LiquidRocketEngine:
             'nozzle_station_profile': istasyon_profili,
             'nozzle_station_profile_basis': (
                 'the stations of the nozzle heat integration loop, in the '
-                'loop order (convergent cone first, then divergent cone), '
+                'loop order (convergent section first, then divergent '
+                'section), with the radii of the drawn nozzle contour '
+                '(nozzle_contour), '
                 'each evaluated at the segment mid point; the last entry is '
                 'the exit PLANE (zero length, not part of the integral). '
                 'static_temperature_K comes from '
                 '_isentropic_static_temperature(T_c, A/A_t, gamma, root) - '
-                'the subsonic root in the convergent cone, the supersonic '
-                'root in the divergent cone - and '
+                'the subsonic root in the convergent section, the supersonic '
+                'root in the divergent section - and '
                 'adiabatic_wall_temperature_K = T + r*(T_c - T) with '
                 'r = Pr^(1/3). These are the numbers the integral actually '
                 'used, not a re-computation'),
@@ -8745,7 +9166,7 @@ class LiquidRocketEngine:
             'coolant_flow_rate': (None if (_dump_jacket_not_modelled
                                            or _film_no_jacket)
                                   else coolant_flow),  # kg/s
-            'coolant_temperature_rise': (None if _film_no_jacket
+            'coolant_temperature_rise': (None if _ceket_sayisi_yok
                                          else coolant_temp_rise),  # K
             'cooling_pressure_drop': (None if (_dump_jacket_not_modelled
                                                or _film_no_jacket)
@@ -8803,7 +9224,8 @@ class LiquidRocketEngine:
             'convergent_half_angle_basis': CONVERGENT_HALF_ANGLE_BASIS,
             'cooled_channel_length': (chamber_length + nozzle_axial_length) * 1000,  # mm
             'chamber_surface_area': A_chamber,  # m² (hazne silindiri)
-            'nozzle_surface_area': A_nozzle_total,  # m² (koni yanal, eğik uzunlukla)
+            'nozzle_surface_area': A_nozzle_total,  # m² (çizilen kontur, eğik uzunlukla)
+            'nozzle_surface_area_basis': NOZZLE_HEAT_SURFACE_BASIS,
             # Denetçi Ş4 (4. tur): HRMA boyutlandıramadıysa (n_channels None)
             # sayı yayımlanmaz — 0 = "çizilen kanal yok" (dump emsali,
             # OH-D25-25); nedeni channel_count_fit.status = 'not_sized'.
@@ -8813,7 +9235,7 @@ class LiquidRocketEngine:
             'channel_width_mm': (None if _film_no_jacket
                                  else channel_width * 1000),
             'channel_width_basis': (None if _film_no_jacket
-                                    else COOLING_CHANNEL_WIDTH_BASIS),
+                                    else self._channel_width_basis()),
             'channel_height_mm': (None if _film_no_jacket
                                   else channel_height * 1000),
             'channel_height_basis': (None if _film_no_jacket
@@ -8828,7 +9250,7 @@ class LiquidRocketEngine:
             'channel_count_fit': (
                 None if (_dump_jacket_not_modelled or not coolant_flow > 0)
                 else getattr(self, '_channel_count_fit', None)),
-            'coolant_velocity': (None if _film_no_jacket
+            'coolant_velocity': (None if _ceket_sayisi_yok
                                  else v_coolant),  # m/s (kanal içi)
             # ÖH A2 sivi-sogutma (uc-kapi devri fuel_heat_capacity): toplu
             # ceket ΔT'sine giren cp ve künyesi sayının yanında (kurucuda
@@ -8842,12 +9264,15 @@ class LiquidRocketEngine:
                 else (cp_coolant_source + (
                     '; NOT used for the published temperature rise: the '
                     'supercritical station march solved it with CoolProp '
-                    'properties' if regen_march is not None else ''))),
-            'coolant_reynolds': None if _film_no_jacket else reynolds,
+                    'properties' if regen_march is not None else
+                    '; NOT used for the published temperature rise: the '
+                    'dump jacket march (dump_cooling) solved it'
+                    if _dump_ok else ''))),
+            'coolant_reynolds': None if _ceket_sayisi_yok else reynolds,
             'coolant_inlet_temperature': (None if _film_no_jacket else getattr(
                 self, 'coolant_inlet_temp',
                 COOLANT_INLET_TEMP_DEFAULT_K)),  # K
-            'coolant_exit_temperature': (None if _film_no_jacket else getattr(
+            'coolant_exit_temperature': (None if _ceket_sayisi_yok else getattr(
                 self, 'coolant_inlet_temp',
                 COOLANT_INLET_TEMP_DEFAULT_K) + coolant_temp_rise),  # K
             'coolant_flow_fraction': getattr(
@@ -8857,7 +9282,9 @@ class LiquidRocketEngine:
                 DUMP_COOLING_BLEED_NOT_MODELLED
                 if _dump_jacket_not_modelled else coolant_flow_basis),
             'dump_cooling_jacket_status': (
-                'NOT_MODELLED' if _dump_jacket_not_modelled else None),
+                'NOT_MODELLED' if _dump_jacket_not_modelled
+                else DUMP_JACKET_STATUS_SOLVED
+                if self.cooling_type == 'dump_cooling' else None),
             # Denetçi Ş4 (4. tur): ceket hidroliğinin (hız, Re, ΔP) HESAPLANIP
             # hesaplanmadığı makine-okur; 'not_computed' iken ΔP'yi seri
             # zincirde taşıyan tüketiciler (yakıt tankı basıncı, çevrim
@@ -8873,7 +9300,8 @@ class LiquidRocketEngine:
             'coolant_plus_film_fraction_of_fuel': (
                 float((coolant_flow + film_cooling_flow)
                       / max(float(self.mdot_fuel)
-                            + float(film_cooling_flow), 1e-12))),
+                            + float(film_cooling_flow)
+                            + self._dump_coolant_flow_kg_s(), 1e-12))),
             # P3B2-02: yayımlanan L* ÇİZİLEN geometrinin kendisidir
             # (V_toplam/A_t, konverjan koni dâhil). Eski satır istenen değeri
             # basıyordu; ölçüldü: 1,2 m yayımlanırken aynı yanıtın kendi
@@ -8909,6 +9337,19 @@ class LiquidRocketEngine:
             # V301/L-KARBON: boğazın toplam gaz tarafı iletkenliği (SP-125
             # Eş. 4-18; birikim yoksa bartz_coefficient'e eşit) ve beyan.
             'gas_side_conductance_throat': h_gc_throat,  # W/m²·K
+            # v3.1.0 MODEL KALEMLERİ 5: aynı boğazda iki sayı durur; hangisinin
+            # akıyı kurduğu yanında yazar (değer değişmedi).
+            'bartz_coefficient_basis': (
+                'bare Bartz gas-side coefficient at the throat (Bartz 1957). '
+                'It is NOT the coefficient of peak_heat_flux when a carbon '
+                'deposit is applied: see gas_side_conductance_throat'),
+            'gas_side_conductance_throat_basis': (
+                'the ONE coefficient the throat heat flux is built with: '
+                '1/(1/bartz_coefficient + carbon_deposit.'
+                'resistance_throat_m2K_W) (NASA SP-125 Eq. 4-18); equal to '
+                'bartz_coefficient without a deposit. The same number is '
+                'heat_transfer_analysis.gas_side_analysis.'
+                'gas_side_coefficient_throat'),
             'carbon_deposit': dict(
                 _karbon,
                 resistance_throat_m2K_W=_rd_throat,
@@ -8919,6 +9360,38 @@ class LiquidRocketEngine:
             'heat_load_to_regen_coolant': (
                 None if _film_no_jacket else heat_to_regen / 1000),  # kW
         }
+        if _pasif is not None:
+            # v3.1.0 MODEL KALEMLERİ 1: gazın gördüğü yüzey — filmde ve
+            # ışınımda metal cidarın kendisi, ablatifte ASTARIN yüzeyi.
+            result['gas_side_surface_temperature_k'] = float(T_wall_hot)
+            result['gas_side_surface_temperature_source'] = _pasif['source']
+            result['gas_side_surface_temperature_basis'] = _pasif['basis']
+        if self.cooling_type == 'radiative':
+            # v3.1.0 A33: boğaz istasyonunun ışınım dengesi (yeni blok;
+            # hazne sayısı değişmez).
+            _t_bogaz_st = self._isentropic_static_temperature(
+                self.T_c, 1.0, self.gamma, supersonic=False)[0]
+            result['radiative_throat'] = self._radiative_throat_balance(
+                h_g_throat / sigma_throat, bartz_sigma=lambda t_w: 1.0 / (
+                    (0.5 * t_w / self.T_c * (1.0 + (gamma_g - 1.0) / 2.0)
+                     + 0.5) ** 0.68
+                    * (1.0 + (gamma_g - 1.0) / 2.0) ** 0.12),
+                t_aw=float(_t_bogaz_st
+                           + r_recovery * (self.T_c - _t_bogaz_st)),
+                chamber_wall_K=float(T_wall_hot))
+        if dump_cozum is not None:
+            # v3.1.0 A33: dump çözümü ya da adlı nedeni. Ceket ΔP'si seri
+            # zincire GİRMEZ (paralel kol): eski seri alan boş kalır.
+            result['dump_cooling'] = dump_cozum
+            self._declare_dump_area_ratio_unused(dump_cozum)
+            if _dump_ok:
+                result['cooling_pressure_drop'] = None
+                result['coolant_inlet_temperature'] = \
+                    dump_cozum['inlet_temperature_k']
+                result['coolant_exit_temperature'] = \
+                    dump_cozum['exit_temperature_k']
+                result['coolant_exit_pressure_bar'] = \
+                    dump_cozum['exit_pressure_bar']
         if regen_march is not None:
             # Süperkritik marş özeti + istasyon dizileri (UI grafiği için).
             result['regen_supercritical'] = {
@@ -8963,7 +9436,242 @@ class LiquidRocketEngine:
                                   self, '_sc_cooling_failure', None)))
         return result
 
-    def _film_coolant_flow_kg_s(self):
+    def _cooling_with_solved_passive_wall(self, memo_key):
+        """Soğutma zinciri, ÇÖZÜLMÜŞ gaz yüzü sıcaklığında (film/ablatif/ışınım).
+
+        v3.1.0 MODEL KALEMLERİ 1. Bartz sigma'sı cidar sıcaklığına, cidar
+        sıcaklığı h_g'ye bağlıdır: zincir deneme sıcaklığında koşar, denge
+        (``_passive_wall_balance``) yeni sıcaklığı verir, fark
+        ``PASSIVE_WALL_TOL_K`` altına inene dek yinelenir. Kullanıcının
+        ``max_wall_temp`` HEDEFİ bu hesaba girmez (gereksinimdir, sonuç
+        değil). Kapanmazsa sayı yayımlanmaz: ``ValueError``.
+        """
+        asil_uyarilar = self.design_warnings
+        deneme = float(self._wall_temperatures()[0])
+        try:
+            for _ in range(PASSIVE_WALL_MAX_ITER):
+                self.design_warnings = []       # deneme uyarısı yayımlanmaz
+                self._passive_wall_trial_K = deneme
+                self.calculate_cooling_requirements()
+                yeni = float(self._passive_wall_balance_K)
+                fark = abs(yeni - deneme)
+                deneme = yeni
+                if fark <= PASSIVE_WALL_TOL_K:
+                    break
+            else:
+                raise ValueError(
+                    'the gas-side wall temperature of the '
+                    f"'{self.cooling_type}' wall did not converge "
+                    f'(last change {fark:.3g} K after '
+                    f'{PASSIVE_WALL_MAX_ITER} passes)')
+            self.design_warnings = asil_uyarilar
+            self._passive_wall_trial_K = deneme
+            result = self.calculate_cooling_requirements()
+        finally:
+            self.design_warnings = asil_uyarilar
+            self._passive_wall_trial_K = None
+        self._cooling_memo = (memo_key, copy.deepcopy(result), None)
+        return result
+
+    def _film_enthalpy_table(self):
+        """Film soğutucusunun ``(T, H)`` tablosu ve künyesi [K, J/kg].
+
+        CH4/LH2/etanol: CoolProp gerçek akışkan, oda basıncında (kritik altıysa
+        buharlaşma ısısı tablonun içindedir). RP-1: ``regen_cooling.
+        rp1_properties`` c_p'sinin integrali. Öteki yakıtlar: motorun ceket
+        zincirinin künyeli c_p'si (``_coolant_cp``). Tablo sınırının üstünde
+        c_p SON değerde tutulur; ısınan hidrokarbonun c_p'si gerçekte arttığı
+        ve parçalanma ısı çektiği için cidar sıcaklığı YÜKSEK kestirilir.
+        """
+        t_ust = max(float(self.T_c), 1000.0) + 200.0
+        akiskan = COOLPROP_FLUID_NAME.get(
+            self.fuel_type, FILM_COOLPROP_EXTRA.get(self.fuel_type))
+        if akiskan is not None or self.fuel_type == 'rp1':
+            # v3.1.0 A33: tablo marşla ORTAK işlevden (sayılar aynı).
+            return film_enthalpy_table(akiskan or 'rp1',
+                                       float(self.P_c) * PA_PER_BAR, t_ust)
+        else:
+            cp_sabit, cp_kaynak = self._coolant_cp()
+            sinir = float(getattr(self, 'coolant_inlet_temp',
+                                  COOLANT_INLET_TEMP_DEFAULT_K))
+            t = np.array([1.0, sinir])
+            h = float(cp_sabit) * t
+            kaynak = f'constant liquid c_p ({cp_kaynak})'
+        egim = float((h[-1] - h[-2]) / (t[-1] - t[-2]))
+        t = np.append(t, t_ust)
+        h = np.append(h, h[-1] + egim * (t_ust - t[-2]))
+        return (t, h), kaynak, sinir, egim
+
+    def _passive_wall_balance(self, t_wall, h_chamber, area_chamber,
+                              chamber_length, nozzle_elements, stations,
+                              h_throat):
+        """Deneme cidarındaki h_g ile gaz yüzü sıcaklığının dengesi.
+
+        Döner: ``hot_K`` (yeni gaz yüzü), ``source``, ``basis`` ve filmde
+        ``film_march``. İkinci bir Bartz hesabı YAPILMAZ: katsayılar ve
+        alanlar soğutma zincirinin kendi elemanlarıdır.
+        """
+        t_c = float(self.T_c)
+        if self.cooling_type == 'film_cooling':
+            debi = self._film_only_flow_kg_s()
+            if not debi > 0:
+                # %0 film: cidarı soğutan akışkan yok (kritik uyarı kurucuda).
+                return {'hot_K': t_c, 'source': (
+                            'solved (no film coolant: adiabatic wall at the '
+                            'chamber recovery temperature)'),
+                        'basis': FILM_WALL_MODEL_BASIS, 'film_march': None}
+            (t_tab, h_tab), kaynak, sinir, cp_ust = \
+                self._film_enthalpy_table()
+            t_giris = float(getattr(self, 'coolant_inlet_temp',
+                                    COOLANT_INLET_TEMP_DEFAULT_K))
+            n_hazne = 40
+            elemanlar = [(area_chamber / n_hazne, h_chamber, t_c)
+                         ] * n_hazne + list(nozzle_elements)
+
+            def _kos(verim):
+                return solve_film_wall_march(elemanlar, debi, verim, t_giris,
+                                             (t_tab, h_tab))
+            cozum = _kos(FILM_COOLING_EFFICIENCY)
+            cikis = cozum['outlet_K']
+            i_tepe = int(np.argmax(cikis))
+            alt, ust = (max(_kos(v)['outlet_K']) for v in
+                        (FILM_COOLING_EFFICIENCY_BAND[1],
+                         FILM_COOLING_EFFICIENCY_BAND[0]))
+            i_bogaz = n_hazne + sum(
+                1 for st in stations if st['section'] == 'convergent') - 1
+            istasyonlar = [{'section': 'chamber',
+                            'x_fraction_of_section': (i + 1) / n_hazne,
+                            'film_temperature_k': float(cikis[i])}
+                           for i in range(n_hazne)]
+            istasyonlar += [{'section': st['section'],
+                             'area_ratio': st['area_ratio'],
+                             'film_temperature_k': float(cikis[n_hazne + i])}
+                            for i, st in enumerate(
+                                stations[:len(nozzle_elements)])]
+            return {
+                'hot_K': float(cikis[i_tepe]),
+                'source': ('solved (1D film-coolant energy march, NASA '
+                           'SP-125 Eq. 4-34, peak gas-side wall)'),
+                'basis': FILM_WALL_MODEL_BASIS,
+                'film_march': {
+                    'status': 'ok',
+                    'peak_wall_temperature_k': float(cikis[i_tepe]),
+                    'peak_wall_station': istasyonlar[i_tepe]['section'],
+                    'peak_wall_temperature_band_k': [float(alt), float(ust)],
+                    'chamber_end_wall_temperature_k': float(
+                        cikis[n_hazne - 1]),
+                    'throat_wall_temperature_k': float(cikis[i_bogaz]),
+                    'film_cooling_efficiency': FILM_COOLING_EFFICIENCY,
+                    'film_cooling_efficiency_band': list(
+                        FILM_COOLING_EFFICIENCY_BAND),
+                    'film_cooling_efficiency_basis':
+                        FILM_COOLING_EFFICIENCY_BASIS,
+                    'coolant_enthalpy_source': kaynak,
+                    # Kaynaksız genel c_p ile (ör. MMH) çözülen cidar da
+                    # sayıdır ama dayanağı zayıftır: adıyla.
+                    'coolant_cp_assumed': 'ASSUMED' in kaynak,
+                    'coolant_cp_held_above_k': float(sinir),
+                    'coolant_cp_held_value_j_kgk': float(cp_ust),
+                    'chamber_heat_w': float(sum(cozum['heat_W'][:n_hazne])),
+                    'nozzle_heat_w': float(sum(cozum['heat_W'][n_hazne:])),
+                    'nozzle_flux_w_m2': [float(q) for q in
+                                         cozum['mean_flux_W_m2'][n_hazne:]],
+                    'peak_flux_w_m2': float(max(cozum['mean_flux_W_m2'])),
+                    'stations': istasyonlar,
+                    'basis': FILM_WALL_MODEL_BASIS,
+                    'source': ('NASA SP-125 (Huzel & Huang, 1967) Eq. 4-34 '
+                               'and Sample Calculation 4-5, pp. 116-117'),
+                }}
+        from hrma.analysis.thermal_protection import (
+            ABLATIVE_MATERIALS, ThermalProtectionAnalyzer,
+            _resolve_ablative_emissivity)
+        from hrma.constants import STEFAN_BOLTZMANN
+        analyzer = ThermalProtectionAnalyzer()
+        if self.cooling_type == 'ablative':
+            kayit = ABLATIVE_MATERIALS[TPS_LINER_MATERIAL_DEFAULT]
+            t_s = float(kayit['T_ablation_K'])
+            yayicilik, _ = _resolve_ablative_emissivity(kayit)
+            # Ablasyon yalnız yüzey o sıcaklıkta NET ısınıyorsa sürer.
+            net = (h_chamber * (t_c - t_s)
+                   - yayicilik * STEFAN_BOLTZMANN * t_s ** 4)
+            basis = (
+                'gas-side surface temperature of the ablative liner: the '
+                'quasi-steady ablation temperature of the material record '
+                f"('{TPS_LINER_MATERIAL_DEFAULT}', band "
+                f"{kayit['T_ablation_band_K'][0]:.0f}-"
+                f"{kayit['T_ablation_band_K'][1]:.0f} K) while the surface "
+                'is net heated there, otherwise the radiation equilibrium '
+                'of the liner surface. The structural shell BEHIND the '
+                'liner is colder; its temperature is not solved (no '
+                'conduction through the liner in this chain). '
+                + kayit['surface_source'])
+            if net > 0:
+                return {'hot_K': t_s, 'source': (
+                            'material record (ablation surface temperature '
+                            'of the liner, thermal_protection.'
+                            'ABLATIVE_MATERIALS)'),
+                        'basis': basis}
+            denge = analyzer.radiation_equilibrium(
+                h_gas_W_m2K=h_chamber, T_recovery_K=t_c,
+                emissivity=yayicilik)
+            return {'hot_K': float(denge['T_wall_eq_K']), 'source': (
+                        'liner surface radiation equilibrium (below the '
+                        'ablation temperature of the material record)'),
+                    'basis': basis}
+        _malzeme, anahtar = self._material_record()
+        denge = analyzer.radiation_equilibrium(
+            h_gas_W_m2K=h_chamber, T_recovery_K=t_c, material=anahtar,
+            tol_K=1e-10)
+        return {'hot_K': float(denge['T_wall_eq_K']), 'source': (
+                    'solved (radiation equilibrium at the chamber station)'),
+                'basis': (
+                    'gas-side wall temperature of the radiatively cooled '
+                    'wall: h_g(T_w)*(T_c - T_w) = eps*sigma*T_w^4 at the '
+                    'chamber station (Sutton & Biblarz 9th ed. Ch. 8.6), '
+                    'with the Bartz property correction evaluated at the '
+                    'same T_w. It does not depend on the maximum wall '
+                    'temperature you enter')}
+
+    def _radiative_throat_balance(self, h_unit, bartz_sigma, t_aw,
+                                  chamber_wall_K):
+        """Boğaz istasyonunda ``h_g(T_w)·(T_aw − T_w) = ε·σ·T_w⁴`` (A33).
+
+        ``h_unit``: Bartz boğaz katsayısının sigma'sız hâli; sigma cidar
+        sıcaklığına bağlıdır, kök tek denklemde aranır (Sutton & Biblarz
+        9. baskı Böl. 8.6; haznedeki dengenin aynısı, görüş çarpanı 1).
+        """
+        from scipy.optimize import brentq
+        from hrma.constants import STEFAN_BOLTZMANN
+        malzeme, _ = self._material_record()
+        eps = malzeme.get('emissivity')
+        if eps is None:
+            return {'status': 'not_evaluated',
+                    'reason_code': 'material_emissivity_missing',
+                    'basis': 'the wall material record has no emissivity, so '
+                             'the throat radiation balance is not solved'}
+        eps = float(eps)
+
+        def net(t_w):
+            return (h_unit * bartz_sigma(t_w) * (t_aw - t_w)
+                    - eps * STEFAN_BOLTZMANN * t_w ** 4)
+        t_w = float(brentq(net, 1.0, t_aw, xtol=1e-9, rtol=1e-14))
+        h = h_unit * bartz_sigma(t_w)
+        return {
+            'status': 'ok', 'wall_temperature_k': t_w,
+            'chamber_wall_temperature_k': chamber_wall_K,
+            'recovery_temperature_k': float(t_aw),
+            'gas_side_coefficient_w_m2k': float(h),
+            'radiated_flux_w_m2': eps * STEFAN_BOLTZMANN * t_w ** 4,
+            'emissivity': eps,
+            'basis': (
+                'steady radiation balance h_g(T_w)*(T_aw - T_w) = '
+                'eps*sigma*T_w^4 at the THROAT station, with the Bartz '
+                'coefficient evaluated at the same T_w and the recovery '
+                'temperature at Mach 1 (Sutton & Biblarz 9th ed. Ch. 8.6). '
+                'View factor 1, no gas radiation and no axial conduction, as '
+                'at the chamber station')}
+
+    def _film_only_flow_kg_s(self):
         """Film soğutucu debisi [kg/s] — TEK tanım (L-B, v3.0.1, SV-08).
 
         ``film_cooling_percent`` = f, TOPLAM yakıt debisinin (yanan çekirdek
@@ -8978,15 +9686,196 @@ class LiquidRocketEngine:
         olcum_once.json): ṁ_film = f · ṁ_yakıt idi ve aynı ṁ_yakıt hem
         tamamen yanıyor hem de ceketten film payı kadar eksik geçiyordu;
         film %0 / %10 / %30'da toplam debi ve Isp bit-aynıydı.
+
+        v3.1.0 A33: dump payı da aynı toplamın yüzdesidir; payda
+        ``1 − f − d`` olur (dump yoksa bit-aynı).
         """
         pct = float(getattr(self, 'film_cooling_percent', 0.0) or 0.0)
         if pct <= 0:
             return 0.0
         f = pct / 100.0
+        d = float(getattr(self, 'dump_coolant_percent', None) or 0.0) / 100.0
         # V306/SIVI-DEFTER: yüzde, yayımlanan TOPLAM yakıt debisinindir
         # (fuel_flow = pompalanan yakıt + film; açık çevrimde jeneratör
         # yakıtı dahil) — tanım değişmedi.
-        return f / (1.0 - f) * float(self.mdot_fuel)
+        return f / (1.0 - f - d) * float(self.mdot_fuel)
+
+    def _dump_coolant_flow_kg_s(self):
+        """Dışarı atılan soğutucu debisi [kg/s] — TEK tanım (v3.1.0 A33).
+
+        Pay girilmediyse 0'dır (``dump_coolant_percent`` None).
+        """
+        pct = getattr(self, 'dump_coolant_percent', None)
+        if pct is None:
+            return 0.0
+        from hrma.analysis.dump_cooling import dump_fuel_flow_kg_s
+        return dump_fuel_flow_kg_s(
+            float(self.mdot_fuel), float(pct),
+            float(getattr(self, 'film_cooling_percent', 0.0) or 0.0))
+
+    def _film_coolant_flow_kg_s(self):
+        """Çekirdekte yanmayan soğutucu debisi [kg/s]: film + dump.
+
+        Yakıt tankı, tank kartı ve otojen basınçlandırma bu adı çağırır:
+        ikisi de çekirdek yakıta EK olarak aynı tanktan çekilir. v3.1.0
+        A33'e kadar yalnız filmdi; dump yoksa bit-aynıdır. Yalnız filmi
+        isteyen ``_film_only_flow_kg_s``ı çağırır. (Ad, tank bölgesi başka
+        kulvarda olduğu için korunmuştur.)
+        """
+        return self._film_only_flow_kg_s() + self._dump_coolant_flow_kg_s()
+
+    def _film_march_spec(self, inlet_temperature_k, efficiency=None):
+        """İstasyon marşına giden film girdisi (A33); film yoksa None.
+
+        Marş, düzeltilmiş adyabatik cidar sıcaklığını kendi h_g'siyle kurar
+        (``regen_cooling.REGEN_FILM_BASIS``; NASA SP-125 s. 117). Film aynı
+        yakıt hattından ayrılır: manifold sıcaklığı marşın giriş sıcaklığıdır.
+        Verim: ``FILM_COOLING_EFFICIENCY`` (yalnız film tipinin değeri).
+        """
+        debi = self._film_only_flow_kg_s()
+        if debi <= 0.0:
+            return None
+        akiskan = COOLPROP_FLUID_NAME.get(self.fuel_type) or (
+            'rp1' if self.fuel_type == 'rp1' else None)
+        if akiskan is None:
+            return None         # marşı olmayan yakıt (zaten koşmaz)
+        return {'mdot_kg_s': float(debi), 'fluid': akiskan,
+                'efficiency': float(FILM_COOLING_EFFICIENCY
+                                    if efficiency is None else efficiency),
+                'inlet_temperature_k': float(inlet_temperature_k),
+                'pressure_pa': float(self.P_c) * PA_PER_BAR}
+
+    def _film_hot_end_march(self, march_inputs):
+        """Aynı marş, film verimi bandın sıcak ucunda (memo'lu) | None.
+
+        Film yoksa ``None``; devre kapanmazsa ``False`` (çağıran hükmü adıyla
+        geri çeker). Hükmün sıcaklıkları ve astar dizileri buradan gelir.
+        """
+        motor = dict((march_inputs or {}).get('motor_data') or {})
+        film = motor.get('film_coolant')
+        if film is None:
+            return None
+        from hrma.analysis.regen_cooling import station_march_from_inputs
+        anahtar = repr(sorted((k, repr(v)) for k, v in march_inputs.items()))
+        memo = getattr(self, '_film_hot_end_memo', None)
+        if memo is None or memo[0] != anahtar:
+            motor['film_coolant'] = dict(
+                film, efficiency=float(FILM_COOLING_EFFICIENCY_BAND[0]))
+            try:
+                sonuc = station_march_from_inputs(march_inputs,
+                                                  motor_data=motor)
+            except ValueError:      # CoolantCircuitNotSolved dahil
+                sonuc = False
+            memo = self._film_hot_end_memo = (anahtar, sonuc)
+        return memo[1]
+
+    def _verdict_march_inputs(self, thermal_protection=None):
+        """Hükmü taşıyan marşın girdileri (dump / süperkritik / RP-1) | None."""
+        if self.cooling_type == 'dump_cooling':
+            return getattr(self, '_dump_march_inputs', None)
+        if self._supercritical_march_applies():
+            return (getattr(self, '_regen_march_arrays_sc', None)
+                    or {}).get('march_inputs')
+        if self.cooling_type != 'regenerative':
+            return None
+        m = (thermal_protection or {}).get('station_march')
+        return m.get('march_inputs') if isinstance(m, dict) else None
+
+    def _solve_dump_jacket(self, coolant_flow, n_channels, channel_width,
+                           channel_height):
+        """Dump ceketi: kullanıcı payıyla marş, yoksa adlı neden (A33).
+
+        Giriş basıncı ana yakıt hattınınkidir (enjektör önü): basınç
+        beslemelide kullanıcının tank basıncı, turbopompalıda ceketsiz
+        zincir. Ceket paralel koldur, sabit nokta gerekmez.
+        """
+        from hrma.analysis import dump_cooling as dc
+        if self._dump_coolant_flow_kg_s() <= 0.0:
+            return dc._not_solved('dump_coolant_percent_not_supplied')
+        anahtar = {'rp1': 'rp1', 'methane': 'methane',
+                   'lh2': 'hydrogen'}.get(self.fuel_type)
+        if anahtar is None:
+            return dc._not_solved('coolant_without_station_march')
+        if n_channels is None:
+            return dc._not_solved('channels_not_sized')
+        p_in, p_kunye = self._jacket_source_node_user_bar()
+        if p_in is None:
+            p_in, _ = self._fuel_circuit_base_bar()
+            p_kunye = dc.DUMP_INLET_BASIS_LINE
+        if p_in is None:
+            return dc._not_solved('jacket_inlet_pressure_unknown')
+        t_in = float(getattr(self, 'coolant_inlet_temp', None)
+                     or COOLANT_INLET_TEMP_DEFAULT_K)
+        kriyo = CRYO_COOLANT_INLET_DEFAULT_K.get(self.fuel_type)
+        if kriyo is not None and abs(
+                t_in - COOLANT_INLET_TEMP_DEFAULT_K) < 1e-9:
+            # Rejeneratif süperkritik yolun kuralı (form hep 300 K yollar).
+            self._warn('warn.liquid.coolant_inlet_cryo_default', 'info',
+                       fuel_type=self.fuel_type,
+                       cryo_default_K=round(float(kriyo), 1))
+            t_in = float(kriyo)
+        _malzeme, mat_key = self._material_record()
+        md = self._regen_jacket_motor_data()
+        film = self._film_march_spec(t_in)
+        if film is not None:
+            md['film_coolant'] = film
+        girdi = dict(
+            chamber_pressure=float(self.P_c) * PA_PER_BAR,
+            chamber_temperature=float(self.T_c), gamma=float(self.gamma),
+            molecular_weight=float(self.mw), throat_diameter=float(self.d_t),
+            exit_diameter=float(self.d_e), coolant=anahtar,
+            coolant_mdot=float(coolant_flow), coolant_inlet_temp=t_in,
+            coolant_inlet_pressure=float(p_in) * PA_PER_BAR,
+            n_channels=int(n_channels), channel_width=float(channel_width),
+            channel_height=float(channel_height),
+            wall_thickness=float(self._channel_base_wall_thickness()[0]),
+            wall_roughness=float(getattr(
+                self, 'channel_roughness_m',
+                COOLING_CHANNEL_ROUGHNESS_DEFAULT_M)),
+            wall_material=mat_key, motor_data=md)
+        sonuc = dc.solve_dump_jacket(
+            girdi, (COOLING_CHANNEL_HEIGHT_MAX_M
+                    if self.dump_channel_height_input_m is None
+                    else self.dump_channel_height_input_m))
+        # Katman denetiminin istasyon girdisi; yanıta yayımlanmaz.
+        self._dump_march_arrays = sonuc.pop('_march', None)
+        self._dump_march_inputs = (dict(
+            girdi, channel_height=float(sonuc['channel_height_mm'])
+            / MM_PER_M) if sonuc.get('status') == 'ok' else None)
+        sonuc['coolant_percent'] = float(self.dump_coolant_percent)
+        sonuc['coolant_percent_definition'] = DUMP_COOLANT_FLOW_BASIS
+        sonuc['coolant_flow_kg_s'] = float(coolant_flow)
+        sonuc['inlet_pressure_basis'] = p_kunye
+        if sonuc['status'] == 'ok':
+            for ad, p_a in (('design_ambient', float(self.P_a)),
+                            ('vacuum', 0.0)):
+                sonuc['discharge_' + ad] = dc.dump_discharge(
+                    anahtar, temperature_k=sonuc['exit_temperature_k'],
+                    pressure_bar=sonuc['exit_pressure_bar'],
+                    velocity_m_s=sonuc['exit_velocity_m_s'],
+                    mass_flow_kg_s=float(coolant_flow),
+                    ambient_pressure_bar=p_a,
+                    area_ratio=self.dump_nozzle_area_ratio_input)
+        return sonuc
+
+    def _dump_cooling_performance(self, cooling):
+        """Dump muhasebesi bloğu; dump debisi yoksa None (A33)."""
+        debi = self._dump_coolant_flow_kg_s()
+        if debi <= 0.0:
+            return None
+        from hrma.analysis.dump_cooling import dump_performance
+        blok = cooling.get('dump_cooling') or {}
+        sonuc = dump_performance(
+            core_mass_flow_kg_s=float(self.mdot_total),
+            core_fuel_flow_kg_s=float(self.mdot_fuel),
+            oxidizer_flow_kg_s=float(self.mdot_ox),
+            film_flow_kg_s=self._film_only_flow_kg_s(),
+            dump_flow_kg_s=debi, isp_core_design_s=float(self.isp_sl),
+            isp_core_vacuum_s=float(self.isp_vac),
+            discharge_design=blok.get('discharge_design_ambient'),
+            discharge_vacuum=blok.get('discharge_vacuum'))
+        blok['performance'] = sonuc
+        return sonuc
 
     def _film_cooling_performance(self):
         """Film soğutucusunun performans muhasebesi (L-B, v3.0.1, SV-08).
@@ -9005,7 +9894,7 @@ class LiquidRocketEngine:
         pct = float(getattr(self, 'film_cooling_percent', 0.0) or 0.0)
         core = float(self.mdot_total)
         core_fuel = float(self.mdot_fuel)
-        film = self._film_coolant_flow_kg_s()
+        film = self._film_only_flow_kg_s()
         total = core + film
         oran = core / total if total > 0 else 1.0
         blok = {
@@ -9036,18 +9925,18 @@ class LiquidRocketEngine:
                 'these blocks describe the burning core flow only: the film '
                 'coolant is NOT charged in them (their Isp is the core Isp)'),
             'subsystems_sized_on_core_fuel_flow': [
-                'injection_system', 'turbopump_system', 'propellant_tanks'],
+                'injection_system', 'turbopump_system'],
             'subsystems_sized_on_core_fuel_flow_basis': (
                 'NOT YET CHARGED: these subsystems are sized with the core '
                 'fuel flow; the film coolant flow (film_coolant_flow_kg_s) '
-                'must also be delivered by the feed system and stored in '
-                'the fuel tank, so their fuel-side numbers are lower bounds '
-                'when a film flow is set'),
+                'must also be delivered by the feed system, so their '
+                'fuel-side numbers are lower bounds when a film flow is set. '
+                'The fuel tank IS sized with the film coolant included'),
         }
         return blok
 
     def _film_cooling_analysis(self, q_dot_chamber, chamber_diameter,
-                               chamber_length):
+                               chamber_length, march=None):
         """Film soğutma enerji dengesi (2026-07-22, denetim madde 6).
 
         Model — sıvı film ısı-yutucu enerji dengesi (KU-K1/SP-H1 K15: eski
@@ -9096,7 +9985,7 @@ class LiquidRocketEngine:
 
         # L-B (v3.0.1, SV-08): film debisi TEK tanımdan (yüzde = TOPLAM
         # yakıt debisinin kesri; çekirdek yakıta EK olarak bölünür).
-        mdot_film = self._film_coolant_flow_kg_s()
+        mdot_film = self._film_only_flow_kg_s()
         t_in = float(getattr(self, 'coolant_inlet_temp',
                              COOLANT_INLET_TEMP_DEFAULT_K))
         t_limit, _ = self._wall_temperatures()
@@ -9130,6 +10019,51 @@ class LiquidRocketEngine:
                      f'real-fluid enthalpy rise, also not_modelled')
         if dh <= 0:
             self._warn('warn.liquid.film_cooling_no_enthalpy', 'warning')
+            return out
+
+        if march is not None:
+            # v3.1.0 MODEL KALEMLERİ 1 — yalnız film soğutmada: örtme boyu,
+            # marşın film sıcaklığının SINIRA ulaştığı uzaklıktır. Sınır:
+            # kullanıcının max_wall_temp'i, yoksa cidar malzemesinin izin
+            # sıcaklığı (eskiden kaynaksız 900 K tip varsayılanı).
+            from hrma.data.materials_db import temperature_limits
+            sinir_K = getattr(self, 'max_wall_temp_input', None)
+            sinir_kaynak = 'your maximum wall temperature (max_wall_temp)'
+            if sinir_K is None:
+                sinir_K = temperature_limits(
+                    self._material_record()[0])['allowable_K']
+                sinir_kaynak = ('allowable temperature of the chamber '
+                                'material (materials_db)')
+            xs, ts = [0.0], [t_in]
+            for st in march['stations']:
+                if st['section'] == 'chamber':
+                    xs.append(st['x_fraction_of_section'])
+                    ts.append(st['film_temperature_k'])
+            oran = (float(np.interp(float(sinir_K), ts, xs))
+                    if sinir_K is not None and ts[-1] > float(sinir_K)
+                    else (1.0 if sinir_K is not None else None))
+            out.update({
+                'film': '1D film-coolant energy march',
+                'model': FILM_WALL_MODEL_BASIS,
+                'film_cooling_flow_kg_s': mdot_film,
+                'film_heat_absorbed_w': float(march['chamber_heat_w']
+                                              + march['nozzle_heat_w']),
+                'film_covered_length_mm': (
+                    None if oran is None
+                    else float(oran * chamber_length * 1000.0)),
+                'film_coverage_fraction_of_chamber': oran,
+                'film_coverage_limit_k': (None if sinir_K is None
+                                          else float(sinir_K)),
+                'film_coverage_limit_basis': sinir_kaynak,
+                'film_enthalpy_basis': march['coolant_enthalpy_source'],
+                'downstream_gas_film_effectiveness': 'modelled',
+                'wall_solution': {k: v for k, v in march.items()
+                                  if k != 'nozzle_flux_w_m2'},
+            })
+            if oran is not None and oran < 1.0:
+                self._warn('warn.liquid.film_cooling_partial_coverage',
+                           'warning', pct=float(pct),
+                           coverage_pct=round(oran * 100.0))
             return out
 
         # Film hazne silindirini enjektör yüzünden itibaren korur.
@@ -9223,7 +10157,7 @@ class LiquidRocketEngine:
                     'supercritical station march published no finite '
                     f'positive coolant velocity ({v!r}); the channel depth '
                     'cannot be sized on it')
-            if v <= COOLANT_CHANNEL_TARGET_VELOCITY_MS * (
+            if v <= self._coolant_velocity_target_ms() * (
                     1.0 + REGEN_MARCH_SIZING_REL_TOL):
                 break
             if h >= COOLING_CHANNEL_HEIGHT_MAX_M:
@@ -9231,7 +10165,7 @@ class LiquidRocketEngine:
             if n_iter >= REGEN_MARCH_SIZING_MAX_ITER:
                 converged = False
                 break
-            h_new = min(h * v / COOLANT_CHANNEL_TARGET_VELOCITY_MS,
+            h_new = min(h * v / self._coolant_velocity_target_ms(),
                         COOLING_CHANNEL_HEIGHT_MAX_M)
             if not h_new > h:
                 break
@@ -9245,7 +10179,7 @@ class LiquidRocketEngine:
         v_fin = float(march['summary']['max_coolant_velocity_m_s'])
         note = (
             '; channel height auto-sized for the '
-            f'{COOLANT_CHANNEL_TARGET_VELOCITY_MS:.0f} m/s design velocity '
+            f'{self._coolant_velocity_target_ms():.0f} m/s design velocity '
             'target on the SAME density basis as the published '
             'coolant_velocity: the fastest station of the supercritical '
             'station march, real-fluid density at its local T and P '
@@ -9258,7 +10192,7 @@ class LiquidRocketEngine:
                      'channel was too narrow for this flow at this inlet '
                      'pressure)')
         if h >= COOLING_CHANNEL_HEIGHT_MAX_M and v_fin > (
-                COOLANT_CHANNEL_TARGET_VELOCITY_MS
+                self._coolant_velocity_target_ms()
                 * (1.0 + REGEN_MARCH_SIZING_REL_TOL)):
             note += (f' - the {COOLING_CHANNEL_HEIGHT_MAX_M * 1e3:.0f} mm '
                      'depth ceiling was reached before the target was met')
@@ -9316,6 +10250,13 @@ class LiquidRocketEngine:
                 else 'the full nozzle is inside the jacket.'))
 
         material, mat_key = self._material_record()
+        # v3.1.0 A33: film marşın T_aw'sına girer (SP-125 s. 117). Bu marş
+        # kamara gövdesini taşımaz: film gövdede ısınmış olarak girer.
+        film_md = self._film_march_spec(t_in)
+        if film_md is not None:
+            film_md['upstream_area_m2'] = float(
+                np.pi * self._chamber_diameter()
+                * self._chamber_volume_split()[3])
         # V306/SIVI-CEKET-B (kalem 3): marşın girdileri TEK sözlükte kurulur
         # ve aynen yayımlanır (``march_inputs``); Soğutma güvertesi aynı
         # sözlükle aynı marşı kurar (bit-aynı). Değerler eskisiyle aynı.
@@ -9344,7 +10285,9 @@ class LiquidRocketEngine:
             motor_data={'chamber_diameter': self._chamber_diameter(),
                         'mdot_total': float(self.mdot_main_chamber),
                         'nozzle_type': getattr(self, 'nozzle_type',
-                                               NOZZLE_TYPE_DEFAULT)},
+                                               NOZZLE_TYPE_DEFAULT),
+                        **({'film_coolant': film_md}
+                           if film_md is not None else {})},
         )
         rc = RegenCooling(
             chamber_pressure=girdi['chamber_pressure'],
@@ -11237,6 +12180,15 @@ class LiquidRocketEngine:
                                if _film_var else self.mdot_fuel)
         if isinstance(cooling.get('film_cooling'), dict):
             cooling['film_cooling']['performance'] = film_performance
+        # v3.1.0 A33: dışarı atılan soğutucu da film gibi EK debidir; varsa
+        # başlık sayıları film + dump toplamını taşır (dump yoksa bit-aynı).
+        dump_performance = self._dump_cooling_performance(cooling)
+        if dump_performance is not None:
+            _oran_d = dump_performance['core_flow_fraction']
+            actual_isp_sl = self.isp_sl * _oran_d
+            actual_isp_vac = self.isp_vac * _oran_d
+            published_mdot_total = dump_performance['total_mass_flow_kg_s']
+            published_mdot_fuel = dump_performance['total_fuel_flow_kg_s']
 
         # Özgül itki kontrolü
         # V307/SIVI-ORTAM: deniz seviyesi bandı ve "vakum ⟷ deniz seviyesi
@@ -11339,6 +12291,16 @@ class LiquidRocketEngine:
                     _satir['specific_impulse_core'] = float(_v)
                     _satir['specific_impulse'] = float(_v) * _oran
                     _satir['film_isp_charged'] = True
+        if dump_performance is not None:
+            for _satir in altitude_performance or []:
+                _v = (_satir.get('specific_impulse_core',
+                                 _satir.get('specific_impulse'))
+                      if isinstance(_satir, dict) else None)
+                if isinstance(_v, (int, float)) and np.isfinite(_v):
+                    _satir['specific_impulse_core'] = float(_v)
+                    _satir['specific_impulse'] = (
+                        float(_v) * dump_performance['core_flow_fraction'])
+                    _satir['dump_isp_charged'] = True
 
         # Nozul çıkış durumu (plume sözleşmesi): deniz seviyesi satırının
         # GERÇEK değerleri hibritle aynı şema adları altında yayımlanır —
@@ -11623,7 +12585,7 @@ class LiquidRocketEngine:
             # V306/SIVI-DEFTER (K5): debi defteri tek blokta, her büyüklük
             # tek tanımla (OPEN_CYCLE_LEDGER_BASIS). Yalnız açık çevrimde.
             **({'mass_flow_ledger': self._mass_flow_ledger_block(
-                film_performance)}
+                film_performance, dump_performance)}
                if self._open_cycle_ledger_applies() else {}),
             
             # Geometry
@@ -13167,6 +14129,10 @@ class LiquidRocketEngine:
         kalem yok, çevrim dengesiyle aynı beyan), ``not_applicable`` (ceket
         yok: ablatif/ışınımsal/film).
         """
+        if self.cooling_type == 'dump_cooling' \
+                and self._dump_coolant_flow_kg_s() > 0.0:
+            return None, 'not_applicable', (
+                'not_applicable: ' + DUMP_COOLING_PARALLEL_BRANCH)
         if self.cooling_type == 'dump_cooling':
             return None, 'not_modelled', (
                 'not_modelled: the dump-cooling jacket is NOT_MODELLED '
@@ -13497,8 +14463,12 @@ class LiquidRocketEngine:
                     'discharge pressure contains that drop in series, so '
                     'the cycle power balance is not solved')}
             _dp = cooling.get('cooling_pressure_drop')
-            if _dp is None and (cooling.get('dump_cooling_jacket_status')
-                                == 'NOT_MODELLED'):
+            if self.cooling_type == 'dump_cooling' \
+                    and self._dump_coolant_flow_kg_s() > 0.0:
+                # v3.1.0 A33: paralel kol, seri kalem yok (0 bar GERÇEK).
+                regen_dp_basis = DUMP_COOLING_PARALLEL_BRANCH
+            elif _dp is None and (cooling.get('dump_cooling_jacket_status')
+                                  == 'NOT_MODELLED'):
                 # Sayılar eskisiyle BİT-AYNI (ΔP 0, ısı yükü yok); fark
                 # yalnız beyan: dengeye girmeyen terim adıyla yazılır.
                 regen_dp_basis = (
@@ -14194,7 +15164,8 @@ class LiquidRocketEngine:
         _uyarilari_kur()
         return cyc
 
-    def _mass_flow_ledger_block(self, film_performance=None):
+    def _mass_flow_ledger_block(self, film_performance=None,
+                                dump_performance=None):
         """V306/SIVI-DEFTER (K5) — yayımlanan açık çevrim debi defteri.
 
         Boğaz debisi motorun KENDİ boyutlandırma özdeşliğinden yeniden
@@ -14209,6 +15180,9 @@ class LiquidRocketEngine:
                   * float(self.A_t) / float(self.c_star_effective))
         film = float((film_performance or {}).get('film_coolant_flow_kg_s')
                      or 0.0)
+        # v3.1.0 A33: dışarı atılan soğutucu ayrı satır (yoksa alan yok).
+        dump = float((dump_performance or {}).get('dump_coolant_flow_kg_s')
+                     or 0.0)
         core = float(self.mdot_total)
         blok = {
             'status': ('open_cycle_closed' if applied
@@ -14221,10 +15195,12 @@ class LiquidRocketEngine:
                 float(cyc.get('turbine_mdot_total_kg_s'))
                 if applied else None),
             'film_coolant_mass_flow_kg_s': film,
-            'total_propellant_mass_flow_kg_s': core + film,
+            **({'dump_coolant_mass_flow_kg_s': dump} if dump > 0.0 else {}),
+            'total_propellant_mass_flow_kg_s': core + film + dump,
             'oxidizer_flow_kg_s': float(self.mdot_ox),
-            'fuel_flow_kg_s': float(self.mdot_fuel) + film,
-            'engine_isp_sea_level_s': float(self.F) / ((core + film) * G_0),
+            'fuel_flow_kg_s': float(self.mdot_fuel) + film + dump,
+            'engine_isp_sea_level_s': (float(self.F)
+                                       / ((core + film + dump) * G_0)),
             'main_chamber_isp_sea_level_s': float(getattr(
                 self, 'isp_sl_main', self.isp_sl)),
             'main_chamber_isp_vacuum_s': float(getattr(
@@ -14362,7 +15338,15 @@ class LiquidRocketEngine:
 
         # Mass flow rates
         mdot_ox = getattr(self, 'mdot_ox', self.mdot_total * self.MR / (1 + self.MR))
-        mdot_fuel = getattr(self, 'mdot_fuel', self.mdot_total / (1 + self.MR))
+        # V310/UZAY-ONARIM (kalem 3): film soğutucusu da yakıt tankından çekilir
+        # (yayımlanan ``fuel_flow`` = çekirdek yakıt + film). ÖLÇÜLDÜ (20 kN,
+        # film %3, 48 s): tank nominali 374,333 kg, uçuşun harcadığı 378,098 kg;
+        # fark 3,766 kg = film debisi × süre. Uçuş yerleşimi bütçe kapanmadığı
+        # için kurulmuyordu (``tank_propellant_budget_not_closed``). Film yoksa
+        # terim 0'dır ve sayılar bit-aynıdır.
+        mdot_fuel = (getattr(self, 'mdot_fuel',
+                             self.mdot_total / (1 + self.MR))
+                     + self._film_coolant_flow_kg_s())
 
         # Yüklenen itici kütlesi (rezerv payı _size_tank içinde uygulanır)
         ox_mass_nominal = mdot_ox * burn_time  # kg
@@ -14493,14 +15477,115 @@ class LiquidRocketEngine:
                                  > TANK_WALL_MIN_THICKNESS_M
                                  else 'minimum manufacturing gauge')
         
+        # --- 3.1.0 A1 (CV-9): TANK BAŞLIĞI — tek geometri kaydı ---------------
+        # Boyutlandırma, kabuk kütlesi, CAD ve çalkantı aynı meridyen
+        # eğrisini okur (``tank_mass_properties.TankMeridian``). Çap ve
+        # hacim değişmez; başlıklar hacmin bir payını tuttuğu için silindir
+        # kısalır, toplam boy uzar. ``tank_head_type`` kullanıcı girdisidir;
+        # ``tank_profiles_rz_m`` = {'oxidizer'|'fuel': (r, z) iç profili, m}
+        # tank geometrisi dosyasından gelir.
+        from hrma.analysis import tank_mass_properties as _tmp
+        _profiller = dict(getattr(self, 'tank_profiles_rz_m', None) or {})
+        if self.overrides.get('tank_geometries') not in (None, '', {}):
+            # Form alanı: çalkantı bloğunun ``tank_geometrileri``siyle AYNI
+            # biçim ({'oksitleyici'|'yakit': tank geometrisi sonucu}) ve AYNI
+            # kapı (``calkanti_arayuz._geometri_kapisi``); ikinci kapı yok.
+            from hrma.analysis.calkanti_arayuz import _geometri_kapisi
+            _k4, _ozet = _geometri_kapisi(self.overrides['tank_geometries'])
+            for _tid, _g in (_k4 or {}).items():
+                _taraf = {'oksitleyici': 'oxidizer', 'yakit': 'fuel'}.get(_tid)
+                if _taraf is None:
+                    raise ValueError(
+                        f'tank_geometries.{_tid}: a liquid engine has an '
+                        'oxidizer tank and a fuel tank only.')
+                _profiller[_taraf] = [
+                    (float(p[0]), float(p[1]))
+                    for p in _g['sonuc']['profil_rz_m']]
+        _secim = (getattr(self, 'tank_head_type', None)
+                  or self._override_choice(
+                      'tank_head_type', _tmp.TANK_HEAD_TYPES[:3],
+                      'Tank head type'))
+        _bas_kaynak = ('user input (tank head type)' if _secim
+                       else 'HRMA default (2:1 ellipsoidal head)')
+        _secim = _secim or _tmp.TANK_HEAD_TYPE_DEFAULT
+        _q = (max(tank_pressure / PA_PER_BAR, 1e-6)
+              * RELIEF_VALVE_SET_PRESSURE_FACTOR * PA_PER_BAR)
+        ox_card = fuel_card = None
+
+        def _kart(taraf, D, L_es, t, V_ger, mat, rho_m):
+            prof = _profiller.get(taraf)
+            tip = _tmp.HEAD_PROFILE if prof is not None else _secim
+            k = _tmp.tank_card(
+                tip, diameter_m=D, equivalent_length_m=L_es, wall_m=t,
+                operating_pressure_pa=max(tank_pressure, 1e-6 * PA_PER_BAR),
+                qualification_pressure_pa=_q, material_key=mat,
+                density_kg_m3=rho_m, safety_factor=safety_factor,
+                min_gauge_m=TANK_WALL_MIN_THICKNESS_M, profile_rz_m=prof,
+                head_type_source=('user tank geometry file'
+                                  if prof is not None else _bas_kaynak))
+            if prof is not None and k['meridian'].inner_volume_m3 < V_ger:
+                raise ValueError(
+                    f'The supplied {taraf} tank geometry holds '
+                    f"{k['meridian'].inner_volume_m3 * 1e3:.2f} L but the "
+                    f'loaded propellant needs {V_ger * 1e3:.2f} L.')
+            return k
+
+        try:
+            for _taraf in ('oxidizer', 'fuel'):
+                if _secim is None and _profiller.get(_taraf) is None:
+                    continue
+                if _taraf == 'oxidizer':
+                    if _profiller.get(_taraf) is not None:
+                        # Kullanıcı tankı: çap dosyadan, cidar o çaptan yeniden.
+                        ox_tank_diameter = 2.0 * max(
+                            float(p[0]) for p in _profiller[_taraf])
+                        ox_wall_pressure_sized = (
+                            tank_pressure * ox_tank_diameter / 2
+                        ) / allowable_stress
+                        ox_wall_thickness = max(ox_wall_pressure_sized,
+                                                TANK_WALL_MIN_THICKNESS_M)
+                    ox_card = _kart(_taraf, ox_tank_diameter, ox_tank_length,
+                                    ox_wall_thickness, ox_volume_req,
+                                    tank_material, material_density)
+                    if ox_card['meridian'].head_type == _tmp.HEAD_PROFILE:
+                        ox_tank_volume = ox_card['meridian'].inner_volume_m3
+                else:
+                    if _profiller.get(_taraf) is not None:
+                        fuel_tank_diameter = 2.0 * max(
+                            float(p[0]) for p in _profiller[_taraf])
+                        fuel_wall_pressure_sized = (
+                            tank_pressure * fuel_tank_diameter / 2
+                        ) / fuel_allowable_stress
+                        fuel_wall_thickness = max(fuel_wall_pressure_sized,
+                                                  TANK_WALL_MIN_THICKNESS_M)
+                    fuel_card = _kart(_taraf, fuel_tank_diameter,
+                                      fuel_tank_length, fuel_wall_thickness,
+                                      fuel_volume_req, fuel_tank_material,
+                                      fuel_material_density)
+                    if fuel_card['meridian'].head_type == _tmp.HEAD_PROFILE:
+                        fuel_tank_volume = fuel_card['meridian'].inner_volume_m3
+        except _tmp.TankGeometryError as exc:
+            if _profiller:
+                raise          # kullanıcının tank geometrisi: girdi hatası
+            # Başlık bu basınç ve malzemede boyutlanamıyor: kart yayımlanmaz,
+            # neden adıyla (fail-closed); motorun kalanı hesaplanır.
+            return {'status': 'not_modelled',
+                    'reason': f'the tank heads could not be sized: {exc}',
+                    'burn_time_source': burn_time_source}
+
         # Internal structures design — ağız çapları ve iç yapı kütleleri artık
         # DEBİDEN ve GEOMETRİDEN hesaplanıyor; tank basıncı emniyet vanası
-        # boyutlandırması için geçiliyor.
+        # boyutlandırması için geçiliyor. Boy = boşluğun uçtan uca iç boyu
+        # (halka konumları iç tabandan ölçülür).
         ox_tank_internals = self._design_tank_internals(
-            ox_tank_diameter, ox_tank_length, 'oxidizer',
+            ox_tank_diameter,
+            (ox_tank_length if ox_card is None
+             else ox_card['meridian'].inner_length_m), 'oxidizer',
             tank_pressure, mdot_ox)
         fuel_tank_internals = self._design_tank_internals(
-            fuel_tank_diameter, fuel_tank_length, 'fuel',
+            fuel_tank_diameter,
+            (fuel_tank_length if fuel_card is None
+             else fuel_card['meridian'].inner_length_m), 'fuel',
             tank_pressure, mdot_fuel)
         
         # --- A2 (v2.6.27): çalkantı analizi — tankın KENDİ geometrisiyle ---
@@ -14517,20 +15602,48 @@ class LiquidRocketEngine:
             ox_tank_diameter / 2, ox_tank_length, _dolu)
         fuel_fill_height = silindir_dolu_yukseklik(
             fuel_tank_diameter / 2, fuel_tank_length, _dolu)
-        ox_slosh = self._tank_slosh_analysis(
-            'oxidizer', ox_tank_diameter / 2, ox_fill_height,
-            rho_ox, rho_ox_source, ox_tank_internals)
-        fuel_slosh = self._tank_slosh_analysis(
-            'fuel', fuel_tank_diameter / 2, fuel_fill_height,
-            rho_fuel, rho_fuel_source, fuel_tank_internals)
+        def _calkanti(taraf, kart, D, h_es, rho, kaynak, ic, V_tank, V_ger):
+            """Eşdeğer silindir kartı + (başlıklı tankta) gerçek profil."""
+            if kart is None:
+                return self._tank_slosh_analysis(taraf, D / 2, h_es, rho,
+                                                 kaynak, ic)
+            m = kart['meridian']
+            dolu = (V_ger / V_tank if m.head_type == _tmp.HEAD_PROFILE
+                    else _dolu)
+            if m.head_type == _tmp.HEAD_PROFILE:
+                h_es = dolu * V_tank / (np.pi * (D / 2) ** 2)
+            # Halka konumu iç tabandan; eşdeğer silindirde yüzeyin ALTINDAKİ
+            # derinlik korunur: z_eş = z − (h − h_eş).
+            h = _tmp.doluluk_yuksekligi(m.inner_profile_rz(), dolu)
+            kay = (h - h_es) * 1000.0
+            ic_es = dict(ic, slosh_baffles=[
+                dict(b, position=float(b['position']) - kay)
+                for b in (ic.get('slosh_baffles') or [])])
+            s = self._tank_slosh_analysis(taraf, D / 2, h_es, rho, kaynak,
+                                          ic_es)
+            return _tmp.slosh_card_with_profile(s, m, dolu, rho, G_0)
+
+        ox_slosh = _calkanti('oxidizer', ox_card, ox_tank_diameter,
+                             ox_fill_height, rho_ox, rho_ox_source,
+                             ox_tank_internals, ox_tank_volume, ox_volume_req)
+        fuel_slosh = _calkanti('fuel', fuel_card, fuel_tank_diameter,
+                               fuel_fill_height, rho_fuel, rho_fuel_source,
+                               fuel_tank_internals, fuel_tank_volume,
+                               fuel_volume_req)
 
         # --- A3 (v2.6.27): basınçlı kap analizi — tank kartıyla AYNI girdi --
         ox_vessel = self._tank_pressure_vessel_analysis(
             'oxidizer_tank', tank_pressure, ox_tank_diameter,
-            ox_wall_thickness, tank_material)
+            ox_wall_thickness, tank_material,
+            head=None if ox_card is None else ox_card['head'],
+            head_type=(None if ox_card is None
+                       else ox_card['meridian'].head_type))
         fuel_vessel = self._tank_pressure_vessel_analysis(
             'fuel_tank', tank_pressure, fuel_tank_diameter,
-            fuel_wall_thickness, fuel_tank_material)
+            fuel_wall_thickness, fuel_tank_material,
+            head=None if fuel_card is None else fuel_card['head'],
+            head_type=(None if fuel_card is None
+                       else fuel_card['meridian'].head_type))
 
         # Tank mass estimation
         ox_tank_surface_area = np.pi * ox_tank_diameter * ox_tank_length + 2 * np.pi * (ox_tank_diameter/2)**2
@@ -14542,13 +15655,47 @@ class LiquidRocketEngine:
         # tek kaynak korunur.
         ox_tank_mass = ox_tank_surface_area * ox_wall_thickness * material_density
         fuel_tank_mass = fuel_tank_surface_area * fuel_wall_thickness * fuel_material_density
-        
+        # A1 (CV-9): kabuk kütlesi çizilen katının kapalı biçim hacminden.
+        if ox_card is not None:
+            ox_tank_mass = ox_card['shell_mass_kg']
+        if fuel_card is not None:
+            fuel_tank_mass = fuel_card['shell_mass_kg']
+
         # Add internal structure mass
         ox_tank_mass += ox_tank_internals['mass_breakdown']['total_mass']
         fuel_tank_mass += fuel_tank_internals['mass_breakdown']['total_mass']
-        
+
+        def _kart_yaz(blok, kart, internals):
+            """Ortak kaydın alanlarını tank bloğuna yazar (yoksa değişmez)."""
+            if kart is None:
+                return blok
+            m = kart['meridian']
+            blok['dimensions'].update(kart['dimensions'])
+            blok['dimensions']['ld_ratio_basis'] = (
+                _tmp.TANK_EQUIVALENT_LD_BASIS + '. ' + TANK_LD_RATIO_BASIS)
+            if m.head_type == _tmp.HEAD_PROFILE:
+                blok['dimensions']['ld_ratio'] = (
+                    m.inner_length_m / (2.0 * m.radius_m))
+                blok['dimensions']['ld_ratio_basis'] = (
+                    'inner length / largest inner diameter of the supplied '
+                    'tank geometry')
+            blok['structural'].update({
+                'shell_mass_kg': kart['shell_mass_kg'],
+                'shell_mass_breakdown_kg': kart['shell_mass_breakdown_kg'],
+                'shell_mass_basis': _tmp.TANK_SHELL_MASS_BASIS,
+                'internals_mass_kg':
+                    internals['mass_breakdown']['total_mass'],
+            })
+            gerek = (blok['pressure_vessel'] or {}).get(
+                'head_thickness_selected_mm')
+            blok['ports'] = _tmp.tank_ports(
+                internals, m, kart['head'], TANK_PORT_STUB_LD,
+                TANK_VANE_GAUGE_MM / 1000.0,
+                None if gerek is None else float(gerek) / 1000.0)
+            return blok
+
         return {
-            'oxidizer_tank': {
+            'oxidizer_tank': _kart_yaz({
                 'propellant_type': self.oxidizer_type.upper(),
                 'dimensions': {
                     'diameter': ox_tank_diameter * 1000,  # mm
@@ -14594,8 +15741,8 @@ class LiquidRocketEngine:
                 # A2/A3 (v2.6.27): çalkantı + basınçlı kap bağlamaları.
                 'slosh': ox_slosh,
                 'pressure_vessel': ox_vessel,
-            },
-            'fuel_tank': {
+            }, ox_card, ox_tank_internals),
+            'fuel_tank': _kart_yaz({
                 'propellant_type': self.fuel_type.upper(),
                 'dimensions': {
                     'diameter': fuel_tank_diameter * 1000,  # mm
@@ -14641,7 +15788,7 @@ class LiquidRocketEngine:
                 # A2/A3 (v2.6.27): çalkantı + basınçlı kap bağlamaları.
                 'slosh': fuel_slosh,
                 'pressure_vessel': fuel_vessel,
-            },
+            }, fuel_card, fuel_tank_internals),
             'system_summary': {
                 'total_propellant_mass': ox_mass + fuel_mass,  # kg (rezervli)
                 'total_propellant_mass_nominal':
@@ -14781,7 +15928,8 @@ class LiquidRocketEngine:
 
     def _tank_pressure_vessel_analysis(self, tank_label, tank_pressure_pa,
                                        diameter_m, wall_thickness_m,
-                                       material_key):
+                                       material_key, head=None,
+                                       head_type=None):
         """Tank basınçlı kap analizi — hrma.analysis.pressure_vessel ile.
 
         Yol haritası A3 (v2.6.27). Katı motordaki desenin sıvı karşılığı
@@ -14796,6 +15944,12 @@ class LiquidRocketEngine:
         termal modeli yok. Kriyojenik iticide (LOX/LH2) düşük sıcaklık
         tokluğu (DBTT) denetimi bu çağrıda DEVREYE GİRMEZ; sayı uydurmak
         yerine sınır açıkça yazılır.
+
+        ``head_type`` / ``head`` (3.1.0 A1, CV-9): tankın gerçek başlığı ve
+        ``tank_mass_properties.head_thickness`` kaydı. Analizör başlığı bu
+        tiple ve AYRI kalınlığıyla değerlendirir. Düz başlık UG-32'de yoktur:
+        kapağın gereksinimi Roark 10a'dan, aynı kayıttan yazılır. Kullanıcı
+        profilinde başlık dayanımı değerlendirilmez; ONAY verilmez.
         """
         # ÖH defter P3B3-11 (Z5S/PK1): buraya İŞLETME basıncı MEOP diye
         # veriliyordu; aynı tankın emniyet vanası ise (bkz.
@@ -14820,13 +15974,35 @@ class LiquidRocketEngine:
                 meop_bar=qualification_bar,
                 inner_diameter_mm=float(diameter_m) * 1000.0,
                 material=material_key,
-                wall_thickness_mm=float(wall_thickness_m) * 1000.0)
+                wall_thickness_mm=float(wall_thickness_m) * 1000.0,
+                **({} if head is None else {
+                    'head_thickness_mm': head['thickness_m'] * 1000.0,
+                    **({'head_type': head_type}
+                       if head_type in ('ellipsoidal_2_1', 'hemispherical')
+                       else {})}))
         except Exception as exc:
             return {'status': 'not_computed',
                     'basis': f'pressure-vessel analysis rejected the inputs: '
                              f'{exc}'}
 
         res = dict(res)
+        if head is not None and head_type == 'flat':
+            _g = head['candidates_mm'][
+                'flat plate (Roark 11.2 case 10a) at the relief setting']
+            res.update({'head_type': 'flat', 'head_thickness_selected_mm': _g,
+                        'head_margin': head['thickness_m'] * 1000.0 / _g,
+                        'head_thicknesses_mm': dict(
+                            res['head_thicknesses_mm'], flat=_g)})
+        elif head is not None and head_type == 'profile':
+            res.update({'head_type': 'profile',
+                        'head_thickness_selected_mm': None,
+                        'head_margin': None})
+            res['warnings'] = list(res['warnings']) + [
+                'The strength of the heads of the supplied tank geometry is '
+                'NOT evaluated (no code closure form for a general profile), '
+                'so no overall PASS is issued.']
+            if res.get('status') in ('PASS', 'MARGINAL'):
+                res['status'] = 'NOT_EVALUATED'
         if res.get('status') == 'FAIL':
             self._warn('warn.liquid.tank_vessel_fail', 'critical',
                        tank=tank_label,
@@ -16117,7 +17293,31 @@ class LiquidRocketEngine:
                 }
             try:
                 from hrma.analysis.water_hammer import WaterHammerAnalyzer
+                # Yavaş kapanma vananın AÇIKLIĞIYLA yönetilir: hattın, vananın
+                # ve arkasının anma düşümleri verilmezse analizör azaltma
+                # yapmaz (tam Joukowsky). Dört sayı da bu motorun kendi basınç
+                # bütçesindendir; enjektör düşümü yoksa hiçbiri gönderilmez.
+                vana = {}
+                if line.get('injector') is not None:
+                    hat_dp = (float(line['friction_factor'])
+                              * FEED_LINE_LENGTH_DEFAULT_M
+                              / (float(line['line_diameter_mm']) / 1000.0)
+                              * 0.5 * float(rho)
+                              * float(line['line_velocity_m_s']) ** 2
+                              / PA_PER_BAR)
+                    arka = (float(line['injector'])
+                            + float(line.get('regen_jacket') or 0.0))
+                    oda = (float(working_bar) - hat_dp
+                           - float(line['main_valve']) - arka)
+                    if oda > 0.0:
+                        vana = {
+                            'valve_pressure_drop_bar':
+                                float(line['main_valve']),
+                            'line_pressure_drop_bar': hat_dp,
+                            'downstream_pressure_drop_bar': arka,
+                            'chamber_pressure_bar': oda}
                 res = WaterHammerAnalyzer().analyze(
+                    **vana,
                     fluid=fluid_key,
                     line_length_m=FEED_LINE_LENGTH_DEFAULT_M,
                     line_id_mm=float(line['line_diameter_mm']),
@@ -16165,7 +17365,8 @@ class LiquidRocketEngine:
                                    'fluid-table nominal'),
                 'basis': (
                     'computed by hrma.analysis.water_hammer (Joukowsky/'
-                    'Allievi + Michaud slow closure + column-separation '
+                    'Allievi + orifice-law valve closure with a linear area '
+                    'schedule + column-separation '
                     'check) with the line diameter, velocity and working '
                     'pressure of THIS engine; the same analyser serves '
                     '/api/water-hammer'),
@@ -16682,9 +17883,13 @@ class LiquidRocketEngine:
             fluid_key, record = self._feed_fluid_record(propellant)
             vapor_pa = (None if record is None
                         else record.get('vapor_pressure_Pa'))
+            # Paralel kollu hatta blok TEK kolu ve onun vanasını anlatır: çap
+            # kolun çapıdır, debi de kolun debisi olmalı (3.0.x bütün debiyi
+            # tek koldan geçiriyordu; örnek motorda hız 2 katıydı).
+            n_lines = int(line.get('n_parallel_lines') or 1)
             try:
                 res = analyze_valve_feedline(
-                    mass_flow_kg_s=float(mdot),
+                    mass_flow_kg_s=float(mdot) / n_lines,
                     density_kg_m3=float(rho),
                     viscosity_Pa_s=float(mu),
                     line_id_m=float(line['line_diameter_mm']) / 1000.0,
@@ -16753,6 +17958,12 @@ class LiquidRocketEngine:
                 # çıktıda kalmıyordu. Etiket, turbopompa bloğundaki
                 # 'pump_label' deseniyle aynı biçimde ayrı adla taşınır.
                 'line_label': label,
+                'parallel_line_count': n_lines,
+                'parallel_line_basis': (
+                    'flow, velocity, valve Cv and pressure budget are for ONE '
+                    f'of {n_lines} parallel lines; each line has its own '
+                    'main valve' if n_lines > 1 else
+                    'one line carries the whole flow'),
                 'line_length_basis': FEED_LINE_LENGTH_BASIS,
                 'line_diameter_basis': (
                     'the SAME standard-rounded line diameter the engine feed '
@@ -19483,6 +20694,73 @@ class LiquidRocketEngine:
                 'supported (the other propellants use stored helium)')
         return True, ''
 
+    def _tank_gas_rules(self, selected=None):
+        """Tank başına gaz kuralı kayıtları (yanıtta yayımlanır)."""
+        out = []
+        for tank, itici in (('oxidizer_tank', self.oxidizer_type),
+                            ('fuel_tank', self.fuel_type)):
+            k = tank_pressurant_rule(itici)
+            kayit = {'tank': tank, 'propellant': str(itici),
+                     'rule_gas': k['gas'], 'rule_basis': k['basis'],
+                     'rule_source': k['source']}
+            if selected is not None:
+                kayit['selected_gas'] = selected
+                # Helyum her tankta uygundur; özgaz iticinin kendisidir.
+                kayit['suitable'] = not (selected == 'nitrogen'
+                                         and k['gas'] != 'nitrogen')
+            out.append(kayit)
+        return out
+
+    def _stored_gas_type(self):
+        """Basınç beslemeli sistemin depolanmış gazı (E6).
+
+        Kural tank başınadır (``PRESSURANT_TANK_RULES``); şişe ve regülatör
+        takımı ORTAKTIR: tanklardan biri helyum istiyorsa ikisi de helyumla
+        basınçlandırılır (iki ayrı gaz iki ayrı şişe sistemi demektir; o
+        seçimi HRMA kendiliğinden yapmaz)."""
+        gereken = [q for q in self._tank_gas_rules()
+                   if q['rule_gas'] == 'helium']
+        temel = ('pressure-fed system: a stored inert gas bottle pressurises '
+                 'the tanks (no pump, no autogenous heat exchanger)')
+        if not gereken:
+            return 'gaseous_nitrogen', temel
+        return 'helium', temel + '. Helium, one common supply: ' + '; '.join(
+            f"{q['tank'].replace('_', ' ')} ({q['propellant']}): "
+            f"{q['rule_basis']} [{q['rule_source']}]" for q in gereken)
+
+    def _warn_unsuitable_nitrogen(self):
+        """Kullanıcı azot seçti: seçim UYGULANIR, uygunsuz tank adıyla
+        söylenir. (Vana ve besleme kartı ayrı ayrı çağırır; kayıt tekildir.)"""
+        for itici in (self.oxidizer_type, self.fuel_type):
+            k = tank_pressurant_rule(itici)
+            if k['gas'] == 'nitrogen':
+                continue
+            if k['n2_sat_bar'] is None:
+                kayit = dict(self._mk_warning(
+                    'warn.liquid.nitrogen_pressurant_freezes', 'warning',
+                    propellant=str(itici).upper(), liquid_k=k['liquid_k'],
+                    triple_k=round(NITROGEN_TRIPLE_POINT_K, 2)),
+                    fallback=(
+                        'Nitrogen was selected as the tank pressurization '
+                        'gas and is used as entered, but it freezes on '
+                        '{propellant} ({liquid_k} K; nitrogen solidifies '
+                        'below {triple_k} K). Use helium.'))
+            else:
+                kayit = dict(self._mk_warning(
+                    'warn.liquid.nitrogen_pressurant_dissolves', 'warning',
+                    propellant=str(itici).upper(), liquid_k=k['liquid_k'],
+                    n2_sat_bar=k['n2_sat_bar'], tank_bar=round(
+                        float(self._tank_pressure_bar()[0]), 2)),
+                    fallback=(
+                        'Nitrogen was selected as the tank pressurization '
+                        'gas and is used as entered, but it dissolves in '
+                        '{propellant} ({liquid_k} K) and condenses on it '
+                        'above {n2_sat_bar} bar (tank: {tank_bar} bar). More '
+                        'gas than calculated is needed; helium is the '
+                        'preferred gas.'))
+            if kayit not in self.design_warnings:
+                self.design_warnings.append(kayit)
+
     def _pressurization_type(self):
         """(tip, künye) — tank basınçlandırma gazının TEK tanım yeri.
 
@@ -19491,7 +20769,8 @@ class LiquidRocketEngine:
              — 'autogenous' seçimi yalnız fiilen uygulanabiliyorsa kabul
              edilir; uygulanamıyorsa sessizce yutulmaz, reddi künyede
              adıyla söylenir ve modellenen tipe düşülür.
-          2) Basınç beslemeli sistemde depolanmış inert gaz (azot şişesi).
+          2) Basınç beslemeli sistemde depolanmış inert gaz; hangi gaz,
+             tank başına kuraldan (``_stored_gas_type``, E6).
           3) Turbopompalı sistemde autogenous ancak ``_autogenous_applicable``
              evet diyorsa; aksi hâlde helyum.
         Emniyet vanası boyutlandırması da (``_relief_valve_sizing``) bu
@@ -19510,18 +20789,17 @@ class LiquidRocketEngine:
                                field='pressurization_type',
                                field_label_en='Pressurization type',
                                raw='autogenous')
-                tip = ('gaseous_nitrogen'
+                tip = (self._stored_gas_type()[0]
                        if self.feed_system_type == 'pressure_fed' else 'helium')
                 return tip, (
                     "user input 'autogenous' rejected: " + gerekce
                     + f" -> '{tip}' is the modelled pressurant")
             if secim == 'nitrogen':
+                self._warn_unsuitable_nitrogen()
                 return 'gaseous_nitrogen', 'user input (pressurization type)'
             return secim, 'user input (pressurization type)'
         if self.feed_system_type == 'pressure_fed':
-            return 'gaseous_nitrogen', (
-                'pressure-fed system: a stored inert gas bottle pressurises '
-                'the tanks (no pump, no autogenous heat exchanger)')
+            return self._stored_gas_type()
         if uygun:
             return 'autogenous', (
                 'turbopump cycle with a propellant pair HRMA models for '
@@ -19558,8 +20836,9 @@ class LiquidRocketEngine:
                         'reason': BURN_TIME_NOT_SUPPLIED_REASON}
             mdot_ox = getattr(self, 'mdot_ox',
                               self.mdot_total * self.MR / (1 + self.MR))
-            mdot_fuel = getattr(self, 'mdot_fuel',
-                                self.mdot_total / (1 + self.MR))
+            mdot_fuel = (getattr(self, 'mdot_fuel',
+                                 self.mdot_total / (1 + self.MR))
+                         + self._film_coolant_flow_kg_s())   # V310: film dahil
             # Boşalan itici hacimleri (rho tank modeliyle aynı kaynak)
             _, ox_vol, _, _ = self._size_tank(mdot_ox * burn_time, 'oxidizer')
             _, fuel_vol, _, _ = self._size_tank(mdot_fuel * burn_time, 'fuel')
@@ -20731,6 +22010,12 @@ class LiquidRocketEngine:
         """
         material, mat_key = self._material_record()
         kanal = self._regen_march_channel_inputs(cooling)
+        # v3.1.0 A33: film marşın T_aw'sına girer (SP-125 s. 117).
+        md = self._regen_jacket_motor_data()
+        film = self._film_march_spec(cooling.get(
+            'coolant_inlet_temperature', COOLANT_INLET_TEMP_DEFAULT_K))
+        if film is not None:
+            md['film_coolant'] = film
         return dict(
             chamber_pressure=self.P_c * PA_PER_BAR,
             chamber_temperature=self.T_c,
@@ -20749,7 +22034,7 @@ class LiquidRocketEngine:
             wall_thickness=kanal['wall_thickness'],
             wall_roughness=kanal['wall_roughness'],
             wall_material=mat_key,
-            motor_data=self._regen_jacket_motor_data(),
+            motor_data=md,
         ), material, mat_key
 
     def _rp1_march_solve(self, kwargs):
@@ -21088,56 +22373,53 @@ class LiquidRocketEngine:
                        'critical')
         return True
 
-    def _film_station_march_declaration(self, cooling, march):
+    def _film_station_march_declaration(self, cooling, march,
+                                        march_inputs=None):
         """M-SIVI-22 — film soğutmanın istasyon marşıyla ilişkisi (ölçülen).
 
-        ÖLÇÜLDÜ (L4 vakası, taban 286d0c454): film %0 → %5 Isp_DS 264,98 →
-        260,94 s; marşın tepe sıcak cidarı 665,058 K iki koşuda bit-aynı.
-        Film modeli (``_film_cooling_analysis``) odanın enjektör yüzünden
-        itibaren kapladığı boyda sıvı ısı yutucudur ve toplu zincirin ısı
-        yükünden düşülür; istasyon marşı filmi taşımaz. Karar (V306): film
-        marşa BAĞLANMAZ (kaynaklı bir gaz-film etkinliği modeli bu sürümde
-        yok — modülün kendi beyanı 'downstream_gas_film_effectiveness:
-        not_modelled'); film etkisinin nereye uygulandığı ve tepe cidarın
-        filmin kapladığı boyun neresinde kaldığı sayılarla yayımlanır.
+        V306'ya kadar film marşa girmiyordu (L4: film %5'te tepe cidar
+        filmsizle bit-aynı). v3.1.0 A33: marş, gaz tarafı akısını filmin
+        DÜZELTİLMİŞ adyabatik cidar sıcaklığıyla kurar (NASA SP-125 s. 117).
+        Film verimi çözülmediği için iki uç (0,70 ve 0,25) ile filmsiz marş
+        aynı girdilerle koşulur ve sonucun YANINDA yayımlanır.
         """
         film = (cooling or {}).get('film_cooling') or {}
         pct = float(film.get('film_cooling_percent') or 0.0)
         if pct <= 0.0 or not isinstance(march, dict):
             return None
+        kayit = march.get('film')
         x = march.get('x_mm') or []
         ozet = march.get('summary') or {}
         x_tepe = ozet.get('max_wall_hot_x_mm')
-        if not x or x_tepe is None:
+        if not isinstance(kayit, dict) or not x or x_tepe is None:
             return None
-        tepe_mm = float(x_tepe) - float(x[0])
-        kaplanan_mm = float(film.get('film_covered_length_mm') or 0.0)
-        kapsama = float(film.get('film_coverage_fraction_of_chamber') or 0.0)
-        tepe_kapsamda = tepe_mm <= kaplanan_mm
-        self._warn(('warn.liquid.film_not_in_station_march_peak_covered'
-                    if tepe_kapsamda
-                    else 'warn.liquid.film_not_in_station_march'), 'warning',
-                   pct=round(pct, 1), covered_mm=round(kaplanan_mm, 1),
-                   coverage_pct=round(kapsama * 100.0),
-                   peak_mm=round(tepe_mm, 1))
+        from hrma.analysis.regen_cooling import (
+            peak_wall_with_film_efficiency)
+        i_b = int(march['throat_index'])
+        sicak_uc = self._film_hot_end_march(march_inputs)
         return {
-            'applied_to_station_march': False,
+            'applied_to_station_march': True,
+            # RP-1'de toplu zincir (tahmin) ısı yutucu kredisini sürdürür.
             'applied_to': ['delivered_performance',
-                           'bulk_chain_heat_load_credit'],
-            'film_covered_length_from_injector_face_mm': kaplanan_mm,
-            'peak_hot_wall_from_injector_face_mm': tepe_mm,
-            'peak_inside_film_covered_length': bool(tepe_kapsamda),
-            'basis': (
-                'the film is modelled as a liquid heat sink over the covered '
-                'chamber length from the injector face (film_cooling block) '
-                'and is charged to the delivered Isp; the station march does '
-                'not carry the film (no sourced gas-film effectiveness model '
-                'in this version: downstream_gas_film_effectiveness = '
-                'not_modelled), so its solved wall temperatures are the '
-                'no-film values; where the peak lies downstream of the '
-                'covered length the film does not change it in this model, '
-                'where it lies inside it the published peak is an upper '
-                'bound'),
+                           'station_march_adiabatic_wall_temperature'] + (
+                               [] if self._supercritical_march_applies()
+                               else ['bulk_chain_heat_load_credit']),
+            'film_cooling_efficiency': kayit['film_cooling_efficiency'],
+            'film_temperature_at_throat_K': float(
+                kayit['film_temperature_K'][i_b]),
+            'recovery_temperature_at_throat_K': float(
+                kayit['recovery_temperature_no_film_K'][i_b]),
+            'peak_hot_wall_K': float(ozet['max_wall_hot_K']),
+            'peak_hot_wall_band_K': [
+                peak_wall_with_film_efficiency(
+                    march_inputs, FILM_COOLING_EFFICIENCY_BAND[1]),
+                (float(sicak_uc['summary']['max_wall_hot_K'])
+                 if sicak_uc else None)],
+            'peak_hot_wall_band_basis': FILM_COOLING_EFFICIENCY_BASIS,
+            'peak_hot_wall_without_film_K':
+                peak_wall_with_film_efficiency(march_inputs),
+            'peak_hot_wall_from_injector_face_mm': float(x_tepe) - float(x[0]),
+            'basis': kayit['basis'],
         }
 
     def jacket_publication_trigger(self):
@@ -21543,7 +22825,13 @@ class LiquidRocketEngine:
         p_c = float(self.P_c) * PA_PER_BAR
 
         # --- İstasyon dizileri (çözülmüş marş) ---------------------------
-        if self._supercritical_march_applies():
+        if self.cooling_type == 'dump_cooling':
+            arr = (getattr(self, '_dump_march_arrays', None)
+                   if (cooling.get('dump_cooling') or {}).get('status')
+                   == 'ok' else None)
+            cozucu = ('station march of the dump-cooled jacket '
+                      '(cooling_system.dump_cooling)')
+        elif self._supercritical_march_applies():
             arr = getattr(self, '_regen_march_arrays_sc', None)
             cozucu = 'supercritical station march (methane/LH2)'
         elif isinstance(tp.get('station_march'), dict):
@@ -21553,6 +22841,13 @@ class LiquidRocketEngine:
             arr, cozucu = None, None
         if not isinstance(arr, dict) or not arr.get('T_wall_hot_K'):
             arr = None
+        # SAYI/A33: film varken astarın istasyonları bandın sıcak ucundandır.
+        film_ucu = (None if arr is None else
+                    self._film_hot_end_march(self._verdict_march_inputs(tp)))
+        if film_ucu:
+            arr = film_ucu
+            cozucu += (', film efficiency '
+                       f'{FILM_COOLING_EFFICIENCY_BAND[0]:g} (hot end)')
         # V306/SIVI-KÜTLE (kalem 4): ceketteki EN YÜKSEK soğutucu basıncı.
         # Bütçenin değeri (pompa basma / gerekli besleme) ile çözülen marşın
         # en yüksek basıncının büyüğü — basınç beslemeli süperkritik yolda
@@ -21963,6 +23258,16 @@ class LiquidRocketEngine:
                            temperature_K=round(T_co, 1),
                            allowable_MPa=round(izin / 1e6, 2))
 
+        # V310/A8 (karar K11 madde 3): çevresel zar payı + genleşme farkı.
+        if istasyonlar:
+            self._liner_membrane_mismatch(
+                liner, closeout, istasyonlar, arr, liner_rec, co_rec, cooling,
+                w, h, t_l, p_co_bar, sf_hedef)
+
+        if film_ucu is False:
+            liner.update(verdict='withheld', safety_factor=None,
+                         withheld_reason=FILM_HOT_END_NOT_SOLVED)
+
         # --- Yığın + kök uyarılar ----------------------------------------
         katmanlar = [liner, closeout]
         for kat in katmanlar:
@@ -22002,6 +23307,15 @@ class LiquidRocketEngine:
                            stress_MPa=round(float(kat['stress_MPa']), 2),
                            yield_MPa=round(float(
                                kat['yield_at_temperature_MPa']), 2))
+        # V310/A8 (karar K11): astarın hükmü İKİ satırdır. ``verdict`` yalnız
+        # basınca dayanımdır; her ateşlemede akan astarın çevrim ömrü ayrı
+        # hükümdür ve kendi ucundan (``/api/liner-life``) gelir. Koşana kadar
+        # açıkça "değerlendirilmedi" yazar, tek başına "uygun" okunmaz.
+        liner['verdict_scope'] = 'pressure_strength'
+        liner['cycle_life'] = {
+            'verdict': 'not_evaluated', 'cycles_low': None,
+            'cycles_high': None, 'endpoint': '/api/liner-life',
+            'reason': LINER_CYCLE_LIFE_PENDING_REASON}
         sf_l, sf_c2 = liner.get('safety_factor'), closeout.get('safety_factor')
         if sf_l is not None and sf_c2 is not None:
             yonetici_kat = 'liner' if sf_l <= sf_c2 else 'closeout'
@@ -22025,10 +23339,143 @@ class LiquidRocketEngine:
                 'solid in this release; the channels are not drawn)'),
             'wall_stack_safety_factor': yigin_sf,
             'wall_stack_governing_layer': yonetici_kat,
-            'wall_layers_not_modelled': list(WALL_LAYERS_NOT_MODELLED),
-            'wall_layers_not_modelled_basis': WALL_LAYERS_NOT_MODELLED_BASIS,
+            'wall_layers_not_modelled': [
+                q for q in WALL_LAYERS_NOT_MODELLED
+                if not (q == LINER_MISMATCH_ITEM
+                        and liner.get('shakedown_factor') is not None)],
+            'wall_layers_not_modelled_basis': (
+                WALL_LAYERS_NOT_MODELLED_BASIS
+                if liner.get('shakedown_factor') is None else
+                WALL_LAYERS_NOT_MODELLED_WITH_MISMATCH_BASIS),
             '_validity': (gec_l, gec_c),
         }
+
+    def _liner_membrane_mismatch(self, liner, closeout, istasyonlar, arr,
+                                 liner_rec, co_rec, cooling, w, h, t_l,
+                                 p_co_bar, sf_hedef):
+        """Astar gerilmesine iki terim (``liner_life.closed_form_stress``).
+
+        BASINÇ (birincil, P): şerit eğilmesi + çevresel zar payı → basınca
+        dayanım hükmü ve emniyet katsayısı bundan. P + ISIL (PQ): genleşme
+        farkı dahil; hükme girmez, elastiğe oturma katsayısı 2σ_y/σ_PQ
+        yayımlanır (< 1 → astar her çevrimde akar; ömür ``cycle_life``).
+        Eksik girdi varsa hiçbir alan değişmez (eski formül kalır). Ölçüler
+        3B ile sınanan aralığın dışındaysa ya da marş yoksa eski ve yeni
+        formülün KÜÇÜK emniyeti hükme girer."""
+        from types import SimpleNamespace
+        from hrma.analysis import liner_life
+        t_c, hc = closeout.get('thickness_mm'), (arr or {}).get(
+            'h_coolant_W_m2K')
+        n = cooling.get('cooling_channels')
+        try:
+            n = int(n)
+        except (TypeError, ValueError):
+            return
+        if not t_c or n < 3 or None in (w, h, p_co_bar) or \
+                liner.get('verdict') in ('withheld', 'not_evaluated'):
+            return
+        t_c = float(t_c) / MM_PER_M
+        noktalar = list(istasyonlar)
+        if arr is None:
+            # Marş yok: silindirik hazne istasyonu eklenir (en büyük yarıçap,
+            # oda basıncı, bu koşunun bildiği EN SICAK cidar).
+            en_sicak = max(istasyonlar, key=lambda q: q['T_hot_K'])
+            noktalar.append(dict(
+                en_sicak, index=None, x_mm=None, mach=0.0,
+                r_mm=float(self._chamber_diameter()) / 2.0 * MM_PER_M,
+                gas_static_pressure_bar=float(self.P_c),
+                pressure_difference_bar=abs(p_co_bar - float(self.P_c)),
+                location='chamber_cylinder'))
+
+        def _mlz(r):
+            return SimpleNamespace(
+                E=float(r['elastic_modulus']), nu=float(r['poisson_ratio']),
+                alpha=float(r['thermal_expansion']),
+                conductivity=float(r['thermal_conductivity']))
+        L_, K_ = _mlz(liner_rec), _mlz(co_rec)
+        # Kapalı form 3B'nin altında kalabildiği kadar yukarı çekilir:
+        # yayımlanan gerilme ölçülen 78 kesitin hiçbirinde 3B'den küçük değil.
+        b1 = liner_life.CLOSED_FORM_ERROR_BAND['P']
+        b2 = liner_life.CLOSED_FORM_ERROR_BAND['PQ']
+        sonuc = []
+        for st in noktalar:
+            i = st.get('index')
+            rg = st['r_mm'] / MM_PER_M
+            if 2 * np.pi * (rg + t_l) / n <= w:
+                return
+            h_sog = (float(hc[i]) if hc and i is not None and i < len(hc)
+                     else st.get('coolant_htc_W_m2K'))
+            c = SimpleNamespace(
+                liner=L_, closeout=K_, t_liner_m=t_l, h_channel_m=h,
+                t_closeout_m=t_c, w_channel_m=w, n_channels=n,
+                radii=(rg, rg + t_l, rg + t_l + h, rg + t_l + h + t_c),
+                p_gas_pa=st['gas_static_pressure_bar'] * PA_PER_BAR,
+                p_coolant_pa=p_co_bar * PA_PER_BAR, axial_force_n=0.0,
+                T_ref_K=liner_life.DEFAULTS['T_cold_K'],
+                T_coolant_K=st.get('T_coolant_K'), h_coolant_w_m2k=h_sog)
+            sy = st['yield_at_mean_temperature_MPa']
+            P = liner_life.closed_form_stress(
+                c, st['T_hot_K'], st['T_cold_K'],
+                thermal=False)['equivalent_pa'] / b1[0] / 1e6
+            # Isıl kısım soğutucu tarafı katsayısı ve sıcaklığı ister;
+            # yoksa sayı yayımlanmaz (None), basınç hükmü yine verilir.
+            PQ = (liner_life.closed_form_stress(
+                c, st['T_hot_K'], st['T_cold_K'],
+                thermal=True)['equivalent_pa'] / b2[0] / 1e6
+                  if h_sog and st.get('T_coolant_K') is not None else None)
+            sonuc.append((sy / P, st, P, PQ,
+                          None if PQ is None else 2.0 * sy / PQ))
+        sf, st, P, _, _ = min(sonuc, key=lambda q: q[0])
+        isil = [q for q in sonuc if q[4] is not None]
+        otur = min(isil, key=lambda q: q[4]) if isil else None
+        olcu = {'liner_thickness_mm': t_l * MM_PER_M,
+                'closeout_thickness_mm': t_c * MM_PER_M,
+                'channel_width_mm': w * MM_PER_M,
+                'channel_height_mm': h * MM_PER_M,
+                'coolant_pressure_bar': float(p_co_bar)}
+        disi = [k for k, (a, b) in LINER_TWO_TERM_RANGE.items()
+                if not a * (1 - 1e-9) <= olcu[k] <= b * (1 + 1e-9)]
+        if (disi or arr is None) and liner['safety_factor'] <= sf:
+            # Kalibrasyon aralığının dışında ya da marşsız koşuda iki
+            # formülün KÜÇÜĞÜ hükme girer: sınanmamış formül hükmü gevşetemez.
+            liner['two_term_model'] = {
+                'governs': False, 'safety_factor': sf, 'stress_MPa': P,
+                'stress_calibration_outside': disi,
+                'basis': LINER_TWO_TERM_NOT_GOVERNING_BASIS}
+            return
+        sy = st['yield_at_mean_temperature_MPa']
+        liner['strip_model'] = {
+            k: liner.get(k) for k in ('stress_MPa', 'safety_factor',
+                                      'verdict', 'basis')}
+        gov = dict(liner['governing_station'])
+        gov.update({k: st[k] for k in gov if k in st})
+        gov.update(stress_MPa=P, safety_factor=sf)
+        if arr is None:
+            gov['location'] = st.get('location', 'throat')
+        liner.update({
+            'stress_MPa': P,
+            'mean_temperature_K': st['mean_temperature_K'],
+            'yield_at_temperature_MPa': sy, 'allowable_MPa': sy / sf_hedef,
+            'safety_factor': sf, 'governing_station': gov,
+            'stress_check_pressure_difference_bar':
+                gov.get('pressure_difference_bar'),
+            'verdict': self._wall_layer_verdict(sf, sf_hedef, False),
+            'basis': LINER_TWO_TERM_BASIS + (
+                '' if arr is not None
+                else '. ' + LINER_TWO_TERM_NO_MARCH_BASIS),
+            'stress_primary_mpa': P,
+            'stress_primary_plus_secondary_mpa':
+                None if otur is None else otur[3],
+            'stress_primary_plus_secondary_x_mm':
+                None if otur is None else otur[1]['x_mm'],
+            'shakedown_factor': None if otur is None else otur[4],
+            'stress_ratio_to_3d_band': {
+                'primary': [1.0, b1[1] / b1[0]],
+                'primary_plus_secondary': [1.0, b2[1] / b2[0]]},
+            'stress_calibration_status': (
+                'outside_range' if disi else 'inside_range'),
+            'stress_calibration_outside': disi,
+        })
 
     def _two_layer_wall_areal_mass(self, stack):
         """[kg/m²] astar + kaburgalar + dış kabuk birim alan kütlesi | None.
@@ -22167,6 +23614,19 @@ class LiquidRocketEngine:
             neden = res.get('reason') or (
                 'no wall solver result was handed to the structural chain '
                 'on this run')
+            if self.cooling_type == 'ablative' and not hedef_mi:
+                # v3.1.0 A33: kaynaksız kabuk sıcaklığıyla hüküm verilmez.
+                yok = ('NOT EVALUATED: ' + str(neden) + '. The unsourced '
+                       'cooling-type default is not used for a verdict')
+                return {
+                    'solved': False, 'wall_temperature_k': None,
+                    'derated_yield_pa': None, 'derating_factor': None,
+                    'derating_basis': yok, 'allowable_pa': None,
+                    'stress_margin_pct': None, 'hoop_safety_factor': None,
+                    'throat_check': {'status': 'not_evaluated',
+                                     'basis': yok},
+                    'source': 'NOT SOLVED', 'basis': yok,
+                    'verdict_assumption': yok}
             kaynak = ('ASSUMPTION - your design target (max_wall_temp), '
                       'NOT solved' if hedef_mi else
                       'ASSUMPTION - cooling-type default '
@@ -22264,6 +23724,7 @@ class LiquidRocketEngine:
         from hrma.analysis.structural_analysis import (
             LIQUID_MODEL_VALIDITY_BASIS,
             LIQUID_MODEL_VALIDITY_SAFETY_FACTOR_BASIS,
+            STRUCTURAL_MODEL_VALIDITY_WITHHELD_REASON,
             model_validity_publication, structural_model_validity_at)
         iki_katman = bool(isinstance(wall_stack, dict) and wall_stack.get(
             'wall_model') == WALL_MODEL_TWO_LAYER)
@@ -22340,6 +23801,21 @@ class LiquidRocketEngine:
                     {'chamber_hot_wall': yapi['wall_temperature_k']}),
                 (LIQUID_SOLVED_WALL_VALIDITY_BASIS if yapi['solved']
                  else LIQUID_MODEL_VALIDITY_BASIS))
+            if yapi['wall_temperature_k'] is None:
+                # v3.1.0 A33: kabuk sıcaklığı yok -> bayrak KAPALI TARAFTA.
+                # None yazılsaydı imalat kapısı hedef emniyet katsayısını
+                # okuyup dosya veriyordu (ölçüldü: örnek ablatif, STEP 422
+                # yerine 200).
+                gecerlilik = {
+                    'model_validity_limit_exceeded': True,
+                    'model_validity_reasons': [
+                        'wall_temperature_not_solved'],
+                    'model_validity_limit_exceeded_basis': (
+                        'TRUE means: no structural verdict is issued for '
+                        'this wall. ' + str(yapi['basis'])),
+                    'verdict_withheld': True,
+                    'verdict_withheld_reasons': [
+                        STRUCTURAL_MODEL_VALIDITY_WITHHELD_REASON]}
             iki_katman_alanlari = {}
         gecerlilik_disi = gecerlilik.get('model_validity_limit_exceeded') is True
 
@@ -22769,6 +24245,10 @@ class LiquidRocketEngine:
         if not cozuldu:
             wall_analysis['wall_temperature_status'] = 'not_solved'
             wall_analysis['wall_temperature_withheld_reason'] = (
+                'the published wall_temperature_hot is the surface of the '
+                'ablative liner; the structural wall behind it is not solved '
+                f'({wall_source})'
+                if self.cooling_type == 'ablative' else
                 'cooling_system.wall_temperature_source is '
                 f'{wall_source!r}: the hot/cold wall pair is a design '
                 'requirement the Bartz chain was evaluated AT, not a solved '
@@ -22832,7 +24312,11 @@ class LiquidRocketEngine:
             # Ayrıca marşta sürücü sıcaklık her istasyonda T_aw(x)'tir;
             # kamara istasyonunda T_aw ~ T_c olduğu için yayımlanan sayı
             # geçerli kalır ama künye bunu söylemelidir.
-            marsli = bool(cozuldu)
+            # v3.1.0 MODEL KALEMLERİ 1: film marşı ve ışınım dengesi de
+            # "solved" der; bu iki künye yalnız süperkritik marşındır.
+            marsli = bool(cozuldu and self._supercritical_march_applies())
+            pasif_cozum = bool(
+                self.cooling_type in WALL_SOLVED_PASSIVE_COOLING_TYPES)
             gas_side['T_recovery_K'] = t_c
             gas_side['T_recovery_source'] = (
                 'solved' if marsli else 'assumed')
@@ -22848,6 +24332,12 @@ class LiquidRocketEngine:
                     'the liner stations - no second Bartz evaluation is made '
                     'here.'
                 ) if marsli else (
+                    'T_recovery = the chamber temperature of this run (in '
+                    'the chamber M ~ 0, so T_aw ~ T_c); the Bartz chain is '
+                    'evaluated at the gas-side surface temperature of '
+                    'cooling_system.wall_temperature_hot: '
+                    + wall_source
+                ) if pasif_cozum else (
                     'T_recovery = the chamber temperature of this run. The '
                     'wall temperature of this run is ASSUMED '
                     '(cooling_system.wall_temperature_source), so the Bartz '
@@ -22859,7 +24349,21 @@ class LiquidRocketEngine:
                     'stations - no second Bartz evaluation is made here.'
                 ))
             delta = (t_c - t_hot) if t_hot is not None else None
-            if delta is None or delta <= 0:
+            if pasif_cozum:
+                # Zincirin KENDİ kamara katsayısı (kapanış kaydı): filmde
+                # q/(T_c - T_tepe) bölmesi katsayıyı vermez (film boyunca
+                # sıcaklık değişir).
+                _kap = cooling.get('chamber_heat_load_closure') or {}
+                h_k = _pozitif(_kap.get('h_gas_chamber_W_m2K'))
+                gas_side['gas_side_coefficient_chamber'] = h_k
+                gas_side['gas_side_coefficient_chamber_status'] = (
+                    'PUBLISHED' if h_k is not None else 'NOT_PUBLISHED')
+                gas_side['gas_side_coefficient_chamber_basis'] = (
+                    'Bartz chamber coefficient of this run '
+                    '(cooling_system.chamber_heat_load_closure.'
+                    'h_gas_chamber_W_m2K), with the property correction '
+                    'evaluated at cooling_system.wall_temperature_hot')
+            elif delta is None or delta <= 0:
                 gas_side['gas_side_coefficient_chamber'] = None
                 gas_side['gas_side_coefficient_chamber_status'] = (
                     'NOT_PUBLISHED')
@@ -22992,7 +24496,7 @@ class LiquidRocketEngine:
             # 'channel_section_source' genişlik ve derinliği birlikte "design
             # default (not auto-sized)" ilan ediyordu; derinlik için bu YALANDI.
             # Beyanlar ayrıldı ve sayının yanına taşındı (cooling_system).
-            'channel_width_basis': (COOLING_CHANNEL_WIDTH_BASIS
+            'channel_width_basis': (self._channel_width_basis()
                                     if _kanalli else None),
             'channel_height_basis': (COOLING_CHANNEL_HEIGHT_BASIS
                                      if _kanalli else None),
@@ -23040,7 +24544,12 @@ class LiquidRocketEngine:
         # fark channel_circuit_reconciliation bloğunda adıyla yayımlanır.
         _chain_solved = 'solved' in str(
             cooling.get('wall_temperature_source', ''))
-        if _chain_solved:
+        if _chain_solved and self.cooling_type == 'dump_cooling':
+            _chain_basis = (
+                'coupled 1D station march of the dump-cooled jacket (solved '
+                'wall temperature), the single source for this circuit; see '
+                'cooling_system.dump_cooling')
+        elif _chain_solved:
             _chain_basis = (
                 'coupled 1D supercritical station march (solved wall '
                 'temperature) — the single source for this circuit; see '
@@ -23205,7 +24714,7 @@ class LiquidRocketEngine:
                 result['station_march']['jacket_model_limit'] = \
                     self._jacket_model_limit(summary, _rp1_dp)
                 _film_beyan = self._film_station_march_declaration(
-                    cooling, march)
+                    cooling, march, kwargs)
                 if _film_beyan is not None:
                     result['station_march']['film_cooling'] = _film_beyan
             except Exception as exc:
@@ -23234,6 +24743,10 @@ class LiquidRocketEngine:
                 self._warn('warn.liquid.station_march_not_run', 'warning',
                            fuel=str(self.fuel_type),
                            detail=str(_zarf_reddi))
+        elif _chain_solved and self.cooling_type == 'dump_cooling':
+            result['station_march_status'] = (
+                'the station march of the dump-cooled jacket is published in '
+                'cooling_system.dump_cooling; the values above come from it.')
         else:
             result['station_march_status'] = (
                 '1D station march available for RP-1 regenerative cooling '
@@ -23324,6 +24837,16 @@ class LiquidRocketEngine:
                    if getattr(self, 'max_wall_temp_input', None) is not None
                    else None)
         cs_kaynak = str(cooling.get('wall_temperature_source') or '')
+        # v3.1.0 A33: film marşa girdiyse toplu film bloğunun
+        # "modellenmedi" beyanı doğru değildir.
+        _sc = cooling.get('regen_supercritical')
+        for _kap in (march, _sc if isinstance(_sc, dict) else None):
+            if ((_kap or {}).get('film_cooling') or {}).get(
+                    'applied_to_station_march') and isinstance(
+                        cooling.get('film_cooling'), dict):
+                cooling['film_cooling'][
+                    'downstream_gas_film_effectiveness'] = (
+                        'modelled_in_station_march')
         cozum = None
         if march is not None and _sonlu(
                 march.get('peak_wall_temperature_K')) is not None:
@@ -23345,7 +24868,8 @@ class LiquidRocketEngine:
                            '(thermal_protection.station_march.'
                            'peak_wall_temperature_K)'),
             }
-        elif cs_kaynak.startswith('solved'):
+        elif cs_kaynak.startswith('solved') \
+                and self._supercritical_march_applies():
             sc = cooling.get('regen_supercritical')
             ozet = (sc.get('summary') if isinstance(sc, dict) else None) or {}
             malzeme, _ = self._material_record()
@@ -23368,6 +24892,47 @@ class LiquidRocketEngine:
             }
             if cozum['hot_K'] is None:
                 cozum = None
+        elif self.cooling_type == 'dump_cooling' and (
+                cooling.get('dump_cooling') or {}).get('status') == 'ok':
+            # v3.1.0 A33: dump ceketinin marşı (rejeneratif marşla aynı).
+            _d = cooling['dump_cooling']
+            malzeme, _ = self._material_record()
+            cozum = {
+                'solver': 'dump_march',
+                'hot_K': _sonlu(_d['peak_wall_temperature_k']),
+                'cold_K': _sonlu(_d['peak_coolant_side_wall_temperature_k']),
+                'melting_K': _sonlu(_d['material_melting_k']),
+                'allowable_K': _sonlu(_d['material_allowable_k']),
+                'coking': bool(_d['coking']),
+                'coking_threshold_K': _sonlu(_d['coking_threshold_k']),
+                'coking_risk': bool(_d['coking_risk']),
+                'coking_warning_threshold_K': _sonlu(
+                    _d['coking_warning_threshold_k']),
+                'material': malzeme.get('name', self.chamber_material),
+                'source': (cs_kaynak + ' (cooling_system.dump_cooling.'
+                           'peak_wall_temperature_k)'),
+            }
+        elif self.cooling_type == 'film_cooling' \
+                and cs_kaynak.startswith('solved'):
+            # v3.1.0 MODEL KALEMLERİ 1: film marşı (SP-125 Eş. 4-34). Denge
+            # hâlinde cidardan ısı geçmez: soğuk yüz = sıcak yüz.
+            from hrma.data.materials_db import temperature_limits
+            malzeme, _ = self._material_record()
+            _sinirlar = temperature_limits(malzeme)
+            cozum = {
+                'solver': 'film_march',
+                'hot_K': _sonlu(cooling.get('wall_temperature_hot')),
+                'cold_K': _sonlu(cooling.get('wall_temperature_hot')),
+                'melting_K': _sonlu(_sinirlar['melting_K']),
+                'allowable_K': _sonlu(_sinirlar['allowable_K']),
+                'coking': False, 'coking_threshold_K': None,
+                'coking_risk': False, 'coking_warning_threshold_K': None,
+                'material': malzeme.get('name', self.chamber_material),
+                'source': (cs_kaynak + ' (cooling_system.film_cooling.'
+                           'wall_solution.peak_wall_temperature_k)'),
+            }
+            if cozum['hot_K'] is None:
+                cozum = None
         elif self.cooling_type == 'radiative':
             # V306/SIVI-MODEL kalem 5: ışınımsal soğutmada sıcak cidar
             # ÇÖZÜLÜR — pasif ısıl korumanın ışınım dengesi (Sutton &
@@ -23382,6 +24947,15 @@ class LiquidRocketEngine:
             t_eq = (_sonlu(rad.get('T_wall_eq_K'))
                     if isinstance(rad, dict)
                     and rad.get('status') == 'modelled' else None)
+            # v3.1.0 A33: boğaz haznede çözülen dengeden sıcaktır; hüküm en
+            # sıcak istasyonla verilir.
+            _bogaz = cooling.get('radiative_throat') or {}
+            _t_bogaz = (_sonlu(_bogaz.get('wall_temperature_k'))
+                        if _bogaz.get('status') == 'ok' else None)
+            _bogazda = bool(t_eq is not None and _t_bogaz is not None
+                            and _t_bogaz > t_eq)
+            if _bogazda:
+                t_eq = _t_bogaz
             if t_eq is not None:
                 malzeme, _ = self._material_record()
                 cozum = {
@@ -23397,10 +24971,43 @@ class LiquidRocketEngine:
                     'material': malzeme.get('name', self.chamber_material),
                     'source': (
                         'solved: radiation equilibrium of the radiatively '
+                        'cooled wall at the throat station, h_g*(T_aw - T_w) '
+                        '= eps*sigma*T_w^4 (Sutton & Biblarz 9th ed. Ch. '
+                        '8.6; cooling_system.radiative_throat.'
+                        'wall_temperature_k)' if _bogazda else
+                        'solved: radiation equilibrium of the radiatively '
                         'cooled wall at the chamber station, h_g*(T_r - T_w) '
                         '= F*eps*sigma*T_w^4 (Sutton & Biblarz 9th ed. Ch. '
                         '8.6; thermal_protection.passive_thermal_protection.'
                         'radiation_equilibrium.T_wall_eq_K)'),
+                }
+        elif self.cooling_type == 'ablative':
+            # v3.1.0 A33: kabuk, iki istasyonun astarı da boyutlandıysa
+            # iletim payının arka yüz sınırındadır (üst sınır).
+            ptp = tp.get('passive_thermal_protection')
+            ptp = ptp if isinstance(ptp, dict) else {}
+            _ust = [_sonlu(((ptp.get(ad) or {}).get('insulation') or {})
+                           .get('shell_temperature_bound_k'))
+                    for ad in ('chamber_liner', 'nozzle_entry_liner')]
+            if (ptp.get('liner_sizing_status') == TPS_LINER_STATUS_SIZED
+                    and all(v is not None for v in _ust)):
+                from hrma.data.materials_db import temperature_limits
+                malzeme, _ = self._material_record()
+                _sinirlar = temperature_limits(malzeme)
+                cozum = {
+                    'solver': 'liner_conduction', 'hot_K': max(_ust),
+                    'cold_K': max(_ust),
+                    'melting_K': _sonlu(_sinirlar['melting_K']),
+                    'allowable_K': _sonlu(_sinirlar['allowable_K']),
+                    'coking': False, 'coking_threshold_K': None,
+                    'coking_risk': False, 'coking_warning_threshold_K': None,
+                    'material': malzeme.get('name', self.chamber_material),
+                    'source': (
+                        'solved: upper bound of the shell temperature behind '
+                        'the ablative liner of the sized thickness '
+                        '(thermal_protection.passive_thermal_protection.'
+                        'chamber_liner / nozzle_entry_liner.insulation.'
+                        'shell_temperature_bound_k)'),
                 }
         neden_kodu = None
         if cozum is None:
@@ -23416,6 +25023,17 @@ class LiquidRocketEngine:
             if tp.get('station_march_status') and \
                     self.cooling_type == 'regenerative':
                 neden = str(tp.get('station_march_status'))
+            elif self.cooling_type == 'ablative':
+                neden = (
+                    "cooling_type 'ablative': the gas-side SURFACE of the "
+                    'liner is resolved (cooling_system.'
+                    'gas_side_surface_temperature_k), the structural shell '
+                    'behind the liner is not: its temperature bound needs a '
+                    'sized liner at both stations and this run has '
+                    'liner_sizing_status = '
+                    + str(((tp.get('passive_thermal_protection') or {})
+                           .get('liner_sizing_status')))
+                    + ' (thermal_protection.passive_thermal_protection)')
             elif self.cooling_type in COOLING_TYPES_PASSIVE:
                 neden = (f"cooling_type '{self.cooling_type}': HRMA has no "
                          'wall-temperature solver for a passively cooled '
@@ -23425,6 +25043,14 @@ class LiquidRocketEngine:
             elif self.cooling_type == 'regenerative':
                 neden = str(tp.get('station_march_status') or
                             'the 1D station march did not run')
+            elif self._dump_coolant_flow_kg_s() > 0.0:
+                _d = cooling.get('dump_cooling') or {}
+                # Ekranın bildiği kod; asıl neden dump_cooling.reason_code'da.
+                neden_kodu = 'station_march_not_run'
+                neden = ("cooling_type 'dump_cooling': "
+                         + str(_d.get('basis')) + (
+                             f" ({_d['detail']})" if _d.get('detail')
+                             else ''))
             else:
                 neden = (f"cooling_type '{self.cooling_type}': no 1D wall "
                          'solver exists for this cooling type (the station '
@@ -23432,22 +25058,52 @@ class LiquidRocketEngine:
         else:
             neden = None
 
+        # SAYI/A33 — film varken HÜKÜM bandın sıcak ucuyla (K8 kuralı).
+        film_nominal_K = None
+        if cozum is not None and self._film_only_flow_kg_s() > 0.0:
+            if cozum['solver'] == 'film_march':
+                _bant = ((cooling.get('film_cooling') or {}).get(
+                    'wall_solution') or {}).get('peak_wall_temperature_band_k')
+                uc = {'max_wall_hot_K': _bant[1], 'max_wall_cold_K': _bant[1],
+                      } if _bant else None
+            else:
+                uc = self._film_hot_end_march(self._verdict_march_inputs(tp))
+                uc = uc['summary'] if uc else uc
+            if uc is False:
+                cozum, neden = None, FILM_HOT_END_NOT_SOLVED
+                neden_kodu = 'station_march_not_run'
+            elif uc:
+                film_nominal_K = cozum['hot_K']
+                cozum = dict(
+                    cozum, hot_K=float(uc['max_wall_hot_K']),
+                    cold_K=float(uc['max_wall_cold_K']),
+                    source=cozum['source'] + ', evaluated at film efficiency '
+                    f'{FILM_COOLING_EFFICIENCY_BAND[0]:g} (hot end of the '
+                    'band)', **{k: bool(uc[k]) for k in (
+                        'coking', 'coking_risk') if k in uc})
         hot = cozum['hot_K'] if cozum else None
         if hedef_K is None:
             limit_durum = None
             limit_basis = (
                 'no maximum wall temperature was entered (max_wall_temp), '
                 'so there is no limit to compare against; '
-                'wall_temperature_hot is the unsourced cooling-type default '
-                '(wall_temperature_default_basis)')
+                + ('wall_temperature_hot does not depend on it '
+                   '(wall_temperature_source)' if self.cooling_type
+                   in WALL_SOLVED_PASSIVE_COOLING_TYPES else
+                   'wall_temperature_hot is the unsourced cooling-type '
+                   'default (wall_temperature_default_basis)'))
         elif cozum is None:
             limit_durum = WALL_LIMIT_NOT_EVALUATED
             limit_basis = (
                 f'NOT EVALUATED: your limit {hedef_K:g} K can only be checked '
                 'against a SOLVED wall temperature and none exists on this '
-                f'run - {neden}. The cooling numbers were evaluated AT your '
-                'target (a requirement); that does not show the wall stays '
-                'below it.')
+                f'run - {neden}. '
+                + ('The structural verdict is evaluated AT your target (a '
+                   'requirement); that does not show the shell stays below '
+                   'it.' if self.cooling_type == 'ablative' else
+                   'The cooling numbers were evaluated AT your '
+                   'target (a requirement); that does not show the wall '
+                   'stays below it.'))
         else:
             limit_durum = 'EXCEEDED' if hot > hedef_K else 'MET'
             limit_basis = (
@@ -23462,6 +25118,34 @@ class LiquidRocketEngine:
             if hedef_K is not None else
             'no maximum wall temperature was entered (max_wall_temp)')
         cooling['wall_temperature_solved_K'] = hot
+        # V310/UZAY-ONARIM (kalem 1): GÖSTERİLECEK cidar ⟷ HÜKME giren cidar.
+        # ``wall_temperature_solved_K`` hükümde kalır (kurum ölçüm aralığının
+        # dışında kurumsuz uç); ekran ``wall_temperature_display_K``yi
+        # etiketiyle basar ('estimate' = kenar değeri tutulmuş tahmin).
+        _cd_gost = ((march or {}).get('carbon_deposit') or {}
+                    if cozum and cozum['solver'] == 'station_march' else {})
+        _gost = _cd_gost.get('display') or {}
+        if _gost.get('peak_wall_hot_K') is not None:
+            # Yalnız LOX/RP-1 kurum modeli yayımladığında; öteki motorların
+            # yanıtı bit-aynı kalır (ekran alan yoksa solved_K'yi basar).
+            cooling['wall_temperature_display_K'] = _gost['peak_wall_hot_K']
+            cooling['wall_temperature_display_label'] = _gost.get('label')
+            cooling['wall_temperature_verdict_code'] = (
+                (_cd_gost.get('verdict') or {}).get('basis_code'))
+        if film_nominal_K is not None:
+            cooling.setdefault('wall_temperature_display_K', film_nominal_K)
+            cooling['wall_temperature_display_label'] = \
+                FILM_VERDICT_DISPLAY_LABEL
+            cooling['wall_temperature_verdict_basis'] = \
+                FILM_VERDICT_BASIS_CODE
+            cooling['wall_temperature_verdict_basis_text'] = \
+                FILM_VERDICT_BASIS
+            self._warn('warn.liquid.film_verdict_hot_end', 'info',
+                       nominal_K=round(float(
+                           cooling['wall_temperature_display_K']), 1),
+                       verdict_K=round(float(hot), 1),
+                       efficiency=FILM_COOLING_EFFICIENCY_BAND[0],
+                       nominal_efficiency=FILM_COOLING_EFFICIENCY)
         cooling['wall_temperature_solved_cold_K'] = (
             cozum['cold_K'] if cozum else None)
         cooling['wall_temperature_solved_source'] = (
@@ -23484,7 +25168,19 @@ class LiquidRocketEngine:
         # model geçerliliği; Bartz ısı akısı ve yükü) adlı GEÇERLİLİK
         # ETİKETİYLE yayımlanır ve kullanıcı uyarısı sıcaklığın kaynağını
         # (hedef mi, kaynaksız tip varsayılanı mı) adıyla söyler.
-        if cozum is None and self.cooling_type in \
+        if cozum is None and self.cooling_type == 'ablative' \
+                and hedef_K is None:
+            # v3.1.0 A33 (karar 22 Ara 20:59): kabuğun kaynaksız tip
+            # varsayılanı (1200 K) hükme GİRMEZ; yapı sayıları boş kalır.
+            cooling['wall_temperature_validity'] = {
+                'status': WALL_LIMIT_NOT_EVALUATED, 'temperature_K': None,
+                'temperature_source': None,
+                'dependent_results': list(WALL_TEMP_DEPENDENT_RESULTS[:1]),
+                'basis': (str(neden) + '. The listed results are not '
+                          'evaluated: no sourced shell temperature exists '
+                          'on this run'),
+            }
+        elif cozum is None and self.cooling_type in \
                 WALL_TEMP_NOT_SOLVED_COOLING_TYPES:
             t_deger, _t_soguk = self._wall_temperatures()
             kaynak_kodu = ('target' if hedef_K is not None
@@ -23493,7 +25189,10 @@ class LiquidRocketEngine:
                 'status': 'ASSUMED_NOT_SOLVED',
                 'temperature_K': float(t_deger),
                 'temperature_source': kaynak_kodu,
-                'dependent_results': list(WALL_TEMP_DEPENDENT_RESULTS),
+                'dependent_results': list(
+                    WALL_TEMP_DEPENDENT_RESULTS[:1]
+                    if self.cooling_type == 'ablative'
+                    else WALL_TEMP_DEPENDENT_RESULTS),
                 'basis': (
                     f"cooling_type '{self.cooling_type}': " + str(neden)
                     + '. The listed results are evaluated AT '
@@ -23502,8 +25201,11 @@ class LiquidRocketEngine:
                        if hedef_K is not None else
                        'the unsourced cooling-type default '
                        '(wall_temperature_default_basis)')
-                    + '; they hold only if the real hot wall stays at or '
-                    'below it, which this run does not show.'),
+                    + ('; they hold only if the real structural shell stays '
+                       'at or below it, which this run does not show.'
+                       if self.cooling_type == 'ablative' else
+                       '; they hold only if the real hot wall stays at or '
+                       'below it, which this run does not show.')),
             }
             self._warn(('warn.liquid.wall_temperature_assumed_target'
                         if hedef_K is not None
@@ -23557,6 +25259,20 @@ class LiquidRocketEngine:
                          solved_K=round(hot, 1),
                          allowable_K=round(cozum['allowable_K'], 1),
                          material=mat)
+            # V310/UZAY-ONARIM (kalem 1): ölçüm aralığı dışı tahmin uyarısı.
+            if cozum['solver'] == 'station_march':
+                for _u in (((march or {}).get('carbon_deposit') or {})
+                           .get('warnings') or []):
+                    if _u.get('code') == 'warn.liquid.carbon_deposit_estimate':
+                        _pr = {k: _u['params'][k]
+                               for k in ('estimate_K', 'verdict_K')}
+                        self._warn('warn.liquid.carbon_deposit_estimate', 'warning',
+                                   estimate_K=_pr['estimate_K'], verdict_K=_pr['verdict_K'])
+                        # Düz metin eşi listede ikinci kez basılmasın.
+                        _yukseltilen.append({
+                            'text': _u['fallback'],
+                            'code': 'warn.liquid.carbon_deposit_estimate',
+                            'params': _pr})
             # V301/L-KARBON — SP-8087 §3.4.1: birikim dökülürse yerel cidar
             # ERİMEYİ aşıyorsa hüküm kritiktir. Metin marşın kendi cümlesi
             # (EN; TR karşılığı i18n_charts.js), kod mevcut marş notu kodu.
@@ -23614,8 +25330,14 @@ class LiquidRocketEngine:
                            limit_K=round(cozum['coking_threshold_K'], 1))
             # Süperkritik yol bu uyarıyı marş içinde zaten basıyor; RP-1
             # marşı için aynı kod, aynı parametre biçimi.
-            if cozum['solver'] in ('station_march', 'radiation_equilibrium') \
-                    and hedef_K is not None and hot > hedef_K:
+            # SAYI/A33: süperkritik ve dump marşı kendi uyarısını ANMA film
+            # verimiyle basar; yalnız sıcak uç aşıyorsa burada söylenir.
+            if hedef_K is not None and hot > hedef_K and (
+                    cozum['solver'] in ('station_march',
+                                        'radiation_equilibrium',
+                                        'film_march')
+                    or (film_nominal_K is not None
+                        and film_nominal_K <= hedef_K)):
                 self._warn('warn.liquid.wall_temp_limit_exceeded',
                            'critical', limit_K=round(hedef_K, 1),
                            solved_K=round(hot, 1),
@@ -23975,6 +25697,31 @@ class LiquidRocketEngine:
         # konservatif) kullanır ve blockage_basis'te beyan eder.
         cp_gaz = _pozitif(getattr(self, 'cp_chamber', None))
 
+        from hrma.engines.hybrid_rocket_engine import hybrid_liner_sizing
+
+        def _iletim_blogu(z):
+            """İletim payı dökümü (A33); kapı kestiyse nedeniyle."""
+            artis = z.get('back_face_rise_bound_K')
+            boyutlu = z.get('thickness_status') == 'sized'
+            return {
+                'status': 'ok' if boyutlu else 'not_evaluated',
+                'basis': (z.get('conduction_basis') if boyutlu
+                          else z.get('validity_note')),
+                'recession_allowance_mm': z.get('recession_allowance_mm'),
+                'conduction_allowance_mm': z.get('conduction_allowance_mm'),
+                'total_thickness_mm': z.get('required_thickness_mm'),
+                'back_face_rise_bound_k': artis if boyutlu else None,
+                'shell_temperature_bound_k': (
+                    TPS_SHELL_INITIAL_TEMPERATURE_K + float(artis)
+                    if boyutlu and artis is not None else None),
+                'shell_temperature_basis': (
+                    'upper bound of the structural shell temperature behind '
+                    'the liner at the end of the burn, for a liner of '
+                    'total_thickness_mm: initial temperature '
+                    f'{TPS_SHELL_INITIAL_TEMPERATURE_K:g} K plus the largest '
+                    'back-face rise of the sizing rule'),
+            }
+
         def _liner(station, function, q_w_m2, station_note,
                    h_gas, h_gas_source, radius_m, radius_source):
             """Tek istasyon astar boyutu — hibrit/katı ile AYNI alan adları.
@@ -23993,11 +25740,13 @@ class LiquidRocketEngine:
             if radius_m is not None:
                 ek['station_radius_m'] = radius_m
             try:
-                sizing = analyzer.ablative_thickness(
-                    q_net_W_m2=q_w_m2,
+                # v3.1.0 A33: hibritteki TEK astar kuralı — gerileme × pay
+                # (Q*) + iletim payı (aynı işlev; Carslaw & Jaeger §3.3).
+                sizing = iletim = hybrid_liner_sizing(
+                    analyzer, q_net_W_m2=q_w_m2,
                     burn_time_s=float(burn_time),
                     material=TPS_LINER_MATERIAL_DEFAULT,
-                    **ek)
+                    T_initial_K=TPS_SHELL_INITIAL_TEMPERATURE_K, **ek)
             except Exception as exc:
                 return {
                     'material': TPS_LINER_MATERIAL_DEFAULT,
@@ -24033,9 +25782,12 @@ class LiquidRocketEngine:
                     f'{yaricap_ifadesi}. ' + station_note)
             else:
                 basis = (
-                    f'Level-1 Q* ablation sizing at the {station}: required '
-                    f'thickness = total recession x design margin '
-                    f"{sizing['design_margin']:g}. "
+                    f'Liner sizing at the {station}: required thickness = '
+                    f"recession allowance "
+                    f"{sizing['recession_allowance_mm']:.2f} mm (Level-1 Q* "
+                    f'ablation: total recession x design margin '
+                    f"{sizing['design_margin']:g}) + conduction allowance "
+                    f"{sizing['conduction_allowance_mm']:.2f} mm. "
                     + ((
                         f'The net surface flux is SOLVED here from an energy '
                         f'balance at the {sizing["T_surface_K"]:.0f} K steady '
@@ -24104,8 +25856,12 @@ class LiquidRocketEngine:
                 'gas_cp_J_kgK': sizing['gas_cp_J_kgK'],
                 # Kalınlığın NEYİ içerdiği adıyla (hibrit zincirinin
                 # ``thickness_rule`` alanının karşılığı).
-                'thickness_rule': TPS_LINER_THICKNESS_RULE,
-                'thickness_rule_basis': TPS_LINER_THICKNESS_RULE_BASIS,
+                'thickness_rule': sizing.get('thickness_rule',
+                                             TPS_LINER_THICKNESS_RULE),
+                'thickness_rule_basis': sizing.get(
+                    'conduction_basis', TPS_LINER_THICKNESS_RULE_BASIS),
+                # v3.1.0 A33: iletim payı ve kabuğun sıcaklık üst sınırı.
+                'insulation': _iletim_blogu(iletim),
                 # --- v2.6.27: geçerlilik kapısı (çekirdeğin hükmü) ---
                 'station_radius_m': sizing['station_radius_m'],
                 'station_radius_source': (None if radius_m is None
@@ -24177,8 +25933,19 @@ class LiquidRocketEngine:
             h_eff = None
         else:
             h_eff = q_chamber / (t_c - t_hot)
+            # Bartz sigma'sı yüzey sıcaklığına bağlıdır ve ``t_hot`` artık
+            # astarın / ışınım dengesinin yüzeyidir (2000-3000 K). Çıplak
+            # metal cidar 300 K'den ısınır: katsayı onun O ANDAKİ
+            # sıcaklığıyla alınır. Yoksa akı düşük, 'sınıra süre' uzun çıkar
+            # (ss_304, ölçüldü 23 Ara 2026: 0,0811 s; doğrusu ~0,064 s).
+            sigma_orani = None
+            if not self._carbon_deposit_state().get('applied'):
+                def sigma_orani(T_w, _T0=float(t_c), _Th=float(t_hot)):
+                    return ((0.5 * _Th / _T0 + 0.5)
+                            / (0.5 * T_w / _T0 + 0.5)) ** 0.68
             try:
                 hs = analyzer.heat_sink_transient(
+                    h_gas_factor=sigma_orani,
                     h_gas_W_m2K=h_eff,
                     T_recovery_K=t_c,
                     burn_time_s=float(burn_time),
@@ -24205,13 +25972,22 @@ class LiquidRocketEngine:
                     'material_name': hs['material_name'],
                     'wall_thickness_m': hs['wall_thickness_m'],
                     'h_eff_W_m2K': float(h_eff),
+                    'h_initial_wall_W_m2K': float(h_eff) * (
+                        1.0 if sigma_orani is None
+                        else sigma_orani(float(hs['T_initial_K']))),
                     'h_eff_basis': (
                         'effective gas-side coefficient recovered from the '
                         'cooling solution of this run: h_eff = chamber '
                         'design flux / (T_c - T_wall_hot). In the chamber '
                         'the recovery temperature is the chamber '
                         'temperature (M ~ 0), so this IS the Bartz chamber '
-                        'coefficient - no second Bartz evaluation is made.'),
+                        'coefficient at the gas-side surface temperature of '
+                        'this run. The bare wall is colder than that '
+                        'surface, so the march rescales it with the Bartz '
+                        'property correction at the current wall '
+                        'temperature, sigma(T_w)/sigma(T_wall_hot) '
+                        '(h_initial_wall_W_m2K is its value at the initial '
+                        'wall temperature).'),
                     'T_recovery_K': hs['T_recovery_K'],
                     'T_initial_K': hs['T_initial_K'],
                     'time_s': [float(t_list[i]) for i in idx],
@@ -24589,6 +26365,54 @@ class LiquidRocketEngine:
                 ozet['recommendation'] = oneri.replace(
                     f'T/W={eski_tw:.1f}', f'T/W={tw:.1f}', 1)
 
+    def _plate_from_real_pattern(self, results):
+        """V310 (bağlama adımı B3) — plaka eti çizilen plakanınki.
+
+        Uçtaki rapor delikleri eşit aralıklı sayar (kare adım) ve galeri
+        katmanını bilmez. Delik planı çizilen tiplerde yayımlanan plaka
+        ``part_injector_plate``in L01'idir: gerçek desendeki en küçük bağ,
+        eksendeki ateşleyici ağzı, yakıt galerisi. Uçtaki kare adımlı sonuç
+        ``square_pitch_check`` altında kıyas olarak kalır. Gerçek desen bu
+        yüze sığmıyorsa plaka yayımlanmaz (``not_analyzed`` + neden).
+        Malzeme seçilmediyse denetim eskisi gibi koşmaz.
+        """
+        rapor = results.get('injector_plate_structural')
+        rapor = rapor if isinstance(rapor, dict) else {}
+        from hrma.analysis import part_injector_plate as pp
+        if rapor.get('status') not in ('sized', 'analyzed') or \
+                rapor.get('injector_circuit_type') not in pp.DRILLED_TYPES:
+            return rapor
+        yeni = pp.published_plate(results, 'liquid')
+        yeni['square_pitch_check'] = {
+            a: rapor.get(a) for a in (
+                'plate_thickness_mm', 'required_thickness_mm',
+                'safety_factor', 'ligament_efficiency')}
+        yeni['square_pitch_check']['basis'] = (
+            'the same clamped plate with all holes evenly spaced (equivalent '
+            'square pitch), without the igniter opening and the fuel '
+            'gallery; comparison only')
+        for a in ('material_requested', 'injector_circuit_type',
+                  'chamber_pressure_bar', 'ambient_pressure_basis',
+                  'manifold_pressure_source', 'delta_P_source'):
+            if a in rapor:
+                yeni[a] = rapor[a]
+        if yeni['status'] == 'analyzed':
+            yeni['model_basis'] = INJECTOR_PLATE_REAL_PATTERN_BASIS
+            # Sayfanın iki kaynak kodu (levha tablosu içinde / üstünde).
+            yeni['plate_thickness_source'] = (
+                'next_standard_plate' if self._next_standard_plate_m(
+                    yeni['plate_thickness_mm'] / 1000.0)[1]
+                else 'governing_requirement')
+            if rapor.get('required_safety_factor_source') == 'user':
+                yeni['required_safety_factor_source'] = 'user'
+            yeni['hole_plan_source'] = (
+                'injector circuit plans on the element rings of the drawn '
+                'plate (hole_pattern)')
+        else:
+            yeni['material_key'] = rapor.get('material_key')
+        results['injector_plate_structural'] = yeni
+        return yeni
+
     def apply_injector_plate_mass(self, results):
         """V306/SIVI-MODEL kalem 4 — enjektör kütlesi TEK kaynak (uç çağırır).
 
@@ -24599,6 +26423,7 @@ class LiquidRocketEngine:
         verdiği/denetlediği kalınlık, yoğunluk seçilen enjektör malzemesi)
         ve AYNI sayı plaka kaydına ``plate_mass_kg`` olarak yazılır — CAD
         plakayı oradan çizer ve tartar (``_injector_plate_design``).
+        V310: et ve net hacim ``_plate_from_real_pattern``ten.
         Boyutlanmadıysa enjektör tartılmaz (``not_weighed``, beyanlı).
         Soğutma devresi yayım kapısı kütleyi geri çektiyse dokunulmaz.
         """
@@ -24607,11 +26432,15 @@ class LiquidRocketEngine:
             else None
         if not isinstance(cm, dict) or cm.get('total_dry_mass') is None:
             return
-        rapor = results.get('injector_plate_structural')
-        rapor = rapor if isinstance(rapor, dict) else {}
+        rapor = self._plate_from_real_pattern(results)
         neden = None
         kutle = None
-        if rapor.get('status') in ('sized', 'analyzed'):
+        if isinstance(rapor.get('hole_pattern'), dict):
+            # V310: net hacim (havşa, ateşleyici ağzı, galeri) plakanın kendi
+            # kaydından; ikinci hacim formülü yok.
+            t_mm = rapor['plate_thickness_mm']
+            kutle = float(rapor['plate_mass_kg'])
+        elif rapor.get('status') in ('sized', 'analyzed'):
             t_mm = rapor.get('plate_thickness_mm')
             if t_mm is None:
                 t_mm = rapor.get('required_thickness_mm')
@@ -24642,7 +26471,8 @@ class LiquidRocketEngine:
         yontem = sizing.setdefault('mass_method', {})
         if kutle is not None:
             cm[INJECTOR_MASS_ITEM_KEY] = kutle
-            rapor['plate_mass_kg'] = round(kutle, 6)
+            if not isinstance(rapor.get('hole_pattern'), dict):
+                rapor['plate_mass_kg'] = round(kutle, 6)
             rapor['plate_mass_basis'] = (
                 'density of the selected injector material x (plate disc of '
                 'the chamber diameter minus the checked hole plan) x the '

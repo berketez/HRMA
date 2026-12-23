@@ -2253,6 +2253,16 @@
 
         plan.capT = alan('closure_cap');
         if (plan.capT !== null) plan.sources.closure_cap = kaynak('closure_cap');
+        // Karar K5 (3.1.0): katı motor çizilen kapağı kendi yazar
+        // (closure_type, closure_thickness_mm); bombelide profil 2:1 elips.
+        var secilen = ((md || {}).structural_analysis || {}).end_cap_analysis || {};
+        plan.capDished = false;
+        if (secilen.closure_type && isFinite(secilen.closure_thickness_mm)
+                && secilen.closure_thickness_mm > 0) {
+            plan.capT = +secilen.closure_thickness_mm;
+            plan.capDished = secilen.closure_type === 'dished';
+            plan.sources.closure_cap = 'structural_analysis.end_cap_analysis.closure_thickness_mm';
+        }
 
         if (tip !== 'solid') {
             plan.plateT = alan('injector_plate');
@@ -2564,6 +2574,7 @@
             motorType: md.viz_motor_type || 'hybrid',
             rc: rc, rGrainOut: rGrainOut });
         var capT = partPlan.capT;
+        var capDished = partPlan.capDished === true;
         // Kadraj payı (kamera, zemin, çip ölçeği). Artık hiçbir parça
         // çizmez (lüle flanşı düştü); kesir kaldı → DEVİR A6a cm-3-sahne.
         var flangeLip = clamp(0.10 * rc, 4, 18);
@@ -2625,7 +2636,9 @@
             nozType: nozType, Lc: Lc, Ld: Ld,
             thetaN: thetaN, thetaE: thetaE, halfAngle: halfAngle,
             Rn: Rn, Rconv: Rconv,
-            capT: capT, flangeLip: flangeLip,
+            capT: capT, capDished: capDished,
+            capLen: capT === null ? null : (capDished ? rc / 2 + capT : capT),
+            flangeLip: flangeLip,
             // A1a sahne-sahte-veri · CM-S1 — yayımlanan ölçülerden montaj
             // planı (çizilen / çizilmeyen parçalar + alan künyeleri).
             partPlan: partPlan,
@@ -3881,6 +3894,18 @@
                 { r: d.rcOut, z: 0 },
                 { r: 0, z: 0 }
             ];
+            if (d.capDished) {
+                // İç yüz: yarı eksenler rc ve rc/2; et iç yüze dik ve sabit
+                // (hrma/export/solid_closure.py ile aynı tanım).
+                var ic = [], dis = [], nK = 48, hK = d.rc / 2;
+                for (var kk = 0; kk <= nK; kk++) {
+                    var fk = kk / nK * Math.PI / 2, ck = kk === nK ? 0 : Math.cos(fk), sk = Math.sin(fk);
+                    var bk = Math.sqrt(hK * hK * ck * ck + d.rc * d.rc * sk * sk);
+                    ic.push({ r: d.rc * ck, z: -hK * sk });
+                    dis.push({ r: d.rc * ck + d.capT * hK * ck / bk, z: -(hK * sk + d.capT * d.rc * sk / bk) });
+                }
+                capPoly = dis.slice().reverse().concat(ic);
+            }
             closure.add(tagPart(
                 buildSolid(capPoly, mats.casing, mats.casingCut, cut),
                 'closure_cap', d.capT, plan.sources.closure_cap));
@@ -4226,7 +4251,7 @@
         // Modeli merkeze al
         // A1a sahne-sahte-veri · CM-S1: giriş borusu söküldü; model önde
         // yayımlanan kapakla (yoksa kamara iç yüzüyle) biter.
-        var zMin = -(d.capT > 0 ? d.capT : 0);
+        var zMin = -(d.capT > 0 ? d.capLen : 0);
         var zMax = np.zExit;
         this._zCenter = (zMin + zMax) / 2;
         this._totalLen = zMax - zMin;
@@ -5199,7 +5224,7 @@
             chamberOuterMm: 2 * d.rcOut,
             throatMm: d.dt,
             exitMm: d.de,
-            totalMm: this._nozzleInfo.zExit + (d.capT > 0 ? d.capT : 0),
+            totalMm: this._nozzleInfo.zExit + (d.capT > 0 ? d.capLen : 0),
             grainMm: d.Lg,
             // P11B1-05: sıvıda ODA etiketi BU alandan yazılır (d.Lg'den
             // değil); kaynak bayrağı false ise etiket hiç kurulmaz.

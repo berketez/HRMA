@@ -452,8 +452,7 @@ class TestCaseCostMassConsistency:
             'Titanyum kasa çelikten ucuz fiyatlanıyor: %r' % (fiyat,))
 
     def test_case_mass_matches_the_structural_chain(self, client):
-        from hrma.engines.solid_rocket_engine import (
-            SOLID_CASE_CLOSURE_MASS_FRACTION, SolidRocketEngine)
+        from hrma.engines.solid_rocket_engine import SolidRocketEngine
         import numpy as np
         govde = _post_solid(client, case_material='steel_4130')
         kalem = govde['cost_analysis']['material_costs_usd']
@@ -472,11 +471,19 @@ class TestCaseCostMassConsistency:
                        'chamber_temperature': 3000,
                        'c_star': 1550, 'propellant_density': 1800,
                        'case_material': 'steel_4130'})
-        _malzeme, _sy, _sf, t_wall = motor._case_design()
-        beklenen = (np.pi * motor._case_inner_diameter()
-                    * motor._case_inner_length() * t_wall
-                    * motor._case_density()
-                    * (1.0 + SOLID_CASE_CLOSURE_MASS_FRACTION))
+        _malzeme, akma, sf, t_wall = motor._case_design()
+        # V310/A36: kabuk halka kesitidir, pi*(d + t)*t. Karar K5: kapak
+        # kabuğun %30'u değil, çizilen bombeli kapaktır; elle UG-32(d) eti ve
+        # 2:1 elips kabuğunun hacmi (yüzey A, eğrilik payı M/2).
+        d_ic = motor._case_inner_diameter()
+        kabuk = np.pi * (d_ic + t_wall) * motor._case_inner_length() * t_wall
+        P, a = 40e5, d_ic / 2.0
+        t = P * d_ic / (2.0 * akma / sf - 0.2 * P)
+        b, e = a / 2.0, np.sqrt(0.75)
+        A = np.pi * a * a * (1.0 + 0.25 / e * np.arctanh(e))
+        M2 = np.pi * (b + a * a * np.arccos(0.5) / np.sqrt(a * a - b * b))
+        kapak = A * t + M2 * t * t + 2.0 / 3.0 * np.pi * t ** 3
+        beklenen = (kabuk + kapak) * motor._case_density()
         assert kalem['case_mass_kg'] == pytest.approx(beklenen, rel=1e-3), (
             'Maliyet modelinin kasa kütlesi yapısal zincirle uyuşmuyor: '
             '%r != %r' % (kalem['case_mass_kg'], beklenen))

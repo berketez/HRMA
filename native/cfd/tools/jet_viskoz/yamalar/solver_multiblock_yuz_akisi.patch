@@ -1,0 +1,13 @@
+--- a/native/cfd/src/solver_multiblock.hpp	2026-12-22 22:16:49
++++ b/native/cfd/src/solver_multiblock.hpp	2026-12-22 22:16:50
+@@ -190,6 +190,10 @@
+     const std::vector<double>& mean_sum(std::size_t b) const { return blocks_.at(b).mean; }
+     const std::array<double, 4>& max_flux_defect() const noexcept { return max_defect_; }
+     bool loaded() const noexcept { return loaded_; }
++    // Son kalıntının yüz akıları, SoA [4][yüz] (0: kütle). Türbülans ve tür
++    // taşınımı HLLC'nin kendi kütle akısını buradan alır.
++    const std::vector<double>& flux_i(std::size_t b) const { return blocks_.at(b).flux_i; }
++    const std::vector<double>& flux_j(std::size_t b) const { return blocks_.at(b).flux_j; }
+ 
+     // Koşuyu sürdürme verisi (durum + sayaçlar + ortalama toplamı).
+     void restart(double time, long step, double mean_weight) {

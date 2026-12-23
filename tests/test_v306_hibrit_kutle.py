@@ -199,10 +199,16 @@ def test_k6_kuru_kutle_tek_tanim_enjektor_dahil(taban):
                                                        rel=1e-12)
     assert w['total_weight'] == pytest.approx(
         w['chamber_weight'] + w['nozzle_weight'] + w['end_caps_weight']
-        + w['injector_weight'], rel=1e-12)
-    # İki toplamın farkı TAM olarak çizilmeyen uç kapaklarıdır.
+        + w['injector_weight'] + w['oxidizer_tank_weight'], rel=1e-12)
+    # 3.1.0: oksitleyici tankının kabuğu motorun kuru kütlesinde (kapsam
+    # tests/test_v310_hibrit_tank_kutlesi.py).
+    assert w['oxidizer_tank_weight'] == \
+        m['oxidizer_tank_pressure_vessel']['shell_mass_kg'] > 0.0
+    # İki toplamın farkı TAM olarak CAD dökümünün saymadığı iki kalemdir:
+    # çizilmeyen uç kapakları ve oksitleyici tankı.
     assert kd['dry_mass_estimate_kg'] - mb['total_dry_mass'] == \
-        pytest.approx(w['end_caps_weight'], rel=1e-9)
+        pytest.approx(w['end_caps_weight'] + w['oxidizer_tank_weight'],
+                      rel=1e-9)
     assert 'injector plate' in kd['dry_mass_basis']
     assert sum(w['weight_breakdown'].values()) == pytest.approx(100.0)
 

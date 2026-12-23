@@ -78,6 +78,46 @@ Licence text: licenses/FreeType-FTL.txt, licenses/GPL-2.0.txt
   (https://freetype.org). All rights reserved.
 Source: https://freetype.org
 
+== Other native libraries carried by cadquery-ocp-novtk and cantera ==
+These wheels ship no licence text for the libraries below. Licences read from
+the projects' own repositories on 2026-12-23:
+  OpenEXR, Imath — BSD-3-Clause, https://github.com/AcademySoftwareFoundation
+  LERC — Apache-2.0, https://github.com/Esri/lerc
+  libdeflate — MIT, https://github.com/ebiggers/libdeflate
+  jxrlib — BSD-2-Clause, https://github.com/4creators/jxrlib
+  OpenJPH — BSD-2-Clause, https://github.com/aous72/OpenJPH
+  Zstandard — BSD-3-Clause, https://github.com/facebook/zstd
+  LLVM libc++ — Apache-2.0 with LLVM exception, https://github.com/llvm/llvm-project
+  SUNDIALS — BSD-3-Clause, https://github.com/LLNL/sundials
+  HDF5 — BSD-3-Clause, https://github.com/HDFGroup/hdf5
+libpng, libtiff, libwebp, libjpeg-turbo, Little CMS, OpenJPEG, XZ Utils and
+zlib are also carried; their texts are in Pillow's own licence file (macOS).
+The complete list, file by file, is the software bill of materials published
+with each release (HRMA-<version>-<platform>.sbom.json).
+
+== Python distributions whose metadata states no licence ==
+CoolProp 6.8.0 — MIT, https://github.com/CoolProp/CoolProp (LICENSE, tag v6.8.0)
+Flask-Cors 6.0.1 — MIT, https://github.com/corydolphin/flask-cors (LICENSE, tag 6.0.1)
+
+== GRI-Mech 3.0 (reaction mechanism data) ==
+Used in: hrma/chemistry/data/*.json (files whose "sources" field names GRI30)
+Authors: G. P. Smith, D. M. Golden, M. Frenklach, N. W. Moriarty, B. Eiteneer,
+  M. Goldenberg, C. T. Bowman, R. K. Hanson, S. Song, W. C. Gardiner Jr.,
+  V. V. Lissianski, Z. Qin
+Source: http://combustion.berkeley.edu/gri-mech/version30/text30.html (through
+  the copy distributed with Cantera 3.1.0)
+Terms: the "GRI DISCLAIMER / LEGAL NOTICE" on
+  http://combustion.berkeley.edu/gri-mech/overview.html (read 2026-12-23) allows
+  free use. The mechanism is provided without any warranty of accuracy,
+  completeness or freedom from third-party rights, and its sponsors and authors
+  accept no liability for its use. HRMA passes this disclaimer on.
+Changes: converted to the HRMA chemistry format; reduced mechanisms remove
+  species and reactions, rate constants are unchanged.
+
+== Front-end libraries and fonts (hrma/static/vendor) ==
+plotly.js 1.58.5 — MIT; three.js 0.128.0 and OrbitControls — MIT;
+MathJax 3.2.2 — Apache-2.0; Inter and JetBrains Mono — SIL Open Font License 1.1
+
 == Other native libraries carried by Python wheels ==
 NumPy and SciPy carry libgfortran, libgcc_s (GPLv3 with the GCC Runtime
 Library Exception) and libquadmath (LGPL-2.1); Shapely carries GEOS
@@ -148,3 +188,49 @@ Imagery changes: clouds, cloud shadows and saturated pixels are masked with the
   grid (EPSG:4326, 288/2^z degrees per 512 px tile, levels z9-z13) and stored as
   WebP tiles in one SQLite file. Areas without a clear observation are left
   transparent (no synthetic fill).
+
+== pybind11 ==
+Compiled into: libs/hrma_cfd_native.*, libs/hrma_liquid_native.* (HRMA's own
+  C++ flow and tank solvers use the header-only pybind11 library)
+Licence: BSD-3-Clause
+Copyright: (c) 2016 Wenzel Jakob
+Licence text: licenses/pybind11-BSD-3-Clause.txt
+Source: https://github.com/pybind/pybind11 (version 3.1.0)
+
+== Combustion mechanism data (GRI-Mech 3.0 rates, via Cantera) ==
+Data: hrma/chemistry/data/ch4o2_gri30.json
+Data: hrma/chemistry/data/ch4o2_skeletal17.json
+Data: hrma/chemistry/data/h2o2_gri30.json
+Data: hrma/chemistry/data/n2o_c2h4_gri30.json
+Data: hrma/chemistry/data/n2o_c2h4_skeletal21.json
+Data: hrma/chemistry/data/n2o_c4h6_cr201543.json
+Data: hrma/chemistry/data/rp1_wang2001.json
+Licence: rate and transport data taken from the Cantera 3.1.0 distribution,
+  BSD-3-Clause, (c) 2001-2009 California Institute of Technology, (c) 2009
+  Sandia Corporation, (c) 2011-2024 Cantera Developers. NASA thermodynamic data and the NASA CR-201543 step are works of
+  the United States Government (17 U.S.C. 105).
+Licence text: licenses/cantera-BSD-3-Clause.txt
+GRI-Mech 3.0 terms and disclaimer: see "GRI-Mech 3.0 (reaction mechanism data)" above.
+Source: https://github.com/Cantera/cantera, http://combustion.berkeley.edu/gri-mech/
+Changes: converted to HRMA's JSON format; the skeletal files drop species, rate
+  constants are unchanged (see "description" and "notes" in each file).
+
+== NASA Black Marble 2016 (city lights on the launch site globe) ==
+Data: hrma/static/map/gece/manifest.json
+  and the image files it lists, in the same folder
+Licence: NASA imagery is generally not subject to copyright in the United
+  States (NASA Images and Media Usage Guidelines,
+  https://www.nasa.gov/nasa-brand-center/images-and-media/, read 2026-12-23).
+  NASA asks to be acknowledged as the source; the material must not be used to
+  state or imply that NASA endorses a product. NASA does not endorse HRMA.
+Attribution: NASA Earth Observatory images by Joshua Stevens, using Suomi NPP
+  VIIRS data from Miguel Román, NASA GSFC. The globe shows this attribution in
+  its map notes whenever city lights are drawn.
+Source: BlackMarble_2016_3km_gray_geo.tif (13500 x 6750, sha256
+  3c1bc09978fa6a7f2c65453460fbd290b66441389f1135c111d699816b59b926), listed on
+  https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps
+  (downloaded 2026-12-22).
+Changes: cut into 30 degree tiles with an 8 pixel border, plus one overview
+  (3 x 3 box mean), stored as lossless WebP by tools/harita_gece_uret.py; tiles
+  whose brightest pixel is 12/255 or less are left out. On screen HRMA adds a
+  warm colour and a soft glow and draws the lights only on the night side.

@@ -1224,9 +1224,9 @@ def temperature_limits(rec: Dict) -> Dict:
             'melting_K': 'melting_point',
         },
         'ladder': list(TEMPERATURE_LIMIT_LADDER),
-        'basis': ('materials_db.temperature_limits(rec) — tek fonksiyon '
+        'basis': ('materials_db.temperature_limits(rec) — single function '
                   '(F-01/M2): allowable_K = min(allowable_temperature, '
-                  'max_service_temp) (en sıkı izin sınırı, P8B2-03); '
+                  'max_service_temp) (strictest allowable limit, P8B2-03); '
                   'service_K = max_service_temp; clamp_K = '
                   'max_service_temperature; melting_K = melting_point'),
     }

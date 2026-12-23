@@ -110,6 +110,12 @@ HYBRID_CONTEXTS = {
     # içi) devreye girer ve enjektör çözümü değişir (ölçüldü: ΔP 30,37 →
     # 30,00 bar).
     'tank_pressure_source': {'tank_pressure_source': 'default'},
+    # SAYI 3 (2200de85f) — tank başlığı biçimi. Taban yükte alan yok;
+    # ``perturb`` şablonun İLK seçeneğini ('' = 2:1 elips) seçer ve bu,
+    # alanın hiç gönderilmemesiyle BİT-AYNIDIR: alan YALANCI ölü görünür
+    # (``tank_pressure_source`` ile aynı sınıf). Taban açıkça '' verilince
+    # sarsım 'hemispherical'a gider. Muafiyet DEĞİLDİR: alan ölürse kırmızı.
+    'tank_head_type': {'tank_head_type': ''},
     'outer_diameter': {'injector_type': 'pintle', 'pintle_diameter': 25,
                        'outer_diameter': 50},
     'pintle_diameter': {'injector_type': 'pintle', 'pintle_diameter': 25,
@@ -369,6 +375,11 @@ NOT_IN_CALCULATE = {
 #: genişletmek uydurmayı gizlemenin en kolay yoludur. Her giriş bir
 #: GEREKÇE taşır ve gerekçe "sonra bakarız" olamaz.
 LEGITIMATE_CONSTANTS = (
+    # 3.1.0 (C11): verim bandının dayanağı olan ateşleme kaydının sayıları
+    # (kaç kampanya, kaç ateşleme, kapsama düzeyi). Veri kümesi, hesap değil.
+    'combustion_efficiency_band.confidence',
+    'combustion_efficiency_band.n_campaigns',
+    'combustion_efficiency_band.n_tests',
     # Sabit irtifa ızgarası: standart atmosferden gelir, motordan değil.
     'altitude_performance',
     # Malzeme kaydı: veritabanı tablosu, hesap değil.

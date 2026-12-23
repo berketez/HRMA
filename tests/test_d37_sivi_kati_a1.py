@@ -35,6 +35,8 @@ from html.parser import HTMLParser
 
 import pytest
 
+from tests.support.kimlik import kimliksiz
+
 KOK = pathlib.Path(__file__).resolve().parents[1]
 LIQ = KOK / 'hrma' / 'templates' / 'liquid.html'
 SOLID = KOK / 'hrma' / 'templates' / 'solid.html'
@@ -328,9 +330,9 @@ process.stdout.write(JSON.stringify({ anahtarlar: Object.keys(govde), gorunum: g
         u2 = [w for w in y2.get('input_warnings', [])
               if w.get('code') != beyan_kodu]
         assert u1 == u2
-        a = _duz({k: v for k, v in y1.items()
+        a = _duz({k: v for k, v in kimliksiz(y1).items()
                   if k not in ('input_warnings', 'inputs_not_used')})
-        b = _duz({k: v for k, v in y2.items()
+        b = _duz({k: v for k, v in kimliksiz(y2).items()
                   if k not in ('input_warnings', 'inputs_not_used')})
         farkli = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
         assert farkli == [], farkli[:10]

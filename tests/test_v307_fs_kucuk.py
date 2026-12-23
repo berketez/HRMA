@@ -471,7 +471,7 @@ def test_fs_ayni_blogu_kurar_kendi_hukum_kurali_yok():
     i = panel.index('function sixdofBlok()')
     assert 'const b = { motor_type: mt, motor_sonucu: window.currentResults, arac_duzeni: duzen };' in panel[i:i + 600]
     i = saha.index('function calkantiBloguKur()')
-    assert 'return { motor_type: mt, motor_sonucu: currentMotorResult, arac_duzeni: duzen };' in saha[i:i + 800]
+    assert '{ motor_type: mt, motor_sonucu: currentMotorResult, arac_duzeni: duzen }' in saha[i:i + 1600]
     assert 'if (calkantiBlogu) body.calkanti = calkantiBlogu;' in saha
     # Hüküm, gerekçe ve kodlar motor sayfasının tablolarından; sayfada hüküm
     # kodu yazılı değil, hüküm kararı verilmiyor.

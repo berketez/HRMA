@@ -151,9 +151,9 @@ class TestEK1_RedDallariCokmez:
                 '_red konumsal parametresi uyarı parametresiyle çakıştı — '
                 f'fail-closed yolun KENDİSİ çöküyor: {exc}')
         assert o['status'] == BR.BRIDGE_STATUS_NOT_MODELLED
-        assert o['missing'] == ['malzeme ısıl özellikleri (ρ, c_p, k)']
+        assert o['missing'] == ['thermal properties of the material (ρ, c_p, k)']
         assert o['warning']['code'] == BR.WARN_INPUTS_MISSING
-        assert 'ısıl özellik' in repr(o['warning'])
+        assert 'thermal properties' in repr(o['warning'])
         assert 'specific_heat_J_kgK' in o['reason']
 
     def test_red_konumsal_parametresi_uyari_adiyla_CAKISMIYOR(self, BR):
@@ -396,7 +396,7 @@ class TestD15CFD02_TabandaKirmiziCurutuldu:
             f"düşmüş olabilir: {o.get('reason')}")
         hiza = o['_basis']['h_profili']['bogaz_hizasi']
         assert hiza['durum'] == 'calistirilamadi'
-        assert 'boğaz imzası' in hiza['beyan']
+        assert 'throat signature' in hiza['beyan']
 
     def test_IC_istasyonda_kaymis_profil_HALA_REDDEDILIR(self, BR,
                                                          termal_kontur):
@@ -413,7 +413,7 @@ class TestD15CFD02_TabandaKirmiziCurutuldu:
         o = BR.extract_thermal_inputs(_motor(kontur, kaymis_h[i_bogaz]),
                                       axial_profile=kaymis)
         assert o['status'] == BR.BRIDGE_STATUS_NOT_MODELLED
-        assert 'boğaz hizası' in o['reason'] or 'hizalı değil' in o['reason']
+        assert 'throat not aligned' in o['reason'] or 'not aligned' in o['reason']
 
 
 # =====================================================================

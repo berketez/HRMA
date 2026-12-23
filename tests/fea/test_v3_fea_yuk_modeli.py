@@ -403,7 +403,7 @@ def test_gamma_yokken_sabit_pc_geri_donusu_beyanli(ornek_sivi, bozuk):
     assert lm['distribution'] == bridge.YUK_DAGILIMI_SABIT_GERI_DONUS
     assert lm['gamma'] is None
     assert "results['gamma']" in lm['fallback_reason']
-    assert 'SABİT P_c' in lm['nozzle']
+    assert 'CONSTANT P_c' in lm['nozzle']
     yuk = inp['pressure_load']
     assert yuk.pressure_fn is None                  # her yerde P_c
     assert yuk.end_force_n > 0.0                    # uç kuvveti yine var
@@ -420,7 +420,7 @@ def test_gamma_yokken_kosu_beyani_cozucuye_ulasir(ornek_sivi):
         bridge.YUK_DAGILIMI_SABIT_GERI_DONUS
     yukler = out['result'].meta['yukler']
     assert yukler['ic_basinc_dagilimi'] == 'sabit'
-    assert any('SABİT P_c geri dönüşü' in n
+    assert any('CONSTANT P_c fallback' in n
                for n in out['meta']['not_modelled'] if isinstance(n, str))
     # Sabit P_c'de kuvvet dengesi kapalı biçimde tam tutar.
     assert out['load_model']['force_balance']['rel_error'] < 1e-9
@@ -647,12 +647,12 @@ def test_kapsam_yalniz_basinc_ve_uc_yaniti(istemci, ornek_sivi):
     fea = r.get_json()['fea']
     lm = fea['load_model']
     assert lm['distribution'] == bridge.YUK_DAGILIMI_IZANTROPIK
-    assert 'YALNIZ BASINÇ' in lm['scope']
-    assert 'Isıl yük' in lm['scope'] and 'Sıcaklığa bağlı dayanım' in \
+    assert 'PRESSURE LOAD ONLY' in lm['scope']
+    assert 'thermal load' in lm['scope'] and 'Temperature-dependent strength' in \
         lm['scope']
     assert lm['force_balance']['holds'] is True
     assert fea['meta']['hukum']['yuk_kapsami'] == lm['scope']
-    assert any('ısıl yük ve sıcaklığa bağlı dayanım' in n
+    assert any('thermal load and temperature-dependent strength' in n
                for n in fea['meta']['not_modelled'] if isinstance(n, str))
 
 

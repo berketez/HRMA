@@ -195,7 +195,7 @@ def _kosuyu_dogrula(out, motor, cidar_mm, beklenen_tip):
     conv = out['convergence']
     assert isinstance(conv['converged'], bool)
     assert conv['history'], 'inceltme geçmişi boş olamaz'
-    assert isinstance(conv['beyan'], str) and 'YAKINSA' in conv['beyan'].upper()
+    assert isinstance(conv['beyan'], str) and 'CONVERGE' in conv['beyan'].upper()
 
     # Girdilerin _basis zinciri: her alanın kaynağı beyanlı. OH-DK-04 (v3
     # fea-yuk, karar §28-18 B): P(x) artık modellenir — dağılımın beyanı yük
@@ -242,7 +242,7 @@ def test_kati_uctan_uca_yapisal(kati_motor):
                 ['wall_thickness_mm'])
     _kosuyu_dogrula(out, kati_motor, cidar_mm, 'solid')
     assert out['inputs']['chamber_extension_m'] is None
-    assert 'istenmedi' in out['inputs']['_basis']['kamara_uzantisi']['beyan']
+    assert 'not requested' in out['inputs']['_basis']['kamara_uzantisi']['beyan']
     # Ürün akışı (varsayılan): kasa silindiri CAD'in kasa iç çapında ve
     # lüle CAD'in örneklediği konturla (motor_geometry).
     from hrma.fea.bridge import extract_structural_inputs
@@ -264,7 +264,7 @@ def test_kati_akma_cozucunun_degeri(kati_motor):
     y_mpa = (kati_motor['structural_analysis']['case_analysis']
              ['yield_strength_mpa'])
     assert ins['material'].yield_strength == pytest.approx(y_mpa * 1e6)
-    assert 'FİİLEN' in ins['_basis']['malzeme']['akma_kaynagi']
+    assert 'ACTUALLY' in ins['_basis']['malzeme']['akma_kaynagi']
 
 
 # ---------------------------------------------------------------------------
@@ -296,7 +296,7 @@ def test_yapisal_blogu_eksik_motor_red(hibrit_motor):
 def test_bilinmeyen_malzeme_red(hibrit_motor):
     m = copy.deepcopy(hibrit_motor)
     m['structural_analysis']['design_parameters']['material'] = 'unobtainium'
-    _red_dogrula(run_structural_from_motor(m), 'malzeme')
+    _red_dogrula(run_structural_from_motor(m), 'material')
 
 
 def test_basinci_eksik_motor_red(hibrit_motor):
