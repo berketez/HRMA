@@ -11,3 +11,4 @@
 #   numba     — pakette yok; numba⟷NumPy bekçilerinin doğrulandığı sürüm
 rocketcea==1.2.1
 numba==0.61.0
+pypdf==7.1.1
