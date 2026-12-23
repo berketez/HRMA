@@ -1,0 +1,5 @@
+# native/liquid/requirements-build.txt — DERLEME bağımlılıkları (derle.sh denetler,
+# kurmaz). native/cfd/requirements-build.txt ile AYNI olmak zorundadır:
+# tests/liquid_native/test_liquid_yapi.py::test_iskelet_native_cfd_ile_ayni.
+pybind11==3.1.0
+scikit-build-core==1.1.1

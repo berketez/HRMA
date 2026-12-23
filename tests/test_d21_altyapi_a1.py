@@ -124,8 +124,10 @@ class TestP17B116GorselKapiKapsami:
 
     def test_uc_statik_sayfa_TANIMLI(self):
         from tools.browser_harness import sayfalar
-        assert set(sayfalar.STATIK_SAYFALAR) == {'index', 'formulas',
-                                                 'launch-site'}
+        # 3.1.0: altı yeni ekran da turda (yalnız yüzey; akışı tests/ui/ sınar).
+        assert set(sayfalar.STATIK_SAYFALAR) == {
+            'index', 'formulas', 'launch-site', 'yeni-acilis', 'yeni-hibrit',
+            'yeni-kati', 'yeni-sivi', 'yeni-analiz', 'yeni-ucus'}
         for tanim in sayfalar.STATIK_SAYFALAR.values():
             assert tanim.hesap_var is False
             assert tanim.hesapla_secici == ''
@@ -134,7 +136,7 @@ class TestP17B116GorselKapiKapsami:
 
     def test_varsayilan_sira_ALTI_sayfa(self):
         from tools.browser_harness import sayfalar
-        assert len(sayfalar.VARSAYILAN_SIRA) == 6
+        assert len(sayfalar.VARSAYILAN_SIRA) == 6 + 6   # 3.1.0: altı yeni ekran
         assert set(sayfalar.VARSAYILAN_SIRA) == set(sayfalar.SAYFALAR)
 
     def test_yollar_uygulamada_var(self):

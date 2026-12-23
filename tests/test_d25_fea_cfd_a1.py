@@ -130,7 +130,7 @@ class TestLineerlestirmeFailClosed:
         _, _, beyan = scl_lineerlestirme(mesh, S,
                                          np.zeros(n, dtype=bool))
         assert beyan['gecerli'] is False
-        assert 'hüküm alanı' in beyan['red_gerekcesi']
+        assert 'verdict domain' in beyan['red_gerekcesi']
 
     def test_banda_DEGEN_SCL_tumuyle_dislanir(self):
         """Muhafazakâr kural: bandın içine giren bir SCL hükme GİRMEZ.

@@ -38,7 +38,7 @@ pytest.importorskip('trimesh')
 pytest.importorskip('plotly')
 
 from hrma.export.cad_visualization import (  # noqa: E402
-    DetailedCADGenerator, MotorCADDesigner, NOT_AVAILABLE_SPEC,
+    MotorCADDesigner, NOT_AVAILABLE_SPEC,
     _chamber_material_resolved, _grain_outer_radius_m, _injector_evidence,
     _injector_plate_design, _nozzle_family, _nozzle_half_angles)
 from hrma.export.motor_geometry import normalise_export_geometry  # noqa: E402
@@ -80,20 +80,6 @@ def montaj():
     return out
 
 
-@pytest.fixture(scope='module')
-def sivi_panel():
-    """liquid.html'in GÖNDERDİĞİ gövdeyle sıvı CAD paneli (mm birimli)."""
-    ham = _fixture('liquid')
-    govde = {
-        'motor_name': 'D15-SIVI', 'chamber_diameter': 61.53496638537138,
-        'chamber_length': ham['chamber_length'], 'throat_diameter': 50,
-        'exit_diameter': ham['exit_diameter'] * 1000,
-        'nozzle_length': ham['chamber_length'] * 0.75,
-        'injector_type': 'unlike_impinging', 'injector_holes': 24,
-        'chamber_pressure': 100, 'thrust': ham['thrust'], 'isp': 320,
-    }
-    res = _sessiz(DetailedCADGenerator().generate_liquid_motor_cad, dict(govde))
-    return {'govde': govde, 'res': res, 'fig': json.loads(res['plot_json'])}
 
 
 def _iz(fig, ad):
@@ -195,144 +181,24 @@ class TestTaneDisCapiCozucununku:
 # P9B1-07 — çizilen lüle ÇIKIŞI, aynı yanıtın ölçü tablosuyla aynıdır
 # ---------------------------------------------------------------------------
 
-class TestCizilenLuleCikisi:
-
-    def test_cizilen_cikis_capi_dimensions_ile_ayni(self, sivi_panel):
-        dims = sivi_panel['res']['dimensions']
-        iz = _iz(sivi_panel['fig'], 'Nozzle')
-        assert iz is not None
-        y, z = _eksen(iz, 'y'), _eksen(iz, 'z')
-        r_max_mm = max(math.hypot(a, b) for a, b in zip(y, z)) * 1000.0
-        assert 2.0 * r_max_mm == pytest.approx(dims['exit_diameter'], rel=1e-6), (
-            f'çizilen çıkış {2 * r_max_mm:.2f} mm, ölçü tablosu '
-            f'{dims["exit_diameter"]:.2f} mm diyor')
-
-    def test_bogaz_da_ayni_tablodan(self, sivi_panel):
-        dims = sivi_panel['res']['dimensions']
-        iz = _iz(sivi_panel['fig'], 'Nozzle')
-        y, z = _eksen(iz, 'y'), _eksen(iz, 'z')
-        r_min_mm = min(math.hypot(a, b) for a, b in zip(y, z)) * 1000.0
-        # Profil 50 noktada örneklendiği için boğaz düzlemi tam bir örnek
-        # noktasına düşmeyebilir; %2 bandı bu ayrıklaştırmanın payıdır.
-        assert 2.0 * r_min_mm == pytest.approx(dims['throat_diameter'],
-                                               rel=2e-2)
-
-    def test_cikis_capi_degisince_cizim_de_degisir(self, sivi_panel):
-        """Sabit 12 derecelik koni çizilseydi bu test kör kalırdı."""
-        govde = dict(sivi_panel['govde'])
-        govde['exit_diameter'] = govde['exit_diameter'] * 1.7
-        res = _sessiz(DetailedCADGenerator().generate_liquid_motor_cad, govde)
-        fig = json.loads(res['plot_json'])
-        iz = _iz(fig, 'Nozzle')
-        y, z = _eksen(iz, 'y'), _eksen(iz, 'z')
-        r_max_mm = max(math.hypot(a, b) for a, b in zip(y, z)) * 1000.0
-        assert 2.0 * r_max_mm == pytest.approx(res['dimensions']['exit_diameter'],
-                                               rel=1e-6)
 
 
 # ---------------------------------------------------------------------------
 # P9B1-09 — kamara gövdesi [0, L] yerleşimindedir
 # ---------------------------------------------------------------------------
 
-class TestGovdeYerlesimi:
-
-    def test_govde_sifirdan_L_ye_uzanir(self, sivi_panel):
-        dims = sivi_panel['res']['dimensions']
-        xs = _eksen(_iz(sivi_panel['fig'], 'Chamber Body'), 'x')
-        assert min(xs) * 1000.0 == pytest.approx(0.0, abs=1e-6)
-        assert max(xs) * 1000.0 == pytest.approx(dims['chamber_length'],
-                                                 rel=1e-9)
-
-    def test_govde_ile_lule_arasinda_bosluk_yok(self, sivi_panel):
-        """Gövdenin arka ucu lülenin başladığı yerdedir."""
-        xs = _eksen(_iz(sivi_panel['fig'], 'Chamber Body'), 'x')
-        nx = _eksen(_iz(sivi_panel['fig'], 'Nozzle'), 'x')
-        bosluk_mm = (min(nx) - max(xs)) * 1000.0
-        assert abs(bosluk_mm) < 1e-6, (
-            f'gövde ile lüle arasında {bosluk_mm:.1f} mm boşluk var')
-
-    def test_sogutma_ceketi_cizilmez_beyanli(self, sivi_panel):
-        """ÖH D37 A1a sahne-sahte-veri (CM-S2) — ÇEVRİLEN İDDİA (eski düğüm
-        ``test_govde_sogutma_ceketinin_icinde``: gövde ceketin içinde).
-        Ceketin ölçüsü (Ø+0,04 m × 0,8·L) hiçbir yanıt alanında yok; parça
-        artık çizilmez ve figür bunu ADIYLA söyler. Gövdenin [0, L]
-        yerleşimi yukarıdaki iki testte kilitli kalır."""
-        assert _iz(sivi_panel['fig'], 'Cooling Jacket') is None
-        notlar = [a.get('text') for a in
-                  (sivi_panel['fig'].get('layout') or {}).get('annotations', [])
-                  if a.get('name') == 'not_drawn_declaration']
-        assert len(notlar) == 1 and 'cooling jacket' in notlar[0]
 
 
 # ---------------------------------------------------------------------------
 # P9B1-10 — hiçbir iz base64 bdata olarak yazılmaz
 # ---------------------------------------------------------------------------
 
-class TestPlotlyIkiliBicimYok:
-
-    def test_hicbir_iz_bdata_degil(self, sivi_panel):
-        kirli = [t.get('name') for t in sivi_panel['fig']['data']
-                 if any(isinstance(t.get(e), dict) and 'bdata' in t.get(e)
-                        for e in ('x', 'y', 'z'))]
-        assert kirli == [], (
-            f'{len(kirli)} iz base64 bdata: {sorted(set(map(str, kirli)))} — '
-            'sayfaya gömülü plotly 1.58.5 bu biçimi çözemez, izler çizilmez')
-
-    def test_kanallar_da_bdatasiz(self):
-        """Çözücü kanal yayımladığında kanal izleri de düz liste olmalı."""
-        ham = _fixture('liquid')
-        # ÖH D22 / defter OH-D19-03 (ÇEVRİLEN BEKÇİ): bu fikstür
-        # ``nozzle_length`` YAYIMLAMIYOR ve test eskiden üreticinin
-        # UYDURMA 150 mm varsayılanına dayanıyordu (ölçüldü: boş gövde
-        # Ø100 x 200 mm'lik bir motor çiziyordu). Uydurma varsayılan
-        # söküldüğü için lüle boyu artık AÇIKÇA verilir — kardeş
-        # ``sivi_panel`` fikstürüyle aynı bağıntı. Testin kendi iddiası
-        # (kanal izleri bdata olmamalı) değişmedi.
-        govde = dict(ham)
-        govde.setdefault('nozzle_length', ham['chamber_length'] * 0.75)
-        res = _sessiz(DetailedCADGenerator().generate_liquid_motor_cad,
-                      govde)
-        fig = json.loads(res['plot_json'])
-        kanal = [t for t in fig['data']
-                 if 'Cooling Channel' in str(t.get('name'))]
-        if not kanal:
-            pytest.skip('bu fikstür soğutma kanalı yayımlamıyor')
-        for t in kanal:
-            for e in ('x', 'y', 'z'):
-                assert not isinstance(t.get(e), dict), (
-                    'soğutma kanalı izi bdata olarak yazılmış')
 
 
 # ---------------------------------------------------------------------------
 # P9B1-11 — besleme hatları motorun üstündedir, 7 katı uzağında değil
 # ---------------------------------------------------------------------------
 
-class TestBeslemeHatlari:
-    """ÖH D37 A1a sahne-sahte-veri (CM-S2) — ÇEVRİLEN BEKÇİ.
-
-    Eski iddialar (P9B1-11: hatlar 0,3·L / 0,7·L'de, motor zarfının içinde,
-    eksen dizileri eşit uzunlukta) sabit ölçülü bir parçayı kilitliyordu:
-    boru yarıçapı 15/12 mm ve eksenel yeri 0,3·L / 0,7·L hiçbir yanıt
-    alanında yok. Hatlar artık çizilmez, yardımcısı (``_create_feed_line``,
-    P9B1-10/11 kusurlarının yeri) başka okuyucusu olmadığı için silindi;
-    iddia "parça çizilmedi + beyan satırı var"dır."""
-
-    @staticmethod
-    def _beyan(fig):
-        return [a.get('text') for a in
-                (fig.get('layout') or {}).get('annotations', [])
-                if a.get('name') == 'not_drawn_declaration']
-
-    @pytest.mark.parametrize('ad', ['Oxidizer Feed', 'Fuel Feed'])
-    def test_hat_cizilmez(self, sivi_panel, ad):
-        assert _iz(sivi_panel['fig'], ad) is None, (
-            f'{ad} yayımlanmayan ölçüyle yeniden çiziliyor')
-
-    def test_beyan_satiri_besleme_hatlarini_anar(self, sivi_panel):
-        notlar = self._beyan(sivi_panel['fig'])
-        assert len(notlar) == 1, notlar
-        assert 'feed lines' in notlar[0]
-        assert sivi_panel['res']['not_drawn_parts']['declaration'] == notlar[0]
 
 
 # ---------------------------------------------------------------------------

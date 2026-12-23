@@ -1,0 +1,632 @@
+"""Montaj katıları ve STEP: B1 §2.4 türlerinin kurucuları, özellik kesimi.
+
+ÖH V308 PARÇA-MONTAJ (22 Ara 2026). ``cad_solids`` bugün yalnız ``revolve`` ve
+``revolve_curve`` kurar; burası öteki türleri ekler ve plan parçasını
+özellikleriyle (delik, oluk, kanal) tek katıya indirir:
+
+======================  =====================================================
+``standard_part``       altıgen başlı cıvata, silindir başlı vida, somun, pul,
+                        O-ring, segman; yerleşim başına bir katı
+``torus_ring``          içi boş torus (manifold)
+``extrude_section``     (y, z) kesitli prizma (yıldız vb. tane)
+``weld_bead``           köşe kaynağı halkası
+``hole_set``            eksenel, eğimli, radyal delik ve havşa
+``groove``              yüz ve silindir oluğu
+``channel_array``       sabit genişlikli frezeli soğutma kanalı
+======================  =====================================================
+
+Diş ÇİZİLMEZ: cıvata gövdesi anma çapında silindir, somun deliği aynı çapta;
+diş bilgisi parça listesindeki gösterimdedir (B1 §3.7).
+
+Her katının hacmi ``assembly_mass``in kapalı biçimiyle karşılaştırılır; plan
+şekliyle uyuşmayan katı ADLI rettir. OCC yalnız işlevlerin içinde ithal edilir
+(H3-B14 bellek kuralı).
+"""
+
+import math
+
+from hrma.export.assembly_model import (AssemblyError, contact_tolerance_mm,
+                                        radial_wall)
+from hrma.export.cad_solids import (KIND_BUILDERS, STEP_SCHEMAS,
+                                    VOLUME_SELF_CHECK_REL_TOL,
+                                    CadSolidsError, write_step)
+
+#: Montaj STEP şeması (görev: AP242; ad ve renk XCAF katmanında).
+ASSEMBLY_STEP_SCHEMA = 'AP242'
+#: Kapalı biçimin tam olmadığı parçalarda hacim bandı (bağıl). Nedeni
+#: ``assembly_mass.part_moments`` notlarında; gevşek bant yalnız o parçada.
+VOLUME_APPROX_REL_TOL = 1e-4
+#: STEP geri okumada, uyarlamalı integralle ölçülen katının hacim bandı.
+STEP_ADAPTIVE_REL_TOL = 1e-6
+#: OCC'nin nokta birleştirme toleransı (``Precision::Confusion``) [mm].
+OCC_CONFUSION_MM = 1e-7
+#: Kapalı hacim bağıntısı olmayan notlar: karşılaştırma yapılmaz, OCC hacmi
+#: okunur (delik eğik yüzde bitiyor ya da delikler iç içe).
+VOLUME_NOT_COMPARED = ('hole_ends_on_a_sloped_face', 'holes_overlap')
+#: Gövdeyi kuran geometri alanları; delik ve özellikler burada kesilir.
+_BASE_FIELDS = ('kind', 'profile_axes', 'profile_rz_mm', 'segments',
+                'edge_tags')
+#: Delik takımının ebeveynden taşma payı [mm] (yalnız tam geçen uçta).
+_TOOL_OVERRUN_MM = 1.0
+
+
+def _hata(kod, m, metin):
+    return AssemblyError(kod, f'part {m.id}: {metin}', m.id)
+
+
+# ---------------------------------------------------------------------------
+# Temel katılar
+# ---------------------------------------------------------------------------
+def _cylinder(p0, yon, r, boy):
+    """``p0`` noktasından ``yon`` boyunca silindir."""
+    from build123d import Cylinder, Plane, Vector
+    d = Vector(*yon).normalized()
+    orta = Vector(*p0) + d * (boy / 2.0)
+    return Plane(origin=orta, z_dir=d) * Cylinder(radius=r, height=boy)
+
+
+def _hexagon(s, y, z):
+    from build123d import Face, Vector, Wire, extrude
+    nok = [(s.x0, y + s.r_out * math.cos(math.pi / 3.0 * i),
+            z + s.r_out * math.sin(math.pi / 3.0 * i)) for i in range(6)]
+    yuz = Face(Wire.make_polygon([Vector(*n) for n in nok], close=True))
+    return extrude(yuz, amount=s.x1 - s.x0, dir=(1, 0, 0))
+
+
+def _boolean(govde, takimlar, birlesim=False):
+    """Tek boolean fark (ya da birleşim). OCC'nin iş parçacığı havuzu
+    KAPALIDIR: build123d ``cut`` onu açar ve havuz yüklü makinede bekleme
+    döngüsünde yanar (ölçüm: 22 kanallı astar 62,9 s, aynı iş tek parçacıkta
+    0,7 s işlemci)."""
+    from build123d import Compound
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+    from OCP.TopTools import TopTools_ListOfShape
+    a, b = TopTools_ListOfShape(), TopTools_ListOfShape()
+    a.Append(govde.wrapped)
+    for t in takimlar:
+        b.Append(t.wrapped)
+    k = BRepAlgoAPI_Fuse() if birlesim else BRepAlgoAPI_Cut()
+    k.SetArguments(a)
+    k.SetTools(b)
+    k.SetRunParallel(False)
+    k.Build()
+    if not k.IsDone():
+        raise ValueError('boolean operation failed')
+    return Compound(k.Shape())
+
+
+def _moved_copy(kati, dx, dy, dz):
+    """Bağımsız kopya (ayrı ``PRODUCT``; ad yerleşime özgü kalır)."""
+    from build123d import Solid
+    from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+    from OCP.gp import gp_Trsf, gp_Vec
+    t = gp_Trsf()
+    t.SetTranslation(gp_Vec(dx, dy, dz))
+    k = BRepBuilderAPI_Transform(kati.wrapped, t, True)
+    return Solid(k.Shape())
+
+
+def _tek(sekil, m):
+    k = sekil.solids()
+    if len(k) != 1:
+        raise _hata('part_not_single_solid', m,
+                    f'produced {len(k)} solids instead of one')
+    if not k[0].is_valid:
+        raise _hata('part_solid_invalid', m, 'is not a valid solid')
+    return k[0]
+
+
+def _instance_solid(i, m):
+    """Standart parçanın bir yerleşimi: dilimlerin birleşimi, delik düşülü."""
+    y, z = i.yz
+    govde = None
+    for s in i.stack:
+        k = (_hexagon(s, y, z) if s.shape == 'hexagon' else
+             _cylinder((s.x0, y, z), (1, 0, 0), s.r_out, s.x1 - s.x0))
+        govde = k if govde is None else _boolean(govde, [k], True)
+    for s in i.stack:
+        if s.r_in > 0.0:
+            govde = _boolean(govde, [_cylinder(
+                (s.x0 - _TOOL_OVERRUN_MM, y, z), (1, 0, 0), s.r_in,
+                s.x1 - s.x0 + 2 * _TOOL_OVERRUN_MM)])
+    return _tek(govde, m)
+
+
+def _revolve_section(m, daire=None):
+    """(x, r) kesitini X ekseni etrafında döndürür. ``daire``: ``(x, R,
+    [yarıçaplar])`` verilirse çokgen yerine gerçek çember kullanılır."""
+    from build123d import Axis, Edge, Face, Plane, Wire, revolve
+    if daire is not None:
+        x, R, yaricap = daire
+        d = Plane(origin=(x, R, 0.0), z_dir=(0, 0, 1))
+        tel = [Wire([Edge.make_circle(r, plane=d)]) for r in yaricap]
+        return revolve(Face(tel[0], tel[1:]), axis=Axis.X)
+    return _polygon_revolve(m.section)
+
+
+def _extrude_section(m):
+    from build123d import Face, Vector, Wire, extrude
+    x0, x1 = m.x_range
+
+    def tel(h):
+        return Wire.make_polygon([Vector(x0, y, z)
+                                  for y, z in list(h.coords)[:-1]],
+                                 close=True)
+    q = m.yz_section
+    yuz = Face(tel(q.exterior), [tel(h) for h in q.interiors])
+    return extrude(yuz, amount=x1 - x0, dir=(1, 0, 0))
+
+
+def _polygon_revolve(kesit):
+    from build123d import Axis, Face, Vector, Wire, revolve
+    nok = [Vector(x, r, 0.0) for x, r in list(kesit.exterior.coords)[:-1]]
+    # ``clean`` komşu, eğimi birbirine yakın konileri tek yüzde birleştirir:
+    # 190 kenarlı lüle gövdesinde hacmi 5e-6 bozdu ve kesitini kesilemez
+    # yaptı. Kenar başına bir yüz kalır.
+    return revolve(Face(Wire.make_polygon(nok, close=True)), axis=Axis.X,
+                   clean=False)
+
+
+def _placed_solid(m):
+    """Kendi ekseninde dönel gövde, ``placement``ına taşınmış."""
+    from build123d import Plane, Vector
+    kesit, o, e = m.placed
+    u = Vector(*e)
+    yan = Vector(0, 0, 1) if abs(e[2]) < 0.9 else Vector(1, 0, 0)
+    return _polygon_revolve(kesit).moved(
+        Plane(origin=Vector(*o), x_dir=u, z_dir=u.cross(yan)).location)
+
+
+def _base_solid(m):
+    """Özelliksiz gövde."""
+    geo = m.record['geometry']
+    if m.placed is not None:
+        return _placed_solid(m)
+    if m.kind in ('revolve_curve', 'channel_array'):
+        try:
+            return KIND_BUILDERS[m.kind](dict(m.record, geometry={
+                k: v for k, v in geo.items() if k in _BASE_FIELDS + (
+                    ('channels',) if m.kind == 'channel_array' else ())}))
+        except CadSolidsError as exc:
+            raise _hata(exc.code, m, 'the solid could not be built') from exc
+    if m.kind == 'torus_ring':
+        rf = float(geo['r_flow_mm'])
+        return _revolve_section(m, (float(geo['x_mm']),
+                                    float(geo['R_center_mm']),
+                                    [rf + float(geo['wall_mm']), rf]))
+    if m.family == 'oring':
+        a = m.std['section_diameter_mm'] / 2.0
+        return _revolve_section(m, (float(geo['placement'][0]['x_mm']),
+                                    m.std['inner_diameter_mm'] / 2.0 + a,
+                                    [a]))
+    if m.yz_section is not None:
+        if geo.get('ports'):
+            try:
+                return KIND_BUILDERS[m.kind](m.record)
+            except CadSolidsError as exc:
+                raise _hata(exc.code, m,
+                            'the solid could not be built') from exc
+        return _extrude_section(m)
+    return _revolve_section(m)      # dönel parça (oluklu dahil), kaynak
+
+
+# ---------------------------------------------------------------------------
+# Kesici takımlar
+# ---------------------------------------------------------------------------
+def hole_tool(m, h):
+    """Delik takımı. Tam geçen uçta takım taşar; kör dipte taşmaz."""
+    if h.radial:
+        yari = h.d / 2.0
+        et, bosluk = radial_wall(m.section, h.x_ref, h.ring_r, yari)
+        if et is None:
+            raise _hata('hole_depth_ambiguous', m,
+                        'there is no wall at the radial hole')
+        a = math.radians(h.angle_deg)
+        er = (0.0, math.cos(a), math.sin(a))
+        # Eğri yüzler: takım etin iki yanından da çıkar, alttaki başka ete
+        # (varsa) girmez.
+        r0 = math.sqrt(max(0.0, et.bounds[1] ** 2 - yari ** 2))
+        r0 = max(0.0, r0 - min(_TOOL_OVERRUN_MM, 0.5 * bosluk))
+        r0 = max(r0, h.r_stop)          # kör delik: düz dip, taşma yok
+        boy = et.bounds[3] + _TOOL_OVERRUN_MM - r0
+        return _cylinder((h.x_ref, er[1] * r0, er[2] * r0), er, yari, boy)
+    d = h.direction
+    b = m.section.bounds
+    tol = contact_tolerance_mm()
+    # Yüzde biten uçta takım dışarı taşar; malzeme içinde biten uçta (kör
+    # delik, havşa dibi) taşma yok.
+    from shapely.geometry import box
+    pay0 = pay1 = 0.0
+    dis = _TOOL_OVERRUN_MM + h.d
+    r0, r1 = max(0.0, h.ring_r - h.d / 2.0), h.ring_r + h.d / 2.0
+    if m.section.intersection(box(h.x0 - tol, r0, h.x0, r1)).area < \
+            0.5 * tol * (r1 - r0) or h.x0 <= b[0] + tol:
+        pay0 = dis
+    if m.section.intersection(box(h.x1, r0, h.x1 + tol, r1)).area < \
+            0.5 * tol * (r1 - r0) or h.x1 >= b[2] - tol:
+        pay1 = dis
+    # Havşaya açılan eğimli orifis: düz uç, düzlemin ötesine taşar (boşta).
+    tas = h.d / 2.0 * math.hypot(d[1], d[2]) / d[0]
+    if h.meets_counterbore == 'fore':
+        pay0 = tas
+    elif h.meets_counterbore == 'aft':
+        pay1 = tas
+    y, z = h.yz
+    xa, xb = h.x0 - pay0, h.x1 + pay1
+    k = (xa - h.x_ref) / d[0]
+    p0 = (xa, y + d[1] * k, z + d[2] * k)
+    return _cylinder(p0, d, h.d / 2.0, (xb - xa) / d[0])
+
+
+def channel_tools(k):
+    """Bir kanal takımı ve ``n`` kopyası: meridyen bölgesi ±w/2 kalınlaşır.
+
+    Yanaklar düzlemdir, süpürme gerekmez (B1 §3.4)."""
+    from build123d import Face, Location, Vector, Wire, extrude
+    bolge = k['region']
+    nok = [Vector(x, r, -k['width_mm'] / 2.0)
+           for x, r in list(bolge.exterior.coords)[:-1]]
+    kati = extrude(Face(Wire.make_polygon(nok, close=True)),
+                   amount=k['width_mm'], dir=(0, 0, 1))
+    return [kati.moved(Location((0, 0, 0), (1, 0, 0),
+                                k['phase_deg'] + 360.0 * i / k['count']))
+            for i in range(k['count'])]
+
+
+# ---------------------------------------------------------------------------
+# Parça ve montaj
+# ---------------------------------------------------------------------------
+def build_part_solid(m):
+    """Modelin katıları: dönel/uzatılmış parçada tek, standart parçada
+    yerleşim sayısı kadar. Hacim kapalı biçimle denetlenir."""
+    from hrma.export.assembly_mass import part_moments
+    if m.instances and m.placed is None:
+        # Aynı yöndeki yerleşimler aynı katının ötelenmişidir (altıgen
+        # hepsinde aynı açıda durur).
+        ornek, katilar = {}, []
+        for i in m.instances:
+            if i.direction not in ornek:
+                ornek[i.direction] = (i, _instance_solid(i, m))
+                katilar.append(ornek[i.direction][1])
+                continue
+            j, kati = ornek[i.direction]
+            katilar.append(_moved_copy(kati, i.x_ref - j.x_ref,
+                                       i.yz[0] - j.yz[0],
+                                       i.yz[1] - j.yz[1]))
+    else:
+        govde = _base_solid(m)
+        takim = [hole_tool(m, h) for h in m.holes]
+        if m.kind in ('revolve_curve', 'channel_array'):
+            # düz kenarlı parçada kesitte düşülü
+            takim.extend(_groove_tool(g) for g in m.grooves)
+            takim.extend(_cylinder(
+                (x0 - _TOOL_OVERRUN_MM, 0.0, 0.0), (1, 0, 0), d / 2.0,
+                x1 - x0 + 2 * _TOOL_OVERRUN_MM)
+                for d, x0, x1 in m.axis_bores)
+        for k in m.channels:
+            if k.get('built_in'):   # kanallar gövdede; yalnız pencereler
+                for pen in k['windows']:
+                    takim.extend(channel_tools(dict(k, region=pen)))
+                continue
+            takim.extend(channel_tools(k))
+        if takim:
+            govde = _boolean(govde, takim)
+        katilar = [_tek(govde, m)]
+    beklenen, notlar = part_moments(m)
+    V = sum(k.volume for k in katilar)
+    if not any(n in VOLUME_NOT_COMPARED for n in notlar):
+        # Alt sınır OCC'nin kendi modelleme toleransı × yüzey: komşu iki
+        # noktası 1e-7 mm düzeyinde ayrışan profil (ofset yuvarlaması) reddi
+        # hak etmez.
+        bant = max((VOLUME_APPROX_REL_TOL if notlar else
+                    VOLUME_SELF_CHECK_REL_TOL) * beklenen.V,
+                   OCC_CONFUSION_MM * sum(k.area for k in katilar))
+        if abs(V - beklenen.V) > bant:
+            # OCC'nin varsayılan integrali eyer ve B-spline kenarlarında
+            # 1e-4'e varan sapma verir; karar uyarlamalı integralindir.
+            V = sum(_adaptive_volume(k) for k in katilar)
+        if abs(V - beklenen.V) > bant:
+            raise _hata('part_volume_mismatch', m,
+                        f'the solid is {V:.6f} mm3 but the record describes '
+                        f'{beklenen.V:.6f} mm3 (band {bant:.2g} mm3)')
+    return katilar
+
+
+def _adaptive_volume(kati):
+    """Uyarlamalı integralle hacim; katı değişmediği için bir kez alınır
+    (kurulum denetimi ve STEP geri okuması aynı katıyı sorar)."""
+    v = getattr(kati, '_hrma_adaptive_volume', None)
+    if v is None:
+        v = _adaptive_integral(kati)
+        try:
+            kati._hrma_adaptive_volume = v
+        except AttributeError:      # çıplak OCC şekli: saklanamaz
+            pass
+    return v
+
+
+def _adaptive_integral(kati):
+    # Gauss–Kronrod: kanallı astarda Gauss uyarlaması yanlış sonuca yakınsar
+    # (ölçüm: 649 168 mm³'lük astarda 439 459 mm³).
+    from types import SimpleNamespace
+
+    from hrma.export.cad_solids import solid_volume_mm3
+    return solid_volume_mm3(SimpleNamespace(
+        wrapped=getattr(kati, 'wrapped', kati)))
+
+
+def _groove_tool(g):
+    from build123d import Axis, Face, Vector, Wire, revolve
+    nok = [Vector(x, r, 0.0) for x, r in list(g['rect'].exterior.coords)[:-1]]
+    return revolve(Face(Wire.make_polygon(nok, close=True)), axis=Axis.X)
+
+
+def node_names(m):
+    """STEP düğüm adları: tek katıda parça adı, çoklu yerleşimde ``ad_01``."""
+    if not m.instances or len(m.instances) == 1:
+        return [m.name]
+    b = max(2, len(str(len(m.instances))))
+    return [f'{m.name}_{i + 1:0{b}d}' for i in range(len(m.instances))]
+
+
+def build_part_solids(models):
+    """``{kimlik: [katı, ...]}``; ad ve rol rengi yazılı."""
+    from build123d import Color
+    from hrma.export.cad_solids import _hex_rgb
+    from hrma.export.motor_assembly import ROLE_COLORS
+    out = {}
+    for m in models.values():
+        try:
+            katilar = build_part_solid(m)
+        except (AssemblyError, CadSolidsError):
+            raise
+        except Exception as exc:    # OCC kuruluş hatası: adlı ret
+            raise _hata('part_build_failed', m,
+                        f'the {m.kind} solid could not be built '
+                        f'({type(exc).__name__})') from None
+        renk = _hex_rgb(ROLE_COLORS[m.record['role']])
+        kesit = meridian_shapes(m) or [None] * len(katilar)
+        for k, ad, h in zip(katilar, node_names(m), kesit):
+            k.label = ad
+            k.color = Color(*renk)
+            _remember_box(m, k)
+            k.meridian_shape = h
+        out[m.id] = katilar
+    return out
+
+
+def _remember_box(m, kati):
+    """Katının sınır kutusu BİR kez hesaplanır.
+
+    Çakışma denetimi her katı çiftinde iki kutu ister; ``AddOptimal`` pahalıdır
+    (ölçüm: 80 katılı sıvı montajında 5 288 çağrı 85 s; tek başına kanallı
+    astar ve ceket ~30 s). Tam dönel gövdede kutu kesitin kendisidir
+    (x aralığı ve en büyük yarıçap); ötekilerde aynı hesabın sonucu saklanır."""
+    from build123d import BoundBox
+    from OCP.Bnd import Bnd_Box
+    if m.instances or m.placed is not None or m.radial is not None or \
+            m.section is None:
+        kutu = kati.bounding_box()
+    else:
+        (x0, x1), r = m.x_range, m.r_max
+        b = Bnd_Box()
+        b.Update(x0, -r, -r, x1, r, r)
+        kutu = BoundBox(b)
+    hesapla = kati.bounding_box
+
+    def bounding_box(tolerance=None, optimal=True):
+        return kutu if tolerance is None and optimal else hesapla(
+            tolerance, optimal)
+    kati.bounding_box = bounding_box
+
+
+#: Kesitleri bundan uzak iki parçanın boolean'ı atlanır [mm]: örnekleme
+#: hatasının (``CURVE_SAGITTA_MM`` 1e-4) ve temas toleransının çok üstünde.
+SEPARATION_MARGIN_MM = 0.05
+
+
+def meridian_shapes(m):
+    """Katı başına, katıyı KAPSAYAN (x, r) kesiti: dönel parçada kendi kesiti
+    (delik ve kanal düşülmeden), standart parçada yerleşimin halka kutusu.
+
+    Sınır kutusu dönel parçanın içini dolu sayar (kamaranın çevresindeki
+    cıvata kutuya girer); kesit saymaz. ``None``: yerleşimli gövde."""
+    from shapely.geometry import box
+    if m.instances and m.placed is None:
+        return [box(min(s.x0 for s in i.stack),
+                    max(0.0, i.ring_r - max(s.r_out for s in i.stack)),
+                    max(s.x1 for s in i.stack),
+                    i.ring_r + max(s.r_out for s in i.stack))
+                for i in m.instances]
+    if m.placed is not None or m.radial is not None or m.section is None:
+        return None
+    return [m.section]
+
+
+def surely_separate(a, b):
+    """İki katının kapsayan kesitleri ayrık mı? Ayrıksa ortak hacim sıfırdır
+    (dönel dönüşüm uzaklığı küçültmez)."""
+    p, q = (getattr(k, 'meridian_shape', None) for k in (a, b))
+    return p is not None and q is not None and \
+        p.distance(q) > SEPARATION_MARGIN_MM
+
+
+def cyclic_upper_bound(a, b, solids, tol):
+    """n katlı desenli parça ⟷ dönel parça ortak hacminin ÜST SINIRI.
+
+    Biri (``a``) n katlı simetrik kanallıysa öteki yerine onun özelliksiz
+    (deliksiz, oluksuz) dönel gövdesi alınır: gövde parçayı KAPSAR, ortak
+    hacim ancak büyür. Boolean tek dilimde yapılır, n ile çarpılır. Sınır
+    tolerans içindeyse çift temas ediyordur ve tam boolean gerekmez; değilse
+    ``None`` döner, tam boolean ölçer (hüküm değişmez).
+
+    Ölçüm (yüklü makine): kanallı astar ⟷ soğutucu halkası 25 s -> 1,4 s."""
+    from hrma.export.assembly_interference import (CYCLIC_ORDER_MIN,
+                                                   _sector, cyclic_order,
+                                                   occ_common_volume)
+    for x, y in ((a, b), (b, a)):
+        c = cyclic_order(x)
+        if not (x.channels and c and c[0] >= CYCLIC_ORDER_MIN):
+            continue
+        if y.instances or y.placed is not None or y.radial is not None \
+                or y.section is None or y.yz_section is not None \
+                or y.kind == 'channel_array':
+            continue
+        from build123d import Axis, Face, Vector, Wire, revolve
+        n, faz = c
+        u, v = x.section.bounds, y.section.bounds
+        x0, x1 = max(u[0], v[0]) - 1.0, min(u[2], v[2]) + 1.0
+        if x1 - x0 <= 2.0:
+            return None
+        r1 = max(u[3], v[3]) + 1.0
+        kama = revolve(Face(Wire.make_polygon(
+            [Vector(x0, 0, 0), Vector(x1, 0, 0), Vector(x1, r1, 0),
+             Vector(x0, r1, 0)], close=True)), axis=Axis.X,
+            revolution_arc=360.0 / n).rotate(Axis.X, faz - 180.0 / n)
+        V, derin = occ_common_volume(_sector(solids[x.id], kama),
+                                     _sector([_base_solid(y)], kama), tol)
+        return (V * n, derin) if derin <= tol else None
+    return None
+
+
+def build_assembly_compound(models, solids, motor_type, signature):
+    """Kök -> grup -> katı ağacı. Kök adı istemci metni taşımaz."""
+    from build123d import Compound
+    gruplar = {}
+    for m in models.values():
+        gruplar.setdefault(m.record.get('group') or 'other', []).extend(
+            solids[m.id])
+    return Compound(
+        label=f'HRMA_{motor_type}_assembly_{signature}',
+        children=[Compound(label=g, children=gruplar[g])
+                  for g in sorted(gruplar)])
+
+
+# ---------------------------------------------------------------------------
+# STEP yazımı ve geri okuma
+# ---------------------------------------------------------------------------
+def read_step_leaves(path):
+    """STEP'in yaprak katıları: ``[{'name', 'path', 'color', 'volume_mm3',
+    'shape'}]``
+    (XCAF; dosyayı yazan koddan bağımsız okuyucu)."""
+    from OCP.BRepGProp import BRepGProp
+    from OCP.GProp import GProp_GProps
+    from OCP.IFSelect import IFSelect_ReturnStatus
+    from OCP.Quantity import Quantity_Color, Quantity_TypeOfColor
+    from OCP.STEPCAFControl import STEPCAFControl_Reader
+    from OCP.TCollection import (TCollection_AsciiString,
+                                 TCollection_ExtendedString)
+    from OCP.TDataStd import TDataStd_Name
+    from OCP.TDF import TDF_Label, TDF_LabelSequence
+    from OCP.TDocStd import TDocStd_Document
+    from OCP.XCAFApp import XCAFApp_Application
+    from OCP.XCAFDoc import (XCAFDoc_ColorTool, XCAFDoc_ColorType,
+                             XCAFDoc_DocumentTool)
+    belge = TDocStd_Document(TCollection_ExtendedString('XmlOcaf'))
+    uyg = XCAFApp_Application.GetApplication_s()
+    uyg.NewDocument(TCollection_ExtendedString('MDTV-XCAF'), belge)
+    uyg.InitDocument(belge)
+    r = STEPCAFControl_Reader()
+    r.SetNameMode(True)
+    r.SetColorMode(True)
+    if r.ReadFile(str(path)) != IFSelect_ReturnStatus.IFSelect_RetDone or \
+            not r.Transfer(belge):
+        raise AssemblyError('step_read_failed',
+                            'the written STEP file could not be read back')
+    st = XCAFDoc_DocumentTool.ShapeTool_s(belge.Main())
+
+    def ad(lab):
+        n = TDataStd_Name()
+        return (TCollection_AsciiString(n.Get()).ToCString()
+                if lab.FindAttribute(TDataStd_Name.GetID_s(), n) else None)
+
+    def renk(*labs):
+        c = Quantity_Color()
+        for lab in labs:
+            for t in (XCAFDoc_ColorType.XCAFDoc_ColorSurf,
+                      XCAFDoc_ColorType.XCAFDoc_ColorGen):
+                if XCAFDoc_ColorTool.GetColor_s(lab, t, c):
+                    # Dosya sRGB yazar, OCC doğrusal RGB tutar.
+                    return '#%02x%02x%02x' % tuple(
+                        round(v * 255) for v in c.Values(
+                            Quantity_TypeOfColor.Quantity_TOC_sRGB))
+        return None
+    out = []
+
+    def gez(lab, yol, ornek=None):
+        if st.IsAssembly_s(lab):
+            alt = TDF_LabelSequence()
+            st.GetComponents_s(lab, alt, False)
+            for i in range(1, alt.Length() + 1):
+                b = alt.Value(i)
+                ref = TDF_Label()
+                st.GetReferredShape_s(b, ref)
+                gez(ref, yol + [ad(lab)], b)
+            return
+        sekil = st.GetShape_s(lab)
+        ozellik = GProp_GProps()
+        BRepGProp.VolumeProperties_s(sekil, ozellik)
+        out.append({'name': ad(lab) or (ad(ornek) if ornek else None),
+                    'path': yol, 'shape': sekil,
+                    'volume_mm3': ozellik.Mass(),
+                    'color': renk(*((ornek, lab) if ornek else (lab,)))})
+    kokler = TDF_LabelSequence()
+    st.GetFreeShapes(kokler)
+    for i in range(1, kokler.Length() + 1):
+        gez(kokler.Value(i), [])
+    return out
+
+
+def verify_step(path, models, solids):
+    """Geri okuma: ad, adet, hacim ve renk yazılanla aynı mı?"""
+    from hrma.export.motor_assembly import ROLE_COLORS
+    okunan = read_step_leaves(path)
+    beklenen = {}
+    for m in models.values():
+        for k, ad in zip(solids[m.id], node_names(m)):
+            beklenen[ad] = (k, ROLE_COLORS[m.record['role']])
+    adlar = [o['name'] for o in okunan]
+    en = yaklasik_en = 0.0
+    yaklasik = []
+    renk_ok = True
+    for o in okunan:
+        if o['name'] in beklenen:
+            k, c = beklenen[o['name']]
+            sapma = abs(o['volume_mm3'] - k.volume) / k.volume
+            if sapma > VOLUME_SELF_CHECK_REL_TOL:
+                # Eyer/B-spline kenarlı katıda iki okuma da yaklaşık integral
+                # verir; uyarlamalı integralle ve gevşek bantla karşılaştır.
+                V = _adaptive_volume(k)
+                sapma = abs(_adaptive_volume(o['shape']) - V) / V
+                yaklasik.append(o['name'])
+                yaklasik_en = max(yaklasik_en, sapma)
+            else:
+                en = max(en, sapma)
+            renk_ok = renk_ok and o['color'] == c
+    return {'solids_written': len(beklenen), 'solids_read': len(okunan),
+            'names_ok': sorted(a or '' for a in adlar) == sorted(beklenen),
+            'max_volume_rel_error': en, 'colors_ok': renk_ok,
+            # Band 1e-9 dışında kalıp uyarlamalı integralle ölçülen katılar.
+            'adaptive_volume_parts': yaklasik,
+            'max_adaptive_rel_error': yaklasik_en,
+            'ok': (sorted(a or '' for a in adlar) == sorted(beklenen)
+                   and yaklasik_en <= STEP_ADAPTIVE_REL_TOL and renk_ok)}
+
+
+def write_assembly_step(models, solids, path, motor_type, signature,
+                        schema=ASSEMBLY_STEP_SCHEMA):
+    """Adlı ve renkli montaj STEP'i yazar, geri okuyup doğrular. Doğrulama
+    tutmazsa ADLI ret: tutarsız dosya "yazıldı" diye bildirilmez."""
+    import os
+    if schema not in STEP_SCHEMAS:
+        raise AssemblyError('step_schema_unknown',
+                            f'STEP schema must be one of '
+                            f'{sorted(STEP_SCHEMAS)}')
+    c = build_assembly_compound(models, solids, motor_type, signature)
+    write_step(c, path, schema=schema)
+    d = verify_step(path, models, solids)
+    if not d['ok']:
+        raise AssemblyError('step_verification_failed',
+                            'the STEP file read back does not match the '
+                            f'assembly: {d}')
+    return dict(d, schema=schema, root=c.label, bytes=os.path.getsize(path))

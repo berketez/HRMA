@@ -152,14 +152,6 @@
  "/api/correlation-report": {
   "refresh": true
  },
- "/api/detailed-cad/<motor_type>": {
-  "motor_name": "S7-DUZ",
-  "chamber_diameter": 100.0,
-  "chamber_length": 500.0,
-  "throat_diameter": 25.0,
-  "exit_diameter": 60.0,
-  "nozzle_length": 150.0
- },
  "/api/export-cad": {
   "motor_data": {
    "chamber_diameter": 0.1,

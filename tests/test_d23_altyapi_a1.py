@@ -96,11 +96,18 @@ class TestKatalogKapsami:
         temenni değil.
         """
         olculebilir = uc_katalogu.olculebilir_uclar()
-        assert len(olculebilir) >= 60, (
+        assert len(olculebilir) >= 66, (
             'Ölçülebilir uç sayısı %d — D23 ölçümü 66 idi, kapsam daralmış'
             % len(olculebilir))
-        post = uc_katalogu.post_uclari(app_nesnesi)
-        assert len(olculebilir) / len(post) > 0.75
+        # 3.1.0 (23 Ara 2026): payda gövdeyle ÖLÇÜLEBİLECEK uçlardır. İş
+        # başlatan, dosya yazan ya da kimliği yolda taşıyan uçlar (3B çözüm,
+        # CAD montajı, tarama, kayıtlı sonuç …) tasarım gereği canlı kataloğun
+        # dışındadır; her biri gerekçesinde kendi testini adıyla söyler. Açık
+        # borç yalnız 'kataloglanmadi' sınıfıdır ve orana girer.
+        kayit = uc_katalogu.kayitlar()
+        olculebilecek = [y for y in uc_katalogu.post_uclari(app_nesnesi)
+                         if kayit[y].sinif in ('olculebilir', 'kataloglanmadi')]
+        assert len(olculebilir) / len(olculebilecek) > 0.9
 
     def test_her_olculemez_kayit_gerekceli(self):
         for yol, kayit in uc_katalogu.kayitlar().items():

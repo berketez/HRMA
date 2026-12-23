@@ -109,10 +109,6 @@ SARMALI_UCLAR = (
     '/api/export-simulation',
 )
 
-#: Gövdeyi DÜZ okuyan uçlar (``liquid.html`` düz sözlük yollar).
-DUZ_UCLAR = ('/api/detailed-cad/liquid', '/api/detailed-cad/solid')
-
-
 @pytest.fixture
 def client():
     flask_app.config['TESTING'] = True
@@ -290,62 +286,6 @@ class TestOpenRocketRetTasiyicisi:
 # ===========================================================================
 # P16B4-18 — RFC 8259 dışı gövde + kapısız detaylı CAD
 # ===========================================================================
-class TestDetayliCadGovdesi:
-
-    DUZ_IYI = {'motor_name': 'S7-DUZ', 'chamber_diameter': 100.0,
-               'chamber_length': 500.0, 'throat_diameter': 25.0,
-               'exit_diameter': 60.0, 'nozzle_length': 150.0}
-
-    @pytest.mark.parametrize('yol', DUZ_UCLAR)
-    def test_nan_govdeye_ciplak_yazilmiyor(self, client, yol):
-        r = _post_ham(client, yol, dict(self.DUZ_IYI, chamber_diameter=NAN))
-        ham = r.get_data(as_text=True)
-        # RFC 8259: NaN/Infinity JSON belirteci DEĞİLDİR.
-        assert 'NaN' not in ham, f'{yol}: gövdede çıplak NaN belirteci var'
-        assert 'Infinity' not in ham
-        # Tarayıcının yaptığı iş: gövdeyi katı JSON olarak çözmek.
-        json.loads(ham)
-        assert r.status_code == 422
-        assert r.get_json()['error'] == 'invalid_export_geometry'
-
-    @pytest.mark.parametrize('yol', DUZ_UCLAR)
-    def test_bos_govde_sablon_motor_cizmiyor(self, client, yol):
-        """ÖLÇÜLDÜ: boş gövde 200 + 155.858 B üreteç varsayılanı."""
-        r = client.post(yol, json={})
-        assert r.status_code == 422, (
-            f'{yol} boş gövdeye {r.status_code} döndü, '
-            f'{len(r.get_data())} bayt')
-        assert r.get_json()['error'] == 'missing_export_geometry'
-
-    @pytest.mark.parametrize('yol', DUZ_UCLAR)
-    def test_gecerli_govde_hala_ciziliyor(self, client, yol):
-        """ÖH D16/kati (P16B4-06) — İDDİA YER DEĞİŞTİRDİ, ZAYIFLAMADI.
-
-        Bu test eskiden İKİ uç için de ``200 + status == 'success'`` şart
-        koşuyordu ve bununla P16B4-06'nın kusurunu KİLİTLİYORDU: katı
-        üretici (``cad_visualization.generate_solid_motor_cad``) bir
-        taslaktır ve ÜRETTİĞİ FİGÜRÜN İZ SAYISI 0'dır (ölçüldü:
-        ``docs/scofield/raw/OH/D16/kati/a1/once.json``, P16B4-06 —
-        beş FARKLI motor için 200 + 8.939 bayt BAYT-AYNI yanıt). Yani
-        "hâlâ çiziliyor" iddiası katı uçta doğru değildi: çizilen bir şey
-        yoktu, yalnız 'success' deniyordu.
-
-        Yeni sözleşme ÖLÇÜME bağlıdır, motor tipine değil: gövdede gerçek
-        geometri varsa 200 + ``trace_count > 0``; yoksa 501
-        ``cad_not_modelled``. Üretici katıyı bir gün gerçekten çizerse bu
-        test kendiliğinden 200 dalına geçer.
-        """
-        r = client.post(yol, json=dict(self.DUZ_IYI))
-        cevap = r.get_json()
-        if r.status_code == 501:
-            assert cevap['error'] == 'cad_not_modelled', cevap
-            assert cevap['trace_count'] == 0, cevap
-            return
-        assert r.status_code == 200, r.get_data(as_text=True)[:200]
-        assert cevap['status'] == 'success'
-        assert cevap['trace_count'] > 0, cevap
-        # ``cad_data`` bir JSON DİZESİDİR; tarayıcı onu ayrıca çözer.
-        json.loads(cevap['cad_data'])
 
 
 # ===========================================================================

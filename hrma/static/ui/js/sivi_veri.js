@@ -1,0 +1,120 @@
+/* /calculate_liquid yanıtı → ekran modeli.
+   Yalnız yanıtta (ve CAD planında) olan değer taşınır; yanıtta olmayan alan
+   null kalır ve ekrana hiç basılmaz. Türetilen tek şey konumdur: istasyonun
+   eksen konumu, bölüm kesri × bölüm boyudur (yanıtın kendi tanımı). */
+import { T, TF, SRV, say } from './cekirdek.js';
+
+const yol = (o, y) => y.split('.').reduce((a, k) => (a && typeof a === 'object' && k in a) ? a[k] : null, o);
+const sayi = (o, y) => { const v = yol(o, y); return say(v) ? v : null; };
+
+/* CAD planı v2 nozulu eğri parçalarıyla (revolve_curve) verir; çizim çokgen
+   ister. Noktalar planın kendi profile_rz_mm'idir, yeni nokta üretilmez;
+   parça başına kenar etiketi çokgenin kenarlarına dağıtılır. */
+export function planCokgen(plan) {
+  if (!plan || !Array.isArray(plan.parts) || !plan.parts.some(p => p.geometry && p.geometry.kind === 'revolve_curve')) return plan;
+  const duz = p => {
+    const g = p.geometry; if (!g || g.kind !== 'revolve_curve' || !Array.isArray(g.profile_rz_mm)) return p;
+    const s = Array.isArray(g.segments) ? g.segments : [], e = Array.isArray(g.edge_tags) ? g.edge_tags : [], k = s.length && e.length === s.length ? s.flatMap((q, i) => Array(q.points.length - 1).fill(e[i])) : e;
+    return Object.assign({}, p, { geometry: Object.assign({}, g, { kind: 'revolve', edge_tags: g.profile_rz_mm.map((_, i) => k[i] || []) }) });
+  };
+  return Object.assign({}, plan, { parts: plan.parts.map(duz) });
+}
+
+/* ---------- Motor modeli: gerçek kontur, mm ---------- */
+function kontur(y, plan) {
+  const Lc = sayi(y, 'chamber_length_mm'), Dc = sayi(y, 'chamber_diameter_mm'), Dt = sayi(y, 'throat_diameter_mm'), De = sayi(y, 'exit_diameter_mm'), Ly = sayi(y, 'cooling_system.convergent_length'), Li = sayi(y, 'cooling_system.divergent_length'), P = yol(y, 'nozzle_contour.points');
+  if ([Lc, Dc, Dt, De].some(v => v == null) || !Array.isArray(P) || P.length < 3) return null;
+  const Rc = Dc / 2, p = []; for (let i = 0; i < 10; i++) p.push([Lc * i / 10, Rc]); P.forEach(([z, r]) => p.push([Lc + z * 1000, r * 1000]));
+  const L = p[p.length - 1][0], ib = p.reduce((a, q, i) => q[1] < p[a][1] ? i : a, 0), xT = Ly != null ? Lc + Ly : p[ib][0];
+  const ad = n => plan && plan.parts.find(q => q.name === n), nz = ad('nozzle_housing'), np = nz && nz.geometry.profile_rz_mm, on = ad('forward_closure'), op = on && on.geometry.profile_rz_mm;
+  const r = x => { let i = 1; while (i < p.length - 1 && p[i][0] < x) i++; const a = p[i - 1], b = p[i]; return a[1] + (b[1] - a[1]) * Math.max(0, Math.min(1, (x - a[0]) / ((b[0] - a[0]) || 1))); };
+  const M = { Lc, Rc, Rt: Dt / 2, Re: De / 2, Ly: xT - Lc, Li: Li != null ? Li : L - xT, L, xT, p, r, t: np ? np[np.length - 1][1] - np[0][1] : 0, FL: op ? -Math.min(...op.map(q => q[0])) : 0 };
+  const ps = yol(y, 'cooling_system.nozzle_station_profile'); M.ist = Array.isArray(ps) ? ps.filter(s => s && say(s.x_fraction_of_section)).map(s => ({ x: s.section === 'convergent' ? Lc + s.x_fraction_of_section * M.Ly : xT + s.x_fraction_of_section * M.Li, M: say(s.mach) ? s.mach : null, T: say(s.static_temperature_K) ? s.static_temperature_K : null, q: say(s.heat_flux_W_m2) ? s.heat_flux_W_m2 / 1000 : null, A: say(s.area_ratio) ? s.area_ratio : null, b: s.section })) : [];
+  return M;
+}
+
+/* ---------- Kesit renk alanları ---------- */
+const renkHex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+export const RAMPA = { sicak: ['#3b1408', '#84300c', '#c9540f', '#f0821f', '#ffbd55', '#fff3d2'], ay: ['#2a2d33', '#50545c', '#7b7f87', '#a8abb0', '#d2d2d0', '#faf6ec'] };
+function rampa(ad, t) { const s = RAMPA[ad]; t = Math.max(0, Math.min(1, t)) * (s.length - 1); const i = Math.min(s.length - 2, Math.floor(t)), f = t - i, a = renkHex(s[i]), b = renkHex(s[i + 1]); return [0, 1, 2].map(j => a[j] + (b[j] - a[j]) * f); }
+function alanlar(y, M) {
+  if (!M || !M.ist.length) return {}; const tepe = sayi(y, 'cooling_system.peak_heat_flux'), o = {
+    q: { ad: T('ui.isiAkisi'), tam: T('ui.isiAkisiTam'), birim: 'kW/m²', d: 0, rampa: 'sicak', oda: sayi(y, 'cooling_system.chamber_heat_flux'), odaNot: T('ui.odaTekDeger') },
+    T: { ad: T('ui.sicaklik'), tam: T('ui.sicaklikTam'), birim: 'K', d: 0, rampa: 'sicak', oda: sayi(y, 'chamber_temperature'), odaNot: T('ui.odaTekSicaklik') },
+    M: { ad: T('ui.mach'), tam: T('ui.machTam'), birim: '', d: 2, rampa: 'ay', oda: null }
+  };
+  for (const k in o) {
+    const A = o[k]; A.n = M.ist.filter(s => s[k] != null).map(s => [s.x, s[k]]); if (A.n.length < 2) { delete o[k]; continue; }
+    if (k === 'q' && tepe != null) { A.n.push([M.xT, tepe]); A.n.sort((a, b) => a[0] - b[0]); }
+    const v = A.n.map(n => n[1]); A.min = Math.min(...v); A.max = Math.max(...v, A.oda || 0);
+    A.deger = x => { if (x < M.Lc) return A.oda; const n = A.n; if (x <= n[0][0]) return n[0][1]; if (x >= n[n.length - 1][0]) return n[n.length - 1][1]; let i = 1; while (n[i][0] < x) i++; return n[i - 1][1] + (n[i][1] - n[i - 1][1]) * (x - n[i - 1][0]) / (n[i][0] - n[i - 1][0]); };
+    A.renk = w => w == null ? [46, 48, 53] : rampa(A.rampa, (w - A.min) / ((A.max - A.min) || 1));
+  }
+  return o;
+}
+export const rampaCss = A => `linear-gradient(90deg,${RAMPA[A.rampa].join(',')})`;
+
+/* ---------- Taramalar ---------- */
+const dizi = v => Array.isArray(v) && v.length > 1 && v.some(say) ? v.map(q => say(q) ? q : null) : null;
+function seriler(y) {
+  const pm = y.performance_maps || {}, o = {}, ap = pm.altitude_performance || {}, of = pm.mixture_ratio_optimization || {}, pc = pm.chamber_pressure_optimization || {};
+  { const nokta = new Map(), ekle = (h, F, I) => { if (say(h) && ![...nokta.keys()].some(k => Math.abs(k - h) < 1)) nokta.set(h, [say(F) ? F : null, say(I) ? I : null]); };
+    (Array.isArray(y.altitude_performance) ? y.altitude_performance : []).forEach(a => a && ekle(a.altitude, a.thrust, a.specific_impulse)); (Array.isArray(ap.altitude_range) ? ap.altitude_range : []).forEach((h, i) => ekle(h, (ap.thrust_vs_altitude || [])[i], (ap.isp_vs_altitude || [])[i]));
+    const h = [...nokta.keys()].sort((a, b) => a - b), I = dizi(h.map(k => nokta.get(k)[1])), F = dizi(h.map(k => nokta.get(k)[0] == null ? null : nokta.get(k)[0] / 1000)); o.irtifa = { x: h.map(k => k / 1000), isp: I, itki: F }; }
+  o.of = { x: dizi(of.mr_range), isp: dizi(of.isp_vs_mr), c: dizi(of.cstar_vs_mr) };
+  o.pc = { x: dizi(pc.pc_range), isp: dizi(pc.isp_vs_pc), dt: dizi(pc.throat_diameter_vs_pc_mm), f: dizi((pc.thrust_vs_pc_fixed_throat || []).map(v => say(v) ? v / 1000 : null)) };
+  return o;
+}
+
+/* ---------- Uyarılar ----------
+   Kaynak adresleri ve ayıklama kuralı eski sayfanın liquidCollectWarnings /
+   liquidDeepWarnings işlevleriyle aynıdır; metni aynı çevirici (AnalysisDock.ui.warnText) kurar. */
+const DERIN = ['thermal_protection.station_march.warnings', 'injection_system.injector_design_detail.warnings', 'detailed_feed_system.engine_cycle_solution.warnings', 'detailed_feed_system.valve_feedline.fuel_line.validity', 'detailed_feed_system.valve_feedline.fuel_line.valve.validity', 'detailed_feed_system.valve_feedline.oxidizer_line.validity', 'detailed_feed_system.valve_feedline.oxidizer_line.valve.validity'];
+export function uyariMetni(w) {
+  const U = window.AnalysisDock && window.AnalysisDock.ui; if (U && typeof U.warnText === 'function') return U.warnText(w);
+  if (w == null) return ''; if (typeof w === 'string') return SRV(w); return w.code ? TF(w.code, w.params || {}, w.fallback || w.code) : SRV(w.message || w.text || JSON.stringify(w));
+}
+function uyarilar(y) {
+  const o = [], v = y.validation || {}, gorulen = new Set(), ek = (l, sinif) => (Array.isArray(l) ? l : []).forEach(w => { const m = uyariMetni(w); if (!m || gorulen.has(m)) return; gorulen.add(m); const c = typeof w === 'string' ? (/^\s*CRITICAL\b/i.test(w) ? 'kritik' : null) : (String(w.severity || '').toLowerCase() === 'critical' ? 'kritik' : w.severity === 'info' ? 'bilgi' : null); o.push({ s: sinif || c || 'uyari', m, kod: (w && w.code) || '' }); });
+  ek(v.critical_warnings, 'kritik'); ek(v.regular_warnings); ek(y.warnings);
+  const yuk = new Set((yol(y, 'thermal_protection.station_march.promoted_warnings') || []).map(k => k && k.text));
+  DERIN.forEach(a => ek((Array.isArray(yol(y, a)) ? yol(y, a) : []).filter(w => w != null && w !== '' && !(typeof w === 'string' && yuk.has(w)) && !(w && typeof w.status === 'string' && ['ok', 'pass', 'valid'].includes(w.status.toLowerCase())))));
+  const eng = yol(y, 'openrocket.eng_error'); if (eng && typeof eng === 'object') ek([{ code: 'panelwarn.liquid.eng_not_generated', params: { fields: (Array.isArray(eng.missing_fields) && eng.missing_fields.length) ? eng.missing_fields.join(', ') : String(eng.error || eng.message || 'missing_export_data') } }]);
+  ['fuel_line', 'oxidizer_line'].forEach(h => { const l = yol(y, 'detailed_feed_system.valve_feedline.' + h); if (!l) return; const line = h === 'fuel_line' ? T('liq.js.feed_line_fuel', 'Fuel') : T('liq.js.feed_line_oxidizer', 'Oxidizer'), k = l.valve && l.valve.capacity; if (k && k.regime_verified === false) ek([{ code: 'panelwarn.liquid.valve_regime_not_verified', params: { line, cv_required: say(k.cv_required) ? k.cv_required : '?' } }]); const pm = l.pipe_materials; if (pm && 'roughness_provenance' in pm && pm.roughness_provenance === null) ek([{ code: 'panelwarn.liquid.roughness_provenance_undeclared', params: { line } }]); });
+  ek(y.input_warnings);
+  /* Başlık: bilinen kodun kısa adı, yoksa iletinin ilk cümlesi, o da uzunsa sözcük sınırında kesilmiş başı.
+     Kısaltılan ya da adlandırılan her uyarının tam metni açılınca okunur. */
+  o.forEach(u => { const ad = u.kod && window.I18N.has('ui.w.' + u.kod) ? T('ui.w.' + u.kod) : ''; if (ad) { u.b = ad; u.g = u.m; return; } const k = /^(.{12,110}?[^\s.]{2}\.)\s+(?=[A-ZÇĞİÖŞÜ])/.exec(u.m); if (k) { u.b = k[1]; u.g = u.m.slice(k[0].length); } else if (u.m.length > 120) { u.b = u.m.slice(0, u.m.lastIndexOf(' ', 104)) + '…'; u.g = u.m; } else { u.b = u.m; u.g = ''; } });
+  const sira = { kritik: 0, uyari: 1, bilgi: 2 }; /* aynı önemde: motorun kodlu kayıtları, sonra düz metinler */ return o.sort((a, b) => sira[a.s] - sira[b.s] || !!b.kod - !!a.kod);
+}
+
+/* ---------- Çıkış durumu (jet) ---------- */
+function cikis(y) {
+  const s = (Array.isArray(y.altitude_performance) ? y.altitude_performance : [])[0] || {}, c = { me: s.exit_mach_number, pe: s.exit_pressure_bar, ve: s.exit_velocity, gamma: sayi(y, 'combustion_analysis.stability_analysis.acoustic_modes.inputs.gamma'), tc: y.chamber_temperature, te: 0, de: y.exit_diameter_mm, teta: sayi(y, 'nozzle_angles.exit_angle_deg') };
+  return ['me', 'pe', 've', 'gamma', 'tc', 'de', 'teta'].every(k => say(c[k])) ? c : null;
+}
+
+export function modelKur(y, govde, plan) {
+  plan = planCokgen(plan);
+  const M = kontur(y, plan), ss = 'structural_analysis.chamber_structure.', cs = 'cooling_system.', ec = 'structural_analysis.end_cap_analysis.', nd = 'injector_design.';
+  const deniz = yol(y, 'design_ambient.is_sea_level') !== false;
+  const k = { kanal: sayi(y, cs + 'cooling_channels'), kw: sayi(y, cs + 'channel_width_mm'), kh: sayi(y, cs + 'channel_height_mm'), wall: say(govde.chamber_wall_thickness) ? govde.chamber_wall_thickness : null };
+  const kanalli = y.cooling_type === 'regenerative' && yol(y, ss + 'wall_model') === 'two_layer_regenerative' && [k.kanal, k.kw, k.kh, k.wall].every(v => v > 0);
+  const o = {
+    y, govde, plan, M, deniz, ALAN: alanlar(y, M), SERI: seriler(y), UYAR: uyarilar(y), cikis: cikis(y), kanal: kanalli ? { wall: k.wall, kh: k.kh, kw: k.kw, nk: k.kanal } : null, bekletildi: yol(y, 'cooling_circuit_publication.scope') === 'design' && yol(y, 'cooling_circuit_publication.status') === 'not_solved', bekletme: yol(y, 'cooling_circuit_publication.status') === 'not_solved' ? (yol(y, 'cooling_circuit_publication.withheld_reason_code') === 'jacket_model_limit' ? T('liq.gate.withheld_model_limit', 'Withheld: jacket model limit') : T('liq.gate.withheld_not_evaluated', 'Withheld: jacket solution not evaluated')) : '',
+    itki: sayi(y, 'thrust'), itkiV: sayi(y, 'thrust_vacuum'), isp: deniz ? sayi(y, 'isp_sea_level') : sayi(y, 'isp_design_ambient'), ispV: sayi(y, 'isp_vacuum'), cstar: sayi(y, 'c_star'), debi: sayi(y, 'total_mass_flow'), oks: sayi(y, 'oxidizer_flow'), yak: sayi(y, 'fuel_flow'), dt: sayi(y, 'throat_diameter_mm'), de: sayi(y, 'exit_diameter_mm'), dc: sayi(y, 'chamber_diameter_mm'), lc: sayi(y, 'chamber_length_mm'), yanma: sayi(y, 'burn_time'), tw: sayi(y, 'thrust_to_weight'), pc: sayi(y, 'chamber_pressure'), tc: sayi(y, 'chamber_temperature'), of: sayi(y, 'mixture_ratio'), eps: sayi(y, 'expansion_ratio'), cr: sayi(y, 'contraction_ratio'), pe: sayi(y, 'design_ambient.design_point.exit_pressure_bar'),
+    /* iki katmanlı cidar: astarın emniyeti yalnız basınç ve cidar içi ısı farkıdır; genleşme farkı ve çevrim ömrü yanıtta "modellenmedi" (3B kıyas: v35/fea3d-kanit, karar K11) */
+    astarSf: ((yol(y, ss + 'wall_layers') || []).find(q => q && q.role === 'liner') || {}).safety_factor ?? null, astarOmurYok: (yol(y, ss + 'wall_layers_not_modelled') || []).some(q => q === 'low_cycle_fatigue' || q === 'liner_closeout_thermal_expansion_mismatch'),
+    sf: sayi(y, ss + 'hoop_safety_factor'), sfHedef: say(govde.safety_factor) ? govde.safety_factor : null, cember: sayi(y, ss + 'hoop_stress'), izin: sayi(y, ss + 'allowable_stress'), mlz: yol(y, ss + 'material'), mlzK: yol(y, ss + 'material_key'), icP: sayi(y, ss + 'internal_pressure'), kabukT: sayi(y, ss + 'model_validity_evaluations.closeout.wall_temperature_K'), sogukT: sayi(y, cs + 'wall_temperature_solved_cold_K'), astarT: sayi(y, ss + 'model_validity_evaluations.liner_hot_wall.wall_temperature_K'), izinT: sayi(y, cs + 'wall_temperature_limit_K') || (say(govde.max_wall_temp) ? govde.max_wall_temp : null),
+    /* motor Isp'si türbin debisini de sayıyorsa ana odanın değeri ayrıdır */ anaIspV: yol(y, 'cycle_isp_accounting.applied') === true ? sayi(y, 'mass_flow_ledger.main_chamber_isp_vacuum_s') : null,
+    odaQ: sayi(y, cs + 'chamber_heat_flux'), tepeQ: sayi(y, cs + 'peak_heat_flux'), topQ: sayi(y, cs + 'total_heat_load'), tGir: sayi(y, cs + 'coolant_inlet_temperature'), tCik: sayi(y, cs + 'coolant_exit_temperature'), sDebi: sayi(y, cs + 'coolant_flow_rate'), sHiz: sayi(y, cs + 'coolant_velocity'), sDp: sayi(y, cs + 'cooling_pressure_drop'), lstar: sayi(y, cs + 'l_star'), nk: k.kanal, kw: k.kw, kh: k.kh, ly: sayi(y, cs + 'convergent_length'), li: sayi(y, cs + 'divergent_length'),
+    kapakMlz: yol(y, ec + 'material'), enjDp: sayi(y, nd + 'injection_pressure_drop_fuel_bar'), cea: Array.isArray(yol(y, 'cea_comparison.rows')) ? y.cea_comparison.rows : [], varsayilan: Array.isArray(y.defaults_applied) ? y.defaults_applied : []
+  };
+  return o;
+}
+
+/* CAD planı + yanıt → 3B motor kaydı (motor.js) */
+export function motorKaydi(m) {
+  if (!m.plan || !m.cikis || !m.M || !m.plan.parts.some(p => p.name === 'nozzle_housing')) return null; const g = m.M.ist.filter(s => s.T != null).map(s => [s.x, s.T]);
+  return { tur: 'sivi', parcalar: m.plan.parts.filter(p => p.geometry && /^revolve/.test(p.geometry.kind)), cikis: m.cikis, gaz: g.length > 1 ? g : null, kanal: m.kanal };
+}

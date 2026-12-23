@@ -1,0 +1,2234 @@
+{
+ "schema": "hrma-liner-fatigue/1",
+ "note": "Bakır astar alaşımları: tek eksenli düşük çevrimli yorulma deneyleri ve çevrimli (oturmuş) elastoplastik tablolar. Birim SI; birim uzama ARALIĞI (tepe-tepe) kesir olarak. NASA silindir deneylerine göre AYARLANMADI.",
+ "sources": {
+  "CR-134908-1": {
+   "title": "Conway, Stentz, Berling: High temperature, low-cycle fatigue of copper-base alloys for rocket nozzles. Part I: Data summary for materials tested in prior programs",
+   "id": "NASA CR-134908 (NTRS 19760004185), 1975",
+   "read": "NTRS metin (OCR) sürümü, şekil başlıkları; iki ayrı okuma aynı sayıyı verdi",
+   "url": "https://ntrs.nasa.gov/citations/19760004185"
+  },
+  "CR-134627": {
+   "title": "Conway, Stentz, Berling: High temperature, low-cycle fatigue of copper-base alloys in argon. NARloy Z",
+   "id": "NASA CR-134627 (NTRS 19740017910), 1974",
+   "read": "NTRS metin (OCR) sürümü, sonuç tablosu",
+   "url": "https://ntrs.nasa.gov/citations/19740017910"
+  },
+  "CR-121259": {
+   "title": "Conway, Stentz, Berling: High temperature, low-cycle fatigue of copper-base alloys in argon. Part I: Preliminary results for 12 alloys at 1000 F (538 C)",
+   "id": "NASA CR-121259 (NTRS 19740006077), 1973",
+   "read": "NTRS metin (OCR) sürümü, özet tablosu; yalnız sağlama (OFHC 300 çevrim %1,39; Cr-Cu 300/3000 çevrim %1,64/%0,93)",
+   "url": "https://ntrs.nasa.gov/citations/19740006077"
+  },
+  "TN-D-7532": {
+   "title": "Nachtigall: Strain-cycling fatigue behavior of ten structural metals tested in liquid helium, liquid nitrogen and ambient air",
+   "id": "NASA TN D-7532 (NTRS 19740008106), 1974; sayılar FDE/Waterloo veri dosyalarından",
+   "read": "web sayfası (fde.uwaterloo.ca Fde/Materials/Other/nachtigall-CopperAnnealed*.html)",
+   "url": "https://fde.uwaterloo.ca/Fde/Materials/Other/nachtigall-CopperAnnealed.html"
+  },
+  "CR-134806": {
+   "title": "Esposito, Zabora: Thrust chamber life prediction, Vol. I: Mechanical and physical properties of high performance rocket nozzle materials",
+   "id": "NASA CR-134806 (NTRS 19750021165), 1975",
+   "read": "NTRS metin (OCR) sürümü, oda sıcaklığı özellik tabloları",
+   "url": "https://ntrs.nasa.gov/citations/19750021165"
+  },
+  "IOP-2951-012133": {
+   "title": "Cu-Cr-0.1Zr-0.07La low cycle fatigue (J. Phys.: Conf. Ser. 2951, 012133)",
+   "id": "doi 10.1088/1742-6596/2951/1/012133",
+   "read": "yalnız özet (toplam birim uzama genliği %0,2 / 0,3 / 0,4 → 11808 / 5121 / 804 çevrim; oda sıcaklığı, R = −1, 0,3 Hz)",
+   "url": "https://iopscience.iop.org/article/10.1088/1742-6596/2951/1/012133"
+  },
+  "METALS-13-470": {
+   "title": "Numerical investigation on the service life of a liquid rocket engine thrust chamber (C18150)",
+   "id": "Metals 2023, 13(3), 470, Table 2 (Voce: sigma0, R_inf)",
+   "read": "web sayfası",
+   "url": "https://www.mdpi.com/2075-4701/13/3/470"
+  },
+  "MATERIALS-15-5427": {
+   "title": "Citarella, Ferraiuolo, Perrella, Giannella: Thermostructural numerical analysis of the thrust chamber of a liquid propellant rocket engine",
+   "id": "Materials 2022, 15(15), 5427, Table 2-3",
+   "read": "web sayfası",
+   "url": "https://www.mdpi.com/1996-1944/15/15/5427"
+  },
+  "NIST-CRYO-CU": {
+   "title": "NIST Cryogenic material properties: OFHC copper (UNS C10100/C10200)",
+   "id": "NIST TRC, eğri katsayıları 4-300 K",
+   "read": "web sayfası",
+   "url": "https://trc.nist.gov/cryogenics/materials/OFHC%20Copper/OFHC_Copper_rev1.htm"
+  },
+  "HANDBOOK-CU": {
+   "title": "Bakır k(T), cp(T) 300-1000 K: genel ısı aktarımı el kitabı değerleri",
+   "id": "KAYNAK DOĞRULANMADI (sayfa açılmadı)",
+   "read": "bellekten; yalnız geçerleme vakalarında ısıl çözüm için",
+   "url": null
+  },
+  "MATERIALS-DB": {
+   "title": "hrma/data/materials_db.py kaydı",
+   "id": "program içi",
+   "read": "kod",
+   "url": null
+  }
+ },
+ "alloys": {
+  "ofhc": {
+   "name": "OFHC bakır, tavlı",
+   "materials_db_keys": [
+    "copper"
+   ],
+   "fatigue_status": "direct",
+   "fatigue_rows": [
+    {
+     "specimen": "R-7-3",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.02,
+     "cycles_to_failure": 126,
+     "material": "OFHC, tavlı",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-7-4",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.015,
+     "cycles_to_failure": 269,
+     "material": "OFHC, tavlı",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-7-1",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.012,
+     "cycles_to_failure": 437,
+     "material": "OFHC, tavlı",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-7-2",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.01,
+     "cycles_to_failure": 710,
+     "material": "OFHC, tavlı",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-7-7",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.008,
+     "cycles_to_failure": 1313,
+     "material": "OFHC, tavlı",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-7-9",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.007,
+     "cycles_to_failure": 1613,
+     "material": "OFHC, tavlı",
+     "source": "CR-134908-1"
+    }
+   ],
+   "fatigue_rows_other_temperature": [
+    {
+     "specimen": "N294K-1",
+     "temperature_K": 294.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.0619,
+     "cycles_to_failure": 90,
+     "stress_amplitude_pa": 268900000.0,
+     "plastic_strain_amplitude": 0.0286,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N294K-2",
+     "temperature_K": 294.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.0515,
+     "cycles_to_failure": 174,
+     "stress_amplitude_pa": 257170000.0,
+     "plastic_strain_amplitude": 0.02365,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N294K-3",
+     "temperature_K": 294.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.0215,
+     "cycles_to_failure": 860,
+     "stress_amplitude_pa": 202020000.0,
+     "plastic_strain_amplitude": 0.00895,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N294K-4",
+     "temperature_K": 294.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.0112,
+     "cycles_to_failure": 3430,
+     "stress_amplitude_pa": 172370000.0,
+     "plastic_strain_amplitude": 0.0041,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N294K-5",
+     "temperature_K": 294.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.006,
+     "cycles_to_failure": 14290,
+     "stress_amplitude_pa": 137900000.0,
+     "plastic_strain_amplitude": 0.0018,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N294K-6",
+     "temperature_K": 294.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.0038,
+     "cycles_to_failure": 63250,
+     "stress_amplitude_pa": 104800000.0,
+     "plastic_strain_amplitude": 0.001,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N78K-1",
+     "temperature_K": 78.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.052,
+     "cycles_to_failure": 89,
+     "stress_amplitude_pa": 408860000.0,
+     "plastic_strain_amplitude": 0.0225,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N78K-2",
+     "temperature_K": 78.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.0417,
+     "cycles_to_failure": 182,
+     "stress_amplitude_pa": 355770000.0,
+     "plastic_strain_amplitude": 0.0178,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N78K-3",
+     "temperature_K": 78.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.0215,
+     "cycles_to_failure": 2150,
+     "stress_amplitude_pa": 315090000.0,
+     "plastic_strain_amplitude": 0.00805,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N78K-4",
+     "temperature_K": 78.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.0113,
+     "cycles_to_failure": 18750,
+     "stress_amplitude_pa": 253730000.0,
+     "plastic_strain_amplitude": 0.00345,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N78K-5",
+     "temperature_K": 78.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.0091,
+     "cycles_to_failure": 33900,
+     "stress_amplitude_pa": 228220000.0,
+     "plastic_strain_amplitude": 0.0026,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N78K-6",
+     "temperature_K": 78.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.0049,
+     "cycles_to_failure": 211120,
+     "stress_amplitude_pa": 182020000.0,
+     "plastic_strain_amplitude": 0.0009,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N4K-1",
+     "temperature_K": 4.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.0424,
+     "cycles_to_failure": 159,
+     "stress_amplitude_pa": 497800000.0,
+     "plastic_strain_amplitude": 0.0176,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N4K-2",
+     "temperature_K": 4.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.032,
+     "cycles_to_failure": 377,
+     "stress_amplitude_pa": 432300000.0,
+     "plastic_strain_amplitude": 0.0129,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N4K-3",
+     "temperature_K": 4.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.0219,
+     "cycles_to_failure": 3490,
+     "stress_amplitude_pa": 384730000.0,
+     "plastic_strain_amplitude": 0.00815,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N4K-4",
+     "temperature_K": 4.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.0177,
+     "cycles_to_failure": 4470,
+     "stress_amplitude_pa": 364040000.0,
+     "plastic_strain_amplitude": 0.00625,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N4K-5",
+     "temperature_K": 4.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.0094,
+     "cycles_to_failure": 45590,
+     "stress_amplitude_pa": 273720000.0,
+     "plastic_strain_amplitude": 0.0027,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    },
+    {
+     "specimen": "N4K-6",
+     "temperature_K": 4.0,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.0073,
+     "cycles_to_failure": 91570,
+     "stress_amplitude_pa": 262000000.0,
+     "plastic_strain_amplitude": 0.00175,
+     "material": "OFHC, tavlı",
+     "source": "TN-D-7532"
+    }
+   ],
+   "reference_temperature_K": 811.15,
+   "elastic": {
+    "E": [
+     [
+      4,
+      138500000000.0
+     ],
+     [
+      78,
+      116500000000.0
+     ],
+     [
+      294,
+      113700000000.0
+     ],
+     [
+      811,
+      86000000000.0
+     ],
+     [
+      950,
+      78000000000.0
+     ]
+    ],
+    "nu": 0.33,
+    "source": "TN-D-7532 (4, 78, 294 K); 811 K: NARloy-Z ölçüsünün (CR-134627: 98,6 GPa/oda 127) oranıyla 86 GPa, OFHC için KAYNAK DOĞRULANMADI"
+   },
+   "thermal_strain": {
+    "table": [
+     [
+      20.0,
+      -0.0032568
+     ],
+     [
+      28.0,
+      -0.00325275
+     ],
+     [
+      40.0,
+      -0.00323525
+     ],
+     [
+      60.0,
+      -0.00315921
+     ],
+     [
+      80.0,
+      -0.00302043
+     ],
+     [
+      100.0,
+      -0.00283093
+     ],
+     [
+      130.0,
+      -0.00248167
+     ],
+     [
+      160.0,
+      -0.00208152
+     ],
+     [
+      200.0,
+      -0.00149629
+     ],
+     [
+      250.0,
+      -0.00070875
+     ],
+     [
+      293.15,
+      0.0
+     ],
+     [
+      533.0,
+      0.00412542
+     ],
+     [
+      811.0,
+      0.0093213
+     ],
+     [
+      950.0,
+      0.01208604
+     ]
+    ],
+    "source": "NIST-CRYO-CU α(T) integrali (≤ 293 K); CR-134806 ortalama 17,2e-6 (294-533 K); üstü 18,0e-6 / 18,4e-6 ortalama, MATERIALS-15-5427 CuCrZr eğilimiyle (OFHC için doğrulanmadı)"
+   },
+   "conductivity": {
+    "table": [
+     [
+      20.0,
+      2422.5
+     ],
+     [
+      28.0,
+      2258.2
+     ],
+     [
+      40.0,
+      1485.1
+     ],
+     [
+      60.0,
+      741.2
+     ],
+     [
+      80.0,
+      529.3
+     ],
+     [
+      100.0,
+      461.5
+     ],
+     [
+      130.0,
+      427.4
+     ],
+     [
+      160.0,
+      415.0
+     ],
+     [
+      200.0,
+      407.0
+     ],
+     [
+      250.0,
+      400.9
+     ],
+     [
+      300.0,
+      390.0
+     ],
+     [
+      400.0,
+      386.0
+     ],
+     [
+      600.0,
+      373.0
+     ],
+     [
+      800.0,
+      360.0
+     ],
+     [
+      1000.0,
+      347.0
+     ]
+    ],
+    "source": "NIST-CRYO-CU RRR = 100 (≤ 250 K); üstü CR-134806 oda değeri 390 W/mK + HANDBOOK-CU eğimi"
+   },
+   "specific_heat": {
+    "table": [
+     [
+      20.0,
+      7.51
+     ],
+     [
+      28.0,
+      21.58
+     ],
+     [
+      40.0,
+      57.84
+     ],
+     [
+      60.0,
+      135.88
+     ],
+     [
+      80.0,
+      205.1
+     ],
+     [
+      100.0,
+      255.33
+     ],
+     [
+      130.0,
+      303.17
+     ],
+     [
+      160.0,
+      332.63
+     ],
+     [
+      200.0,
+      359.01
+     ],
+     [
+      250.0,
+      380.62
+     ],
+     [
+      300.0,
+      385.0
+     ],
+     [
+      400.0,
+      397.0
+     ],
+     [
+      600.0,
+      417.0
+     ],
+     [
+      800.0,
+      433.0
+     ],
+     [
+      1000.0,
+      451.0
+     ]
+    ],
+    "source": "NIST-CRYO-CU (≤ 250 K); üstü HANDBOOK-CU"
+   },
+   "density": 8913.0,
+   "plastic": {
+    "low": {
+     "sigma_y": [
+      [
+       4,
+       47600000.0
+      ],
+      [
+       78,
+       44100000.0
+      ],
+      [
+       294,
+       30300000.0
+      ],
+      [
+       533,
+       27000000.0
+      ],
+      [
+       811,
+       16000000.0
+      ],
+      [
+       950,
+       10000000.0
+      ]
+     ],
+     "C": [
+      [
+       4,
+       2500000000.0
+      ],
+      [
+       294,
+       2500000000.0
+      ],
+      [
+       533,
+       1500000000.0
+      ],
+      [
+       811,
+       700000000.0
+      ]
+     ],
+     "gamma": 0.0,
+     "source": "TN-D-7532 tavlı tek yönlü akma (6,9 / 6,4 / 4,4 ksi); 533-811 K oranı materials_db copper düşüm eğrisi; pekleşme CR-134806 Şekil 26'nın eksen üst sınırı (82,7 MPa @ 0,014, 27,6 K) mertebesi — eğri okunamadı, KAYNAK DOĞRULANMADI"
+    },
+    "high": {
+     "sigma_y": [
+      [
+       4,
+       235000000.0
+      ],
+      [
+       78,
+       170000000.0
+      ],
+      [
+       294,
+       105000000.0
+      ],
+      [
+       533,
+       75000000.0
+      ],
+      [
+       811,
+       40000000.0
+      ],
+      [
+       950,
+       25000000.0
+      ]
+     ],
+     "C": [
+      [
+       4,
+       45000000000.0
+      ],
+      [
+       78,
+       40000000000.0
+      ],
+      [
+       294,
+       30000000000.0
+      ],
+      [
+       533,
+       15000000000.0
+      ],
+      [
+       811,
+       5000000000.0
+      ]
+     ],
+     "gamma": 280.0,
+     "source": "TN-D-7532 oturmuş gerilme genliği (σ_a ⟷ plastik genlik, 4/78/294 K) Armstrong-Frederick uydurması; 533-811 K materials_db copper düşüm eğrisi oranıyla, KAYNAK DOĞRULANMADI"
+    }
+   }
+  },
+  "narloy_z": {
+   "name": "NARloy-Z (Cu-3Ag-0,5Zr)",
+   "materials_db_keys": [],
+   "fatigue_status": "direct",
+   "fatigue_rows": [
+    {
+     "specimen": "R-24-13",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.01,
+     "plastic_strain_range": 0.00752,
+     "stress_range_half_life_pa": 245000000.0,
+     "cycles_to_failure": 1169,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-14",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.02,
+     "plastic_strain_range": 0.01717,
+     "stress_range_half_life_pa": 279000000.0,
+     "cycles_to_failure": 331,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-15",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.012,
+     "plastic_strain_range": 0.00948,
+     "stress_range_half_life_pa": 248000000.0,
+     "cycles_to_failure": 1126,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-16",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.007,
+     "plastic_strain_range": 0.00476,
+     "stress_range_half_life_pa": 220000000.0,
+     "cycles_to_failure": 3601,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-17",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.035,
+     "plastic_strain_range": 0.03203,
+     "stress_range_half_life_pa": 293000000.0,
+     "cycles_to_failure": 99,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-18",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.025,
+     "plastic_strain_range": 0.0222,
+     "stress_range_half_life_pa": 276000000.0,
+     "cycles_to_failure": 253,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-19",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.0085,
+     "plastic_strain_range": 0.0062,
+     "stress_range_half_life_pa": 228000000.0,
+     "cycles_to_failure": 2469,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-20",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.0004,
+     "total_strain_range": 0.009,
+     "plastic_strain_range": 0.0069,
+     "stress_range_half_life_pa": 207000000.0,
+     "cycles_to_failure": 1138,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-25",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.0004,
+     "total_strain_range": 0.009,
+     "plastic_strain_range": 0.0069,
+     "stress_range_half_life_pa": 207000000.0,
+     "cycles_to_failure": 1196,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-24",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.0004,
+     "total_strain_range": 0.026,
+     "plastic_strain_range": 0.02348,
+     "stress_range_half_life_pa": 248000000.0,
+     "cycles_to_failure": 154,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-27",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.0004,
+     "total_strain_range": 0.026,
+     "plastic_strain_range": 0.02359,
+     "stress_range_half_life_pa": 238000000.0,
+     "cycles_to_failure": 133,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-22",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.01,
+     "total_strain_range": 0.009,
+     "plastic_strain_range": 0.00641,
+     "stress_range_half_life_pa": 255000000.0,
+     "cycles_to_failure": 3909,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-21",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.01,
+     "total_strain_range": 0.009,
+     "plastic_strain_range": 0.00641,
+     "stress_range_half_life_pa": 255000000.0,
+     "cycles_to_failure": 3586,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-23",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.01,
+     "total_strain_range": 0.026,
+     "plastic_strain_range": 0.02272,
+     "stress_range_half_life_pa": 325000000.0,
+     "cycles_to_failure": 339,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-26",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.01,
+     "total_strain_range": 0.026,
+     "plastic_strain_range": 0.02272,
+     "stress_range_half_life_pa": 325000000.0,
+     "cycles_to_failure": 364,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-29",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.052,
+     "total_strain_range": 0.026,
+     "plastic_strain_range": 0.0222,
+     "stress_range_half_life_pa": 372000000.0,
+     "cycles_to_failure": 474,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-30",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.052,
+     "total_strain_range": 0.026,
+     "plastic_strain_range": 0.0222,
+     "stress_range_half_life_pa": 374000000.0,
+     "cycles_to_failure": 588,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-31",
+     "temperature_K": 755.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.009,
+     "plastic_strain_range": 0.0063,
+     "stress_range_half_life_pa": 283000000.0,
+     "cycles_to_failure": 2950,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-32",
+     "temperature_K": 755.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.026,
+     "plastic_strain_range": 0.0228,
+     "stress_range_half_life_pa": 334000000.0,
+     "cycles_to_failure": 243,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-33",
+     "temperature_K": 866.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.009,
+     "plastic_strain_range": 0.0069,
+     "stress_range_half_life_pa": 200000000.0,
+     "cycles_to_failure": 1253,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    },
+    {
+     "specimen": "R-24-34",
+     "temperature_K": 866.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.026,
+     "plastic_strain_range": 0.0236,
+     "stress_range_half_life_pa": 228000000.0,
+     "cycles_to_failure": 191,
+     "material": "NARloy-Z",
+     "source": "CR-134627"
+    }
+   ],
+   "fatigue_rows_other_temperature": [],
+   "reference_temperature_K": 811.15,
+   "elastic": {
+    "E": [
+     [
+      4,
+      140000000000.0
+     ],
+     [
+      294,
+      127000000000.0
+     ],
+     [
+      755,
+      105000000000.0
+     ],
+     [
+      811,
+      98600000000.0
+     ],
+     [
+      866,
+      93800000000.0
+     ]
+    ],
+    "nu": 0.34,
+    "source": "CR-134806 (oda); CR-134627 (755-866 K); 4 K OFHC oranıyla"
+   },
+   "thermal_strain": {
+    "table": [
+     [
+      20.0,
+      -0.0032568
+     ],
+     [
+      28.0,
+      -0.00325275
+     ],
+     [
+      40.0,
+      -0.00323525
+     ],
+     [
+      60.0,
+      -0.00315921
+     ],
+     [
+      80.0,
+      -0.00302043
+     ],
+     [
+      100.0,
+      -0.00283093
+     ],
+     [
+      130.0,
+      -0.00248167
+     ],
+     [
+      160.0,
+      -0.00208152
+     ],
+     [
+      200.0,
+      -0.00149629
+     ],
+     [
+      250.0,
+      -0.00070875
+     ],
+     [
+      293.15,
+      0.0
+     ],
+     [
+      533.0,
+      0.00412542
+     ],
+     [
+      811.0,
+      0.0093213
+     ],
+     [
+      950.0,
+      0.01208604
+     ]
+    ],
+    "source": "OFHC tablosu (CR-134806 iki alaşım için aynı ortalama α'yı verir: 17,2e-6)"
+   },
+   "conductivity": {
+    "table": [
+     [
+      20,
+      295.0
+     ],
+     [
+      300,
+      295.0
+     ],
+     [
+      1000,
+      295.0
+     ]
+    ],
+    "source": "CR-134806 oda değeri, sabit (sıcaklık eğrisi okunamadı)"
+   },
+   "specific_heat": {
+    "table": [
+     [
+      20.0,
+      7.26
+     ],
+     [
+      28.0,
+      20.85
+     ],
+     [
+      40.0,
+      55.89
+     ],
+     [
+      60.0,
+      131.3
+     ],
+     [
+      80.0,
+      198.19
+     ],
+     [
+      100.0,
+      246.73
+     ],
+     [
+      130.0,
+      292.96
+     ],
+     [
+      160.0,
+      321.43
+     ],
+     [
+      200.0,
+      346.92
+     ],
+     [
+      250.0,
+      367.8
+     ],
+     [
+      300.0,
+      372.03
+     ],
+     [
+      400.0,
+      383.63
+     ],
+     [
+      600.0,
+      402.96
+     ],
+     [
+      800.0,
+      418.42
+     ],
+     [
+      1000.0,
+      435.81
+     ]
+    ],
+    "source": "OFHC eğrisi, CR-134806 oda değerine (373) ölçekli"
+   },
+   "density": 9134.0,
+   "plastic": {
+    "low": {
+     "sigma_y": [
+      [
+       4,
+       235000000.0
+      ],
+      [
+       294,
+       175000000.0
+      ],
+      [
+       755,
+       120000000.0
+      ],
+      [
+       811,
+       100000000.0
+      ],
+      [
+       866,
+       85000000.0
+      ]
+     ],
+     "C": [
+      [
+       4,
+       2700000000.0
+      ],
+      [
+       866,
+       2700000000.0
+      ]
+     ],
+     "gamma": 0.0,
+     "source": "CR-134627 yarı ömür gerilme aralığı (811 K, 2e-3 1/s: Δσ/2 = 110-146 MPa @ Δε_p/2 = %0,24-1,6) çift doğrulu; soğukta CR-134806 akması 192 MPa ×0,9"
+    },
+    "high": {
+     "sigma_y": [
+      [
+       4,
+       300000000.0
+      ],
+      [
+       294,
+       200000000.0
+      ],
+      [
+       755,
+       140000000.0
+      ],
+      [
+       811,
+       115000000.0
+      ],
+      [
+       866,
+       97000000.0
+      ]
+     ],
+     "C": [
+      [
+       4,
+       4000000000.0
+      ],
+      [
+       866,
+       2700000000.0
+      ]
+     ],
+     "gamma": 0.0,
+     "source": "aynı ölçüm, 755 K ve 1e-2 1/s satırlarının üst ucu; soğukta 200 MPa akma (CR-134627 oda)"
+    }
+   }
+  },
+  "amzirc_half_hard": {
+   "name": "Zr-Cu, yarı sert (Amzirc, C15000)",
+   "materials_db_keys": [],
+   "fatigue_status": "direct",
+   "fatigue_rows": [
+    {
+     "specimen": "R-2-4",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.05,
+     "cycles_to_failure": 366,
+     "material": "Zr-Cu, yarı sert (Amzirc)",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-2-5",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.04,
+     "cycles_to_failure": 552,
+     "material": "Zr-Cu, yarı sert (Amzirc)",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-2-2",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.03,
+     "cycles_to_failure": 1615,
+     "material": "Zr-Cu, yarı sert (Amzirc)",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-2-10",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.028,
+     "cycles_to_failure": 1055,
+     "material": "Zr-Cu, yarı sert (Amzirc)",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-2-11",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.02,
+     "cycles_to_failure": 1239,
+     "material": "Zr-Cu, yarı sert (Amzirc)",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-2-6",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.02,
+     "cycles_to_failure": 2051,
+     "material": "Zr-Cu, yarı sert (Amzirc)",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-2-12",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.017,
+     "cycles_to_failure": 1770,
+     "material": "Zr-Cu, yarı sert (Amzirc)",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-2-13",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.015,
+     "cycles_to_failure": 2453,
+     "material": "Zr-Cu, yarı sert (Amzirc)",
+     "source": "CR-134908-1"
+    }
+   ],
+   "fatigue_rows_other_temperature": [],
+   "reference_temperature_K": 811.15,
+   "elastic": {
+    "E": [
+     [
+      4,
+      130000000000.0
+     ],
+     [
+      294,
+      115000000000.0
+     ],
+     [
+      811,
+      88000000000.0
+     ],
+     [
+      950,
+      80000000000.0
+     ]
+    ],
+    "nu": 0.34,
+    "source": "CR-134806 oda 115 GPa; sıcakta OFHC oranı (KAYNAK DOĞRULANMADI)"
+   },
+   "thermal_strain": {
+    "table": [
+     [
+      20.0,
+      -0.0032568
+     ],
+     [
+      28.0,
+      -0.00325275
+     ],
+     [
+      40.0,
+      -0.00323525
+     ],
+     [
+      60.0,
+      -0.00315921
+     ],
+     [
+      80.0,
+      -0.00302043
+     ],
+     [
+      100.0,
+      -0.00283093
+     ],
+     [
+      130.0,
+      -0.00248167
+     ],
+     [
+      160.0,
+      -0.00208152
+     ],
+     [
+      200.0,
+      -0.00149629
+     ],
+     [
+      250.0,
+      -0.00070875
+     ],
+     [
+      293.15,
+      0.0
+     ],
+     [
+      533.0,
+      0.00412542
+     ],
+     [
+      811.0,
+      0.0093213
+     ],
+     [
+      950.0,
+      0.01208604
+     ]
+    ],
+    "source": "OFHC tablosu (CR-134806 aynı ortalama α)"
+   },
+   "conductivity": {
+    "table": [
+     [
+      20,
+      390.0
+     ],
+     [
+      300,
+      390.0
+     ],
+     [
+      1000,
+      347.0
+     ]
+    ],
+    "source": "CR-134806 oda 390; sıcakta HANDBOOK-CU eğimi"
+   },
+   "specific_heat": {
+    "table": [
+     [
+      20.0,
+      7.51
+     ],
+     [
+      28.0,
+      21.58
+     ],
+     [
+      40.0,
+      57.84
+     ],
+     [
+      60.0,
+      135.88
+     ],
+     [
+      80.0,
+      205.1
+     ],
+     [
+      100.0,
+      255.33
+     ],
+     [
+      130.0,
+      303.17
+     ],
+     [
+      160.0,
+      332.63
+     ],
+     [
+      200.0,
+      359.01
+     ],
+     [
+      250.0,
+      380.62
+     ],
+     [
+      300.0,
+      385.0
+     ],
+     [
+      400.0,
+      397.0
+     ],
+     [
+      600.0,
+      417.0
+     ],
+     [
+      800.0,
+      433.0
+     ],
+     [
+      1000.0,
+      451.0
+     ]
+    ],
+    "source": "OFHC"
+   },
+   "density": 8885.0,
+   "plastic": {
+    "low": {
+     "sigma_y": [
+      [
+       4,
+       300000000.0
+      ],
+      [
+       294,
+       220000000.0
+      ],
+      [
+       533,
+       190000000.0
+      ],
+      [
+       811,
+       110000000.0
+      ],
+      [
+       950,
+       50000000.0
+      ]
+     ],
+     "C": 2000000000.0,
+     "gamma": 0.0,
+     "source": "CR-134806 yarı sert akma 317 MPa; çevrimli yumuşama (TM X-73665: çatlak bölgesinde yumuşadı) için ×0,7; sıcakta oran KAYNAK DOĞRULANMADI"
+    },
+    "high": {
+     "sigma_y": [
+      [
+       4,
+       400000000.0
+      ],
+      [
+       294,
+       317000000.0
+      ],
+      [
+       533,
+       270000000.0
+      ],
+      [
+       811,
+       150000000.0
+      ],
+      [
+       950,
+       70000000.0
+      ]
+     ],
+     "C": 2000000000.0,
+     "gamma": 0.0,
+     "source": "CR-134806 yarı sert akma 317 MPa; sıcakta oran KAYNAK DOĞRULANMADI"
+    }
+   }
+  },
+  "cucrzr": {
+   "name": "CuCrZr (C18150, yaşlandırılmış)",
+   "materials_db_keys": [
+    "cucrzr"
+   ],
+   "fatigue_status": "analog_only",
+   "fatigue_status_note": "C18150'nin kendi düşük çevrimli yorulma tablosuna ulaşılamadı. Kullanılan satırlar yakın alaşımlardır: Cr-Cu, Zr-Cr-Mg-Cu (538 C, argon) ve Cu-Cr-0,1Zr-0,07La (oda). Gereken belgeler: 'Development of the material property handbook and database of CuCrZr' (UKAEA/EUROfusion, PDF) ve Risø-R-1528(EN) (PDF).",
+   "fatigue_rows": [
+    {
+     "specimen": "R-4-1",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.02,
+     "cycles_to_failure": 147,
+     "material": "Cr-Cu, çözeltiye alınmış + yaşlandırılmış",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-4-3",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.014,
+     "cycles_to_failure": 605,
+     "material": "Cr-Cu, çözeltiye alınmış + yaşlandırılmış",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-4-5",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.012,
+     "cycles_to_failure": 1102,
+     "material": "Cr-Cu, çözeltiye alınmış + yaşlandırılmış",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-4-4",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.01,
+     "cycles_to_failure": 1823,
+     "material": "Cr-Cu, çözeltiye alınmış + yaşlandırılmış",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-4-8",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.009,
+     "cycles_to_failure": 3648,
+     "material": "Cr-Cu, çözeltiye alınmış + yaşlandırılmış",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-9-4",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.03,
+     "cycles_to_failure": 357,
+     "material": "Zr-Cr-Mg-Cu, çözeltiye alınmış + soğuk çekilmiş + yaşlandırılmış",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-9-3",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.025,
+     "cycles_to_failure": 346,
+     "material": "Zr-Cr-Mg-Cu, çözeltiye alınmış + soğuk çekilmiş + yaşlandırılmış",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-9-1",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.0225,
+     "cycles_to_failure": 500,
+     "material": "Zr-Cr-Mg-Cu, çözeltiye alınmış + soğuk çekilmiş + yaşlandırılmış",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-9-8",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.014,
+     "cycles_to_failure": 2000,
+     "material": "Zr-Cr-Mg-Cu, çözeltiye alınmış + soğuk çekilmiş + yaşlandırılmış",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-9-2",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.012,
+     "cycles_to_failure": 1317,
+     "material": "Zr-Cr-Mg-Cu, çözeltiye alınmış + soğuk çekilmiş + yaşlandırılmış",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "R-9-9",
+     "temperature_K": 811.15,
+     "strain_rate_1_s": 0.002,
+     "total_strain_range": 0.009,
+     "cycles_to_failure": 6670,
+     "material": "Zr-Cr-Mg-Cu, çözeltiye alınmış + soğuk çekilmiş + yaşlandırılmış",
+     "source": "CR-134908-1"
+    },
+    {
+     "specimen": "LCF-0.4",
+     "temperature_K": 293.15,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.008,
+     "cycles_to_failure": 804,
+     "material": "Cu-Cr-0,1Zr-0,07La",
+     "source": "IOP-2951-012133"
+    },
+    {
+     "specimen": "LCF-0.3",
+     "temperature_K": 293.15,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.006,
+     "cycles_to_failure": 5121,
+     "material": "Cu-Cr-0,1Zr-0,07La",
+     "source": "IOP-2951-012133"
+    },
+    {
+     "specimen": "LCF-0.2",
+     "temperature_K": 293.15,
+     "strain_rate_1_s": null,
+     "total_strain_range": 0.004,
+     "cycles_to_failure": 11808,
+     "material": "Cu-Cr-0,1Zr-0,07La",
+     "source": "IOP-2951-012133"
+    }
+   ],
+   "fatigue_rows_other_temperature": [],
+   "reference_temperature_K": 811.15,
+   "elastic": {
+    "E": [
+     [
+      300,
+      130000000000.0
+     ],
+     [
+      500,
+      106000000000.0
+     ],
+     [
+      700,
+      87000000000.0
+     ],
+     [
+      900,
+      44000000000.0
+     ]
+    ],
+    "nu": 0.33,
+    "source": "MATERIALS-15-5427 Tablo 3; ν materials_db"
+   },
+   "thermal_strain": {
+    "table": [
+     [
+      250,
+      -0.00067745
+     ],
+     [
+      293.15,
+      0.0
+     ],
+     [
+      600,
+      0.00549262
+     ],
+     [
+      900,
+      0.0113481
+     ]
+    ],
+    "source": "MATERIALS-15-5427 Tablo 2 (ortalama α)"
+   },
+   "conductivity": {
+    "table": [
+     [
+      293,
+      320
+     ],
+     [
+      373,
+      324
+     ],
+     [
+      473,
+      333
+     ],
+     [
+      573,
+      339
+     ],
+     [
+      673,
+      343
+     ],
+     [
+      773,
+      345
+     ]
+    ],
+    "source": "materials_db cucrzr k_curve (programın ısıl hesabıyla aynı)"
+   },
+   "specific_heat": {
+    "table": [
+     [
+      293,
+      385
+     ],
+     [
+      473,
+      398
+     ],
+     [
+      673,
+      417
+     ],
+     [
+      773,
+      427
+     ]
+    ],
+    "source": "materials_db cucrzr cp_curve"
+   },
+   "density": 8890.0,
+   "plastic": {
+    "low": {
+     "sigma_y": [
+      [
+       293,
+       230000000.0
+      ],
+      [
+       473,
+       215000000.0
+      ],
+      [
+       673,
+       170000000.0
+      ],
+      [
+       823,
+       90000000.0
+      ]
+     ],
+     "C": 2700000000.0,
+     "gamma": 0.0,
+     "source": "METALS-13-470 Tablo 2: σ0 + R∞ (oturmuş, yumuşamış); kinematik modül NARloy-Z'nin ölçülmüş çevrimli eğiminden (CR-134627), CuCrZr için ölçülmedi"
+    },
+    "high": {
+     "sigma_y": [
+      [
+       293,
+       310000000.0
+      ],
+      [
+       373,
+       300700000.0
+      ],
+      [
+       473,
+       285200000.0
+      ],
+      [
+       573,
+       263500000.0
+      ],
+      [
+       673,
+       232500000.0
+      ],
+      [
+       773,
+       139500000.0
+      ],
+      [
+       873,
+       62000000.0
+      ]
+     ],
+     "C": 2700000000.0,
+     "gamma": 0.0,
+     "source": "materials_db cucrzr: akma 310 MPa × düşüm eğrisi (programın kendi akması)"
+    }
+   }
+  }
+ },
+ "closeouts": {
+  "inconel_718": {
+   "name": "Inconel 718",
+   "E": 200000000000.0,
+   "nu": 0.29,
+   "alpha": 1.3e-05,
+   "sigma_y": [
+    [
+     293,
+     1100000000.0
+    ],
+    [
+     573,
+     1023000000.0
+    ],
+    [
+     773,
+     968000000.0
+    ],
+    [
+     923,
+     913000000.0
+    ]
+   ],
+   "C": 2000000000.0,
+   "conductivity": [
+    [
+     293,
+     11.4
+    ],
+    [
+     973,
+     11.4
+    ]
+   ],
+   "specific_heat": [
+    [
+     293,
+     435.0
+    ]
+   ],
+   "density": 8220.0,
+   "source": "materials_db inconel_718 (k sabit, programla aynı)"
+  },
+  "ef_copper": {
+   "name": "Elektro biriktirilmiş bakır",
+   "E": [
+    [
+     4,
+     138500000000.0
+    ],
+    [
+     294,
+     114000000000.0
+    ],
+    [
+     811,
+     86000000000.0
+    ]
+   ],
+   "nu": 0.33,
+   "thermal_strain": [
+    [
+     20.0,
+     -0.0032568
+    ],
+    [
+     28.0,
+     -0.00325275
+    ],
+    [
+     40.0,
+     -0.00323525
+    ],
+    [
+     60.0,
+     -0.00315921
+    ],
+    [
+     80.0,
+     -0.00302043
+    ],
+    [
+     100.0,
+     -0.00283093
+    ],
+    [
+     130.0,
+     -0.00248167
+    ],
+    [
+     160.0,
+     -0.00208152
+    ],
+    [
+     200.0,
+     -0.00149629
+    ],
+    [
+     250.0,
+     -0.00070875
+    ],
+    [
+     293.15,
+     0.0
+    ],
+    [
+     533.0,
+     0.00412542
+    ],
+    [
+     811.0,
+     0.0093213
+    ],
+    [
+     950.0,
+     0.01208604
+    ]
+   ],
+   "sigma_y": [
+    [
+     4,
+     170000000.0
+    ],
+    [
+     78,
+     150000000.0
+    ],
+    [
+     294,
+     107000000.0
+    ],
+    [
+     533,
+     85000000.0
+    ],
+    [
+     811,
+     45000000.0
+    ]
+   ],
+   "C": 3000000000.0,
+   "conductivity": [
+    [
+     20.0,
+     2422.5
+    ],
+    [
+     28.0,
+     2258.2
+    ],
+    [
+     40.0,
+     1485.1
+    ],
+    [
+     60.0,
+     741.2
+    ],
+    [
+     80.0,
+     529.3
+    ],
+    [
+     100.0,
+     461.5
+    ],
+    [
+     130.0,
+     427.4
+    ],
+    [
+     160.0,
+     415.0
+    ],
+    [
+     200.0,
+     407.0
+    ],
+    [
+     250.0,
+     400.9
+    ],
+    [
+     300.0,
+     390.0
+    ],
+    [
+     400.0,
+     386.0
+    ],
+    [
+     600.0,
+     373.0
+    ],
+    [
+     800.0,
+     360.0
+    ],
+    [
+     1000.0,
+     347.0
+    ]
+   ],
+   "specific_heat": [
+    [
+     20.0,
+     7.51
+    ],
+    [
+     28.0,
+     21.58
+    ],
+    [
+     40.0,
+     57.84
+    ],
+    [
+     60.0,
+     135.88
+    ],
+    [
+     80.0,
+     205.1
+    ],
+    [
+     100.0,
+     255.33
+    ],
+    [
+     130.0,
+     303.17
+    ],
+    [
+     160.0,
+     332.63
+    ],
+    [
+     200.0,
+     359.01
+    ],
+    [
+     250.0,
+     380.62
+    ],
+    [
+     300.0,
+     385.0
+    ],
+    [
+     400.0,
+     397.0
+    ],
+    [
+     600.0,
+     417.0
+    ],
+    [
+     800.0,
+     433.0
+    ],
+    [
+     1000.0,
+     451.0
+    ]
+   ],
+   "density": 8913.0,
+   "source": "CR-134806 oda (akma 107 MPa); soğuk/sıcak oran OFHC'den, KAYNAK DOĞRULANMADI"
+  },
+  "ef_nickel": {
+   "name": "Elektro biriktirilmiş nikel (sülfamat)",
+   "E": 193000000000.0,
+   "nu": 0.34,
+   "thermal_strain": [
+    [
+     20,
+     -0.00222
+    ],
+    [
+     80,
+     -0.00209
+    ],
+    [
+     150,
+     -0.00152
+    ],
+    [
+     200,
+     -0.00104
+    ],
+    [
+     250,
+     -0.0005
+    ],
+    [
+     293.15,
+     0.0
+    ],
+    [
+     533,
+     0.00292617
+    ],
+    [
+     811,
+     0.00699097
+    ]
+   ],
+   "sigma_y": [
+    [
+     20,
+     500000000.0
+    ],
+    [
+     294,
+     344000000.0
+    ],
+    [
+     811,
+     180000000.0
+    ]
+   ],
+   "C": 3000000000.0,
+   "conductivity": [
+    [
+     20,
+     90.0
+    ],
+    [
+     300,
+     90.0
+    ],
+    [
+     811,
+     70.0
+    ]
+   ],
+   "specific_heat": [
+    [
+     20,
+     20.0
+    ],
+    [
+     80,
+     200.0
+    ],
+    [
+     150,
+     330.0
+    ],
+    [
+     300,
+     444.0
+    ],
+    [
+     811,
+     530.0
+    ]
+   ],
+   "density": 8900.0,
+   "source": "CR-134806 oda (E, akma, α 12,2e-6); soğukta büzülme ve k, cp KAYNAK DOĞRULANMADI (yalnız geçerleme vakası)"
+  }
+ },
+ "validation": {
+  "source": "NASA TM X-73665 (Quentmeyer 1977), TM X-73413 (1976), TP-1834 (1981): fired cylinders and chambers, measured cycles to a through crack; docs/scofield/raw/OH/V310/astar-omru/gecerleme.json",
+  "note": "Amzirc satırlarının yorulma eğrisi yarı sert Zr-Cu (R-2); yaşlandırılmış oda ~250 çevrimde (raporun kendi belirsizliği).",
+  "rows": [
+   {
+    "case": "silindir",
+    "alloy": "ofhc",
+    "T_gas_wall_K": 600,
+    "measured": [
+     1078.3
+    ],
+    "strain_range_min": 0.013817,
+    "strain_range_max": 0.015965,
+    "life_at_min_strain": 318.8,
+    "life_at_max_strain": 223.3
+   },
+   {
+    "case": "silindir",
+    "alloy": "ofhc",
+    "T_gas_wall_K": 700,
+    "measured": [
+     508.4
+    ],
+    "strain_range_min": 0.016186,
+    "strain_range_max": 0.018436,
+    "life_at_min_strain": 215.9,
+    "life_at_max_strain": 156.6
+   },
+   {
+    "case": "silindir",
+    "alloy": "ofhc",
+    "T_gas_wall_K": 805,
+    "measured": [
+     257.1
+    ],
+    "strain_range_min": 0.018236,
+    "strain_range_max": 0.020515,
+    "life_at_min_strain": 160.9,
+    "life_at_max_strain": 120.4
+   },
+   {
+    "case": "silindir",
+    "alloy": "ofhc",
+    "T_gas_wall_K": 830,
+    "measured": [
+     221.5
+    ],
+    "strain_range_min": 0.018682,
+    "strain_range_max": 0.020939,
+    "life_at_min_strain": 151.6,
+    "life_at_max_strain": 114.4
+   },
+   {
+    "case": "silindir",
+    "alloy": "narloy_z",
+    "T_gas_wall_K": 805,
+    "measured": [
+     556.0,
+     688.0
+    ],
+    "strain_range_min": 0.020699,
+    "strain_range_max": 0.021015,
+    "life_at_min_strain": 391.9,
+    "life_at_max_strain": 380.4
+   },
+   {
+    "case": "silindir",
+    "alloy": "amzirc_half_hard",
+    "T_gas_wall_K": 805,
+    "measured": [
+     380.8
+    ],
+    "strain_range_min": 0.01705,
+    "strain_range_max": 0.018192,
+    "life_at_min_strain": 2081.2,
+    "life_at_max_strain": 1897.5
+   },
+   {
+    "case": "oda, nikel kabuk",
+    "alloy": "ofhc",
+    "T_gas_wall_K": 828,
+    "measured": [
+     130.0,
+     165.0
+    ],
+    "strain_range_min": 0.027668,
+    "strain_range_max": 0.028306,
+    "life_at_min_strain": 57.6,
+    "life_at_max_strain": 54.4
+   },
+   {
+    "case": "oda, nikel kabuk",
+    "alloy": "narloy_z",
+    "T_gas_wall_K": 811,
+    "measured": [
+     154.0,
+     301.0
+    ],
+    "strain_range_min": 0.02498,
+    "strain_range_max": 0.025631,
+    "life_at_min_strain": 270.9,
+    "life_at_max_strain": 257.6
+   },
+   {
+    "case": "oda, nikel kabuk (yaşlandırılmış Zr-Cu)",
+    "alloy": "amzirc_half_hard",
+    "T_gas_wall_K": 811,
+    "measured": [
+     250.0
+    ],
+    "strain_range_min": 0.025476,
+    "strain_range_max": 0.026125,
+    "life_at_min_strain": 1174.2,
+    "life_at_max_strain": 1132.8
+   }
+  ],
+  "factors": {
+   "ofhc": {
+    "low": 1.936,
+    "high": 3.382
+   },
+   "narloy_z": {
+    "low": 0.598,
+    "high": 1.756
+   },
+   "amzirc_half_hard": {
+    "low": 0.201,
+    "high": 0.213
+   },
+   "worst_strengthened": {
+    "low": 0.201,
+    "high": 1.756
+   }
+  }
+ }
+}

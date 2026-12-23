@@ -41,6 +41,11 @@ def iyi_motor():
         'throat_diameter': 0.02, 'exit_diameter': 0.05,
         'chamber_pressure': 40.0, 'thrust': 1000.0, 'burn_time': 5.0,
         'propellant_mass': 2.0, 'total_impulse': 5000.0,
+        # CV-8: STL de STEP gibi yayımlanan cidardan çıkar; cidarsız gövdeden
+        # imalat dosyası verilmez.
+        'structural_analysis': {'chamber_analysis': {
+            'wall_thickness_used_mm': 5.0, 'recommended_thickness': 5.0,
+            'hoop_safety_factor': 4.0}},
     }
 
 
@@ -333,22 +338,30 @@ class TestP16B409BosPaket:
 # P16B4-16 — çizici düşünce sessiz küçülme
 # ---------------------------------------------------------------------------
 class TestP16B416CiziciDusunce:
-    def test_cizim_uretilemezse_pdf_yayimlanmaz(self, client, iyi_motor,
-                                                monkeypatch):
+    def test_cizim_grafik_motoru_olmadan_da_iner(self, client, iyi_motor,
+                                                 monkeypatch):
+        """CV-8: teknik resim vektör çizilir; kaleido'nun düşmesi belgeyi
+        ne engeller ne küçültür."""
         import hrma.export.chart_render as cr
         monkeypatch.setitem(cr._state, 'broken', True)
         r = client.post('/api/export-drawings-pdf',
                         json={'motor_data': dict(iyi_motor)})
-        assert r.status_code == 503, (r.status_code, len(r.get_data()))
-        j = r.get_json()
-        assert j['status'] == 'renderer_unavailable'
+        assert r.status_code == 200, (r.status_code, len(r.get_data()))
+        self._cizimli(r.get_data())
+
+    @staticmethod
+    def _cizimli(veri):
+        pypdf = pytest.importorskip('pypdf')
+        metin = [s.extract_text() for s in
+                 pypdf.PdfReader(io.BytesIO(veri)).pages]
+        assert any('FULL SECTION' in m for m in metin), metin[:1]
+        assert any('DETAIL A: NOZZLE' in m for m in metin), metin[:1]
 
     def test_cizici_saglamken_cizimli_pdf_iner(self, client, iyi_motor):
         r = client.post('/api/export-drawings-pdf',
                         json={'motor_data': dict(iyi_motor)})
         assert r.status_code == 200
-        # Ölçüldü: çizimli belge 129.300 B, çizimsiz 5.122 B.
-        assert len(r.get_data()) > 50_000, len(r.get_data())
+        self._cizimli(r.get_data())
 
 
 # ---------------------------------------------------------------------------

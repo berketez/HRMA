@@ -8,6 +8,10 @@ herkese açık Releases API'sinden en son sürüm etiketi alınır ve yerel
 Güvenlik notları:
 - İndirme adresi İSTEMCİDEN ALINMAZ: sunucu, GitHub API yanıtındaki
   platforma uygun release asset'ini kendisi seçer (URL enjeksiyonu kapalı).
+- Dosya, imzalı sürüm manifestindeki boyut ve özetle karşılaştırılır
+  (hrma/utils/update_manifest.py, 3.1.0). Manifest yoksa GitHub'ın özetiyle
+  yetinilir ve arayüz bunu yazar; manifest varsa ve tutmuyorsa indirme de
+  kurulum da başlamaz.
 - Ağ hatası/limit aşımı sessizce "güncelleme yok" olarak raporlanır;
   güncelleme kontrolü uygulamanın çalışmasını asla engellemez.
 """
@@ -135,7 +139,10 @@ _cache = {"checked_at": 0.0, "result": None}
 # sırasında güncelleme penceresi "3.0.x → 3.0.y" satırını bundan yazar
 # (V307/GÜNCELLEME-EKRAN). Bilinmiyorsa boş: pencere satırı gizler.
 _download_lock = threading.Lock()
-_download = {"state": "idle", "pct": 0, "path": "", "error": "", "version": ""}
+# "size"/"sha256": beklenen boyut ve özet (imzalı manifestten; imzasız sürümde
+# GitHub'dan, bilinmiyorsa 0/boş). Kurulumdan hemen önce yeniden ölçülür.
+_download = {"state": "idle", "pct": 0, "path": "", "error": "", "version": "",
+             "size": 0, "sha256": ""}
 
 
 #: Etiketin SÜRÜM ÇEKİRDEĞİ: noktayla ayrılmış ilk sayı dizisi.
@@ -323,16 +330,51 @@ def _fetch_latest_release_fallback():
     }
 
 
+def _fetch_limited(url, limit, timeout_s=8):
+    """En çok ``limit + 1`` bayt okur: sonsuz yanıt belleği dolduramaz."""
+    req = urllib.request.Request(
+        url, headers={"User-Agent": "HRMA-UpdateChecker/" + __version__})
+    with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+        return resp.read(limit + 1)
+
+
+def _release_signature(tag, assets, asset):
+    """Sürümün imza durumu; doğrulandıysa ``asset``in boyut ve özeti imzalı
+    satırdan yazılır (indirme GitHub'ın sayısıyla değil onunla denetlenir)."""
+    if not asset:
+        return None
+    from hrma.utils import update_manifest
+    verdict = update_manifest.examine_release(
+        tag, assets, asset, __version__, sys.platform, _fetch_limited, DOWNLOAD_PREFIX)
+    if verdict["file"]:
+        asset["size"] = verdict["file"]["size"]
+        asset["digest"] = "sha256:" + verdict["file"]["sha256"]
+    return verdict
+
+
+def _signature_refusal(info):
+    """İmza kurulumu durduruyorsa istemciye dönen ret; değilse ``None``."""
+    verdict = info.get("signature") or {}
+    if not verdict.get("blocks_install"):
+        return None
+    return {"reason": verdict["message"]["en"], "reason_code": verdict["code"],
+            "message": verdict["message"], "page_url": info.get("page_url")}
+
+
 def check_for_update(force=False):
     """Güncelleme durumunu döndürür; sonuç CACHE_TTL_S boyunca önbellekli.
 
     Dönen sözlük her zaman aynı şemadadır:
-    {available, current, latest, notes, page_url, asset, error, error_kind,
-     source}
+    {available, current, latest, notes, page_url, asset, signature, error,
+     error_kind, source}
     """
     with _cache_lock:
         onceki = _cache["result"]
-        ttl = ERROR_CACHE_TTL_S if (onceki and onceki.get("error")) else CACHE_TTL_S
+        # Manifest indirilemediyse de kısa önbellek: bağlantı düzelince imza
+        # aynı oturumda yeniden denetlenebilsin.
+        gecici = onceki and (onceki.get("error") or (onceki.get("signature") or {}).get(
+            "status") == "unavailable")
+        ttl = ERROR_CACHE_TTL_S if gecici else CACHE_TTL_S
         fresh = (time.time() - _cache["checked_at"]) < ttl
         if onceki is not None and fresh and not force:
             return onceki
@@ -344,6 +386,9 @@ def check_for_update(force=False):
         "notes": "",
         "page_url": RELEASES_PAGE,
         "asset": None,
+        # İmza durumu (update_manifest.examine_release); yeni sürüm ya da bu
+        # platforma uygun dosya yoksa None.
+        "signature": None,
         "error": None,
         # Arayüz kullanıcıya doğru cümleyi kurabilsin diye hatanın türü:
         # "rate_limit" (kota doldu, biraz sonra düzelir) / "network" (ağ yok)
@@ -384,6 +429,8 @@ def check_for_update(force=False):
                 result["notes_" + _kod] = _metin[:NOTES_MAX_CHARS]
             result["page_url"] = release.get("html_url") or RELEASES_PAGE
             result["asset"] = pick_asset(release.get("assets"))
+            result["signature"] = _release_signature(
+                tag, release.get("assets"), result["asset"])
             # Yedek yolda API notları gelmez; Atom akışından tamamla
             if not result["notes"] and result["source"] == "page":
                 result["notes"] = _fetch_notes_via_atom(tag)
@@ -448,7 +495,10 @@ def resolve_download_paths(name, base=None):
     return tmp_path, final_path
 
 
-def _run_download(url, name, size, digest=""):
+def _run_download(url, name, size, digest="", signed=False):
+    """``signed``: boyut imzalı manifestten geliyor. O zaman sunucunun
+    söylediği uzunluğa değil ona uyulur: eksik gelen de, fazlası gelen de
+    (diski doldurmaya çalışan sonsuz akış) reddedilir."""
     try:
         tmp_path, final_path = resolve_download_paths(name)
     except Exception as exc:      # InputError dâhil: ad güvenli yola çözülemedi
@@ -467,7 +517,8 @@ def _run_download(url, name, size, digest=""):
         )
         with urllib.request.urlopen(req, timeout=30) as resp, \
                 open(tmp_path, "wb") as out:
-            total = int(resp.headers.get("Content-Length") or size or 0)
+            total = (size if signed
+                     else int(resp.headers.get("Content-Length") or size or 0))
             done = 0
             while True:
                 chunk = resp.read(1024 * 256)
@@ -476,6 +527,9 @@ def _run_download(url, name, size, digest=""):
                 out.write(chunk)
                 hasher.update(chunk)
                 done += len(chunk)
+                if signed and done > total:
+                    raise IOError("download is larger than the signed size of "
+                                  "%d bytes" % total)
                 if total:
                     with _download_lock:
                         _download["pct"] = int(done * 100 / total)
@@ -547,6 +601,13 @@ def open_download_in_browser():
     info = check_for_update()
     asset = info.get("asset")
     url = (asset or {}).get("url") or info.get("page_url") or RELEASES_PAGE
+    refusal = _signature_refusal(info)
+    if refusal:
+        # İmzası tutmayan dosyanın bağlantısı tarayıcıya da verilmez. Yalnız
+        # "kurulu sürüm çok eski" hâlinde dosya sağlamdır: sürüm sayfası açılır.
+        if refusal["reason_code"] != "installed_too_old":
+            return dict(refusal, opened=False, url=None)
+        url = info.get("page_url") or RELEASES_PAGE
     try:
         import webbrowser
         webbrowser.open(url)
@@ -571,13 +632,30 @@ def start_install():
     if st["state"] != "done" or not st["path"] or not os.path.isfile(st["path"]):
         return {"started": False, "reason": "no downloaded installer"}
 
+    # İndirme ile kurulum arasında İndirilenler klasöründeki dosya değişmiş
+    # olabilir: beklenen özet biliniyorsa dosya yeniden ölçülür (elle kurulum
+    # yolu dâhil). Betik, açmadan hemen önce bir kez daha ölçer.
+    ek = {}
+    if st.get("sha256"):
+        from hrma.utils import update_manifest
+        try:
+            update_manifest.verify_file(st["path"], {
+                "size": st["size"], "sha256": st["sha256"]})
+        except (update_manifest.ManifestError, OSError) as exc:
+            code = getattr(exc, "code", "digest_mismatch")
+            message = update_manifest.MESSAGES[code]
+            return {"started": False, "reason": message["en"],
+                    "reason_code": code, "message": message}
+        ek["expected_sha256"] = st["sha256"]
+
     from hrma.utils import self_install
     plan = self_install.plan_install(
         st["path"], installer_size=os.path.getsize(st["path"]))
     if plan["mode"] == "auto":
         # Güncelleme penceresi için sürümler: kurulu (bu süreç) → indirilen.
         launched = self_install.launch_helper(
-            plan, st["path"], versions=(__version__, st.get("version") or ""))
+            plan, st["path"], versions=(__version__, st.get("version") or ""),
+            **ek)
         if launched.get("launched"):
             self_install.schedule_app_exit()
             return {"started": True, "mode": "auto", "log": launched.get("log")}
@@ -607,6 +685,10 @@ def start_download():
         return {"started": False, "reason": "no suitable installer found for this platform",
                 "page_url": info.get("page_url")}
 
+    refusal = _signature_refusal(info)
+    if refusal:
+        return dict(refusal, started=False)
+
     # Ön denetim: ad güvenli bir yola çözülemiyorsa indirme HİÇ başlamaz ve
     # arayüze diskte oluşacak GERÇEK ad bildirilir (uzaktan gelen ham ad değil).
     try:
@@ -618,16 +700,22 @@ def start_download():
                 "page_url": info.get("page_url")}
 
     surum = ".".join(str(n) for n in parse_version(info.get("latest") or ""))
+    imzali = (info.get("signature") or {}).get("status") == "verified"
+    ozet = (asset.get("digest") or "").lower()
+    # Boyutsuz özet kullanılmaz: kurulumdaki denetim ikisini birlikte ölçer.
+    ozet = (ozet[7:].strip() if ozet.startswith("sha256:") and asset.get("size")
+            and re.fullmatch(r"[0-9a-f]{64}", ozet[7:].strip()) else "")
     with _download_lock:
         if _download["state"] == "downloading":
             return {"started": True, "already": True}
         _download.update(state="downloading", pct=0, path="", error="",
-                         version=surum if info.get("latest") else "")
+                         version=surum if info.get("latest") else "",
+                         size=asset.get("size") or 0, sha256=ozet)
 
     threading.Thread(
         target=_run_download,
         args=(asset["url"], asset["name"], asset.get("size") or 0,
-              asset.get("digest") or ""),
+              asset.get("digest") or "", imzali),
         daemon=True,
     ).start()
     return {"started": True, "name": os.path.basename(hedef),

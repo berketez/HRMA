@@ -158,6 +158,7 @@ dictionaries (chamber_pressure in bar) are supported via ``from_motor_data``.
 User-visible strings are English; inline comments may be Turkish.
 """
 
+import copy
 import math
 from typing import Dict, List, Optional
 
@@ -773,9 +774,69 @@ CARBON_DEPOSIT_STATUS_OUT_OF_ENVELOPE = 'out_of_envelope'
 CARBON_DEPOSIT_STATUS_NOT_APPLICABLE = 'not_applicable'
 CARBON_DEPOSIT_STATUS_NOT_EVALUATED = 'not_evaluated'
 
+# ---------------------------------------------------------------------------
+# V310/UZAY-ONARIM — ÖLÇÜM ARALIĞININ KENARI: GÖSTERİLEN ⟷ HÜKME GİREN CİDAR
+# ---------------------------------------------------------------------------
+# ÖLÇÜLDÜ (22 Ara 2026 uzay denemesi, LOX/RP-1 20 kN, O/F 2,2; kanıt
+# docs/scofield/raw/OH/V310/uzay-onarim/): genişleme 14,7 → 14,9'da tepe
+# cidar 668 → 831 K, oda basıncı 42 → 40 bar'da 667 → 1353 K. Fizik değil,
+# çizelgenin bittiği yer: kenarın ötesinde R_d = 0 alınıyordu ve sayı bunu
+# söylemeden değişiyordu. İki soru ayrılır:
+#   * GÖSTERİLEN cidar (``carbon_deposit.display``): direnç zarfın kenar
+#     değerinde TUTULUR, sayı kenarda süreklidir ve "tahmin" etiketi taşır.
+#   * HÜKME giren cidar (``carbon_deposit.verdict``; summary.max_wall_hot_K
+#     ve istasyon dizileri): ölçüm aralığının dışındaki istasyonlarda
+#     birikimsiz cidardır (SP-8087 §3.4.1'in sorduğu durum). Tahmin hiçbir
+#     emniyet hükmüne girmez.
+# Tutmanın yönü (yön kanıtı; katsayısı KODA ALINMADI): NASA TP-2862 (1988)
+# kendi veri indirgemesinde Cook'un (kaynak 7) ampirik ifadesini kullanır,
+# R_d propellant kütle akısı G ile üstel AZALIR. Oda basıncı düşünce ya da
+# genişleme oranı artınca G düşer, yani tutulan değer o eğilimin tutucu
+# tarafındadır; oda basıncı 13,8 MPa'nın üstünde tersidir (tutulan direnç
+# fazla olabilir). SP-125 Şekil 4-25 de ε ile düzleşir (12'de 2043, 14'te
+# 2066, 14,8'de 2070 in²·s·°F/Btu). KARŞI KANIT: 4,1 MPa'nın altında bulunan
+# tek ölçüm (GOX/kerosen, 1,43 MPa, O/F 1; Aerospace 2022, 9(7), 343) yalıtım
+# GÖSTERMİYOR — birikimli akı 1,001, birikimsiz 0,937 MW/m² (+%6,8; yazarlar
+# pürüzlülüğe bağlıyor). ε 14,8'in ötesinde birikimi ölçen kaynak bulunamadı
+# (22 Ara 2026 taraması). Bu yüzden "applied" denmez, tahmin yalnız gösterilir
+# ve hüküm birikimsiz uçtan verilir.
+CARBON_DEPOSIT_LABEL_MEASURED = 'measured_range'
+CARBON_DEPOSIT_LABEL_ESTIMATE = 'estimate'
+CARBON_DEPOSIT_VERDICT_WITH_DEPOSIT = 'with_deposit'
+CARBON_DEPOSIT_VERDICT_NO_DEPOSIT = 'no_deposit'
+CARBON_DEPOSIT_VERDICT_NO_DEPOSIT_BEYOND = 'no_deposit_beyond_figure'
+CARBON_DEPOSIT_ESTIMATE_WARNING_CODE = 'warn.liquid.carbon_deposit_estimate'
+CARBON_DEPOSIT_ESTIMATE_BASIS = (
+    'ESTIMATE, not a measured-range result: outside the range of the data '
+    'the carbon deposit resistance is held at the edge value of NASA SP-125 '
+    'Fig. 4-25, so the displayed wall is continuous at the edge. The '
+    'insulating effect is NOT established there: the only measurement found '
+    'below the pressure range (GOX/kerosene, 1.43 MPa, O/F 1; Aerospace '
+    '2022, 9(7), 343) saw a 6.8 % HIGHER heat flux with the deposit, and '
+    'none was found beyond the figure. Direction of the hold: the '
+    'empirical deposit expression used in NASA TP-2862 decreases with the '
+    'propellant mass flux, so below the chamber-pressure range and beyond '
+    'the area ratio of the figure the held resistance is on the conservative '
+    'side of that trend; above the chamber-pressure range it may be too '
+    'large. The estimate enters no safety verdict')
+CARBON_DEPOSIT_VERDICT_BASIS = {
+    CARBON_DEPOSIT_VERDICT_WITH_DEPOSIT: (
+        'inside the measured range: the wall under the deposit (SP-125 Fig. '
+        '4-25) is compared with the allowable; the no-deposit wall is '
+        'compared with the melting point (SP-8087 sec. 3.4.1)'),
+    CARBON_DEPOSIT_VERDICT_NO_DEPOSIT: (
+        'outside the measured range: the wall WITHOUT any deposit is '
+        'compared with the allowable and the melting point; the estimate '
+        'with the held deposit is shown only'),
+    CARBON_DEPOSIT_VERDICT_NO_DEPOSIT_BEYOND: (
+        'stations inside the figure (area ratio up to 14.8) use the wall '
+        'under the deposit, stations beyond it the wall WITHOUT any '
+        'deposit; the peak of both is compared with the allowable'),
+}
 
-def carbon_deposit_resistance(area_ratio: float,
-                              supersonic: bool) -> Optional[float]:
+
+def carbon_deposit_resistance(area_ratio: float, supersonic: bool,
+                              hold_edge: bool = False) -> Optional[float]:
     """Karbon birikimi ısıl direnci R_d [m²·K/W] — TEK işlev (SP-125 Şk. 4-25).
 
     ``area_ratio`` = A/A_t (>= 1). Daralma tarafında (``supersonic=False``)
@@ -783,6 +844,10 @@ def carbon_deposit_resistance(area_ratio: float,
     Genişleme tarafında şeklin bittiği eps 14,8'in ötesi ŞEKİL DIŞIDIR:
     ``None`` döner (çağıran R_d = 0 kullanır ve istasyonu sayıp beyan eder —
     birikimsiz cidar daha sıcaktır, yani yön tutucudur).
+
+    ``hold_edge`` (V310): şeklin ötesinde ``None`` yerine kenar değeri (2070
+    in²·s·°F/Btu) döner. Yalnız GÖSTERİLEN tahmin kullanır
+    (``CARBON_DEPOSIT_ESTIMATE_BASIS``); hükme girmez.
     """
     ar = float(area_ratio)
     if not math.isfinite(ar) or ar <= 0.0:
@@ -794,7 +859,7 @@ def carbon_deposit_resistance(area_ratio: float,
     xs = [p[0] for p in tablo]
     ys = [p[1] for p in tablo]
     if ar > xs[-1]:
-        if supersonic:
+        if supersonic and not hold_edge:
             return None
         return ys[-1] * CARBON_DEPOSIT_RD_US_TO_SI
     return float(np.interp(ar, xs, ys)) * CARBON_DEPOSIT_RD_US_TO_SI
@@ -841,6 +906,31 @@ def carbon_deposit_envelope(oxidizer, fuel, mixture_ratio,
     return {'status': CARBON_DEPOSIT_STATUS_APPLIED, 'applied': True,
             'reason': (f'LOX/RP-1, O/F {mr:.3g}, Pc {pc / 1e5:.4g} bar inside '
                        'the envelope; SP-125 Fig. 4-25 resistance applied')}
+
+
+def carbon_deposit_outside_range(mixture_ratio, chamber_pressure_pa,
+                                 area_ratio_max=None) -> List[Dict]:
+    """Ölçüm aralığının dışında kalan büyüklükler (V310).
+
+    Her kalem ``{'quantity', 'value', 'edge', 'ratio'}``; ``ratio`` =
+    değer/kenar. Aralığın içindeyse boş liste. ``area_ratio_max``: ceketin
+    genişleme tarafındaki en büyük A/A_t'si (verilmezse bakılmaz).
+    """
+    out = []
+
+    def _ekle(ad, deger, lo, hi):
+        kenar = lo if deger < lo else (hi if deger > hi else None)
+        if kenar is not None:
+            out.append({'quantity': ad, 'value': deger, 'edge': kenar,
+                        'ratio': deger / kenar})
+    _ekle('mixture_ratio', float(mixture_ratio),
+          *CARBON_DEPOSIT_MIXTURE_RATIO_BAND)
+    _ekle('chamber_pressure_pa', float(chamber_pressure_pa),
+          *CARBON_DEPOSIT_CHAMBER_PRESSURE_BAND_PA)
+    if area_ratio_max is not None:
+        _ekle('expansion_area_ratio', float(area_ratio_max), 0.0,
+              CARBON_DEPOSIT_RD_EXPANSION_US[-1][0])
+    return out
 
 
 def sieder_tate_factor(mu_bulk: float, mu_wall: float) -> float:
@@ -1539,6 +1629,9 @@ class RegenCooling:
                            'path does not carry the carbon deposit model')}
         self.carbon_deposit_applied = bool(
             self.carbon_deposit_envelope['applied'])
+        # V310/UZAY-ONARIM: kenar değerini tutan TAHMİN koşusu bayrağı
+        # (yalnız ``_held_deposit_estimate``in kopyasında True).
+        self._deposit_hold_edge = False
 
     # ------------------------------------------------------------------
     @classmethod
@@ -2127,6 +2220,123 @@ class RegenCooling:
     # ------------------------------------------------------------------
     # Ana çözüm: istasyon marşı
     # ------------------------------------------------------------------
+    def _held_deposit_estimate(self):
+        """Direnci zarf kenarında tutan TAHMİN marşı (V310/UZAY-ONARIM).
+
+        Aynı girdilerle ikinci bir marş; ``carbon_deposit_resistance``
+        ``hold_edge`` ile çağrılır. Dönüş ``(sonuç, None)`` ya da devre
+        kapanmazsa ``(None, sebep)`` (sayı uydurulmaz).
+        """
+        kopya = copy.copy(self)
+        kopya._deposit_hold_edge = True
+        kopya.carbon_deposit_envelope = {
+            'status': CARBON_DEPOSIT_STATUS_APPLIED, 'applied': True,
+            'reason': CARBON_DEPOSIT_ESTIMATE_BASIS}
+        kopya.carbon_deposit_applied = True
+        try:
+            return kopya.solve(), None
+        except CoolantCircuitNotSolved as exc:
+            return None, str(exc)
+
+    def _publish_deposit_display_and_verdict(self, cd_block, warnings_list, *,
+                                             area_ratio_max, wall_hot,
+                                             wall_cold, heat_flux_MW_m2,
+                                             allowable, melting,
+                                             beyond_figure_stations):
+        """``carbon_deposit`` bloğuna GÖSTERİLEN ve HÜKME GİREN cidarı yazar.
+
+        ``wall_hot``/``wall_cold``: marşın tepe cidarları (summary ile aynı
+        sayı). Aralık içindeyse gösterilen = hükme giren. Dışındaysa tahmin
+        marşı koşar, bandın iki ucu, adlı uyarı ve cümlesi eklenir. Hükme
+        giren sayı HİÇ değişmez (bugünkü birikimsiz cidar).
+        """
+        baglam = self.motor_data.get('carbon_deposit_context') or {}
+        zarf_disi = (cd_block['status']
+                     == CARBON_DEPOSIT_STATUS_OUT_OF_ENVELOPE)
+        if zarf_disi:
+            try:
+                float(baglam.get('mixture_ratio'))
+                mr_sonlu = math.isfinite(float(baglam['mixture_ratio']))
+            except (TypeError, ValueError, KeyError):
+                mr_sonlu = False
+            if not mr_sonlu:
+                return          # O/F bilinmiyor: kenar da tanımsız, tahmin yok
+        hukum_kodu = (
+            CARBON_DEPOSIT_VERDICT_NO_DEPOSIT if zarf_disi else
+            CARBON_DEPOSIT_VERDICT_NO_DEPOSIT_BEYOND if beyond_figure_stations
+            else CARBON_DEPOSIT_VERDICT_WITH_DEPOSIT)
+        cd_block['verdict'] = {
+            'peak_wall_hot_K': wall_hot, 'peak_wall_cold_K': wall_cold,
+            'basis_code': hukum_kodu,
+            'basis': CARBON_DEPOSIT_VERDICT_BASIS[hukum_kodu],
+            'above_allowable': bool(wall_hot > allowable),
+            'above_melting': bool(wall_hot > melting)}
+        if hukum_kodu == CARBON_DEPOSIT_VERDICT_WITH_DEPOSIT:
+            cd_block['display'] = {
+                'peak_wall_hot_K': wall_hot, 'peak_wall_cold_K': wall_cold,
+                'peak_heat_flux_MW_m2': heat_flux_MW_m2,
+                'label': CARBON_DEPOSIT_LABEL_MEASURED,
+                'basis': 'SP-125 Fig. 4-25 inside the measured range'}
+            return
+        disari = carbon_deposit_outside_range(
+            baglam.get('mixture_ratio'), self.chamber_pressure,
+            area_ratio_max)
+        cd_block['outside_measured_range'] = disari
+        tahmin, neden = self._held_deposit_estimate()
+        if tahmin is None:
+            cd_block['display'] = {
+                'peak_wall_hot_K': None, 'peak_wall_cold_K': None,
+                'peak_heat_flux_MW_m2': None,
+                'label': CARBON_DEPOSIT_LABEL_ESTIMATE,
+                'basis': 'estimate not solved: ' + neden}
+            return
+        ts = tahmin['summary']
+        bant = tahmin['carbon_deposit']['band']
+        cd_block['display'] = {
+            'peak_wall_hot_K': ts['max_wall_hot_K'],
+            'peak_wall_cold_K': bant['nominal']['peak_wall_cold_K'],
+            'peak_heat_flux_MW_m2': bant['nominal']['peak_heat_flux_MW_m2'],
+            'label': CARBON_DEPOSIT_LABEL_ESTIMATE,
+            'basis': CARBON_DEPOSIT_ESTIMATE_BASIS,
+            'T_wall_hot_K': list(tahmin['T_wall_hot_K'])}
+        # Bandın tutucu ucu: birikimsiz marş ile tahminin soğutucu durumunda
+        # yerel dökülmüş cidarın BÜYÜĞÜ (zarf içindeki uç ikincisidir; soğuk
+        # soğutucuda yerel cidar daha sıcak olabilir).
+        dokuk = bant['conservative']['peak_wall_hot_K']
+        cd_block['display']['band_K'] = [ts['max_wall_hot_K'],
+                                         max(wall_hot, dokuk)]
+        if zarf_disi:
+            cd_block['spalled_above_melting'] = bool(dokuk > melting)
+            cd_block['spalled_above_allowable'] = bool(dokuk > allowable)
+            if dokuk > melting:
+                warnings_list.append(self._spall_sentence(dokuk, melting))
+        adlar = ', '.join(
+            {'mixture_ratio': 'O/F', 'chamber_pressure_pa': 'chamber pressure',
+             'expansion_area_ratio': 'area ratio'}[k['quantity']]
+            for k in disari)
+        metin = (
+            f"CARBON DEPOSIT ESTIMATE: {adlar} outside the measured range of "
+            f"the deposit data. Shown wall {ts['max_wall_hot_K']:.0f} K is an "
+            "estimate with the deposit resistance held at the edge value; the "
+            f"safety verdict uses the wall without deposit, {wall_hot:.0f} K.")
+        warnings_list.append(metin)
+        cd_block['warnings'] = [{
+            'code': CARBON_DEPOSIT_ESTIMATE_WARNING_CODE,
+            'severity': 'warning',
+            'params': {'quantities': [k['quantity'] for k in disari],
+                       'estimate_K': round(ts['max_wall_hot_K'], 1),
+                       'verdict_K': round(wall_hot, 1)},
+            'fallback': metin}]
+
+    def _spall_sentence(self, spall_K, melting):
+        """Dökülmüş yerel cidar erimenin üstünde: TEK cümle (SP-8087)."""
+        return (
+            f"CRITICAL: where the carbon deposit spalls the hot wall "
+            f"reaches {spall_K:.0f} K, above the "
+            f"{self.material.get('name', self.wall_material)} melting "
+            f"point {melting:.0f} K — local liner failure (NASA "
+            f"SP-8087 sec. 3.4.1: spalling shall not cause failure).")
+
     def solve(self) -> Dict:
         """Run the 1D station march and return station arrays + summary.
 
@@ -2196,8 +2406,9 @@ class RegenCooling:
         rd_figure_out = 0
         if self.carbon_deposit_applied:
             for i in range(n):
-                rd = carbon_deposit_resistance(area_ratio[i],
-                                               supersonic=i > throat_index)
+                rd = carbon_deposit_resistance(
+                    area_ratio[i], supersonic=i > throat_index,
+                    hold_edge=self._deposit_hold_edge)
                 if rd is None:
                     rd_figure_out += 1
                 else:
@@ -2608,7 +2819,12 @@ class RegenCooling:
                     taw[_ti] - q_flux[_ti] / h_gas[_ti]),
                 'band': {
                     'nominal': {
-                        'source': 'SP-125 Fig. 4-25 (with deposit)',
+                        'source': (
+                            'SP-125 Fig. 4-25 (with deposit)'
+                            if not rd_figure_out else
+                            'SP-125 Fig. 4-25 (with deposit); the stations '
+                            'beyond the figure (area ratio above 14.8) '
+                            'without deposit'),
                         'peak_wall_hot_K': max_wall_hot,
                         'peak_wall_cold_K': max_wall_cold,
                         'peak_heat_flux_MW_m2': float(np.max(q_flux)) / 1e6,
@@ -2631,22 +2847,36 @@ class RegenCooling:
                 'spalled_above_melting': bool(spall_peak > melting),
                 'spalled_above_allowable': bool(spall_peak > allowable),
             })
+            # V310: "with the deposit" yalnız birikimin UYGULANDIĞI
+            # istasyonların tepesidir; şeklin ötesindeki birikimsiz istasyon
+            # tepeyi veriyorsa cümle o sayıyı birikime mal etmez (şekil dışı
+            # istasyon yoksa sayı aynıdır).
+            depozitli_tepe = float(np.max(t_wall_hot[r_dep > 0.0]))
             warnings_list.append(
                 f"CARBON DEPOSIT: LOX/RP-1 gas-side carbon deposit resistance "
                 f"applied (NASA SP-125 Fig. 4-25; throat R_d "
                 f"{r_dep[_ti] * 1e4:.2f}e-4 m2K/W). Peak hot wall "
-                f"{max_wall_hot:.0f} K with the deposit, {spall_peak:.0f} K "
+                f"{depozitli_tepe:.0f} K with the deposit, {spall_peak:.0f} K "
                 f"where it spalls (no deposit, same coolant state).")
             if spall_peak > melting:
-                warnings_list.append(
-                    f"CRITICAL: where the carbon deposit spalls the hot wall "
-                    f"reaches {spall_peak:.0f} K, above the "
-                    f"{self.material.get('name', self.wall_material)} melting "
-                    f"point {melting:.0f} K — local liner failure (NASA "
-                    f"SP-8087 sec. 3.4.1: spalling shall not cause failure).")
+                warnings_list.append(self._spall_sentence(spall_peak, melting))
         elif cd_env['status'] == CARBON_DEPOSIT_STATUS_OUT_OF_ENVELOPE:
             warnings_list.append(
                 "CARBON DEPOSIT: " + cd_env['reason'] + ".")
+        # V310/UZAY-ONARIM: gösterilen ⟷ hükme giren cidar (tahmin koşusunun
+        # kendisi yeniden tahmin istemez).
+        if (not self._deposit_hold_edge
+                and self.coolant not in SUPERCRITICAL_COOLANT_FLUIDS
+                and cd_env['status'] in (
+                    CARBON_DEPOSIT_STATUS_APPLIED,
+                    CARBON_DEPOSIT_STATUS_OUT_OF_ENVELOPE)):
+            self._publish_deposit_display_and_verdict(
+                cd_block, warnings_list,
+                area_ratio_max=float(np.max(area_ratio[int(throat_index):])),
+                wall_hot=max_wall_hot, wall_cold=max_wall_cold,
+                heat_flux_MW_m2=float(np.max(q_flux)) / 1e6,
+                allowable=allowable, melting=melting,
+                beyond_figure_stations=int(rd_figure_out))
 
         # koklaşma (yalnız RP-1): yakıt tarafı cidar sıcaklığı — İKİ KADEME
         # (V301/L-KABUK; ``RP1_COKING_BASIS``): 728 K hüküm, 561 K uyarı.

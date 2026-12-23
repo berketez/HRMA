@@ -1,0 +1,36 @@
+# native/cfd — HRMA CFD yerel (C++) çekirdeği, tekerlek tanımı (N-0a).
+#
+# Ağsız derleme (bu makine): native/cfd/derle.sh debug|ref|fast
+#   → pip install --no-build-isolation --no-deps --no-index (venv-native).
+# Yapılandırma cmake.define ile verilir; varsayılan ref (kâhin
+# toleransının yapılandırması). ABI cp312: paket Python'u
+# packaging/build_mac_app.sh 'python3.12'.
+[build-system]
+requires = ["scikit-build-core>=0.10", "pybind11>=2.12"]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "hrma_cfd_native"
+# Çekirdeğin ilk dağıtıldığı ürün sürümü; sürüm adı commit'inde hrma/__init__.py
+# ile birlikte değişir (bekçi: tests/test_paket_yerel_cekirdek.py).
+version = "3.1.0"
+description = "HRMA CFD yerel (C++) çekirdeği — derleme iskeleti (N-0a)"
+requires-python = ">=3.12,<3.13"
+
+[tool.scikit-build]
+minimum-version = "0.10"
+cmake.version = ">=3.18"
+# Optimizasyon bayrakları CMakeLists.txt'de HRMA_NATIVE_BUILD'den gelir;
+# CMAKE_BUILD_TYPE kaynaklı bayraklar orada boşaltılır.
+cmake.build-type = "Release"
+# Saf Python paketi yok; tekerlek yalnız hrma_cfd_native eklentisini taşır.
+wheel.packages = []
+# Simgeler korunur: ASan yığın izleri ve "ref'te hrma_bounds_fail yok"
+# kanıtı (nm) için.
+install.strip = false
+build.verbose = true
+ninja.make-fallback = true
+
+[tool.scikit-build.cmake.define]
+HRMA_NATIVE_BUILD = "ref"
+HRMA_NATIVE_OPENMP = "OFF"

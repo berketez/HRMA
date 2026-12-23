@@ -500,32 +500,60 @@ class TankCADGenerator:
         return self._create_zip_package(output_dir, exported_files)
     
     def _create_tank_solid(self, tank_config: Dict, name: str, doc, offset_x: float = 0) -> object:
-        """Create solid tank geometry in FreeCAD"""
-        
+        """Tank kabuğunu FreeCAD'de kurar — STEP/STL ile AYNI meridyen.
+
+        3.1.0 A1 (CV-9). Eski gövde D'yi DIŞ çap sayıp iki ucu açık bir boru
+        kesiyordu (iç silindir boy + 1 mm). Yarı kesit artık tek geometriden
+        (``cad_visualization.tank_shell_geometry_mm``) gelir: iç başlık tam
+        elips yayı (rasyonel Bezier) ya da daire, dış yüz onun paralel
+        eğrisi, düz ve kullanıcı profilinde çoklu çizgi. Eksen +Z,
+        ``offset_x`` kadar kaydırılmış.
+        """
+        from hrma.export.cad_visualization import (
+            tank_geometry_arguments, tank_shell_geometry_mm)
         dimensions = tank_config['dimensions']
-        diameter = dimensions['diameter']  # mm
-        length = dimensions['length']      # mm
         wall_thickness = dimensions['wall_thickness']  # mm
-        
-        # Create outer cylinder
-        outer_cylinder = Part.makeCylinder(
-            diameter/2, 
-            length, 
-            FreeCAD.Vector(offset_x, 0, 0),
-            FreeCAD.Vector(0, 0, 1)
-        )
-        
-        # Create inner cylinder (hollow)
-        inner_diameter = diameter - 2 * wall_thickness
-        inner_cylinder = Part.makeCylinder(
-            inner_diameter/2,
-            length + 1,  # Slightly longer for clean boolean
-            FreeCAD.Vector(offset_x, 0, -0.5),
-            FreeCAD.Vector(0, 0, 1)
-        )
-        
-        # Boolean difference to create hollow tank
-        tank_shell = outer_cylinder.cut(inner_cylinder)
+        geo = tank_shell_geometry_mm(name, **tank_geometry_arguments(dimensions))
+        m = geo.get('meridian')
+
+        def v(x, r):
+            return FreeCAD.Vector(offset_x + r, 0, x)
+
+        if m is not None and m.head_type in ('ellipsoidal_2_1',
+                                             'hemispherical'):
+            L, h, R, tb = (geo['inner_length_mm'], m.head_depth_m, m.radius_m,
+                           m.head_m)
+
+            def ic(x0, yon):       # çeyrek elips: tam, 2. derece rasyonel
+                b = Part.BezierCurve()
+                b.setPoles([v(x0, R), v(x0 + yon * h, R), v(x0 + yon * h, 0)])
+                b.setWeight(2, 2.0 ** -0.5)
+                return b.toShape()
+
+            def dis(x0, yon):      # paralel eğri: üstündeki noktalardan
+                b = Part.BSplineCurve()
+                b.interpolate([v(x0 + yon * d, r) for r, d in m._bas(48, tb)])
+                return b.toShape()
+
+            def cizgi(p, q):
+                return ([] if p.sub(q).Length < 1e-9
+                        else [Part.makeLine(p, q)])
+            rb, rg = R + tb, R + m.wall_m
+            kenarlar = (
+                [dis(h, -1.0)] + cizgi(v(h, rb), v(h, rg))
+                + cizgi(v(h, rg), v(L - h, rg))
+                + cizgi(v(L - h, rg), v(L - h, rb)) + [dis(L - h, 1.0)]
+                + cizgi(v(L + tb, 0), v(L, 0)) + [ic(L - h, 1.0)]
+                + cizgi(v(L - h, R), v(h, R)) + [ic(h, -1.0)]
+                + cizgi(v(0, 0), v(-tb, 0)))
+        else:
+            p = [v(x, r) for x, r in geo['profile_xr']]
+            kenarlar = [e for a, b in zip(p, p[1:] + p[:1])
+                        if a.sub(b).Length > 1e-9
+                        for e in [Part.makeLine(a, b)]]
+        yuz = Part.Face(Part.Wire(Part.__sortEdges__(kenarlar)))
+        tank_shell = yuz.revolve(FreeCAD.Vector(offset_x, 0, 0),
+                                 FreeCAD.Vector(0, 0, 1), 360)
         
         # Create FreeCAD object
         tank_obj = doc.addObject("Part::Feature", name)
@@ -1103,13 +1131,15 @@ class TankCADGenerator:
     
     @staticmethod
     def _tank_geometries(tank_data: Dict) -> Dict:
-        """İki tankın kabuk geometrisi — STEP/STL ile TEK kaynak (ÖH V3 CAD A2 · H4)."""
-        from hrma.export.cad_visualization import tank_shell_geometry_mm
+        """İki tankın kabuk geometrisi — STEP/STL ile TEK kaynak (ÖH V3 CAD A2 · H4).
+
+        3.1.0 A1 (CV-9): başlık tipi, başlık eti ve hacim de karttan okunur.
+        """
+        from hrma.export.cad_visualization import (
+            tank_geometry_arguments, tank_shell_geometry_mm)
         return {
             ad: tank_shell_geometry_mm(
-                ad, tank_data[ad]['dimensions']['diameter'],
-                tank_data[ad]['dimensions']['length'],
-                tank_data[ad]['dimensions']['wall_thickness'])
+                ad, **tank_geometry_arguments(tank_data[ad]['dimensions']))
             for ad in ('oxidizer_tank', 'fuel_tank')}
 
     def _create_front_view(self, tank_data: Dict) -> Dict:
