@@ -74,7 +74,7 @@ def varsayilan():
 
 @pytest.fixture(scope='module')
 def kirpilan():
-    """ESKİ kırpılan koşu (5 kN, 30 s, kamara 150 mm) — v3.0.1'de TAM süre.
+    """ESKİ kırpılan koşu (5 kN, 30 s, kamara 160 mm) — v3.0.1'de TAM süre.
 
     v3.0.1 kulvar P (ana model kararı): kaynaksız port <= 0,8·D_ch/√N
     kırpması söküldü. Zarf artık geometriden gelir (N = 1: D_son + 2t <=
@@ -83,10 +83,14 @@ def kirpilan():
     raw/OH/V301/ayberk1/port-kamara/once.json ⟷ sonra.json, tasarım G).
     Sığmayan zarf artık KIRPILMAZ, adıyla reddedilir (bkz.
     ``test_kirpma_yolu_kapandi_sigmayan_zarf_adiyla_reddedilir``).
+    3.1.0 (karar K1): kamara 150 → 160 mm. Yeni HTPB çiftiyle son port 151,5
+    mm (eski çiftle 127,5 mm) ve 150 mm kamara adıyla reddediliyor (en az
+    151,7 mm). 160 mm de eski 0,8·D_ch = 128 mm kuralının kırptığı sınıftadır,
+    yani fikstürün konusu (eskiden kırpılan koşu artık tam süre) değişmedi.
     Ad geçmişe atıf için korunur; bu fikstürde süre/impuls/oksitleyici
     sözleşmeleri KIRPILMAYAN koşuda sınanır (sözleşmeler hâlâ geçerli).
     """
-    motor, sonuc = kos(thrust=5000, burn_time=30, chamber_diameter_input=150)
+    motor, sonuc = kos(thrust=5000, burn_time=30, chamber_diameter_input=160)
     assert motor.t_burn_effective == 30.0
     return motor, sonuc
 
@@ -220,7 +224,8 @@ class TestGercekSureMansete:
     def test_kirpma_yolu_kapandi_sigmayan_zarf_adiyla_reddedilir(self):
         """v3.0.1 kulvar P: zarfı aşan istek KIRPILMAZ, adıyla reddedilir.
 
-        Aynı motor 120 mm kamarayla: son port ~130 mm, zarf ~22 s'de aşılır.
+        Aynı motor 120 mm kamarayla: en az 151,7 mm gerekir, zarf 14,7 s'de
+        aşılır (3.1.0 öncesi HTPB çiftiyle 127,6 mm ve 24,0 s).
         Eski davranış 0,8·120 = 96 mm'de kırpıp TARGET_NOT_MET yayımlıyordu.
         """
         from hrma.engines.hybrid_rocket_engine import GrainEnvelopeError
@@ -229,10 +234,10 @@ class TestGercekSureMansete:
         k = e.value.invalid_fields[0]
         assert k['reason'] == 'grain_envelope_too_small_for_final_ports'
         assert 0.0 < k['envelope_reached_at_s'] < 30.0
-        assert k['required_min'] > 120.0
+        assert k['required_min'] == pytest.approx(151.7, abs=0.05)
 
     def test_kirpilan_kosuda_impuls_egrinin_kendi_impulsudur(self, kirpilan):
-        _, sonuc = kirpilan
+        motor, sonuc = kirpilan
         egri = sonuc['thrust_curve']
         beklenen = float(trapezoid(egri['thrust'], egri['time']))
         assert sonuc['total_impulse'] == pytest.approx(beklenen, rel=1e-9)
@@ -250,8 +255,20 @@ class TestGercekSureMansete:
         # katı karbon C(gr) girdi; c*(O/F) eğrisinin şekli değiştiği için O/F
         # kaymasının payı büyüdü. Ölçüldü: 149 551,97 Ns (−%0,299; önce
         # 5e-4 içindeydi). Tolerans %0,5 (aynı ölçü port-kamara bekçisinde).
-        assert sonuc['total_impulse'] == pytest.approx(
-            sonuc['total_impulse_requested_Ns'], rel=5e-3)
+        #
+        # 3.1.0 (karar K1) — SINIR YENİDEN TÜRETİLDİ. Yakıt debisi portla
+        # D^(1−2n) gider: n = 0,555'te üs −0,11 (azalır), n = 0,347'de +0,31
+        # (artar). Sabit oksitleyici debisinde toplam kütle, dolayısıyla
+        # impuls da tasarımın ÜSTÜNE çıkar (ölçüldü +%1,33). Üst sınır fazla
+        # yakılan kütlenin payıdır: zenginleşen karışım Isp'yi artırmaz
+        # (O/F 2,5 en iyi oranın zengin tarafıdır).
+        fark = (sonuc['total_impulse'] / sonuc['total_impulse_requested_Ns']
+                - 1.0)
+        tasarim_kutlesi = motor.mdot_total * motor.t_burn_effective
+        fazla_kutle = (sonuc['constant_oxidizer_flow_budget'][
+            'propellant_consumed_kg'] / tasarim_kutlesi - 1.0)
+        assert fazla_kutle > 0.0
+        assert -5e-3 <= fark <= fazla_kutle, (fark, fazla_kutle)
 
     def test_manset_ile_of_shift_ayni_sureyi_soyler(self, kirpilan):
         """İki blok aynı koşuda İKİ FARKLI süre söyleyemez."""
@@ -320,59 +337,49 @@ class TestGercekSureMansete:
 #       arayüz ön-dolgusu) o boşluğu kapatır.
 #
 # ÇAPA 1 — bugün ÜRÜNÜN kullandığı katsayı.
-#   Kaynak: hrma/data/propellant_database.py:31-34
-#           ``'htpb': {'a': 3.68e-5, 'n': 0.555}``, künye "Doran et al.,
-#           AIAA 2007-5352; r[mm/s] = 0,132·G_ox[g/cm²·s]^0,555".
-#   NOT: künyenin kendisi tartışmalıdır (birincil metin ücretli ve hiç
-#   doğrulanamadı; docs/arastirma/fizik/A3-hibrit-regresyon.md:270-285). Bu
-#   bekçiler künyenin DOĞRULUĞUNU değil, bugünkü sayının SESSİZCE değişmemesini
-#   korur.
-HTPB_KATALOG_A = 3.68e-5
-HTPB_KATALOG_N = 0.555
+#   3.1.0 (karar K1): 3,68e-5 / 0,555 (= 0,132·G^0,555) -> 1,876e-4 / 0,347
+#   (= 0,417·G^0,347). Neden: eski çift atıf verdiği kaynağın (Doran 2007)
+#   sayısı değildi; o eğri Rezaei 2018 Şekil 11'den sayısallaştırılınca 0,4165 /
+#   0,3470 çıkıyor. Kanıt: tools/hibrit_dogruluk/RAPOR.md §1 ve K1.
+#   NOT: Doran'ın asıl makalesi okunmadı (ücretli). Bu bekçiler künyenin
+#   DOĞRULUĞUNU değil, bugünkü sayının SESSİZCE değişmemesini korur.
+HTPB_KATALOG_A = 1.876e-4
+HTPB_KATALOG_N = 0.347
 #   Yayımlanmış korelasyonun kendi birimlerindeki hâli (a_mm: mm/s, G: g/cm²·s).
 #   a_SI = a_mm·1e-3 · 10^(−n) özdeşliği
 #   ``test_katalog_katsayisi_yayimlanmis_korelasyonun_si_karsiligidir``da
 #   sınanır: birim zinciri kayarsa katsayı da kayar.
-HTPB_YAYIMLANMIS_A_MM = 0.132
-HTPB_YAYIMLANMIS_N = 0.555
-#   Arayüzün geri gönderdiği yuvarlama: advanced.html:3248 katsayıyı
+HTPB_YAYIMLANMIS_A_MM = 0.417
+HTPB_YAYIMLANMIS_N = 0.347
+#   Arayüzün geri gönderdiği yuvarlama: advanced.html katsayıyı
 #   ``toExponential(3)`` ile yazıyor -> 4 anlamlı hane.
-HTPB_ARAYUZ_YUVARLAMASI = 3.680e-05
+HTPB_ARAYUZ_YUVARLAMASI = 1.876e-04
 
 # ÇAPA 2 — ürünün BUGÜN yayımladığı yanlılık beyanı (warn.hybrid.htpb_coeff_bias
 #   yükünün ``bias_pct``/``medape_pct`` alanları). Sayının kendisi ürün kodunda
 #   yaşıyor ama bu dosya onu İTHAL ETMEZ: literal olarak yazılıdır ki değişince
 #   kırmızıya dönsün.
-#   Kaynak (ölçüm 1, depo-içi): hrma/engines/hybrid_rocket_engine.py:314-326 —
-#   "n=0,555 sabit tutulup DB'nin HTPB kayıtlarına (n=43 test; carmicino2013 +
-#   rezaei2018) en iyi a arandığında a=6,24e-5 çıkıyor; koddaki 3,68e-5'in 1,70
-#   KATI ... (bias −%39,5, medAPE %46,6)".
-HTPB_BEYAN_BIAS_PCT = -39.5
-HTPB_BEYAN_MEDAPE_PCT = 46.6
+#   3.1.0: −39,5 / 46,6 -> +6,1 / 6,2. Eski sayı toplam akı kapanışıyla
+#   ölçülmüştü ve 43 kayıtlık havuzu yeniden kurulamıyor. Yeni sayı: yeni çift,
+#   kayıtların bildirdiği Ḡ_ox, saf HTPB/N₂O, Rezaei 29 + Carmicino 16 = 45
+#   nokta (tools/hibrit_dogruluk/yasa_sinavi.py; her koşuda yeniden ölçen bekçi
+#   tests/test_v310_htpb_baglama.py).
+HTPB_BEYAN_BIAS_PCT = 6.1
+HTPB_BEYAN_MEDAPE_PCT = 6.2
 
-# ÇAPA 3 — ürün kodundan BAĞIMSIZ ölçüm (ölçüm 2, fizik araştırma programı):
-#   docs/arastirma/fizik/A3-hibrit-regresyon.md, 2026-08-22.
-#     :288-293  46 bağımsız saf-HTPB noktası, üç kampanya, G_ox 3,2-25,9
-#               g/cm²·s (anomali bayraklı + metal/karbon yüklü grainler hariç):
-#               HRMA (0,132/0,555) havuz  bias −%47,6 / medAPE %49,4
-#               Rezaei (n=29) −%50,6 / %50,9 ; Carmicino (n=16) −%41,9 / %43,5
-#     :187-192  kampanya bazında HRMA yanlılığı: Rezaei −%50,6,
-#               Carmicino −%41,8, Heydari −%50,3
-#     :173-175  akı bandına göre en ağır alt havuz: G_ox ≤ 6 g/cm²·s -> −%54,6
-#   İki ölçüm AYNI KAYIT HAVUZUNU kullanmıyor (43 ⟷ 46 kayıt) ve ürün yolu
-#   G_total kapanışıyla koşuyor (propellant_database.py:22-29: G_ox-fit katsayı
-#   G_total ile kullanılınca regresyon sistematik +%10-18 yükselir). Bu yüzden
-#   iki sayı birebir eşit BEKLENMEZ — ama işaret, mertebe ve gövde ortaktır.
-HTPB_A3_HAVUZ_BIAS_PCT = -47.6
-HTPB_A3_HAVUZ_MEDAPE_PCT = 49.4
-#   Bağımsız ölçümlerin GÖVDESİ (yalnız A3; ürün beyanı bu bandın DIŞINDA —
-#   aşağıdaki xfail bekçisi bunu görünür tutar).
-HTPB_A3_KAMPANYA_BIAS_BANDI = (-50.6, -41.8)
-HTPB_A3_KAMPANYA_MEDAPE_BANDI = (43.5, 50.9)
-#   İki bağımsız ölçümün BİRLEŞİK gövdesi: alt uç A3'ün en ağır alt havuzu
-#   (−%54,6, A3:173), üst uç deponun kendi 43 kayıtlı F019 ölçümü (−%39,5).
-#   İki kenar da ÖLÇÜLEN sayıdır — pay uydurulmadı.
-HTPB_BIRLESIK_BIAS_BANDI = (-54.6, -39.5)
+# ÇAPA 3 — kampanya kampanya ölçüm (aynı betik, yeni çift). Havuz: 46 saf HTPB/
+#   N₂O noktası, G_ox 3,2-25,9 g/cm²·s; anomali bayraklı ve metal/karbon yüklü
+#   kayıtlar hariç. Parantez içi, eski çiftin aynı noktalardaki sayısı:
+#     havuz +%6,4 / medAPE %6,3 (−%47,6 / %49,4)
+#     Rezaei (29) +%5,1 / %5,9 (−%50,6 / %50,9)
+#     Carmicino (16) +%8,0 / %9,1 (−%41,9 / %43,5)
+#     Heydari (1) +%18,7 (−%50,3)
+HTPB_A3_HAVUZ_BIAS_PCT = 6.4
+HTPB_A3_HAVUZ_MEDAPE_PCT = 6.3
+#   Kampanya gövdesi: en hafif ve en ağır kampanya. İki kenar da ÖLÇÜLEN
+#   sayıdır — pay uydurulmadı.
+HTPB_A3_KAMPANYA_BIAS_BANDI = (5.1, 18.7)
+HTPB_A3_KAMPANYA_MEDAPE_BANDI = (5.9, 9.1)
 
 
 def _guncelleme_protokolu(alan, beklenen, olculen):
@@ -392,9 +399,9 @@ def _guncelleme_protokolu(alan, beklenen, olculen):
         'docs/arastirma/fizik/A3-hibrit-regresyon.md §2.1.\n'
         '  2) Bu dosyadaki HTPB_* literalini ve ölçüm bandını AYNI commit\'te '
         'güncelle; kaynağı dosya+satır olarak yaz.\n'
-        '  3) Katsayı da değiştiyse hrma/templates/advanced.html:1302 (ön-dolgu '
-        '``value="0.0000368"``) ve :3064 (JS katalog ``a: 3.68e-5``) AYNI '
-        'commit\'te güncellenmeli — yoksa arayüzün geri gönderdiği sayı '
+        '  3) Katsayı da değiştiyse hrma/templates/advanced.html (alanın '
+        'ön-dolgusu ve JS kataloğunun ``htpb`` satırı) ile transient_panel.js '
+        'AYNI commit\'te güncellenmeli — yoksa arayüzün geri gönderdiği sayı '
         'katalogla eşleşmez, ürün bunu "kullanıcı kendi katsayısını girdi" '
         'sanar ve yanlılık uyarısı SUSAR (ölçüldü: P14M2-14).\n'
         'Sessizce eşiği yeni sayıya çekmek yasaktır: bu bekçinin tek işi o '
@@ -451,7 +458,7 @@ class TestRegresyonKatsayiGorunurlugu:
             p['medape_pct'])
 
     def test_arayuzun_yuvarladigi_deger_de_katalog_sayilir(self):
-        """advanced.html katsayıyı 3.680e-05 diye yuvarlayıp geri gönderiyor.
+        """advanced.html katsayıyı 1.876e-04 diye yuvarlayıp geri gönderiyor.
 
         KISIT (P14M2-14): bu testin kırmızısı KAZA ESERİDİR — konusu arayüz
         yuvarlamasıdır, katsayı doğruluğu değil. Katalog değişirse
@@ -516,58 +523,45 @@ class TestHtpbCapalari:
     def test_yayimlanan_yanlilik_olculmus_bandin_icinde(self):
         """Beyan, ürün sabitinden değil ÖLÇÜMDEN doğrulanır.
 
-        Bant iki BAĞIMSIZ ölçümün birleşik gövdesidir (ÇAPA 3): alt uç
-        A3:173'ün en ağır alt havuzu (−%54,6), üst uç deponun kendi 43 kayıtlı
-        F019 ölçümü (−%39,5). Fizik dalgası katsayıyı Ö1'e (Z&K Tablo 2
-        geometrik ortalaması) taşırsa yanlılık −%5,1'e iner: bu bant o anda
-        KIRMIZI verir ve yeni sayının ölçümünü ister.
+        Bant üç kampanyanın gövdesidir (ÇAPA 3). 3.1.0'a kadar bant
+        (−54,6; −39,5) idi ve iddia "model regresyonu DÜŞÜK öngörür"dü; HTPB
+        çifti düzelince ikisi birden değişti.
         """
         p = _htpb_yanlilik_uyarisi()
-        alt, ust = HTPB_BIRLESIK_BIAS_BANDI
+        alt, ust = HTPB_A3_KAMPANYA_BIAS_BANDI
         assert alt <= p['bias_pct'] <= ust, _guncelleme_protokolu(
-            f'yanlılığı ölçülen bant {HTPB_BIRLESIK_BIAS_BANDI} dışında',
+            f'yanlılığı ölçülen bant {HTPB_A3_KAMPANYA_BIAS_BANDI} dışında',
             f'{alt} ≤ bias ≤ {ust}', p['bias_pct'])
-        # Yön, sayıdan bağımsız bir FİZİK iddiasıdır: model regresyonu DÜŞÜK
-        # tahmin ediyor -> yakıt debisi düşük, O/F yüksek, grain ~%25 fazla
-        # uzun (hybrid_rocket_engine.py:315-322). Güvenli olmayan yön budur.
-        assert p['bias_pct'] < 0.0, (
+        # Yön, sayıdan bağımsız bir FİZİK iddiasıdır ve 3.1.0'da DÖNDÜ: model
+        # regresyonu biraz FAZLA öngörüyor -> yakıt bloğu kısa, gerçek O/F
+        # tasarımdan yüksek; web tahminden GEÇ biter (eski çiftte erken
+        # bitiyordu, tehlikeli yön oydu).
+        assert p['bias_pct'] > 0.0, (
             'Yanlılığın İŞARETİ döndü. Bu yalnız bir sayı değişikliği değil: '
-            'sapmanın yönü emniyet argümanının kendisidir (düşük tahmin -> '
-            'grain erken tükenir). Yeni ölçümü ve yönün gerekçesini yaz.')
+            'uyarı metni (warn.hybrid.htpb_coeff_bias, EN/TR) yönü CÜMLEYLE '
+            'söylüyor ve o cümle artık yanlış. Yeni ölçümü, yönün gerekçesini '
+            've metni AYNI commit\'te yaz.')
         alt_m, ust_m = HTPB_A3_KAMPANYA_MEDAPE_BANDI
         assert alt_m <= p['medape_pct'] <= ust_m, _guncelleme_protokolu(
             f'medAPE ölçülen bant {HTPB_A3_KAMPANYA_MEDAPE_BANDI} dışında',
             f'{alt_m} ≤ medAPE ≤ {ust_m}', p['medape_pct'])
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason='ÖH defter P14S1-02-b (ölçülmüş, açık): ürünün yayımladığı '
-               'yanlılık (−%39,5) bağımsız 46 noktalı ölçümün HTPB/N2O '
-               'kampanya gövdesinin (−%50,6 … −%41,8) DIŞINDA — 2,3 puan. İki '
-               'aday açıklama var ve hiçbiri ölçülmedi: (a) kayıt havuzları '
-               'farklı (43 ⟷ 46), (b) ürün yolu G_total kapanışıyla koşuyor ve '
-               'bu regresyonu +%10-18 kaldırıyor. Fizik dalgası katsayıya '
-               'dokunmadan önce iki ölçümü UZLAŞTIRMALI; uzlaşınca bu xfail '
-               'kaldırılır (strict=True: sessizce yeşile dönemez).\n'
-               'ÖH D31 / OH-B1-05 — BORCUN YARISI ÖDENDİ, İM DURUYOR: ürün '
-               'artık tek sayıyı TEK BAŞINA yayımlamıyor; aynı uyarıda üç '
-               'bağımsız HTPB/N₂O kampanyası (Rezaei 2018 −%50,6 / '
-               'Carmicino 2013 −%41,8 / Heydari 2017 −%50,3), 46 noktalı '
-               'havuz (−%47,6) ve reconciled=False ADIYLA duruyor '
-               '(tests/test_d31_hibrit_a1.py::TestOhB105YanlilikGovdesi). '
-               'ÖDENMEYEN yarı: iki ölçümü UZLAŞTIRAN yeniden fit — hangi '
-               'havuz (43 ⟷ 46) ve hangi akı kapanışı (G_ox ⟷ G_total) '
-               'farkı açıklıyor. Katsayıya DOKUNULMADI; ASTRA uyarısı '
-               '(14 Eyl 2026) uyarınca Z&K 2006 Tablo 2 OKSİJEN satırları '
-               'N2O katsayısını çürütemez, kaynak eşleşmeden değiştirilmez.')
     def test_yayimlanan_yanlilik_bagimsiz_kampanya_govdesinde(self):
-        """A3'ün üç HTPB/N₂O kampanyasının hiçbiri ürünün beyanı kadar hafif değil."""
+        """Ürünün beyanı üç kampanyanın gövdesinin İÇİNDE (P14S1-02-b KAPANDI).
+
+        3.1.0'a kadar strict xfail'di: −%39,5 beyanı (−50,6; −41,8) gövdesinin
+        2,3 puan dışındaydı ve fark uzlaştırılmamıştı. Uzlaşma ölçüldü: iki
+        sayı aynı yasa ve aynı akı tanımıyla (bildirilen Ḡ_ox) hesaplanınca
+        45 nokta +%6,1, 46 nokta +%6,4 veriyor; aradaki tek kayıt Heydari
+        2017.
+        """
         p = _htpb_yanlilik_uyarisi()
         alt, ust = HTPB_A3_KAMPANYA_BIAS_BANDI
         assert alt <= p['bias_pct'] <= ust, (
-            f"ürün {p['bias_pct']} yayımlıyor; A3:187-192'nin kampanya gövdesi "
-            f'{HTPB_A3_KAMPANYA_BIAS_BANDI} (havuz {HTPB_A3_HAVUZ_BIAS_PCT}, '
-            f'A3:293)')
+            f"ürün {p['bias_pct']} yayımlıyor; kampanya gövdesi "
+            f'{HTPB_A3_KAMPANYA_BIAS_BANDI}')
+        assert p['independent_pool_bias_pct'] == HTPB_A3_HAVUZ_BIAS_PCT
+        assert p['independent_pool_medape_pct'] == HTPB_A3_HAVUZ_MEDAPE_PCT
 
     def test_katalog_katsayisi_bugunku_deger(self):
         """KASITLI DEĞER BEKÇİSİ (P14M2-14).
@@ -591,12 +585,12 @@ class TestHtpbCapalari:
         Katsayı yalnız "bugünkü sayı" değil, YAYIMLANMIŞ bir korelasyonun birim
         dönüşümüdür. Zincir kayarsa (ör. 10^(−n) çarpanı düşerse katsayı 3,6
         kat büyür) bu bekçi kırmızı verir. Tolerans uydurma değil: katalog
-        değeri 3 ondalıklı mantise yuvarlanmıştır, yarım-birim = 0,005/3,68 =
-        1,4e-3.
+        değeri 1,876e-4 dört anlamlı hanedir, yarım-birim = 0,0005/1,876 =
+        2,7e-4 (3.1.0 öncesi 3,68e-5 üç haneydi: 1,4e-3).
         """
         beklenen = HTPB_YAYIMLANMIS_A_MM * 1e-3 * 10.0 ** (-HTPB_YAYIMLANMIS_N)
         assert HYBRID_REGRESSION_COEFFICIENTS['htpb']['a'] == pytest.approx(
-            beklenen, rel=1.5e-3), _guncelleme_protokolu(
+            beklenen, rel=2.7e-4), _guncelleme_protokolu(
             f'a_SI birim zinciri (a_mm={HTPB_YAYIMLANMIS_A_MM}, '
             f'n={HTPB_YAYIMLANMIS_N} -> {beklenen:.4e})',
             beklenen, HYBRID_REGRESSION_COEFFICIENTS['htpb']['a'])
@@ -637,7 +631,7 @@ class TestHtpbCapalari:
         advanced.html:3248 katsayıyı ``toExponential(3)`` ile geri yazıyor (4
         anlamlı hane). Bu bekçi (a) yuvarlamanın ürünün eşleştirme kapısından
         geçtiğini KATALOGDAN TÜRETEREK sınar — katalog değişse de doğru kalır;
-        (b) yukarıdaki testte kullanılan 3.680e-05 literalinin bugünkü
+        (b) yukarıdaki testte kullanılan 1.876e-04 literalinin bugünkü
         katalogla tutarlı olduğunu doğrular — katalog değişirse o literal de
         AYNI commit'te güncellenmelidir.
         """

@@ -153,7 +153,8 @@ def test_plaka_yoksa_motor_ve_cad_tartmaz(ornek):
         'controls_avionics']
     assert _cad(ornek)['injector_mass'] == 0.0
     parca = sum(cm[k] for k in ('combustion_chamber', 'nozzle_assembly',
-                                'turbopump_assembly', 'feed_system'))
+                                'turbopump_assembly', 'feed_system',
+                                'gimbal_assembly'))
     assert cm['total_dry_mass'] == pytest.approx(parca, rel=1e-12)
     assert ornek['engine_mass_estimate'] == cm['total_dry_mass']
 
@@ -168,15 +169,15 @@ def test_plaka_boyutlaninca_motor_cad_ve_plaka_ayni_sayi(ornek_plaka):
                                                     rel=1e-6)
     assert _cad(ornek_plaka)['injector_mass'] == pytest.approx(
         ps['plate_mass_kg'], rel=1e-12)
-    # Bağımsız: ρ·(π·a² − n·π·(d/2)²)·t.
+    # V310: net hacim (havşa, ateşleyici ağzı, galeri) plakanın kaydında;
+    # OCC katısıyla kıyaslandı (V310/hibrit-plaka/occ.txt, fark 5e-15).
     from hrma.data.materials_db import get_material
     rho = get_material(ps['material_key'])['density']
-    a = ps['plate_diameter_mm'] / 2000.0
-    n = ps['n_holes']
-    dh = ps['hole_diameter_mm'] / 1000.0
-    t = ps['plate_thickness_mm'] / 1000.0
-    beklenen = rho * (math.pi * a * a - n * math.pi * (dh / 2) ** 2) * t
-    assert cm['injector_assembly'] == pytest.approx(beklenen, rel=1e-9)
+    a = ps['plate_diameter_mm'] / 2.0
+    dolu = math.pi * a * a * ps['plate_thickness_mm']
+    assert 0.5 * dolu < ps['plate_volume_mm3'] < dolu
+    assert cm['injector_assembly'] == pytest.approx(
+        rho * ps['plate_volume_mm3'] * 1e-9, rel=1e-9)
     assert ornek_plaka['component_sizing']['not_weighed'] == []
     g0 = 9.80665
     assert ornek_plaka['thrust_to_weight'] == pytest.approx(
@@ -194,7 +195,9 @@ def test_isinimsal_cidar_cozulur(radyatif):
     cool = radyatif['cooling_system']
     rad = radyatif['thermal_protection']['passive_thermal_protection'][
         'radiation_equilibrium']
-    assert cool['wall_temperature_solved_K'] == rad['T_wall_eq_K']
+    # v3.1.0 A33: hüküm en sıcak istasyonla (boğaz) verilir.
+    assert cool['wall_temperature_solved_K'] == \
+        cool['radiative_throat']['wall_temperature_k'] > rad['T_wall_eq_K']
     assert cool['wall_temperature_solved_status'] == 'SOLVED'
     assert 'radiation equilibrium' in cool['wall_temperature_solved_source']
     # Hedef 800 K, denge ~2745 K: limit hükmü çözülen sayıyla.
@@ -211,13 +214,15 @@ def test_isinimsal_cidar_cozulur(radyatif):
 def test_ablatif_hedefsiz_gecerlilik_etiketi(ablatif_hedefsiz):
     cool = ablatif_hedefsiz['cooling_system']
     v = cool['wall_temperature_validity']
-    assert v['status'] == 'ASSUMED_NOT_SOLVED'
-    assert v['temperature_source'] == 'cooling_type_default'
-    assert v['temperature_K'] == LRE.WALL_TEMP_DEFAULT_K['ablative']
+    # v3.1.0 A33: kabuğun kaynaksız varsayılan sıcaklığı hükme girmez.
+    assert v['status'] == LRE.WALL_LIMIT_NOT_EVALUATED
+    assert v['temperature_source'] is None and v['temperature_K'] is None
     assert cool['wall_temperature_solved_K'] is None
+    assert ablatif_hedefsiz['structural_analysis']['chamber_structure'][
+        'hoop_safety_factor'] is None
     kodlar = [w.get('code') for w in ablatif_hedefsiz.get('input_warnings')
               or [] if isinstance(w, dict)]
-    assert kodlar.count('warn.liquid.wall_temperature_assumed_default') == 1
+    assert 'warn.liquid.wall_temperature_assumed_default' not in kodlar
 
 
 def test_rejeneratifte_etiket_ve_uyari_yok(ornek):

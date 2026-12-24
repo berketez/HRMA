@@ -327,6 +327,7 @@
             'report.inj.plate_governing': 'Governing load case',
             'report.inj.plate_case_startup': 'start/shutdown',
             'report.inj.plate_case_operating': 'operating',
+            'report.inj.plate_case_ram': 'start ram',
             'report.inj.plate_t': 'Plate thickness (drawn and weighed)',
             'report.inj.plate_t_checked': 'Plate thickness (checked)',
             'report.inj.plate_d': 'Plate diameter (chamber diameter)',
@@ -341,6 +342,7 @@
             'report.inj.plate_mass': 'Plate mass',
             'report.inj.plate_note': 'Clamped circular plate (Roark Table 11.2 case 10b) with ASME PG-52 ligament efficiency, the same check in both load cases (Huzel and Huang, NASA SP-125, p. 129, Eqs. 4-43 and 4-44). The plate is the next standard plate above the larger required thickness; the verdict is the lower safety factor of the two. Pressure surges (water hammer), dynamic amplification, thermal stress and fatigue are not modelled.',
             'report.inj.plate_note_hybrid_input': 'Clamped circular plate (Roark Table 11.2 case 10b) with ASME PG-52 ligament efficiency, the same check in both load cases (Huzel and Huang, NASA SP-125, p. 129, Eqs. 4-43 and 4-44). The plate thickness is the design input; the verdict is the lower safety factor of the two. Pressure surges (water hammer), dynamic amplification, thermal stress and fatigue are not modelled.',
+            'report.inj.plate_note_hybrid_sized': 'Clamped circular plate (Roark Table 11.2 case 10b) with ASME PG-52 ligament efficiency, the same check in both load cases (Huzel and Huang, NASA SP-125, p. 129, Eqs. 4-43 and 4-44). The plate is sized from its drawn hole pattern, with the igniter hole in the middle, to the next standard plate that meets the target in both cases; the verdict is the lower safety factor. Pressure surges (water hammer), dynamic amplification, thermal stress and fatigue are not modelled.',
             'report.inj.plate_note_hybrid_pintle': 'Clamped circular plate (Roark Table 11.2 case 10b) with ASME PG-52 ligament efficiency, the same check in both load cases (Huzel and Huang, NASA SP-125, p. 129, Eqs. 4-43 and 4-44). The pintle faceplate is sized to the larger required thickness; the verdict is the lower safety factor of the two. Pressure surges (water hammer), dynamic amplification, thermal stress and fatigue are not modelled.',
             'report.chart.unavailable': 'Chart unavailable - this figure could not be rendered on the server (image renderer not available or chart data not recognised).',
             'report.chart.title_n': 'Chart {p1}',
@@ -533,7 +535,7 @@
             'report.field.feed_system': 'Feed system',
             'report.field.hybrid_boundary_layer_instability': 'Hybrid boundary layer instability',
             'report.field.ignition_startup_transient': 'Ignition startup transient',
-            'report.field.oxidizer_tank_structural_mass': 'Oxidizer tank structural mass',
+            'report.field.oxidizer_tank_structural_mass': 'Oxidizer tank mounting hardware',
             'report.field.shutdown_transient': 'Shutdown transient',
             'report.field.throttle_response_restart': 'Throttle response restart',
             'report.field.agglomeration_breakup': 'Agglomeration breakup',
@@ -665,7 +667,23 @@
             'report.safety.field.toxic_hazards': 'Toxic hazards',
             'report.safety.field.fire_hazards': 'Fire hazards',
             'report.safety.field.operational_safety': 'Operational safety',
-            'report.safety.field.safety_equipment': 'Required safety equipment (PPE)'
+            'report.safety.field.safety_equipment': 'Required safety equipment (PPE)',
+            /* kulvar G1 */
+            /* kulvar G2 */
+            /* kulvar G3 */
+            /* kulvar G4 */
+            /* kulvar G5 */
+            /* kulvar G6 */
+            /* kulvar G7 */
+            /* kulvar G8 */
+            /* kulvar G9 */
+            /* kulvar G10 */
+            /* kulvar H1 */
+            /* kulvar H2 */
+            /* kulvar H3 */
+            /* kulvar H4 */
+            /* kulvar H5 */
+            /* kulvar H6 */
         },
         tr: {
             'report.doc.title_typed': '{p1} Motor Analiz Raporu',
@@ -974,6 +992,7 @@
             'report.inj.plate_governing': 'Belirleyici yük durumu',
             'report.inj.plate_case_startup': 'marş/kesme',
             'report.inj.plate_case_operating': 'çalışma',
+            'report.inj.plate_case_ram': 'açılış koçu',
             'report.inj.plate_t': 'Plaka kalınlığı (çizilen ve tartılan)',
             'report.inj.plate_t_checked': 'Plaka kalınlığı (denetlenen)',
             'report.inj.plate_d': 'Plaka çapı (kamara çapı)',
@@ -988,6 +1007,7 @@
             'report.inj.plate_mass': 'Plaka kütlesi',
             'report.inj.plate_note': 'Ankastre dairesel plaka (Roark Tablo 11.2 durum 10b), ASME PG-52 ligament verimiyle; iki yük durumunda aynı denetim (Huzel ve Huang, NASA SP-125, s. 129, Denk. 4-43 ve 4-44). Plaka, büyük gereken kalınlığın üstündeki ilk standart levhadır; hüküm iki durumun küçük emniyet katsayısıdır. Su koçu, dinamik büyütme, ısıl gerilme ve yorulma modellenmez.',
             'report.inj.plate_note_hybrid_input': 'Ankastre dairesel plaka (Roark Tablo 11.2 durum 10b), ASME PG-52 ligament verimiyle; iki yük durumunda aynı denetim (Huzel ve Huang, NASA SP-125, s. 129, Denk. 4-43 ve 4-44). Plaka kalınlığı tasarım girdisidir; hüküm iki durumun küçük emniyet katsayısıdır. Su koçu, dinamik büyütme, ısıl gerilme ve yorulma modellenmez.',
+            'report.inj.plate_note_hybrid_sized': 'Ankastre dairesel plaka (Roark Tablo 11.2 durum 10b), ASME PG-52 ligament verimiyle; iki yük durumunda aynı denetim (Huzel ve Huang, NASA SP-125, s. 129, Denk. 4-43 ve 4-44). Plaka, ortasındaki ateşleyici deliğiyle birlikte çizilen delik deseninden, iki durumda da hedefi tutan ilk standart levhaya boyutlanır; hüküm küçük emniyet katsayısıdır. Su koçu, dinamik büyütme, ısıl gerilme ve yorulma modellenmez.',
             'report.inj.plate_note_hybrid_pintle': 'Ankastre dairesel plaka (Roark Tablo 11.2 durum 10b), ASME PG-52 ligament verimiyle; iki yük durumunda aynı denetim (Huzel ve Huang, NASA SP-125, s. 129, Denk. 4-43 ve 4-44). Pintle yüz plakası büyük gereken kalınlığa boyutlanır; hüküm iki durumun küçük emniyet katsayısıdır. Su koçu, dinamik büyütme, ısıl gerilme ve yorulma modellenmez.',
             'report.chart.unavailable': 'Grafik yok - bu şekil sunucuda çizilemedi (görüntü çizici yok ya da grafik verisi tanınmadı).',
             'report.chart.title_n': 'Grafik {p1}',
@@ -1180,7 +1200,7 @@
             'report.field.feed_system': 'Besleme sistemi',
             'report.field.hybrid_boundary_layer_instability': 'Hibrit sınır tabaka kararsızlığı',
             'report.field.ignition_startup_transient': 'Ateşleme başlangıç geçici rejimi',
-            'report.field.oxidizer_tank_structural_mass': 'Oksitleyici tankı yapısal kütlesi',
+            'report.field.oxidizer_tank_structural_mass': 'Oksitleyici tankının bağlantı donanımı',
             'report.field.shutdown_transient': 'Kapanma geçici rejimi',
             'report.field.throttle_response_restart': 'Kısma tepkisi ve yeniden ateşleme',
             'report.field.agglomeration_breakup': 'Topaklanma ve parçalanma',
@@ -1312,7 +1332,23 @@
             'report.safety.field.toxic_hazards': 'Toksik tehlikeler',
             'report.safety.field.fire_hazards': 'Yangın tehlikeleri',
             'report.safety.field.operational_safety': 'Operasyonel güvenlik',
-            'report.safety.field.safety_equipment': 'Gerekli güvenlik donanımı (KKD)'
+            'report.safety.field.safety_equipment': 'Gerekli güvenlik donanımı (KKD)',
+            /* kulvar G1 */
+            /* kulvar G2 */
+            /* kulvar G3 */
+            /* kulvar G4 */
+            /* kulvar G5 */
+            /* kulvar G6 */
+            /* kulvar G7 */
+            /* kulvar G8 */
+            /* kulvar G9 */
+            /* kulvar G10 */
+            /* kulvar H1 */
+            /* kulvar H2 */
+            /* kulvar H3 */
+            /* kulvar H4 */
+            /* kulvar H5 */
+            /* kulvar H6 */
         }
     };
     if (global.I18N && global.I18N.register) {

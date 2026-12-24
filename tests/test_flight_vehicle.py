@@ -43,6 +43,8 @@ import re
 import pytest
 
 from hrma.analysis import flight_vehicle as fv
+from hrma.data.materials_db import get_material
+from tests.support.kati_kutle import capa_farki_kg, kapak_boyu_m
 from hrma.utils import projects as store
 
 
@@ -765,7 +767,9 @@ SOLID_PROJE_OLCUM = {
     # (STEP/CAD ile tek kontur); çizilen lüle uzadı ve ağırlaştı. Aynı
     # gövdeyle ölçüldü (ana model): 6,2434631293282346 -> 6,251721642400419
     # kg (+8,26 g); itki, süre, itici ve dış çap BİT-AYNI.
-    'engine_inert_mass': 6.251721642400419,
+    # 3.1.0 (B29): atıl kütle artık çizilen bütün parçalardandır (flanş, cıvata,
+    # tutucu dahil); 6,251721642400419 kg'lık ana parça toplamı geçersizdir.
+    # Beklenen değer sabit değil, tam CAD montajının kendi tartımıdır: aşağıda.
     # V301/FİZİK-2 (kalem 6, KABUL 13-14) — YENİDEN ÖLÇÜLDÜ, gerekçeli: eski
     # 0,13396 m lüle çıkışının İÇ çapıydı (key_dimensions.nozzle_exit_mm
     # 133,959); araç zarfı artık ÇİZİLEN dış zarftır — STEP/STL lüle
@@ -775,7 +779,8 @@ SOLID_PROJE_OLCUM = {
     'engine_od_m': 0.14416492252724383,
     # V306/KATI-KALAN kalem 2 (9 Kas): 0,8110972111275743 -> 0,814561312742712
     # m; fark 3,464 mm = yakınsak boy artışı (d18 NORMAL çapasıyla aynı fark).
-    'engine_length_m': 0.814561312742712,
+    # 3.1.0 (karar K5): 12,654 mm'lik düz kapak yerine bombeli kapak; çapa
+    # aşağıda elle: kasa + nozul (0,814561 − 0,012654) + kubbe (D/4 + et).
 }
 
 
@@ -806,9 +811,44 @@ class TestRecomputeProjectSolid:
         v = fv.normalize(motor_type, results, source='project')
 
         assert v['source'] == 'project'
+        # 3.1.0 SAYI 14 (5b2abc22f, kasa halka kesitinden) ve karar K5
+        # (kapağın kendisi): atıl kütle çapası eski ölçüm + iki adımın kapalı
+        # form farkıdır (tests/support/kati_kutle.py); öteki beş çapa aynen.
+        kasa = results['cad_design']['case_design']
+        kapak = results['structural_analysis']['end_cap_analysis']
+        duz_mm = 12.654283069380108       # çapanın içindeki düz kapağın eti
+        boy_farki = (kapak_boyu_m(kapak, kasa['inner_diameter'] / 1000.0,
+                                  duz_mm) - duz_mm / 1000.0)
+        fark = capa_farki_kg(
+            kasa['inner_diameter'] / 1000.0, kasa['wall_thickness'] / 1000.0,
+            kasa['length'] / 1000.0, get_material('steel_4130')['density'],
+            kapak)
         for alan, olculen in SOLID_PROJE_OLCUM.items():
+            olculen += {'engine_inert_mass': fark,
+                        'engine_length_m': boy_farki}.get(alan, 0.0)
             assert v[alan] == pytest.approx(olculen, rel=1e-6), (
                 f'{alan}: {v[alan]!r} ⟷ ölçülen {olculen!r}')
+        kapak = results['structural_analysis']['end_cap_analysis']
+        assert kapak['closure_type'] == 'dished'
+        D_ic = results['design_summary']['key_dimensions'][
+            'case_inner_mm'] if 'case_inner_mm' in results[
+            'design_summary']['key_dimensions'] else 104.0
+        assert v['engine_length_m'] == pytest.approx(
+            0.814561312742712 - 0.012654
+            + (D_ic / 4.0 + kapak['closure_thickness_mm']) / 1e3, abs=2e-6)
+        from hrma.export.assembly_full import build_full_assembly
+        plan, montaj = build_full_assembly(results, 'solid')
+        # Bu motorun nozul çıkışı tutucudan geçmez: birleşim çizilemez, kütle
+        # alt sınırdır ve uyarılır (0 kg birleşim yazılmaz).
+        dokum = results['design_summary']['masses']['inert_breakdown']
+        assert dokum['joint_kg'] is None and dokum['joint_missing_reason']
+        assert 'warn.motor.joint_not_in_dry_mass' in [
+            u['code'] for u in results['warnings'] if isinstance(u, dict)]
+        itici = {q['id'] for q in plan['parts'] if q['id'].startswith('S05')}
+        cad_kg = sum(k['mass_kg'] for no, k in montaj['mass']['parts'].items()
+                     if no not in itici and k['mass_kg'] is not None)
+        assert v['engine_inert_mass'] == pytest.approx(cad_kg, rel=5e-3)
+        assert v['engine_inert_mass'] > 6.251721642400419
         # Katı motorda gerçek itki eğrisi taşınır.
         assert v['thrust_curve'] is not None
         assert len(v['thrust_curve']['time']) > 3

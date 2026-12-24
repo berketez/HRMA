@@ -661,20 +661,49 @@ class TestP7B106CozulenGeometriBandi:
         #   L_c 0,7122747385131958  -> 0,712940757768171
         #   (ideal) d_c 0,05323547085323697 -> 0,05327364972780992
         #   (ideal) L_c 0,6727638085755462  -> 0,6733924333007723
-        assert motor['chamber_diameter'] == pytest.approx(
-            0.05566978411654218, rel=1e-12)
-        assert motor['chamber_diameter'] == motor['port_diameter_final']
-        assert motor['chamber_length'] == pytest.approx(
-            0.712940757768171, rel=1e-12)
+        # 3.1.0 — ÇAPA BAĞINTIYA ÇEVRİLDİ (SAYI 1, b5218eccc: HTPB/N2O çifti
+        # 0,417·G^0,347 [mm/s, g/cm²·s]; kasa genişledi, blok kısaldı). Donmuş
+        # sayı yerine geometri kapalı zincirden kurulur; tolerans aynı.
+        self._geometri_kapali_zincirde(motor)
         ideal = _sessiz_post(istemci, '/calculate',
                              dict(HIBRIT_TABAN, combustion_efficiency=100.0,
                                   atmospheric_pressure=self.FORM_ORTAM_BAR))
         assert ideal.status_code == 200
         m_ideal = ideal.get_json()['motor']
-        assert m_ideal['chamber_diameter'] == pytest.approx(
-            0.05327364972780992, rel=1e-12)
-        assert m_ideal['chamber_length'] == pytest.approx(
-            0.6733924333007723, rel=1e-12)
+        self._geometri_kapali_zincirde(m_ideal)
+        # Verim yükselince aynı itki daha az debi ister: port ve kasa daralır.
+        assert m_ideal['mdot_ox'] < motor['mdot_ox']
+        assert m_ideal['chamber_diameter'] < motor['chamber_diameter']
+
+    @staticmethod
+    def _geometri_kapali_zincirde(motor):
+        """İstekten (1000 N, 10 s, O/F 6) kasa çapı ve boyu, üründen bağımsız:
+
+        ṁ = F/(Isp·g0), ṁ_ox = ṁ·OF/(1+OF); ilk port G_ox = 350 kg/m²·s'den
+        (hibrit tasarım akısı); port yarıçapı dR/dt = a·G^n (tek port, sıvı
+        beslemede ṁ_ox sabit) 200 eşit açık Euler adımıyla; blok boyu ilk
+        andaki yakıt debisinden (ρ = 920 kg/m³); kasa boyu = blok + 0,5·D
+        ön oda + 0,3·D art oda.
+        """
+        a, n, rho, adim = 1.876e-4, 0.347, 920.0, 200
+        F, t_b, of = 1000.0, 10.0, 6.0
+        mdot = F / (motor['isp'] * 9.80665)
+        m_ox, m_f = mdot * of / (1.0 + of), mdot / (1.0 + of)
+        d0 = math.sqrt(4.0 * m_ox / (math.pi * 350.0))
+        d = d0
+        for _ in range(adim):
+            d += 2.0 * a * (m_ox / (math.pi / 4.0 * d * d)) ** n * t_b / adim
+        assert motor['chamber_diameter'] == pytest.approx(d, rel=1e-12)
+        assert motor['chamber_diameter'] == motor['port_diameter_final']
+        blok = m_f / (rho * math.pi * d0 * a * 350.0 ** n)
+        assert motor['chamber_length'] == pytest.approx(
+            blok + 0.8 * d, rel=1e-12)
+        # Euler yürüyüşü denklemin kapalı çözümüne birinci mertebeden uzaktır:
+        # R^(2n+1) = R0^(2n+1) + (2n+1)·a·(ṁ_ox/π)^n·t.
+        p = 2.0 * n + 1.0
+        kapali = 2.0 * ((d0 / 2.0) ** p
+                        + p * a * (m_ox / math.pi) ** n * t_b) ** (1.0 / p)
+        assert motor['chamber_diameter'] == pytest.approx(kapali, rel=5e-4)
 
     def test_bant_urunun_kendi_tablosundan_okunur(self):
         """Tek kaynak: eşik app.py'ye YAZILMAZ, limits'ten gelir."""

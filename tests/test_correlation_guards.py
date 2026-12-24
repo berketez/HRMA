@@ -114,16 +114,33 @@ from hrma.validation.correlation_runner import run_correlation
 # bias +0,747 -> +0,688, medAPE 0,869 -> 0,869; isp_sl ve thrust_vac aynı.
 # BASELINE hücreleri DEĞİŞMEDİ (kapı içinde). Kanıt:
 # docs/scofield/raw/OH/V307/ana-model/vinci_kayit_duzeltmesi_2026-11-17.md
+# Hash güncellemesi (2026-12-23, V310/A11 kalem 4): 220 -> 226 kayıt.
+# NASA-CR-158815'in kalan altı 70-lb BATES koşusu (AN-59: E-1454/1456, kuramsal
+# T_f/c* raporda yok -> koşmaz; ANH-12: E-1466/1467; ANH-33: E-1489/1490).
+# Etki süresi ('action_time') artık eş tanımla skorlanır, 'in_sample' bayraklı
+# (kuyruk parametresi aynı koşulardan). Ölçüldü (önce -> sonra): solid
+# [an_hmx_ap_al_htpb] isp n 2 -> 6, bias +7,25 -> +6,61, medAPE 7,25; web süresi
+# n 6, bias -4,20; solid [sugar] burn_rate n 27, bias -0,42, medAPE 0,51 aynı.
+# BASELINE hücreleri DEĞİŞMEDİ. Kanıt: docs/scofield/raw/OH/V310/kati-dogruluk.
+# Hash güncellemesi (2026-12-22, HTPB bağlaması, 3.1.0 karar K1): 31 Rezaei
+# 2018 kaydı düzeltildi. Kaynak oda basıncını GÖSTERGE bildiriyor (ortam 0,872
+# bar, kayda ``chamber_pressure_reference`` yazıldı), test 62 ve sonrasında
+# boğaz 9,0 mm, çıkış çapı 22,4 mm (makalede yazılıydı, girilmemişti), test
+# 67'nin c*'ı 1487 değil 1587 m/s. HTPB katsayısı da aynı anda düzeldi, bu
+# yüzden beş hibrit hücrenin dördü bilinçle SIKILAŞTIRILDI (aşağıda; önceki
+# değer yanında). c* hücresi değişmedi: −%2,4, beyanlı kırmızı durur.
+# Ölçüm ve gerekçe: tools/hibrit_dogruluk/RAPOR.md §1, §5; aynı özet.
+# Birleşik özet (23 Ara 2026, sayı hattı): iki değişiklik birlikte.
 EXPECTED_DB_HASH = (
-    "0cda6f7da57fcf359f56045059ce2d0149fec13e78bf13889d646ac6374306ee")
+    "09be489db5722e55b875a557b7754ecc2beb3aa81e9fe9a041a0c7836cda80bb")
 
 # (motor, quantity) -> (bias_pct, median_ape_pct, n)
 BASELINE = {
     ("hybrid", "c_star"): (0.1, 2.3, 18),
-    ("hybrid", "chamber_pressure"): (16.8, 13.8, 35),
-    ("hybrid", "isp"): (9.6, 9.1, 18),
-    ("hybrid", "port_diameter_final"): (-9.4, 10.1, 18),
-    ("hybrid", "regression_rate"): (-20.2, 35.1, 35),
+    ("hybrid", "chamber_pressure"): (13.6, 6.5, 35),     # önce 16,8 / 13,8
+    ("hybrid", "isp"): (5.9, 5.9, 18),                   # önce 9,6 / 9,1
+    ("hybrid", "port_diameter_final"): (0.15, 0.8, 18),  # önce −9,4 / 10,1
+    ("hybrid", "regression_rate"): (0.7, 4.7, 35),       # önce −20,2 / 35,1
     # ("hybrid", "thrust") tabanı F022 ile bilinçli kaldırıldı (üstteki not).
     # 2026-07-23 dünya-çapı genişletme: n=4 -> n=14 (6 ülke). medAPE %2.8 ->
     # %1.20, bias +0.93. Örneklem 3.5 kat büyüdü ve hata düştü — taban bilinçli

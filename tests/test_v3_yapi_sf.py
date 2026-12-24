@@ -315,7 +315,8 @@ class TestOrnekHibrit:
         w = m['structural_analysis']['weight_analysis']
         cad = ornek_hibrit['cad_design']['performance_summary'][
             'mass_breakdown']['nozzle_mass']
-        assert w['nozzle_weight_source'] == 'drawn_solid'
+        # 3.1.0 (B29): tek kaynak tam motorun nozul parçalarıdır.
+        assert w['nozzle_weight_source'] == 'drawn_assembly'
         kutleler = {
             'weight_analysis.nozzle_weight': w['nozzle_weight'],
             'cad mass_breakdown.nozzle_mass': cad,
@@ -331,10 +332,18 @@ class TestOrnekHibrit:
         # V306/HİBRİT-KÜTLE (kalem 6): kuru kütle enjektör plakasını da
         # içerir (CAD injector_mass ile aynı sayı; motorla uçar). Toplam yine
         # dökümün kendi kalemlerinden, aynı işlem sırasıyla kurulur.
+        # 3.1.0: oksitleyici tankının kabuğu da kalemdir (enjektörden önce
+        # eklenir).
         assert w['injector_weight'] > 0.0
-        assert w['total_weight'] == (w['chamber_weight'] + w['nozzle_weight']
-                                     + w['end_caps_weight']
-                                     + w['injector_weight'])
+        assert w['oxidizer_tank_weight'] > 0.0
+        # B29: flanş, cıvata, astar ve ateşleyici de kendi kalemindedir.
+        assert w['joint_weight'] > 0.0
+        assert w['total_weight'] == pytest.approx(sum(
+            w.get(k) or 0.0 for k in (
+                'chamber_weight', 'nozzle_weight', 'end_caps_weight',
+                'oxidizer_tank_weight', 'injector_weight', 'joint_weight',
+                'insulation_weight', 'igniter_weight', 'other_weight')),
+            rel=1e-12)
         kd = ornek_hibrit['design_summary']['key_dimensions']
         assert kd['dry_mass_estimate_kg'] == w['total_weight']
 

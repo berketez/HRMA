@@ -1565,6 +1565,10 @@ class OpenRocketExporter:
         if not isinstance(weight, dict) or not isinstance(breakdown, dict):
             return None
 
+        if weight.get('mass_source') == 'drawn_assembly':
+            # 3.1.0 (B29): iki toplam aynı parçalardandır; tank kabuğu kendi
+            # kaleminde. Uzlaştırılacak ikinci bir kuru kütle yoktur.
+            return None
         struct_total = _finite_positive(weight.get('total_weight'))
         cad_total = _finite_positive(breakdown.get('total_dry_mass'))
         if struct_total is None or cad_total is None:
@@ -2047,7 +2051,24 @@ class OpenRocketExporter:
             l_mm = _finite_positive(dim.get('length'))
             if d_mm is None or l_mm is None:
                 continue
-            geo_m3 += math.pi / 4.0 * (d_mm / 1000.0) ** 2 * (l_mm / 1000.0)
+            # 3.1.0 A1 (CV-9): ``length`` boşluğun uçtan uca iç boyudur;
+            # başlıklı tankta iki başlık silindirin hacminden (2/3)·h'lik
+            # payları eksiltir (V = π/4·D²·(L − 2h/3), h başlık derinliği).
+            from hrma.analysis import tank_mass_properties as _tmp
+            tip = dim.get('head_type')
+            if tip == _tmp.HEAD_PROFILE:
+                try:
+                    geo_m3 += _tmp.ic_hacim(
+                        [[float(p[0]) / 1000.0, float(p[1]) / 1000.0]
+                         for p in dim.get('profile_rz_mm') or []])
+                except (TypeError, ValueError, IndexError):
+                    return None, None
+                adlar.append(ad)
+                continue
+            h_mm = (_tmp.HEAD_DEPTH_TO_RADIUS.get(tip, 0.0)
+                    if isinstance(tip, str) else 0.0) * d_mm / 2.0
+            geo_m3 += (math.pi / 4.0 * (d_mm / 1000.0) ** 2
+                       * ((l_mm - 2.0 * h_mm / 3.0) / 1000.0))
             adlar.append(ad)
         if not adlar or geo_m3 <= 0.0:
             return None, None
@@ -2549,7 +2570,25 @@ class OpenRocketExporter:
         # alanında DEĞİL: OpenRocket yanma sonu kütlesini yüklü − itici
         # olarak kurar. Yüklü = kuru + yüklü itici = motorun total_mass_kg'ı.
         _ayrim = (resolved or {}).get('propellant_split')
-        lines.append(f"; loaded mass: {MASS_SOURCE_LABELS[mass_source]}")
+        etiket = MASS_SOURCE_LABELS[mass_source]
+        agirlik = _nested(motor_data, 'structural_analysis',
+                          'weight_analysis') or {}
+        if mass_source == 'structural' and \
+                agirlik.get('mass_source') == 'drawn_assembly':
+            # 3.1.0 (B29): çizilen motorun bütün parçaları.
+            etiket = etiket.replace(
+                '(chamber + nozzle + end caps)', '(every drawn motor part: '
+                'case, flanges, bolts, nozzle, injector, igniter'
+                + (' + oxidizer tank shell); do not add the tank to the '
+                   'airframe again'
+                   if agirlik.get('oxidizer_tank_weight') else ')'))
+        elif mass_source == 'structural' and \
+                agirlik.get('oxidizer_tank_weight'):
+            # 3.1.0: hibritte oksitleyici tankının kabuğu motor dosyasında.
+            etiket = etiket.replace(
+                'end caps)', 'end caps + injector plate + oxidizer tank '
+                'shell); do not add the tank to the airframe again')
+        lines.append(f"; loaded mass: {etiket}")
         if inert_mass is not None:
             lines.append(f"; inert mass used: {inert_mass:.3f} kg")
         else:

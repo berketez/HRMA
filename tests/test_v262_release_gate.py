@@ -551,6 +551,54 @@ class TestInputGuardUcDavranisi:
         assert r.status_code == 400, r.get_data(as_text=True)[:300]
         assert 'burn_time' in json.dumps(r.get_json() or {}, ensure_ascii=False)
 
+    @pytest.mark.parametrize('alan,ham', [
+        ('ignition_ramp_s', 'true'), ('cold_temperature_k', 'NaN'),
+        ('channel_corner_radius_mm', '1e999'), ('required_cycles', 'true'),
+        ('required_cycles', '1e999'), ('required_cycles', '2.7')])
+    def test_astar_omru_girdisi_kapidan_gecer(self, client, alan, ham):
+        """3.1.0 (E11): ``/api/liner-life`` çıplak ``float``/``int`` okuyordu.
+        ``true`` 1 s sayılıyor, 2,7 ateşleme sessizce 2'ye iniyor, sonsuz
+        ateşleme sayısı 500 veriyordu."""
+        r = client.post('/api/liner-life', headers=self.BASLIKLAR,
+                        content_type='application/json',
+                        data='{"motor_data": {}, "%s": %s}' % (alan, ham))
+        assert r.status_code == 422, r.get_data(as_text=True)[:300]
+        assert r.get_json()['invalid_fields'] == [alan]
+
+    @pytest.mark.parametrize('alan,ham,neden', [
+        ('plate_thickness', 'true', 'boolean_is_not_a_number'),
+        ('mass_flux_chamber', 'NaN', 'not_finite'),
+        ('closure_bolt_count', '"cok"', 'not_a_number')])
+    def test_n2o_denetimi_calculate_ile_ayni_tip_kapisini_tasir(
+            self, client, alan, ham, neden):
+        """Uç aynı motoru yeniden çözer: ``/calculate``in reddettiği girdiyle
+        burada da motor kurulmaz."""
+        govde = json.dumps(self.YUK)[:-1] + ', "%s": %s}' % (alan, ham)
+        ret = [client.post(uc, data=govde, content_type='application/json',
+                           headers=self.BASLIKLAR)
+               for uc in ('/calculate', '/api/n2o-tank-check')]
+        assert [r.status_code for r in ret] == [422, 422]
+        ana, uc = (r.get_json()['invalid_fields'] for r in ret)
+        assert ana == uc
+        assert (uc[0]['field'], uc[0]['reason']) == (alan, neden)
+
+    @pytest.mark.parametrize('uc', ['/calculate', '/api/transient-analysis',
+                                    '/api/n2o-tank-check'])
+    @pytest.mark.parametrize('ham', ['NaN', '1e999'])
+    def test_sonsuz_girdiyle_motor_cozulmez(self, client, uc, ham):
+        """Dört alan iki uçta NaN ile çözülüp HTTP 200 yayımlanıyordu; fuzz
+        bunu N2O denetiminde 20 s'lik takılma diye buldu."""
+        for alan in ('expansion_ratio', 'gamma', 'thrust_coefficient',
+                     'safety_factor', 'contraction_ratio'):
+            govde = {k: v for k, v in self.YUK.items() if k != alan}
+            r = client.post(uc, headers=self.BASLIKLAR,
+                            content_type='application/json',
+                            data=json.dumps(govde)[:-1]
+                            + ', "%s": %s}' % (alan, ham))
+            assert r.status_code in (400, 422), (alan, r.status_code)
+            assert alan in {k['field']
+                            for k in r.get_json()['invalid_fields']}
+
 
 # ===========================================================================
 # 4c. ÖH Faz B-3 / C5 — input_guard ÇAĞRI ENVANTERİ (AST ile TÜRETİLMİŞ)
@@ -779,10 +827,15 @@ class TestInputGuardCagriEnvanteri:
     # V307/ÇALKANTI-ARAYÜZ (16 Kas, ölçüldü): 64 -> 67, app.py 50 -> 53 —
     # tank geometrisi yükleme ucu (birim choice + burun yönü text) ve
     # aktarım tablosu ucu (tank_id/bicim choice) değer kapısına bağlandı.
-    TABAN_DEGER = 67
+    # 3.1.0 (23 Ara 2026, bu sınıfın AST envanteri): 67 -> 68, app.py 53 -> 54.
+    # 3.1.0/E11 (23 Ara, aynı envanter): 68 -> 72, app.py 54 -> 58. EKLENEN
+    # DÖRT ÇAĞRI: çizim/DXF belge dili (``_drawing_language`` choice, 422),
+    # grafik PDF'inin belge dili (``export_chart_as_pdf`` choice) ve
+    # ``/api/liner-life`` çevrim girdileri (num + integer).
+    TABAN_DEGER = 72
     TABAN_DEGER_DOSYA = {'hrma/engines/hybrid_rocket_engine.py': 7,
                          'hrma/utils/common_fixes.py': 7,
-                         'hrma/app.py': 53}
+                         'hrma/app.py': 58}
     TABAN_AD = 23
     TABAN_AD_DOSYALARI = {'hrma/app.py',
                           'hrma/export/step_export.py',
@@ -1023,6 +1076,27 @@ class TestWarningContract:
                 if not self._is_warning_code(n.args[0]):
                     raw.append(f'{path.name}:{n.lineno}')
         assert not raw, f'ham uyarı kalmış: {raw}'
+
+    def test_kosullu_kodlar_kaynagin_butun_kodlarini_karsilar(self):
+        """Hibrit motor iki danışma modülünün uyarısını kendi kodlarına
+        çevirir (``_w(A if … else B)``). Kaynak modül üçüncü bir kod
+        üretirse ikinci dal onu yanlış adla yayımlardı; o gün burası düşer."""
+        def kodlar(yol, islev):
+            agac = ast.parse((ROOT / yol).read_text(encoding='utf-8'))
+            govde = next(n for n in ast.walk(agac)
+                         if isinstance(n, ast.FunctionDef) and n.name == islev)
+            return {n.value for n in ast.walk(govde)
+                    if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                    and re.match(r'(warn\.hybrid|n2o_tank)\.\w+$', n.value)}
+        assert kodlar('hrma/analysis/hybrid_regression_models.py',
+                      'tested_flux_assessment') == {
+            'warn.hybrid.flux_above_ceiling',      # 'rejected': motor yazmaz
+            'warn.hybrid.flux_outside_tested_band',
+            'warn.hybrid.flux_outside_tested_band_htpb'}
+        assert kodlar('hrma/analysis/tank_mass_properties.py',
+                      'nitrous_tank_full_check') == {
+            'n2o_tank.max_temperature_not_given',
+            'n2o_tank.liquid_full_below_max_temperature'}
 
     def test_every_engine_code_translated(self):
         """Her motor kodunun EN+TR karşılığı olmalı — ZİNCİR BORCU hariç.

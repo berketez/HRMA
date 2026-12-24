@@ -35,6 +35,12 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 STEP_VAR = importlib.util.find_spec('build123d') is not None
 
 
+#: Çekirdeksiz ortamda 200 yerine beklenen ADLI ret (atlama değil, iddia).
+#: ``/api/export-stl`` 3.1.0'da parçaları tek kapalı gövdede birleştirir ve
+#: bunun için build123d ister (E2, 23 Ara 2026).
+CEKIRDEKSIZ_RET = {'/api/export-stl': (422, 'combined_stl_not_available')}
+
+
 def _taban_yuk_uclari():
     """Ölçülebilir uçlar; arka ucu (``arka_uc``) gereken uç o paket yokken
     STEP devri gerekçesiyle atlanır ve ``step-export`` işinde koşar."""
@@ -96,11 +102,20 @@ class TestKatalogKapsami:
         temenni değil.
         """
         olculebilir = uc_katalogu.olculebilir_uclar()
-        assert len(olculebilir) >= 60, (
+        assert len(olculebilir) >= 66, (
             'Ölçülebilir uç sayısı %d — D23 ölçümü 66 idi, kapsam daralmış'
             % len(olculebilir))
-        post = uc_katalogu.post_uclari(app_nesnesi)
-        assert len(olculebilir) / len(post) > 0.75
+        # 3.1.0 (23 Ara 2026): payda gövdeyle ÖLÇÜLEBİLECEK uçlardır. İş
+        # başlatan, dosya yazan ya da kimliği yolda taşıyan uçlar (3B çözüm,
+        # CAD montajı, tarama, kayıtlı sonuç …) tasarım gereği canlı kataloğun
+        # dışındadır; her biri gerekçesinde kendi testini adıyla söyler. Açık
+        # borç yalnız 'kataloglanmadi' sınıfıdır ve orana girer.
+        kayit = uc_katalogu.kayitlar()
+        olculebilecek = [y for y in uc_katalogu.post_uclari(app_nesnesi)
+                         if kayit[y].sinif in ('olculebilir', 'kataloglanmadi')]
+        # 67/75: /api/liner-life (A8) çağrı başına saniyeler süren çözümdür,
+        # sarsım matrisine konmadı; kendi testi var.
+        assert len(olculebilir) / len(olculebilecek) > 0.89
 
     def test_her_olculemez_kayit_gerekceli(self):
         for yol, kayit in uc_katalogu.kayitlar().items():
@@ -174,6 +189,12 @@ class TestTabanYuklerCanli:
         kayit = uc_katalogu.kayit(yol)
         yanit = client.post(kayit.cagri_yolu, json=uc_katalogu.taban_yuk(yol),
                             headers=uc_katalogu.headers())
+        if not STEP_VAR and yol in CEKIRDEKSIZ_RET:
+            govde = yanit.get_json() or {}
+            assert (yanit.status_code, govde.get('status')) == (
+                CEKIRDEKSIZ_RET[yol]), (yol, yanit.status_code, govde)
+            assert 'build123d' in govde['error'], govde
+            return
         assert yanit.status_code == 200, (
             '%s taban yükü HTTP %d verdi — katalog bayat, sarsım matrisi bu '
             'uçta HER alanı yalancı-ölü sayardı (kaynak: %s)'

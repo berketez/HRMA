@@ -450,8 +450,8 @@ def _resample_contour(contour: np.ndarray, thickness: np.ndarray,
     ds = np.hypot(seg[:, 0], seg[:, 1])
     if np.any(ds <= 0.0):
         raise ValueError(
-            "Konturda üst üste binen (sıfır uzunluklu) ardışık nokta var; "
-            "mesh üretilemez.")
+            "The contour has coincident (zero-length) consecutive points; "
+            "no mesh can be produced.")
     s = np.concatenate([[0.0], np.cumsum(ds)])
     s_new = np.linspace(0.0, s[-1], n_axial + 1)
     z_i = np.interp(s_new, s, contour[:, 0])
@@ -475,10 +475,10 @@ def _corner_jacobian_check(nodes: np.ndarray, elems: np.ndarray) -> None:
     bad = np.any(cross <= 0.0, axis=1)
     if np.any(bad):
         raise ValueError(
-            f"{int(bad.sum())} eleman ters dönmüş veya dejenere (köşe "
-            "Jacobian'ı <= 0). Kontur eğriliği ile cidar kalınlığı/öteleme "
-            "kipi uyumsuz; n_axial artırılabilir veya offset_mode='radial' "
-            "denenebilir.")
+            f"{int(bad.sum())} elements are inverted or degenerate (corner Jacobian <= "
+            "0). The contour curvature does not suit the wall "
+            "thickness/offset mode; increase n_axial or try "
+            "offset_mode='radial'.")
 
 
 def polyline_concave_radii(points):
@@ -496,7 +496,8 @@ def polyline_concave_radii(points):
     """
     P = np.asarray(points, dtype=float)
     if P.ndim != 2 or P.shape[1] != 2 or P.shape[0] < 3:
-        raise ValueError("points (N, 2) biçiminde ve en az 3 noktalı olmalı.")
+        raise ValueError(("points must have the shape (N, 2) with at least "
+                          "3 points."))
     e1 = P[1:-1] - P[:-2]
     e2 = P[2:] - P[1:-1]
     e3 = P[2:] - P[:-2]
@@ -556,7 +557,7 @@ def ic_kose_yuvarlatma(contour: np.ndarray, thickness: np.ndarray,
         "tol_derece": float(np.degrees(tol_rad)) if tol_rad > 0 else 0.0,
         "guvenlik_kati": float(INNER_KINK_GUVENLIK_KATI),
         "tol_kaynagi": ("OUTER_FLOOR_SAMPLE_TOL / INNER_KINK_GUVENLIK_KATI "
-                        "(tek kaynak; sabitler bloğundaki türetim)"),
+                        "(single source; derivation in the constants block)"),
         "ham_nokta": int(P.shape[0]),
         "ham_kirik_maks_derece": (float(np.degrees(np.max(ham_aci)))
                                   if ham_aci.size else 0.0),
@@ -571,9 +572,10 @@ def ic_kose_yuvarlatma(contour: np.ndarray, thickness: np.ndarray,
             "maks_sapma_m": 0.0, "yuvarlatilamayan_kose": 0,
             "sapma_ust_sinir_m": 0.0, "sapma_ark_orani_maks": 0.0,
             "taban_saglandi": False,
-            "_basis": ("iç köşe tabanı UYGULANMADI (tol <= 0 ya da kontur 3 "
-                       "noktadan kısa/sonlu değil); kırıklar ham hâliyle "
-                       "duruyor ve yukarıdaki ham_* alanlarında ölçülüdür"),
+            "_basis": ("the inner corner floor was NOT APPLIED (tol <= 0 "
+                       "or the contour has fewer than 3 points / is not "
+                       "finite); the kinks stay raw and are measured in "
+                       "the ham_* fields above"),
         })
         return P, t, rapor
 
@@ -701,26 +703,31 @@ def ic_kose_yuvarlatma(contour: np.ndarray, thickness: np.ndarray,
             int(atlanan) == 0
             and int(np.count_nonzero(kalan > tol_rad * (1.0 + 1e-9))) == 0),
         "_basis": (
-            "iç kontur köşe tabanı: her poligon köşesi ÜÇ NOKTASININ ÇEVREL "
-            "ÇEMBERİ yarıçaplı, iki komşu kirişe TEĞET (G1) yayla "
-            "değiştirilir; yay kalan kırık tol_rad'ı aşmayacak kadar bölünür. "
-            "Çember üzerindeki üç nokta için çevrel yarıçap TAM çemberin "
-            "yarıçapı olduğundan Rao boğaz yayı bire bir geri gelir; pürüzsüz "
-            "ama daire olmayan parçalarda gerçek eğrilik yarıçapına O(h²) "
-            "yakınsar — yani bu bir varsayılan geometri değil, poligonun geldiği "
-            "C1 eğrinin yeniden kurulmasıdır (M. L. Williams 1952: yeniden-"
-            "giren köşe gerilme tekilliği; köşe kalkınca tekillik de kalkar). "
-            "n_axial'dan BAĞIMSIZDIR: her inceltme turu aynı limit geometriyi "
-            "böler. maks_sapma_m yayın köşeden geri çekilme mesafesidir "
-            "(sagitta) ve İÇ yüzeyin ne kadar oynadığını söyler; kapalı "
-            "biçimi sapma = T·tan(θ/4) olduğundan a-priori üst sınır "
-            "κ·min(a,b)·tan(θ/4) (sapma_ust_sinir_m), poligonun KENDİ dönüş "
-            "hızının ima ettiği yay şişmesine oranı ise en çok 2κ = 0,90'dır "
-            "(sapma_ark_orani_maks <= sapma_ark_orani_tavani). Operatör "
-            "GERÇEK tasarım köşesini örnekleme eserinden ayırt EDEMEZ; bu "
-            "oran, ayırt edemediğinde iç yüzeyi ne kadar oynattığının "
-            "bağlayıcı ölçüsüdür. taban_saglandi bayrağı yuvarlanamayan "
-            "köşeyi ve tolerans üstü kalan kırığı fail-closed duyurur."),
+            "inner contour corner floor: every polygon corner is replaced "
+            "by an arc TANGENT (G1) to the two neighbouring chords with "
+            "the radius of the CIRCUMCIRCLE OF THREE POINTS; the arc is "
+            "divided until the remaining kink does not exceed tol_rad. For "
+            "three points on a circle the circumradius IS the radius of "
+            "the circle, so the Rao throat arc comes back exactly; on "
+            "smooth non-circular parts it converges to the true radius of "
+            "curvature with O(h²) — so this is not an assumed geometry but "
+            "the reconstruction of the C1 curve from which the polygon "
+            "came (M. L. Williams 1952: stress singularity at a re-entrant "
+            "corner; when the corner goes, so does the singularity). It "
+            "DOES NOT DEPEND on n_axial: every refinement round divides "
+            "the same limit geometry. maks_sapma_m is the distance by "
+            "which the arc retreats from the corner (sagitta) and tells "
+            "how far the INNER surface moved; its closed form is deviation "
+            "= T·tan(θ/4), so the a-priori upper bound is "
+            "κ·min(a,b)·tan(θ/4) (sapma_ust_sinir_m), and its ratio to the "
+            "arc bulge implied by the polygon's OWN turning rate is at "
+            "most 2κ = 0.90 (sapma_ark_orani_maks <= "
+            "sapma_ark_orani_tavani). The operator CANNOT tell a REAL "
+            "design corner from a sampling artefact; this ratio is the "
+            "binding measure of how far it moved the inner surface when it "
+            "cannot. The flag taban_saglandi announces fail-closed a "
+            "corner that could not be rounded and a remaining kink above "
+            "the tolerance."),
     })
     return Q, tQ, rapor
 
@@ -863,7 +870,8 @@ def _closing_analysis(contour: np.ndarray, t_arr: np.ndarray, floor: float):
     z1 = float(np.max(dense_outer[:, 0]))
     span = z1 - z0
     if span <= 0.0:
-        raise ValueError("Dış eğri z-aralığı sıfır — kapama kurulamaz.")
+        raise ValueError(("The outer curve has zero z range — the closing "
+                          "cannot be built."))
     n_grid = int(np.clip(
         int(np.ceil(span / (floor / CLOSING_STEP_DIVISOR))) + 1,
         CLOSING_GRID_MIN_POINTS, CLOSING_GRID_MAX_POINTS))
@@ -1141,9 +1149,10 @@ def _outer_curvature_floor_correction(analysis: dict,
             zR, rR = outer_raw[b + 1]
             if not zL < zR:
                 raise ValueError(
-                    "Eğrilik tabanı koşusunun çapaları z'de sıralı değil — "
-                    "kontur/kalınlık geometrisi kapama varsayımıyla uyumsuz "
-                    "(dış eğri z'de ilerlemiyor).")
+                    "The anchors of the curvature floor run are not "
+                    "ordered in z — the contour/thickness geometry does "
+                    "not suit the closing assumption (the outer curve does "
+                    "not advance in z).")
             ic = np.flatnonzero((z_grid > zL) & (z_grid < zR))
             _zi = z_grid[ic]
             _ri = H[ic]
@@ -1274,13 +1283,15 @@ def build_wall_mesh(contour,
     """
     contour = np.asarray(contour, dtype=float)
     if contour.ndim != 2 or contour.shape[1] != 2 or contour.shape[0] < 2:
-        raise ValueError("contour (n, 2) biçiminde ve en az 2 noktalı olmalı.")
+        raise ValueError(("contour must have the shape (n, 2) with at least "
+                          "2 points."))
     if not np.all(np.isfinite(contour)):
-        raise ValueError("contour sonlu olmayan değer içeriyor.")
+        raise ValueError("contour contains a non-finite value.")
     if np.any(contour[:, 1] <= 0.0):
         raise ValueError(
-            "Kontur r <= 0 içeriyor. Eksenel simetrik cidar çözücüsü ekseni "
-            "(r=0) kapsamaz; iç yarıçap kesin pozitif olmalı.")
+            "The contour contains r <= 0. The axisymmetric wall solver "
+            "does not cover the axis (r=0); the inner radius must be "
+            "strictly positive.")
 
     n_pts = contour.shape[0]
     t_arr = np.asarray(thickness, dtype=float)
@@ -1288,36 +1299,39 @@ def build_wall_mesh(contour,
         t_arr = np.full(n_pts, float(t_arr))
     if t_arr.shape != (n_pts,):
         raise ValueError(
-            "thickness skaler ya da kontur nokta sayısıyla aynı uzunlukta "
-            "dizi olmalı.")
+            "thickness must be a scalar or an array with the same length "
+            "as the contour.")
     if not np.all(np.isfinite(t_arr)) or np.any(t_arr <= 0.0):
-        raise ValueError("Cidar kalınlığı sonlu ve kesin pozitif olmalı.")
+        raise ValueError(("The wall thickness must be finite and strictly "
+                          "positive."))
 
     if not isinstance(n_axial, (int, np.integer)) or n_axial < 1:
-        raise ValueError("n_axial >= 1 tam sayı olmalı.")
+        raise ValueError("n_axial must be an integer >= 1.")
     if not isinstance(n_radial, (int, np.integer)) or n_radial < 1:
-        raise ValueError("n_radial >= 1 tam sayı olmalı.")
+        raise ValueError("n_radial must be an integer >= 1.")
     if offset_mode not in _OFFSET_MODES:
-        raise ValueError(f"offset_mode {_OFFSET_MODES} içinden olmalı.")
+        raise ValueError(f"offset_mode must be one of {_OFFSET_MODES}.")
 
     if isinstance(outer_curvature_floor, str):
         if outer_curvature_floor != OUTER_CURVATURE_FLOOR_AUTO:
             raise ValueError(
-                "outer_curvature_floor sayı, 0 ya da "
-                f"{OUTER_CURVATURE_FLOOR_AUTO!r} olmalı.")
+                f"outer_curvature_floor must be a number, 0 or {OUTER_CURVATURE_FLOOR_AUTO!r}.")
         floor_m = float(np.max(t_arr))
-        floor_kaynagi = ("auto: max(t) — taban her istasyonda cidar "
-                         "kalınlığını karşılasın diye en büyük kalınlık")
+        floor_kaynagi = ("auto: max(t) — the largest thickness, so that "
+                         "the floor covers the wall thickness at every "
+                         "station")
     else:
         try:
             floor_m = float(outer_curvature_floor)
         except (TypeError, ValueError):
-            raise ValueError("outer_curvature_floor sayıya çevrilemedi.")
+            raise ValueError(("outer_curvature_floor could not be converted "
+                              "to a number."))
         if not np.isfinite(floor_m) or floor_m < 0.0:
-            raise ValueError("outer_curvature_floor sonlu ve >= 0 olmalı.")
-        floor_kaynagi = ("çağıranın verdiği açık değer"
+            raise ValueError(("outer_curvature_floor must be finite and >= "
+                              "0."))
+        floor_kaynagi = ("explicit value supplied by the caller"
                          if floor_m > 0.0 else
-                         "0 — taban çağıran tarafından KAPATILDI")
+                         "0 — the floor was SWITCHED OFF by the caller")
 
     n_radial_requested = int(n_radial)
     n_radial = max(n_radial_requested, MIN_ELEMS_THROUGH_WALL)
@@ -1329,9 +1343,10 @@ def build_wall_mesh(contour,
     try:
         _kink_tol = float(inner_kink_tol_rad)
     except (TypeError, ValueError):
-        raise ValueError("inner_kink_tol_rad sayıya çevrilemedi.")
+        raise ValueError(("inner_kink_tol_rad could not be converted to a "
+                          "number."))
     if not np.isfinite(_kink_tol) or _kink_tol < 0.0:
-        raise ValueError("inner_kink_tol_rad sonlu ve >= 0 olmalı.")
+        raise ValueError("inner_kink_tol_rad must be finite and >= 0.")
     contour, t_arr, ic_kose_rapor = ic_kose_yuvarlatma(contour, t_arr,
                                                        _kink_tol)
     n_pts = contour.shape[0]
@@ -1355,8 +1370,9 @@ def build_wall_mesh(contour,
 
     if not np.all(np.diff(z_i) > 0.0):
         raise ValueError(
-            "Kontur z boyunca kesin artan değil. Bu üretici cidarı kontur "
-            "boyunca süpürür; geri dönen/dikey kontur desteklenmez.")
+            "The contour is not strictly increasing along z. This "
+            "generator sweeps the wall along the contour; a contour that "
+            "turns back or is vertical is not supported.")
 
     if offset_mode == "normal":
         dz_ds = np.gradient(z_i, s_new)
@@ -1396,8 +1412,9 @@ def build_wall_mesh(contour,
 
     if np.any(nodes[:, 1] <= 0.0):
         raise ValueError(
-            "Öteleme sonrası r <= 0 düğüm oluştu; kontur/cidar geometrisi "
-            "eksenel simetrik cidar varsayımıyla uyumsuz.")
+            "After the offset a node with r <= 0 appeared; the "
+            "contour/wall geometry does not suit the axisymmetric wall "
+            "assumption.")
 
     node_index_grid = np.arange(nodes.shape[0]).reshape(n_axial + 1,
                                                         n_radial + 1)
@@ -1457,8 +1474,8 @@ def build_wall_mesh(contour,
         "outer_curvature_floor_m": (float(floor_m)
                                     if offset_mode == "normal" else None),
         "taban_kaynagi": (floor_kaynagi if offset_mode == "normal" else
-                          "radyal kip — dikey öteleme dış eğriliği "
-                          "küçültmez, taban uygulanmaz"),
+                          "radial mode — a vertical offset does not reduce "
+                          "the outer curvature, the floor is not applied"),
         "uygulama_bolgesi_z_m": taban_bolgeleri,
         "duzeltilen_istasyon": int(np.count_nonzero(duzeltildi)),
         "kalinlik_min_m": float(np.min(t_eff)),
@@ -1516,34 +1533,40 @@ def build_wall_mesh(contour,
                                                   offset_mode),
         "ornek_taban_pay": float(OUTER_FLOOR_SAMPLE_TOL),
         "_basis": (
-            "dış yüzeye yuvarlanan-top eğrilik tabanı (morfolojik kapama, "
-            "top yarıçapı = taban): (a) iyi-konumluluk — normal öteleme "
-            "konkav vadide dış eğriliği Rn - t'ye düşürür, Rn → t'de "
-            "dejenere olur ve inceltme yakınsamaz; (b) fiziksel gerçeklik "
-            "— dış profil t mertebesinde yarıçaplı takımla işlenebilir düz "
-            "yüzeydir, jilet-vadi imal edilmez. Konveks bölgeler ve iç "
-            "yüzey DEĞİŞMEZ; kalınlaşma ölçülür (kalinlik_min/maks_m). "
-            "Kapama n_axial'dan bağımsız sabit yoğunluklu ızgarada "
-            "hesaplanır. TABANIN KANITI kapali_egri_min_konkav_yaricap_m "
-            "alanıdır: kapanmış dış eğrinin (H) o yoğun ızgaradaki en "
-            "küçük konkav çevrel yarıçapı, istasyon sayısından BAĞIMSIZ "
-            "(ölçüldü: tam olarak taban, 2,000000 mm; kapama öncesi ham "
-            "dış eğride 0,0409 mm ve 13 tabanaltı köşe). "
-            "dis_egri_min_konkav_yaricap_m ise BU MESH'İN dış zincirinden, "
-            "yani kapanmış eğrinin istasyonlardaki ÖRNEĞİNDEN ölçülür ve "
-            "çözünürlüğe bağlıdır — taban iddiası bu sayıdan kurulmaz. "
-            "ÖRNEĞİN tabana oranı ARTIK ÖLÇÜLÜP yayımlanıyor "
-            "(dis_egri_ornek_taban_orani) ve bir KAPIYA bağlı "
-            "(ornek_taban_kapisi, pay = ornek_taban_pay): düzeltme "
-            "koşularının çapaları düzeltilmemiş istasyonlar olduğu için "
-            "koşu sınırında kalan kırığın çevrel yarıçapı kirişle, yani "
-            "1/n_axial ile küçülür. ÖLÇÜLDÜ (gerçek hibrit kontur, taban "
-            "19,4249 mm) oran: na = 16 → 1,4938; 64 → 0,99998; 128 → "
-            "0,99978; 256 → 0,99838; 512 → 0,5704; 1024 → 0,1675. Yani "
-            "garanti na >= 512'de GEÇERSİZDİR (P8B1-02) ve o turlarda "
-            "kapı DÜŞER; köprü o mesh'te hükmü "
-            "'geometri_ornekleme_tabani_ihlali' gerekçesiyle GERİ ÇEKER. Eski _basis metni burada 'örnek de tabanın üstünde "
-            "kalır' diyordu — ölçüm bunu çürüttü, iddia kaldırıldı."),
+            "rolling-ball curvature floor on the outer surface "
+            "(morphological closing, ball radius = floor): (a) "
+            "well-posedness — a normal offset reduces the outer curvature "
+            "radius to Rn - t in a concave valley, degenerates at Rn → t "
+            "and refinement does not converge; (b) physical reality — the "
+            "outer profile is a smooth surface that can be machined with a "
+            "tool of radius of order t, a razor-sharp valley is not "
+            "manufactured. Convex regions and the inner surface DO NOT "
+            "CHANGE; the thickening is measured (kalinlik_min/maks_m). The "
+            "closing is computed on a grid of constant density that does "
+            "not depend on n_axial. The PROOF OF THE FLOOR is "
+            "kapali_egri_min_konkav_yaricap_m: the smallest concave "
+            "circumradius of the closed outer curve (H) on that dense "
+            "grid, INDEPENDENT of the number of stations (measured: "
+            "exactly the floor, 2.000000 mm; before the closing 0.0409 mm "
+            "on the raw outer curve and 13 corners below the floor). "
+            "dis_egri_min_konkav_yaricap_m is measured from the outer "
+            "chain of THIS MESH, that is from the SAMPLE of the closed "
+            "curve at the stations, and depends on the resolution — the "
+            "floor claim is not built from that number. The ratio of the "
+            "SAMPLE to the floor is NOW MEASURED and published "
+            "(dis_egri_ornek_taban_orani) and tied to a GATE "
+            "(ornek_taban_kapisi, margin = ornek_taban_pay): because the "
+            "anchors of the correction runs are uncorrected stations, the "
+            "circumradius of the kink left at a run boundary shrinks with "
+            "the chord, that is with 1/n_axial. MEASURED (real hybrid "
+            "contour, floor 19.4249 mm) ratio: na = 16 → 1.4938; 64 → "
+            "0.99998; 128 → 0.99978; 256 → 0.99838; 512 → 0.5704; 1024 → "
+            "0.1675. So the rule did NOT hold at na >= 512 (P8B1-02) "
+            "and in those rounds the gate FAILS; on that mesh the bridge "
+            "WITHHOLDS the verdict with the reason "
+            "'geometri_ornekleme_tabani_ihlali'. The old _basis text said "
+            "here 'the sample stays above the floor too' — the measurement "
+            "disproved it and the claim was removed."),
     }
     if taban_rapor is not None:
         taban_meta["kapama_olcumu"] = {
@@ -1554,17 +1577,18 @@ def build_wall_mesh(contour,
                    else None),
         "pencere_m": (float(CORNER_REFINE_WINDOW_FLOORS * floor_m)
                       if s_graded is not None else None),
-        "beyan": ("işaretli tabanaltı köşelerin penceresinde istasyon "
-                  "yoğunluğu artırıldı (ters-CDF; iç yüzey yine kontur "
-                  "poligonunun ÜZERİNDE örneklenir, yüzey değişmez)"
+        "beyan": ("the station density was increased in the window of the "
+                  "marked corners below the floor (inverse CDF; the inner "
+                  "surface is still sampled ON the contour polygon, the "
+                  "surface does not change)"
                   if s_graded is not None else
-                  "tekdüze yay-uzunluğu örneklemesi (işaretli köşe yok)"),
+                  "uniform arc-length sampling (no marked corner)"),
     }
 
     meta = {
         "_source": "hrma.fea.mesh_axisym.build_wall_mesh",
-        "_basis": ("iç kontur yay uzunluğu örneklemesi + "
-                   f"{offset_mode} öteleme, yapısal quad"),
+        "_basis": (f"arc-length sampling of the inner contour + {offset_mode} offset, "
+                   "structured quad"),
         "offset_mode": offset_mode,
         "n_axial": int(n_axial),
         "n_radial_istenen": n_radial_requested,
@@ -1599,7 +1623,8 @@ def build_layered_wall_mesh(contour,
                             layer_thicknesses,
                             n_axial: int,
                             n_radial_layers,
-                            offset_mode: str = "normal") -> AxisymMesh:
+                            offset_mode: str = "normal",
+                            outer_layer_thickness=None) -> AxisymMesh:
     """Katman sınırları eleman sınırına oturan yapısal quad ağ.
 
     İki katmanlı rejeneratif cidar gibi iç konturdan dışa doğru üst üste
@@ -1618,6 +1643,9 @@ def build_layered_wall_mesh(contour,
     layer_thicknesses : dizi — içten dışa katman kalınlıkları [m], hepsi > 0.
     n_axial : int — eksenel eleman sayısı.
     n_radial_layers : dizi — katman başına cidar boyu eleman sayısı (>= 1).
+    outer_layer_thickness : (n,) dizi — en dış katmanın kontur noktalarındaki
+        kalınlığı [m] (dış kabuk yerel yarıçapla inerken); boşsa katmanın tek
+        kalınlığı.
 
     Bağlantı (``elems``), ızgara (``node_index_grid``) ve yüzey kümeleri
     ``build_wall_mesh``inkiyle AYNI düzendedir; katman sınırları
@@ -1626,13 +1654,20 @@ def build_layered_wall_mesh(contour,
     t_k = np.asarray(layer_thicknesses, dtype=float).ravel()
     n_k = np.asarray(n_radial_layers, dtype=int).ravel()
     if t_k.size < 1 or t_k.size != n_k.size:
-        raise ValueError("Katman kalınlıkları ve eleman sayıları aynı "
-                         "uzunlukta, en az bir katman olmalı.")
+        raise ValueError("Layer thicknesses and element counts must have "
+                         "the same length, with at least one layer.")
     if not np.all(np.isfinite(t_k)) or np.any(t_k <= 0.0):
-        raise ValueError("Katman kalınlıkları sonlu ve pozitif olmalı.")
+        raise ValueError("Layer thicknesses must be finite and positive.")
     if np.any(n_k < 1):
-        raise ValueError("Katman başına en az bir eleman gerekli.")
+        raise ValueError("At least one element per layer is required.")
     toplam = float(t_k.sum())
+    if outer_layer_thickness is not None:
+        dis_t = np.asarray(outer_layer_thickness, dtype=float).ravel()
+        if dis_t.size != np.asarray(contour, dtype=float).shape[0] or \
+                not np.all(np.isfinite(dis_t)) or np.any(dis_t <= 0.0):
+            raise ValueError("The outer layer thickness must be one positive "
+                             "value per contour point.")
+        toplam = float(t_k[:-1].sum()) + dis_t
     n_rad = int(n_k.sum())
     taban = build_wall_mesh(contour, toplam, int(n_axial),
                             n_radial=n_rad, offset_mode=offset_mode)
@@ -1640,8 +1675,8 @@ def build_layered_wall_mesh(contour,
         # build_wall_mesh alt sınıra çektiyse katman sütunları kayar:
         # sessizce devam edilmez.
         raise ValueError(
-            f"Ağ üreticisi cidar boyu eleman sayısını {n_rad} -> "
-            f"{taban.n_radial} değiştirdi; katman sınırları kurulamaz.")
+            "The mesh generator changed the number of elements through the "
+            f"wall from {n_rad} to {taban.n_radial}; the layer boundaries cannot be built.")
     grid = np.asarray(taban.node_index_grid, dtype=int)
     nodes = np.asarray(taban.nodes, dtype=float).copy()
     ic = nodes[grid[:, 0]]
@@ -1649,9 +1684,10 @@ def build_layered_wall_mesh(contour,
     vek = dis - ic
     boy = np.hypot(vek[:, 0], vek[:, 1])                  # (n_axial+1,)
     ic_sinir = np.concatenate([[0.0], np.cumsum(t_k[:-1])])
-    if np.any(boy <= ic_sinir[-1] + 1e-12 * toplam):
-        raise ValueError("Dış katmana yer kalmadı (cidar doğrusu iç "
-                         "katmanların toplamından kısa).")
+    if np.any(boy <= ic_sinir[-1] + 1e-12 * np.max(toplam)):
+        raise ValueError("No room is left for the outer layer (the wall "
+                         "line is shorter than the sum of the inner "
+                         "layers).")
     uzaklik = np.empty((boy.size, n_rad + 1))
     j = 0
     katmanlar = []
@@ -1677,10 +1713,10 @@ def build_layered_wall_mesh(contour,
         "dis_katman_kalinligi_min_m": float(dis_kalin.min()),
         "dis_katman_kalinligi_maks_m": float(dis_kalin.max()),
         "katman_beyani": (
-            "katman sınırları istasyon başına cidar boyu doğrusunda iç "
-            "konturdan MUTLAK uzaklıkta; dış yüzey eğrilik tabanının "
-            "kalınlaştırdığı istasyonlarda fazlalık yalnız dış katmanda "
-            "(dis_katman_kalinligi_maks_m)"),
+            "the layer boundaries are at an ABSOLUTE distance from the "
+            "inner contour on the wall line of each station; at stations "
+            "thickened by the outer curvature floor the excess is in the "
+            "outer layer only (dis_katman_kalinligi_maks_m)"),
     })
     return AxisymMesh(
         nodes=nodes, elems=taban.elems, node_index_grid=grid,

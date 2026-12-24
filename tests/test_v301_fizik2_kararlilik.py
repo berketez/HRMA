@@ -124,10 +124,14 @@ def test_ornek_pintle_olcege_duyarli(pintle_duyarli):
     #   2bc09c130 (SIVI-CEKET K2 ceket ΔP'si tek sayı): GG pompa çıkışı ->
     #     türbin debisi -> defter: 0,0025312836311887567 ->
     #     0,0025312315623620286 s.
+    # 3.1.0 SAYI 31 (ef088a122: soğutma marşı çizilen nozulda; beş kaynak
+    #   ağacında aynı gövdeyle ölçüldü, kayma yalnız bu adımda): ceket ΔP'si
+    #   5,6426 -> 5,1861 bar -> türbin debisi -> enjektör debisi 9,05421 ->
+    #   9,05448 kg/s: 0,0025312315623620286 -> 0,002531269462865896 s.
     # Hükümler (marginal / nominal unstable / ölçekler ayrışır) DEĞİŞMEDİ.
     # Tolerans DEĞİŞMEDİ.
     assert loop['inputs']['tau_s'] == pytest.approx(
-        0.0025312315623620286, rel=1e-12)
+        0.002531269462865896, rel=1e-12)
 
 
 def _notr_tau_orani(j):

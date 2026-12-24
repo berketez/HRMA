@@ -80,9 +80,11 @@ def _bes_bilesen(cm):
     # V306/SIVI-MODEL kalem 4: plaka boyutlanmadıysa enjektör TARTILMAZ
     # (None, ``component_sizing.not_weighed``ta adıyla); toplam tartılan
     # bileşenlerindir.
+    # SAYI/K13: turbopompalı motorda gimbal altıncı kalemdir.
     return sum(cm[k] for k in ('combustion_chamber', 'nozzle_assembly',
                                'injector_assembly', 'turbopump_assembly',
-                               'feed_system') if cm[k] is not None)
+                               'feed_system', 'gimbal_assembly')
+               if cm.get(k) is not None)
 
 
 @pytest.mark.parametrize('ad', ['l1', 'ornek'])

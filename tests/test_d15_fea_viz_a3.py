@@ -235,7 +235,7 @@ class TestP8B207KucukGerinimSiniri:
 
     def test_not_modelled_geometrik_lineerlik_kalemi_var(self):
         r = self._coz(50)
-        assert any("GEOMETRİK LİNEERLİK" in s
+        assert any("GEOMETRIC LINEARITY" in s
                    for s in r.meta["not_modelled"])
 
     def test_esikler_tek_kaynaktan(self):
@@ -288,7 +288,7 @@ class TestP8B204IcIstasyonHizasi:
         assert abs(bozuk["x_mm"][-1] - x[-1]) < 1e-9
         g = BR.extract_thermal_inputs(hib, bozuk)
         assert g["status"] == "NOT_MODELLED"
-        assert "boğaz hizası" in " ".join(g["missing"])
+        assert "throat not aligned" in " ".join(g["missing"])
 
     def test_esik_tek_kaynaktan(self):
         from hrma.fea.bridge import THERMAL_PROFILE_THROAT_TOL
@@ -322,7 +322,7 @@ class TestP8B108MaksimumIlkesi:
     def test_kutle_matrisi_beyani_kosulsuz_iddia_etmez(self):
         sonuc = self._mesh_ve_cozum(200, 2, 45000.0)
         beyan = sonuc.meta["kutle_matrisi"]
-        assert "YETERLİ" in beyan and "M-matris" in beyan
+        assert "NOT SUFFICIENT" in beyan and "M-matrix" in beyan
         assert "geri Euler ile ayrık maksimum ilkesi korunur" not in beyan
 
     def test_m_matris_olculur_ve_yayimlanir(self):
@@ -760,7 +760,7 @@ class TestP8B103GeometriKalinlikKapisi:
         assert gk["sapma_orani"] == gk["yerlesim_sapma_orani"]
         assert gk["sapma_orani"] != gk["toplam_kalinlik_sapma_orani"]
         # Kapamanın payı BEYANDA görünür — emniyetsiz yön saklanamaz.
-        assert "EĞRİLİK TABANI" in r.meta["beyan"], r.meta["beyan"]
+        assert "CURVATURE FLOOR" in r.meta["beyan"], r.meta["beyan"]
         # max_rounds=0: hiçbir inceltme sondası çözülmedi, yakınsama
         # iddiası KAZANILMADI.
         assert r.converged is False

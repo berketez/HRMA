@@ -42,10 +42,8 @@ import pytest
 from hrma.export.cad_visualization import (
     CROSS_SECTION_MAX_CHANNELS,
     CROSS_SECTION_MAX_INJECTOR_HOLES,
-    DetailedCADGenerator,
     MotorCADDesigner,
     NOT_AVAILABLE_SPEC,
-    _cross_section_basis,
     _measured_envelope_diameter_mm,
     _nozzle_angle_source_label,
 )
@@ -129,42 +127,6 @@ def _mesh_by_name(assembly_meshes, name):
     return None
 
 
-def _liquid_motor(**over):
-    """``DetailedCADGenerator`` gövdesi (bu sınıf ölçüleri mm bekler)."""
-    motor = {
-        'chamber_diameter': 120.0,      # mm
-        'chamber_length': 300.0,        # mm
-        'throat_diameter': 50.0,        # mm
-        'exit_diameter': 90.0,          # mm
-        'nozzle_length': 150.0,         # mm
-        'motor_name': 'Z5S liquid',
-        'thrust': 5000.0,
-        'chamber_pressure': 25.0,
-        'injector_holes': 24,           # ARAYÜZ sabiti — tasarım sonucu DEĞİL
-        'injector_type': 'unlike_impinging',
-        'injector_design': {'number_of_elements': 41,
-                            'injector_type': 'unlike_impinging',
-                            'injection_pressure_drop_bar': 4.2},
-        'cooling_system': {'cooling_channels': 80},
-        'cooling_type': 'regenerative',
-        'fuel_type': 'rp1',
-        'structural_analysis': {
-            'chamber_structure': {'wall_thickness': 5.0,
-                                  'required_wall_thickness': 4.1,
-                                  'safety_factor': 2.5,
-                                  'safety_factor_source': 'user input '
-                                                          '(safety factor)'},
-            'material_properties': {'name': 'Stainless Steel 316',
-                                    'density': 8000.0},
-        },
-    }
-    motor = copy.deepcopy(motor)
-    for key, value in over.items():
-        if value is _MISSING:
-            motor.pop(key, None)
-        else:
-            motor[key] = copy.deepcopy(value)
-    return motor
 
 
 class _Missing:
@@ -460,186 +422,24 @@ class TestTaneKirpilmaz:
 # P9B1-19 — sıvı kesitteki cidar ÇÖZÜCÜDEN gelir
 # ---------------------------------------------------------------------------
 
-def _wall_trace(motor):
-    gen = DetailedCADGenerator()
-    basis = _cross_section_basis(motor)
-    traces = gen._create_cross_section_components(
-        motor['chamber_diameter'] / 1000.0, motor['chamber_length'] / 1000.0,
-        motor['throat_diameter'] / 1000.0, motor['exit_diameter'] / 1000.0,
-        motor['nozzle_length'] / 1000.0, motor, basis=basis)
-    return basis, traces[0]
 
 
-class TestKesitCidariCozucuden:
-
-    def test_cidar_sabit_8mm_degil(self):
-        motor = _liquid_motor()
-        basis, trace = _wall_trace(motor)
-        assert basis['chamber_wall_thickness_mm'] == pytest.approx(5.0)
-        assert basis['chamber_wall_thickness_mm'] != pytest.approx(8.0)
-
-        bore_m = motor['chamber_diameter'] / 1000.0
-        dis_yaricap = max(float(v) for v in trace.y)
-        assert dis_yaricap == pytest.approx(bore_m / 2.0 + 0.005, abs=1e-9), (
-            f'kesitin dış hattı {dis_yaricap * 1000.0:.3f} mm yarıçapta, '
-            f'çözücünün 5 mm cidarıyla tutmuyor')
-        assert '5.00 mm' in trace.name
-
-    @pytest.mark.parametrize('wall_mm', [3.0, 12.0, 20.0])
-    def test_cidar_kullaniciyla_birlikte_hareket_eder(self, wall_mm):
-        motor = _liquid_motor()
-        motor['structural_analysis']['chamber_structure']['wall_thickness'] = \
-            wall_mm
-        basis, trace = _wall_trace(motor)
-        assert basis['chamber_wall_thickness_mm'] == pytest.approx(wall_mm)
-        dis_yaricap = max(float(v) for v in trace.y)
-        assert dis_yaricap == pytest.approx(
-            motor['chamber_diameter'] / 2000.0 + wall_mm / 1000.0, abs=1e-9)
-
-    def test_cidar_yoksa_dis_hat_cizilmez(self):
-        motor = _liquid_motor(structural_analysis=_MISSING)
-        basis, trace = _wall_trace(motor)
-        assert basis['chamber_wall_thickness_m'] is None
-        assert trace.name.startswith('Chamber Bore')
-        assert NOT_AVAILABLE_SPEC in trace.name
-        # Çizilen tek profil kamara deliğidir: yarıçap tam bore/2
-        assert max(float(v) for v in trace.y) == pytest.approx(
-            motor['chamber_diameter'] / 2000.0, abs=1e-12)
 
 
 # ---------------------------------------------------------------------------
 # P9B1-20 — soğutma kanalı sayısı ÇÖZÜCÜDEN gelir
 # ---------------------------------------------------------------------------
 
-def _kanal_izleri(motor):
-    gen = DetailedCADGenerator()
-    basis = _cross_section_basis(motor)
-    return basis, gen._create_cooling_channels_cross_section(0.12, 0.30,
-                                                             basis=basis)
 
 
-class TestKanalSayisiCozucuden:
-
-    @pytest.mark.parametrize('n', [1, 12, 40, 64])
-    def test_cizilen_kanal_sayisi_cozucununki(self, n):
-        motor = _liquid_motor(cooling_system={'cooling_channels': n})
-        basis, izler = _kanal_izleri(motor)
-        assert basis['cooling_channels_solver'] == n
-        assert basis['cooling_channels_drawn'] == n
-        assert len(izler) == n, f'çözücü {n} kanal dedi, {len(izler)} çizildi'
-
-    def test_yirmidort_sabiti_bitti(self):
-        """Çözücü 80 derken 24 çizen sabit ortadan kalkmalı."""
-        motor = _liquid_motor()          # çözücü 80 kanal
-        basis, izler = _kanal_izleri(motor)
-        assert basis['cooling_channels_solver'] == 80
-        assert len(izler) != 24, 'kesit hâlâ 24 kanal çiziyor'
-        assert len(izler) == CROSS_SECTION_MAX_CHANNELS
-        assert 'render limit' in basis['cooling_channels_source']
-        assert '80 channels' in basis['cooling_channels_source']
-
-    def test_kanal_yoksa_kanal_cizilmez(self):
-        motor = _liquid_motor(cooling_system=_MISSING)
-        basis, izler = _kanal_izleri(motor)
-        assert basis['cooling_channels_solver'] is None
-        assert izler == []
-        assert 'not available' in basis['cooling_channels_source']
-
-    def test_tablo_ile_kesit_ayni_seyi_soyler(self):
-        """Tablo "NOT AVAILABLE" derken kesit kanal çizemez."""
-        motor = _liquid_motor(cooling_system=_MISSING)
-        tablo = DetailedCADGenerator()._get_component_details(motor)
-        basis, izler = _kanal_izleri(motor)
-        assert tablo['cooling']['channel_count'] == NOT_AVAILABLE_SPEC
-        assert len(izler) == 0
-
-        motor2 = _liquid_motor(cooling_system={'cooling_channels': 18})
-        tablo2 = DetailedCADGenerator()._get_component_details(motor2)
-        basis2, izler2 = _kanal_izleri(motor2)
-        assert tablo2['cooling']['channel_count'] == 18
-        assert basis2['cooling_channels_solver'] == 18 == len(izler2)
 
 
 # ---------------------------------------------------------------------------
 # P9B1-21 — enjektör delikleri ARAYÜZ SABİTİNDEN çizilmez
 # ---------------------------------------------------------------------------
 
-def _delik_izleri(motor):
-    gen = DetailedCADGenerator()
-    basis = _cross_section_basis(motor)
-    traces = gen._create_injector_cross_section(0.12, motor, basis=basis)
-    delikler = [t for t in traces if t.mode == 'markers']
-    yuz = [t for t in traces if t.mode == 'lines']
-    return basis, delikler, yuz
 
 
-class TestEnjektorDeligiArayuzSabitindenGelmez:
-
-    def test_cozucunun_sayisi_kazanir(self):
-        motor = _liquid_motor()   # injector_holes=24 (arayüz), çözücü 41
-        basis, delikler, _yuz = _delik_izleri(motor)
-        assert basis['injector_holes_solver'] == 41
-        assert basis['injector_holes_drawn'] == 41
-        assert len(delikler) == 41, (
-            f'{len(delikler)} delik çizildi; çözücü 41 eleman raporladı')
-        assert len(delikler) != 24, 'kesit hâlâ arayüz sabitini çiziyor'
-
-    def test_arayuz_sabiti_tek_basina_delik_actiramaz(self):
-        """``injector_holes`` VARSA ama tasarım sonucu YOKSA delik açılmaz."""
-        motor = _liquid_motor(injector_design=_MISSING)
-        assert motor['injector_holes'] == 24     # arayüz sabiti duruyor
-        basis, delikler, yuz = _delik_izleri(motor)
-        assert basis['injector_holes_solver'] is None
-        assert delikler == []
-        assert 'is NOT a design result' in basis['injector_holes_source']
-        # Efsanede sebep görünür
-        assert len(yuz) == 1 and 'holes not drawn' in yuz[0].name
-
-    def test_tablo_ile_kesit_ayni_seyi_soyler(self):
-        motor = _liquid_motor(injector_design=_MISSING)
-        tablo = DetailedCADGenerator()._get_component_details(motor)
-        basis, delikler, _yuz = _delik_izleri(motor)
-        assert tablo['injector']['hole_count'] == NOT_AVAILABLE_SPEC
-        assert len(delikler) == 0
-
-        motor2 = _liquid_motor(
-            injector_design={'number_of_orifices': 9,
-                             'injector_type': 'coaxial'})
-        tablo2 = DetailedCADGenerator()._get_component_details(motor2)
-        basis2, delikler2, _y = _delik_izleri(motor2)
-        assert tablo2['injector']['hole_count'] == 9
-        assert basis2['injector_holes_solver'] == 9
-        assert len(delikler2) >= 1
-
-    def test_cok_delikte_kirpma_beyanli(self):
-        motor = _liquid_motor(
-            injector_design={'number_of_elements': 500,
-                             'injector_type': 'unlike_impinging'})
-        basis, delikler, _yuz = _delik_izleri(motor)
-        assert basis['injector_holes_solver'] == 500
-        assert basis['injector_holes_drawn'] == CROSS_SECTION_MAX_INJECTOR_HOLES
-        assert len(delikler) == CROSS_SECTION_MAX_INJECTOR_HOLES
-        assert 'render limit' in basis['injector_holes_source']
-        assert '500 elements' in basis['injector_holes_source']
-
-    def test_desen_bilinmiyorsa_varsayim_adlandirilir(self):
-        motor = _liquid_motor(injector_type=_MISSING,
-                              injector_design={'number_of_elements': 6})
-        basis = _cross_section_basis(motor)
-        assert basis['injector_pattern'] == 'unlike_impinging'
-        assert basis['injector_pattern_source'].startswith('ASSUMED')
-
-    def test_kesit_kunyesi_cikti_ile_birlikte_yayimlanir(self):
-        """Çizilen sayı YAYIMLANMALI ki tüketici çelişkiyi görebilsin."""
-        out = _silent(DetailedCADGenerator().generate_liquid_motor_cad,
-                      _liquid_motor())
-        basis = out['cross_section_basis']
-        assert basis['injector_holes_solver'] == 41
-        assert basis['cooling_channels_solver'] == 80
-        assert basis['chamber_wall_thickness_mm'] == pytest.approx(5.0)
-        # Tablo ile künye aynı sayıyı söylemeli
-        assert out['component_details']['injector']['hole_count'] == 41
-        assert out['component_details']['cooling']['channel_count'] == 80
 
 
 # ---------------------------------------------------------------------------

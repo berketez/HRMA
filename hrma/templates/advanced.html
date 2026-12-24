@@ -1762,8 +1762,8 @@
                             <span class="tooltip-text" data-i18n="adv.tip.regressionRateCoefficient">Coefficient a of the regression law r = a·G_ox^n (SI: r in m/s, G_ox in kg/m²·s). HRMA's hybrid solver uses the OXIDIZER mass flux G_ox = ṁ_ox/A_port, the same basis the HRMA catalogue pairs are fitted on, so enter a pair fitted against G_ox. It sets the fuel regression rate and through it the fuel flow, grain length and port growth. Empty: the selected fuel's catalogue value is used. Field range 0.000001-0.01.</span>
                         </div>
                     </label>
-                    <input type="number" id="regression_a" value="0.0000368" step="any" min="0.000001" max="0.01">
-                    <div class="help-text" data-i18n="adv.help.empiricalCoefficientRG">Empirical coefficient for r = a × G_ox^n (SI). Literature values: HTPB 3.68e-5 (Doran), paraffin 1.17e-4 (Karabeyoglu)</div>
+                    <input type="number" id="regression_a" value="0.0001876" step="any" min="0.000001" max="0.01">
+                    <div class="help-text" data-i18n="adv.help.empiricalCoefficientRG">Empirical coefficient for r = a × G_ox^n (SI). Literature values: HTPB 1.876e-4 (Doran), paraffin 1.17e-4 (Karabeyoglu)</div>
                 </div>
                 <div class="form-group">
                     <label for="regression_n">
@@ -1773,8 +1773,8 @@
                             <span class="tooltip-text" data-i18n="adv.tip.regressionRateExponentN">Power law exponent in regression rate equation r = a × G^n. Determines sensitivity to oxidizer mass flux. Lower values (0.3-0.5) provide more stable combustion, higher values (0.6-0.8) are more mass flux sensitive.</span>
                         </div>
                     </label>
-                    <input type="number" id="regression_n" value="0.555" step="any" min="0.1" max="1.0">
-                    <div class="help-text" data-i18n="adv.help.typicalValuesHtpb0">Catalogue values of n: HTPB 0.555 (Doran), PE 0.498 and PMMA 0.615 (Zilliac and Karabeyoglu), paraffin 0.62 (Karabeyoglu)</div>
+                    <input type="number" id="regression_n" value="0.347" step="any" min="0.1" max="1.0">
+                    <div class="help-text" data-i18n="adv.help.typicalValuesHtpb0">Catalogue values of n: HTPB 0.347 (Doran), PE 0.498 and PMMA 0.615 (Zilliac and Karabeyoglu), paraffin 0.62 (Karabeyoglu)</div>
                 </div>
             </div>
             
@@ -1944,6 +1944,35 @@
                     <div class="help-text" id="oxidizer_temp_band_error" role="alert" hidden
                          style="color: var(--hd-red, #ff5d73); font-weight: 600;"></div>
                 </div>
+                <!-- 3.1.0 A1: en yüksek tank sıcaklığı [K] ve tank başlığı.
+                     Sıcaklığın varsayılanı YOKTUR; boş bırakılırsa anahtar
+                     gövdeye girmez ve N₂O tankının tam dolma sıcaklığı
+                     uyarı olarak yazılır. Bant motorunkidir
+                     (MAX_TANK_TEMPERATURE_RANGE_K). -->
+                <div class="form-group">
+                    <label for="max_tank_temperature_k">
+                        <span data-i18n="adv.label.maxTankTemperature">Highest Tank Temperature</span> <span class="unit">(K)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="adv.tip.maxTankTemperature">The warmest the filled oxidizer tank can get before ignition, for example standing in the sun. N₂O expands strongly: a nearly full tank becomes completely full of liquid when it warms and its pressure then climbs steeply. With this value HRMA checks the fill level and sizes the tank for that pressure. Leave empty if unknown - the check is not made, and the result warns when warming could fill the tank.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="max_tank_temperature_k" value="" step="1" min="200" max="353.15" placeholder="—">
+                </div>
+                <div class="form-group">
+                    <label for="tank_head_type">
+                        <span data-i18n="adv.label.tankHeadType">Tank Head Shape</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="adv.tip.tankHeadType">Shape of the two oxidizer tank ends. Tank length, tank mass and the pressure check all use this shape. A flat plate needs a much thicker end; it is sized for bending.</span>
+                        </div>
+                    </label>
+                    <select id="tank_head_type">
+                        <option value="" selected data-i18n="adv.opt.tankHeadEllipsoidal">2:1 ellipsoidal (standard)</option>
+                        <option value="hemispherical" data-i18n="adv.opt.tankHeadHemispherical">Hemispherical</option>
+                        <option value="flat" data-i18n="adv.opt.tankHeadFlat">Flat plate</option>
+                    </select>
+                </div>
                 <!-- v2.6.27 (F2b hibrit chug) — atalet kapıları: motor
                      feed_line_length_m + feed_line_inner_diameter_mm okur
                      (hibritin YAYIMLANMIŞ adları; feed_water_hammer bloğu
@@ -1978,6 +2007,48 @@
                         </div>
                     </label>
                     <input type="number" id="feed_line_inner_diameter_mm" value="" step="0.5" min="0.5" max="500" placeholder="—">
+                </div>
+                <!-- V310: hibrit donanım girdileri; bantlar motorun kendisinden
+                     (hybrid_hardware_bands; cıvata sayısı _resolve_closure_bolt_count). Boş alan gövdeye girmez. -->
+                <div class="form-group">
+                    <label for="closure_bolt_count">
+                        <span data-i18n="adv.label.closureBoltCount">Closure Bolt Count</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="adv.tip.closureBoltCount">Number of bolts in the head closure flange. The joint is then sized for the injector manifold pressure (bolt load, preload, separation and flange thickness). Leave empty if unknown - the joint is not sized and the result says so.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="closure_bolt_count" value="" step="1" min="1" max="200" placeholder="—">
+                </div>
+                <div class="form-group">
+                    <label for="feed_line_wall_thickness_mm">
+                        <span data-i18n="adv.label.feedLineWall">Oxidizer Feed Line Wall Thickness</span> <span class="unit">(mm)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="adv.tip.feedLineWall">Wall thickness of the oxidizer feed line. With the line length and inner diameter it gives the water-hammer pressure and its verdict. Leave empty if unknown - water hammer is not calculated and the result says so.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="feed_line_wall_thickness_mm" value="" step="0.1" min="0.1" max="50" placeholder="—">
+                </div>
+                <div class="form-group">
+                    <label for="valve_closure_time_ms">
+                        <span data-i18n="adv.label.valveClosureTime">Oxidizer Valve Closing Time</span> <span class="unit">(ms)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="adv.tip.valveClosureTime">Closing time of the main oxidizer valve. It adds the pressure history to the water-hammer result. Leave empty if unknown - the valve is then taken to close at once, which is the severe case.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="valve_closure_time_ms" value="" step="any" min="0.1" max="600000" placeholder="—">
+                </div>
+                <div class="form-group">
+                    <label for="ignition_window_s">
+                        <span data-i18n="adv.label.ignitionWindow">Ignition Window</span> <span class="unit">(s)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="adv.tip.ignitionWindow">Time allowed between oxidizer entering the chamber and ignition. It sizes the pyrotechnic igniter and is checked against the hard-start limit. Leave empty if unknown - the igniter is not sized and the result says so.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="ignition_window_s" value="" step="0.001" min="0.001" max="10" placeholder="—">
                 </div>
             </div>
         </div>
@@ -4157,17 +4228,17 @@
             // v3.0.1: abs 1040 ve pla 1250 kaynaklı kayıttan ayrışmıştı (form bu
             // sayıyı /calculate'e gönderiyor); bekçi tests/test_v301_yakit_tablosu.py.
             const fuelProperties = {
-                'htpb': { density: 920, a: 3.68e-5, n: 0.555, description: 'Hydroxyl-terminated polybutadiene (Doran, AIAA 2007-5352)' },
+                'htpb': { density: 920, a: 1.876e-4, n: 0.347, description: 'Hydroxyl-terminated polybutadiene (Doran, AIAA 2007-5352)' },
                 'pe': { density: 960, a: 4.19e-5, n: 0.498, description: 'Polyethylene (Zilliac & Karabeyoglu, AIAA 2006-4504)' },
                 'pmma': { density: 1180, a: 2.11e-5, n: 0.615, description: 'Polymethyl methacrylate (Zilliac & Karabeyoglu, AIAA 2006-4504)' },
                 'paraffin': { density: 900, a: 1.17e-4, n: 0.62, description: 'Paraffin wax - high regression rate (Karabeyoglu, JPP 2004)' },
-                'abs': { density: 1050, a: 3.68e-5, n: 0.555, description: 'ABS plastic (≈HTPB/N2O; Whitmore & Peterson, JPP 2013)' },
+                'abs': { density: 1050, a: 1.179e-5, n: 0.799, description: 'ABS plastic (Whitmore & Stoddard, Aerospace 2020, secondary compilation)' },
                 'pla': { density: 1240, a: 1.2e-4, n: 0.52, description: 'PLA plastic (unverified correlation)' },
                 'carbon': { density: 2200, a: 8.0e-5, n: 0.45, description: 'Carbon/Graphite (unverified correlation)' },
                 'aluminum': { density: 2700, a: 5.0e-5, n: 0.4, description: 'Aluminum powder (unverified correlation)' },
                 'al2o3': { density: 3950, a: 3.0e-5, n: 0.35, description: 'Aluminum oxide (unverified correlation)' },
-                'mixture': { density: 920, a: 3.68e-5, n: 0.555, description: 'Custom mixture' },
-                'custom': { density: 920, a: 3.68e-5, n: 0.555, description: 'Custom composition' }
+                'mixture': { density: 920, a: 1.876e-4, n: 0.347, description: 'Custom mixture' },
+                'custom': { density: 920, a: 1.876e-4, n: 0.347, description: 'Custom composition' }
             };
             
             // ÖH D33-KOLAY · OH-D32-11 — SÖKÜLEN PANELLERİN OKUNMASI DA
@@ -4431,6 +4502,12 @@
         }
 
         async function updateOxidizerProperties() {
+            // YANIT SIRASI: iki istek art arda çıkınca (tür seçimi 293,0 K,
+            // ardından projenin 293,15 K'i) yanıtlar ters sırada dönebiliyor
+            // ve ESKİ sıcaklığın yoğunluğu alanda kalıyordu (786,3 ⟷ 785,1
+            // kg/m³; 23 Ara 2026). Yalnız SON isteğin yanıtı yazılır.
+            const istekSirasi = updateOxidizerProperties.sira =
+                (updateOxidizerProperties.sira || 0) + 1;
             const oxType = document.getElementById('oxidizer_type').value;
             const densityInput = document.getElementById('oxidizer_density');
             const viscosityInput = document.getElementById('oxidizer_viscosity');
@@ -4498,6 +4575,7 @@
 
                 // H3-B9: geçersiz JSON gövdesi sessizce yutulmaz
                 const result = await readJsonBodyStrict(response);
+                if (istekSirasi !== updateOxidizerProperties.sira) return;
 
                 // D16 · OH-D15-10: bant hangi daldan gelirse gelsin uygulanır
                 // (başarıda `liquid_band_K`, reddedişte `accepted_range`).
@@ -4573,6 +4651,7 @@
                 }
                 
             } catch (error) {
+                if (istekSirasi !== updateOxidizerProperties.sira) return;
                 console.error('Oxidizer properties error:', error);
                 // V301/H-PANEL (NK-55): çözülemeyen oksitleyicide önceki
                 // oksitleyicinin sayısı ekranda kalmaz (sayı uydurulmaz).
@@ -4750,7 +4829,7 @@
                                 <span class="tooltip-text" data-i18n="adv.inj.tipPlateThickness">Thickness of the injector plate, i.e. the length of each orifice. It sets the orifice L/D, which picks the discharge coefficient C_d and the hydraulic-flip verdict; the plate structural check also uses it. Empty: the circuit keeps its declared L/D = 4 for C_d and publishes no L/D or flip verdict.</span>
                             </div>
                         </label>
-                        <input type="number" id="plate_thickness" min="0" step="0.1" data-i18n-placeholder="adv.ph.plateNotSupplied" placeholder="no L/D verdict if empty (declared)">
+                        <input type="number" id="plate_thickness" oninput="if (!projeGeriYuklemesiMi()) tasarimAlaniDamgala(this, 'user')" min="0" step="0.1" data-i18n-placeholder="adv.ph.plateNotSupplied" placeholder="no L/D verdict if empty (declared)">
                     </div>
                 `;
             } else if (type === 'impingement') {
@@ -4798,7 +4877,7 @@
                                 <span class="tooltip-text" data-i18n="adv.inj.tipPlateThickness">Thickness of the injector plate, i.e. the length of each orifice. It sets the orifice L/D, which picks the discharge coefficient C_d and the hydraulic-flip verdict; the plate structural check also uses it. Empty: the circuit keeps its declared L/D = 4 for C_d and publishes no L/D or flip verdict.</span>
                             </div>
                         </label>
-                        <input type="number" id="plate_thickness" min="0" step="0.1" data-i18n-placeholder="adv.ph.plateNotSupplied" placeholder="no L/D verdict if empty (declared)">
+                        <input type="number" id="plate_thickness" oninput="if (!projeGeriYuklemesiMi()) tasarimAlaniDamgala(this, 'user')" min="0" step="0.1" data-i18n-placeholder="adv.ph.plateNotSupplied" placeholder="no L/D verdict if empty (declared)">
                     </div>
                 `;
             } else if (type === 'pintle') {
@@ -5324,12 +5403,17 @@
                     malzemeEtiketi(MALZEME_EROZYON_ETIKETLERI, o.erosion_model));
             }
             if (o.source) {
-                // V301/DİL-2 (kök 7): İngilizce kaynak künyesi TR'de kapalı
-                // "Kaynak künyesi (özgün metin, çevrilmedi)" bölümünde aynen.
+                // V310/E10 (ana model kararı, 23 Ara): künye arayüz dilinde
+                // okunur, yayın adları özgün kalır; katı kataloğuyla aynı
+                // sözlük (I18N.serverText). Karşılığı olmayan künye TR'de
+                // kapalı "özgün metin, çevrilmedi" bölümünde aynen durur.
                 const dil = (window.I18N && window.I18N.lang) || 'en';
-                if (dil === 'en') {
+                const ham = String(o.source);
+                const kunye = (window.I18N && window.I18N.serverText)
+                    ? String(window.I18N.serverText(ham)) : ham;
+                if (dil === 'en' || kunye !== ham) {
                     malzemeSatiriEkle(kutu, i18nText('adv.matProp.source', 'Source'),
-                                      String(o.source));
+                                      kunye);
                 } else {
                     const ac = document.createElement('details');
                     const oz = document.createElement('summary');
@@ -5338,7 +5422,7 @@
                         + i18nText('adv.matProp.sourceUntranslated',
                                    'Source citation (original text, untranslated)');
                     ac.appendChild(oz);
-                    ac.appendChild(document.createTextNode(String(o.source)));
+                    ac.appendChild(document.createTextNode(ham));
                     kutu.appendChild(ac);
                 }
             }
@@ -5751,6 +5835,17 @@
                 if (v === null) { delete data[ad]; }
                 else { data[ad] = tamsayi ? Math.trunc(v) : v; }
             };
+            // V310 (CV-H9b2): kullanıcının bu sayfada yazdığı kalınlık plakanın
+            // etidir (doğrulama kipi) ve açık beyanla gider; proje dosyasından
+            // gelen değer beyansız kalır, uç onu orifis boyu sayar ve plakayı
+            // boyutlandırır (pressure_drop_source deseni).
+            const plakaBeyani = function () {
+                const el = document.getElementById('plate_thickness');
+                if (data.plate_thickness !== undefined
+                        && tasarimKaynagi(el) === 'user') {
+                    data.plate_thickness_source = 'user';
+                } else { delete data.plate_thickness_source; }
+            };
             // Add injector-specific parameters safely
             const injectorType = document.getElementById('injector_type')?.value || 'showerhead';
             if (injectorType === 'showerhead') {
@@ -5761,6 +5856,7 @@
                 // uç L/D 3-5 bant hükmünü kimsenin seçmediği bu sayıdan
                 // veriyordu (D20 P15B1-02'nin form ikizi). Boşsa gönderilmez.
                 enjAta('plate_thickness');
+                plakaBeyani();
             } else if (injectorType === 'pintle') {
                 // V301/E1 — pintle ölçülerinin hepsi İSTEĞE BAĞLIDIR: boş
                 // alanın anahtarı gönderilmez, devre çözücüsü boyutlandırır ve
@@ -5813,6 +5909,7 @@
                 enjAta('orifice_diameter');
                 enjAta('impingement_angle');
                 enjAta('plate_thickness');
+                plakaBeyani();
             } else if (injectorType === 'coaxial') {
                 // V301/E2: tek akışkanlı koaksiyelde (iç jet + dış anülüs,
                 // ikisi de oksitleyici) tek serbest tasarım değişkeni iç jet
@@ -5920,7 +6017,14 @@
             // ataletsiz koşuyu beyan eder (paraşüt üçlüsüyle aynı gerekçe).
             const feedLine = {
                 feed_line_length_m: optNum('feed_line_length_m'),
-                feed_line_inner_diameter_mm: optNum('feed_line_inner_diameter_mm')
+                feed_line_inner_diameter_mm: optNum('feed_line_inner_diameter_mm'),
+                closure_bolt_count: optNum('closure_bolt_count'),
+                feed_line_wall_thickness_mm: optNum('feed_line_wall_thickness_mm'),
+                valve_closure_time_ms: optNum('valve_closure_time_ms'),
+                ignition_window_s: optNum('ignition_window_s'),
+                max_tank_temperature_k: optNum('max_tank_temperature_k'),
+                tank_head_type: (document.getElementById('tank_head_type')
+                    || {}).value || null
             };
             Object.keys(feedLine).forEach(function (k) {
                 if (feedLine[k] !== null) data[k] = feedLine[k];

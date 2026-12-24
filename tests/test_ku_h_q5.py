@@ -382,6 +382,26 @@ def test_rp1_kritik_basinc_yalniz_uyarida_kullaniliyor():
     for f in kok.rglob('*.py'):
         if f == hedef:
             continue
+        if f.name == 'dump_cooling.py':
+            # 3.1.0 (A33): yalnız akışkan hâlinin ADI için okunur (kritik basıncın
+            # üstünde / altında sıvı); hükme ve sayıya girmez.
+            metin = f.read_text(encoding='utf-8')
+            assert metin.count(AD) == 2 and 'liquid_above_critical_pressure' in metin
+            continue
+        if f.name == 'api_kararlilik.py':
+            # 3.1.0 (C10/B18): SP-194 §6.3.3 zaman gecikmesi bağıntısının
+            # β_p = min(1; P_c/P_kr)^(1/3) terimi. Değer kaynaklıdır (Huber vd.
+            # 2009); 22,1 bar üstünde terim 1'dir, sayı kritik basınca bağlı
+            # değildir. Yalnız tek yardımcı işlevde okunur.
+            metin = f.read_text(encoding='utf-8')
+            govde = metin.split('def _critical_pressure_pa(name):')[1].split('\ndef ')[0]
+            assert metin.count(AD) == 2 and govde.count(AD) == 2
+            from hrma.stability.n_tau import time_lag_correlation
+            tau = [time_lag_correlation('impinging_nonhypergolic', 0.2, 50e5,
+                                        1.5e-3, p)['tau_s']
+                   for p in (2.0e6, 2.21e6, 2.6e6)]
+            assert tau[0] is not None and tau[0] == tau[1] == tau[2]
+            continue
         agac = ast.parse(f.read_text(encoding='utf-8'))
         for n in ast.walk(agac):
             assert not (isinstance(n, ast.Name) and n.id == AD), f

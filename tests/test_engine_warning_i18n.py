@@ -108,7 +108,11 @@ WARN_HELPERS = ('_w', '_warn', '_mk_warning')
 # ``I18N.tf`` yer tutucuları YEDEK METİNDE de yerine koyar (i18n.js:282),
 # yani kullanıcı ham anahtar değil sayılı İngilizce cümle görür. Borç,
 # arayuz-i18n kulvarı EN+TR anahtarını eklediğinde kapanır.
-ZINCIR_BORCU = set()  # fix-35e (15 Eyl): warn.solid.two_phase_correction_unverified ödendi; fix-36a (15 Eyl 23:2x, ana model): warn.liquid.vacuum_isp_improvement_out_of_band (D33 motorlar a1 · OH-UC-05) EN+TR sözlüğe girdi, borç ödendi ve listeden çıktı — küme BOŞ
+# E6 (23 Ara 2026): basınçlandırma gazı uyarılarının iki kodu. Sözlük yaması
+# hazır: ``docs/scofield/raw/OH/V310/uc-kusur/yamalar/i18n_gaz_uyarilari.patch``;
+# uygulandığı commit'te bu iki kod buradan çıkar.
+ZINCIR_BORCU = set()
+# Önceki borçlar: fix-35e (15 Eyl): warn.solid.two_phase_correction_unverified ödendi; fix-36a (15 Eyl 23:2x, ana model): warn.liquid.vacuum_isp_improvement_out_of_band (D33 motorlar a1 · OH-UC-05) EN+TR sözlüğe girdi, borç ödendi ve listeden çıktı — küme BOŞ
 
 CODE_RE = re.compile(r"['\"](warn\.[a-z0-9_.]+)['\"]")
 KEY_RE = re.compile(r"'(warn\.[a-z0-9_.]+)'\s*:\s*'((?:[^'\\]|\\.)*)'")

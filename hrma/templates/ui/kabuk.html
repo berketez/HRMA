@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en" data-ekran="{{ ekran }}" data-surum="{{ surum }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>HRMA</title>
+    <link rel="stylesheet" href="/static/css/fonts.css">
+    <link rel="stylesheet" href="/static/ui/css/temel.css">
+    <link rel="stylesheet" href="/static/ui/css/sahne.css">
+    <link rel="stylesheet" href="/static/ui/css/uygulama.css">
+    <link rel="stylesheet" href="/static/ui/css/urun.css">
+    <!-- Sözlükler: çekirdek + mevcut sayfaların sözlükleri + yeni arayüzün kendi sözlüğü -->
+    <script src="/static/js/i18n.js"></script>
+    <script src="/static/js/i18n_common.js"></script>
+    <script src="/static/js/i18n_shell.js"></script>
+    <script src="/static/js/i18n_charts.js"></script>
+{%- if ekran == 'sivi' %}
+    <script src="/static/js/i18n_pages.js"></script>
+    <script src="/static/js/reject_body.js"></script>
+    <script src="/static/js/analysis_dock.js"></script>
+    <script src="/static/js/flight_handoff.js"></script>
+{%- endif %}
+    <script src="/static/ui/i18n/i18n_ui.js"></script>
+    <!-- Mevcut pencereler: kılavuz, sürüm notları, ayarlar (dil dahil) -->
+    <script src="/static/js/release_notes.js"></script>
+    <script src="/static/js/user_guide.js"></script>
+    <script src="/static/js/bug_report.js"></script>
+    <script src="/static/js/settings_panel.js"></script>
+{%- if ekran == 'acilis' %}
+    <!-- Açılışta yeni sürüm denetimi; Ayarlar'dan kapatılır (hrma_update_autocheck) -->
+    <script src="/static/js/update_check.js"></script>
+{%- endif %}
+    <script src="/static/vendor/three-0.128.0.min.js"></script>
+</head>
+<body>
+    <section id="ekran" class="e-{{ ekran }}"></section>
+{%- if form_semasi %}
+    <script type="application/json" id="formSemasi">{{ form_semasi|tojson }}</script>
+{%- endif %}
+    <script type="module" src="/static/ui/js/giris.js"></script>
+</body>
+</html>

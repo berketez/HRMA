@@ -1,0 +1,577 @@
+{
+ "_sema": "hrma.cfd3d.plume_secim/1",
+ "kimlik": "plume_alt_vakalar",
+ "baslik": "3B plume (C-3a/C-3b) ve 2B plume (CFD B1 V-P1…V-P4) durgun ortam alt vakaları + doğrulama zarfı",
+ "kaynaklar": {
+  "LOVE59": {
+   "kunye": "Love, E. S., Grigsby, C. E., Lee, L. P., Woodling, M. J., 'Experimental and Theoretical Studies of Axisymmetric Free Jets', NASA TR R-6, Langley, 1959 (NTRS 19980228067).",
+   "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Love_1959_NASA-TR-R-6_axisymmetric_free_jets.pdf",
+   "sayfa_notu": "rapor sayfası n = PDF sayfası n + 6 (LULE-2c ölçümü); Sonuçlar rapor s. 23 bu kartta metin dosyasından doğrulandı (love_s23_raw.txt).",
+   "kullanilan_sayfalar": {
+    "s. 23 Sonuç 5": "~3000 hesaplanmış sınır: p_j/p_∞ 1-~42 000, γ 1,115-1,667, θ_N 0-20°, M_j 1,0-3,0",
+    "s. 23 Sonuç 6": "aynı M_j ve θ_N'de, ilk sınır eğimi eşlenirse ve γ farkı 'yaklaşık 0,1'den çok büyük değilse' sınır farkı ihmal edilebilir; soğuk hava jetleri benzetim için uygun",
+    "Şek. 8(a), 8(c)": "Mach diski / kesişme odağı konumu l/d (PDF s. 88, 90)"
+   }
+  },
+  "NS82": {
+   "kunye": "Norum, T. D., Seiner, J. M., 'Measurements of Mean Static Pressure and Far-Field Acoustics of Shock-Containing Supersonic Jets', NASA TM-84521, Langley, Eylül 1982 (NTRS 19820025274).",
+   "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Norum_Seiner_1982_NASA-TM-84521_shock_containing_jets.pdf",
+   "sayfa_notu": "PDF sayfası = rapor sayfası + 4 (Tablo 1 rapor s. 191 = PDF s. 195; bu kartta doğrulandı).",
+   "kullanilan_sayfalar": {
+    "PDF s. 7": "kuru ısıtılmamış hava; NPR set noktası ±%0,3; veri saçılması %0,2 (dönüştürücü doğruluğu)",
+    "PDF s. 195 (rapor 191)": "Tablo 1: β, P_t/P_a, M_j, V_j, T_j, ρ_j (β 0 … 2,15)",
+    "PDF s. 199 (rapor 195)": "Şek. 4: lüle iç ölçüleri (M1,0 kontur d 3,982 cm; M1,5 kontur C-D d 4,267 / d_t 3,959 / x_t 4,327; M2,0 kontur C-D d 4,989 / d_t 3,848 / x_t 10,648)"
+   }
+  }
+ },
+ "secim_kurali": "Durgun ortam (dış akış yok) ve KONTUR lüle (N-S statik basınç taramaları yalnız üç kontur lülede — LULE-2c notu) ya da Love durgun hava bölümü. Birincil sayısal kıyas N-S üç vakası (vaka tanımı eksiksiz: d, d_t, x_t, NPR, T0); Love Mach diski eğrileri ikincil (görsel okuma ±0,1 l/d). Akustik veri (N-S Ek B-E) kapsam DIŞI (Euler). Aşırı genleşmiş vakada hücre boyu tanımı iki kaynakta 2 kat ayrışıyor → o vakada yalnız tepe/dip KONUMU kıyaslanır, 'hücre boyu' adıyla tek sayı verilmez.",
+ "alt_vakalar": [
+  {
+   "kimlik": "ns_m10_kontur_b100",
+   "kaynak": "NS82",
+   "cfd_b1_vakasi": "V-P2",
+   "durgun_ortam": true,
+   "lule": {
+    "deger": [
+     3.982,
+     3.982,
+     0.0
+    ],
+    "birim": "cm (d, d_t, x_t)",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "N-S rapor s. 195 / PDF s. 199 Şek. 4"
+    ]
+   },
+   "beta": {
+    "deger": 1.0,
+    "birim": "1",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "N-S rapor s. 191 / PDF s. 195 Tablo 1"
+    ]
+   },
+   "M_j_tam_genlesmis": {
+    "deger": 1.4142,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "√(1 + β²); Tablo 1 ile uyumlu; bu betik"
+    ]
+   },
+   "npr": {
+    "deger": 3.247,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "izantropik p0/p(M_j), γ = 1,4; Tablo 1 P_t/P_a ile ±0,002"
+    ]
+   },
+   "M_d_alan_oranindan": {
+    "deger": 1.0,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "(d/d_t)² → izantropik M; bu betik"
+    ]
+   },
+   "pe_bolu_pa": {
+    "deger": 1.7152,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "NPR / (p0/p_e)(M_d); bu betik"
+    ]
+   },
+   "rejim": "eksik genleşmiş (p_e/p_a > 1)",
+   "T_j": {
+    "deger": 209.3,
+    "birim": "K",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "N-S rapor s. 191 / PDF s. 195 Tablo 1"
+    ]
+   },
+   "T0": {
+    "deger": 293.0,
+    "birim": "K",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "T_j (1 + (γ−1)/2 M_j²), Tablo 1; bu betik"
+    ]
+   },
+   "olcum": {
+    "dipler_x_bolu_d": {
+     "deger": [
+      0.37,
+      1.81,
+      3.1,
+      4.29,
+      5.44,
+      6.55
+     ],
+     "birim": "1 (x/d)",
+     "durum": "SAYISALLASTIRILDI",
+     "kaynak": [
+      "docs/arastirma/2026-10-05/notlar/LULE-2c/norum_seiner_1982.md",
+      "docs/arastirma/2026-10-05/notlar/LULE-2c/olcum/sayisallastir_ns.py",
+      "N-S Ek A rapor s. 11 (PDF s. 15)"
+     ],
+     "belirsizlik": 0.05,
+     "yontem": "300 dpi eksen basıncı grafiği (y/d = 0), LULE-2c 5 Eki; bu kartta yeniden koşulmadı"
+    }
+   },
+   "olcum_belirsizligi": "veri saçılması %0,2 (dönüştürücü doğruluğu; N-S PDF s. 7), NPR set noktası ±%0,3 (PDF s. 7), prob geri kazanım hatası M 1,45-2,5'te < %1 ve DÜZELTİLMEMİŞ (LULE-2c notu; sayfa bu kartta doğrulanmadı)",
+   "kiyas_buyuklugu": "eksen statik basıncının ilk iki tepe/dip konumu (x/d); Euler karışım içermediği için sonraki hücreler ölçüt DIŞI (CFD B1 V-P2)"
+  },
+  {
+   "kimlik": "ns_m15_kontur_b134",
+   "kaynak": "NS82",
+   "cfd_b1_vakasi": "V-P2",
+   "durgun_ortam": true,
+   "lule": {
+    "deger": [
+     4.267,
+     3.959,
+     4.327
+    ],
+    "birim": "cm (d, d_t, x_t)",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "N-S rapor s. 195 / PDF s. 199 Şek. 4"
+    ]
+   },
+   "beta": {
+    "deger": 1.34,
+    "birim": "1",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "N-S rapor s. 191 / PDF s. 195 Tablo 1"
+    ]
+   },
+   "M_j_tam_genlesmis": {
+    "deger": 1.672,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "√(1 + β²); Tablo 1 ile uyumlu; bu betik"
+    ]
+   },
+   "npr": {
+    "deger": 4.732,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "izantropik p0/p(M_j), γ = 1,4; Tablo 1 P_t/P_a ile ±0,002"
+    ]
+   },
+   "M_d_alan_oranindan": {
+    "deger": 1.4781,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "(d/d_t)² → izantropik M; bu betik"
+    ]
+   },
+   "pe_bolu_pa": {
+    "deger": 1.3306,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "NPR / (p0/p_e)(M_d); bu betik"
+    ]
+   },
+   "rejim": "eksik genleşmiş",
+   "T_j": {
+    "deger": 187.9,
+    "birim": "K",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "N-S rapor s. 191 / PDF s. 195 Tablo 1"
+    ]
+   },
+   "T0": {
+    "deger": 293.0,
+    "birim": "K",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "T_j (1 + (γ−1)/2 M_j²), Tablo 1; bu betik"
+    ]
+   },
+   "olcum": {
+    "tepeler_x_bolu_d": {
+     "deger": [
+      0.23,
+      1.85,
+      3.54
+     ],
+     "birim": "1 (x/d)",
+     "durum": "SAYISALLASTIRILDI",
+     "kaynak": [
+      "docs/arastirma/2026-10-05/notlar/LULE-2c/norum_seiner_1982.md",
+      "docs/arastirma/2026-10-05/notlar/LULE-2c/olcum/sayisallastir_ns.py",
+      "N-S Ek A rapor s. 18 (PDF s. 22)"
+     ],
+     "belirsizlik": 0.05,
+     "yontem": "300 dpi eksen basıncı grafiği (y/d = 0), LULE-2c 5 Eki; bu kartta yeniden koşulmadı"
+    },
+    "dipler_x_bolu_d": {
+     "deger": [
+      0.74,
+      2.43,
+      4.22
+     ],
+     "birim": "1 (x/d)",
+     "durum": "SAYISALLASTIRILDI",
+     "kaynak": [
+      "docs/arastirma/2026-10-05/notlar/LULE-2c/norum_seiner_1982.md",
+      "docs/arastirma/2026-10-05/notlar/LULE-2c/olcum/sayisallastir_ns.py",
+      "N-S Ek A rapor s. 18 (PDF s. 22)"
+     ],
+     "belirsizlik": 0.05,
+     "yontem": "300 dpi eksen basıncı grafiği (y/d = 0), LULE-2c 5 Eki; bu kartta yeniden koşulmadı"
+    }
+   },
+   "olcum_belirsizligi": "veri saçılması %0,2 (dönüştürücü doğruluğu; N-S PDF s. 7), NPR set noktası ±%0,3 (PDF s. 7), prob geri kazanım hatası M 1,45-2,5'te < %1 ve DÜZELTİLMEMİŞ (LULE-2c notu; sayfa bu kartta doğrulanmadı)",
+   "kiyas_buyuklugu": "eksen statik basıncının ilk iki tepe/dip konumu (x/d); Euler karışım içermediği için sonraki hücreler ölçüt DIŞI (CFD B1 V-P2)"
+  },
+  {
+   "kimlik": "ns_m20_kontur_b110",
+   "kaynak": "NS82",
+   "cfd_b1_vakasi": "V-P2",
+   "durgun_ortam": true,
+   "lule": {
+    "deger": [
+     4.989,
+     3.848,
+     10.648
+    ],
+    "birim": "cm (d, d_t, x_t)",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "N-S rapor s. 195 / PDF s. 199 Şek. 4"
+    ]
+   },
+   "beta": {
+    "deger": 1.1,
+    "birim": "1",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "N-S rapor s. 191 / PDF s. 195 Tablo 1"
+    ]
+   },
+   "M_j_tam_genlesmis": {
+    "deger": 1.4866,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "√(1 + β²); Tablo 1 ile uyumlu; bu betik"
+    ]
+   },
+   "npr": {
+    "deger": 3.601,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "izantropik p0/p(M_j), γ = 1,4; Tablo 1 P_t/P_a ile ±0,002"
+    ]
+   },
+   "M_d_alan_oranindan": {
+    "deger": 1.9953,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "(d/d_t)² → izantropik M; bu betik"
+    ]
+   },
+   "pe_bolu_pa": {
+    "deger": 0.4635,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "NPR / (p0/p_e)(M_d); bu betik"
+    ]
+   },
+   "rejim": "AŞIRI genleşmiş (p_e/p_a < 1)",
+   "T_j": {
+    "deger": 203.2,
+    "birim": "K",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "N-S rapor s. 191 / PDF s. 195 Tablo 1"
+    ]
+   },
+   "T0": {
+    "deger": 293.0,
+    "birim": "K",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "T_j (1 + (γ−1)/2 M_j²), Tablo 1; bu betik"
+    ]
+   },
+   "olcum": {
+    "tepeler_x_bolu_d": {
+     "deger": [
+      0.12,
+      1.15,
+      2.14,
+      3.07,
+      3.89,
+      4.73
+     ],
+     "birim": "1 (x/d)",
+     "durum": "SAYISALLASTIRILDI",
+     "kaynak": [
+      "docs/arastirma/2026-10-05/notlar/LULE-2c/norum_seiner_1982.md",
+      "docs/arastirma/2026-10-05/notlar/LULE-2c/olcum/sayisallastir_ns.py",
+      "N-S Ek A rapor s. 23 (PDF s. 27)"
+     ],
+     "belirsizlik": 0.05,
+     "yontem": "300 dpi eksen basıncı grafiği (y/d = 0), LULE-2c 5 Eki; bu kartta yeniden koşulmadı"
+    },
+    "dipler_x_bolu_d": {
+     "deger": [
+      0.74,
+      1.73,
+      2.7,
+      3.58,
+      4.34
+     ],
+     "birim": "1 (x/d)",
+     "durum": "SAYISALLASTIRILDI",
+     "kaynak": [
+      "docs/arastirma/2026-10-05/notlar/LULE-2c/norum_seiner_1982.md",
+      "docs/arastirma/2026-10-05/notlar/LULE-2c/olcum/sayisallastir_ns.py",
+      "N-S Ek A rapor s. 23 (PDF s. 27)"
+     ],
+     "belirsizlik": 0.05,
+     "yontem": "300 dpi eksen basıncı grafiği (y/d = 0), LULE-2c 5 Eki; bu kartta yeniden koşulmadı"
+    }
+   },
+   "olcum_belirsizligi": "veri saçılması %0,2 (dönüştürücü doğruluğu; N-S PDF s. 7), NPR set noktası ±%0,3 (PDF s. 7), prob geri kazanım hatası M 1,45-2,5'te < %1 ve DÜZELTİLMEMİŞ (LULE-2c notu; sayfa bu kartta doğrulanmadı)",
+   "kiyas_buyuklugu": "eksen statik basıncının ilk iki tepe/dip konumu (x/d); Euler karışım içermediği için sonraki hücreler ölçüt DIŞI (CFD B1 V-P2)"
+  },
+  {
+   "kimlik": "love_mj10_tn0_mach_diski",
+   "kaynak": "LOVE59",
+   "cfd_b1_vakasi": "V-P1 (Mach diski konumu l/d; Love sembolü M_j = ÇIKIŞ Mach'ı)",
+   "durgun_ortam": true,
+   "M_cikis": {
+    "deger": 1.0,
+    "birim": "1",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "Love rapor s. 5-6, Şek. 8(a) (PDF s. 88)"
+    ]
+   },
+   "teta_N": {
+    "deger": 0.0,
+    "birim": "derece",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "Love Şek. 8(a)"
+    ]
+   },
+   "pj_bolu_pinf_ve_l_bolu_d": {
+    "deger": [
+     [
+      4,
+      1.8
+     ],
+     [
+      10,
+      2.9
+     ],
+     [
+      16,
+      3.65
+     ],
+     [
+      24.5,
+      4.4
+     ],
+     [
+      30.8,
+      4.8
+     ],
+     [
+      53,
+      6.2
+     ],
+     [
+      90,
+      7.7
+     ],
+     [
+      106,
+      8.0
+     ]
+    ],
+    "birim": "1 ([p_j/p_∞, l/d])",
+    "durum": "SAYISALLASTIRILDI",
+    "kaynak": [
+     "docs/arastirma/2026-10-05/notlar/LULE-2c/love_1959.md",
+     "docs/arastirma/2026-10-05/notlar/LULE-2c/olcum/mach_diski_kiyas_cikti.txt"
+    ],
+    "belirsizlik": 0.1,
+    "yontem": "görsel okuma (±0,1 l/d), LULE-2c 5 Eki; bu kartta yeniden okunmadı"
+   },
+   "not": "açık sembol = Riemann dalgası (Mach diski), yarı açık = kesişme odağı — kıyas yalnız Mach diski sembollerinde"
+  },
+  {
+   "kimlik": "love_mj20_tn0_mach_diski",
+   "kaynak": "LOVE59",
+   "cfd_b1_vakasi": "V-P1",
+   "durgun_ortam": true,
+   "M_cikis": {
+    "deger": 2.0,
+    "birim": "1",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "Love Şek. 8(c) (PDF s. 90)"
+    ]
+   },
+   "teta_N": {
+    "deger": 0.0,
+    "birim": "derece",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "Love Şek. 8(c)"
+    ]
+   },
+   "pj_bolu_pinf_ve_l_bolu_d": {
+    "deger": [
+     [
+      2,
+      2.2
+     ],
+     [
+      4,
+      3.3
+     ],
+     [
+      7.5,
+      4.4
+     ],
+     [
+      10,
+      5.1
+     ],
+     [
+      15,
+      6.1
+     ],
+     [
+      17,
+      6.5
+     ]
+    ],
+    "birim": "1 ([p_j/p_∞, l/d])",
+    "durum": "SAYISALLASTIRILDI",
+    "kaynak": [
+     "docs/arastirma/2026-10-05/notlar/LULE-2c/love_1959.md",
+     "docs/arastirma/2026-10-05/notlar/LULE-2c/olcum/mach_diski_kiyas_cikti.txt"
+    ],
+    "belirsizlik": 0.1,
+    "yontem": "yumuşatılmış eğriden görsel okuma (±0,1 l/d), LULE-2c; yeniden okunmadı"
+   }
+  },
+  {
+   "kimlik": "love_konik_15_derece",
+   "kaynak": "LOVE59",
+   "cfd_b1_vakasi": "V-P1 (CFD B1'in istediği 15° konik lüle)",
+   "durgun_ortam": true,
+   "durum": "SECILDI_SAYISALLASTIRILMADI",
+   "not": "Love durgun hava deneyleri θ_N 0/5/10/15/20° içeriyor (rapor s. 1-2); 15° panelleri bu kartta sayısallaştırılmadı → C-3b kalem 2. Hücre boyu tanımı (Love w ⟷ N-S eksen periyodu) aşırı genleşmişte 2 kat ayrışıyor (LULE-2c K-5; CFD-S C-25) → V-P1 hücre boyu kıyası yalnız p_j/p_∞ ≥ 1'de ya da iki tanımla raporlanır."
+  }
+ ],
+ "zarf": {
+  "eksenler": {
+   "gamma": {
+    "deney_degeri": {
+     "deger": 1.4,
+     "birim": "1",
+     "durum": "KAYNAKLI",
+     "kaynak": [
+      "Love rapor s. 1-2 (soğuk hava)",
+      "N-S PDF s. 7 (kuru hava)"
+     ]
+    },
+    "benzerlik_payi": {
+     "deger": 0.1,
+     "birim": "1",
+     "durum": "KAYNAKLI",
+     "kaynak": [
+      "Love rapor s. 23 Sonuç 6"
+     ]
+    },
+    "dogrulanmis_aralik": {
+     "deger": [
+      1.3,
+      1.5
+     ],
+     "birim": "1",
+     "durum": "HRMA_SECIMI",
+     "kaynak": [
+      "Love Sonuç 6"
+     ],
+     "gerekce": "Love'un 'yaklaşık 0,1' benzerlik payı doğrudan aralık sınırı olarak alındı; ilk sınır eğimi eşleşmesi koşulu ayrıca gerekir"
+    },
+    "roket_jeti_notu": "Roket egzozu γ ≈ 1,16-1,25 → Δγ 0,15-0,25: zarf DIŞI. Zarf yalnız (NPR, M_j) ile tanımlanırsa her gerçek motor soğuk hava verisinin 'içinde' görünür (sessiz dış değerleme) — CFD-S C-24 / LULE-2c K-7: ÖNEMLİ adayı (C-3b / Sunum 3B-3 boyama kararı)."
+   },
+   "npr": {
+    "deger": [
+     3.247,
+     4.732
+    ],
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "N-S seçilen vakalar (β 1,00 … 1,34); bu betik"
+    ],
+    "not": "Love Mach diski eğrileri p_j/p_∞ 2-106 (çıkış basıncı oranı; NPR değil) — ayrı eksen"
+   },
+   "M_j_tam_genlesmis": {
+    "deger": [
+     1.4142,
+     1.672
+    ],
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "N-S seçilen vakalar; bu betik"
+    ]
+   },
+   "M_cikis_love": {
+    "deger": [
+     1.0,
+     2.0
+    ],
+    "birim": "1",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "Love Şek. 8(a), 8(c)"
+    ]
+   },
+   "rejim": "eksik genleşmiş (N-S β 1,00 ve 1,34; Love) + bir aşırı genleşmiş (N-S β 1,10; yalnız konum kıyası)"
+  },
+  "davranis": "Kullanıcı girdisi (NPR, M_j, γ) bu aralıkların dışındaysa 3B plume alanı boyanır ama hüküm yok: amber 'doğrulama zarfı dışı' (B2 v4 §2.3.5). γ ekseninin zarfa girmesi C-3b/3B-3 kararıdır (ÖNEMLİ adayı).",
+  "kapsam_disi": [
+   "karışım tabakası ve uzak alan bozunumu (Euler)",
+   "dış akış/eş-akış",
+   "akustik",
+   "sıcak/tepkimeli egzoz",
+   "taban akışı"
+  ]
+ },
+ "uyarilar": [
+  "Love'da M_j ve p_j ÇIKIŞ değerleridir; N-S'te M_j tam genleşmiş Mach'tır — aynı harf, farklı büyüklük (LULE-2c).",
+  "Sayısallaştırmalar 5 Eki LULE-2c turundan aktarıldı; bu kartta yeniden koşulmadı.",
+  "N-S'te ham sayısal tarama yok (yalnız grafik)."
+ ],
+ "acik_kalemler": [
+  "C-3b: Love 15° konik panellerin sayısallaştırması; N-S Ek A grafiklerinin bu kartın aracıyla yeniden sayısallaştırılması.",
+  "V-P3 kaynakları (Crist-Glass-Sherman 1966, Addy 1981, Ashkenas-Sherman 1966) yerelde YOK.",
+  "γ ekseni zarf kararı (ÖNEMLİ adayı; C-3b/3B-3)."
+ ]
+}

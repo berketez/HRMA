@@ -520,7 +520,7 @@ def test_FEA_koprusu_COZUNMEMIS_duvari_REDDEDER(viskoz_izo):
     ins = extract_thermal_inputs(sentetik_motor(grid), axial_profile=p)
     assert ins['status'] == BRIDGE_STATUS_NOT_MODELLED, (
         'çözünmemiş duvardan gelen h_g termal FEA sınır koşulu oldu')
-    assert 'ÇÖZÜNMEMİŞ' in ins['reason']
+    assert 'UNRESOLVED' in ins['reason']
 
 
 def test_FEA_koprusu_profili_KABUL_EDER(viskoz_izo):
@@ -561,13 +561,17 @@ def test_FEA_koprusu_profili_KABUL_EDER(viskoz_izo):
     p = dict(wo.thermal_axial_profile(izo))
     p['wall_resolution'] = wo.wall_resolution_declaration(
         {'y_plus_achieved_max': wo.Y_PLUS_WALL_RESOLVED})
+    # SK-3: köprü yakınsamamış koşunun profilini almaz. Fikstür bu çekirdekte
+    # yakınsamıyor; konu eksen uyuşması olduğundan hüküm de değiştirilir.
+    p['solution_basis'] = dict(p['solution_basis'], converged=True,
+                               convergence_status='converged')
     motor = sentetik_motor(grid)
     ins = extract_thermal_inputs(motor, axial_profile=p)
     assert ins['status'] == BRIDGE_STATUS_OK, (
         f"köprü profili reddetti: {ins.get('reason')}")
     beyan = ins['_basis']['h_profili']
     assert beyan['nokta_sayisi'] == VLULE_NI
-    assert 'SABİT' in beyan['uc_ekstrapolasyon'], (
+    assert 'CONSTANT' in beyan['uc_ekstrapolasyon'], (
         'yarım hücrelik kırpma köprünün BEYANINDA görünmeli')
     # Uçtan uca: çözücü gerçekten koşuyor (küçük mesh).
     run = run_thermal_from_motor(motor, axial_profile=p,

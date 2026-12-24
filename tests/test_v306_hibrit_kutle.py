@@ -64,7 +64,10 @@ def test_k1_cizilen_katinin_yogunlugu_kutle_bolu_hacim(taban):
     yap = taban['motor']['nozzle_geometry']['nozzle_construction']
     assert yap['type'] == 'insert_plus_structural_housing'
     bil = ms['nozzle_mass_components']
-    m = mb['nozzle_mass']
+    # 3.1.0 (B29): kütle özetindeki nozul tam motorun nozul parçalarıdır; ana
+    # parça katısının kütlesi kendi alanındadır (single_shell_mass_kg).
+    m = taban['motor']['nozzle_geometry']['single_shell_mass_kg']
+    assert mb['nozzle_mass'] > m
     assert bil['insert']['mass_kg'] + bil['housing']['mass_kg'] == \
         pytest.approx(m, rel=1e-12)
     assert ms['nozzle_mass_density_kg_m3'] * bil['drawn_volume_m3'] == \
@@ -79,7 +82,7 @@ def test_k1_cizilen_katinin_yogunlugu_kutle_bolu_hacim(taban):
     assert 'INSERT' in ms['nozzle_mass_density_source']
     # Motorun kuru kütlesindeki lüle = CAD lülesi (tek sayı).
     assert taban['motor']['structural_analysis']['weight_analysis'][
-        'nozzle_weight'] == m
+        'nozzle_weight'] == mb['nozzle_mass']
 
 
 def test_k1_tek_parca_lulede_kunye_degismez():
@@ -199,10 +202,17 @@ def test_k6_kuru_kutle_tek_tanim_enjektor_dahil(taban):
                                                        rel=1e-12)
     assert w['total_weight'] == pytest.approx(
         w['chamber_weight'] + w['nozzle_weight'] + w['end_caps_weight']
-        + w['injector_weight'], rel=1e-12)
-    # İki toplamın farkı TAM olarak çizilmeyen uç kapaklarıdır.
+        + w['injector_weight'] + w['oxidizer_tank_weight']
+        + w['joint_weight'] + w['insulation_weight']
+        + (w.get('igniter_weight') or 0.0) + (w.get('other_weight') or 0.0),
+        rel=1e-12)
+    # 3.1.0: oksitleyici tankının kabuğu motorun kuru kütlesinde (kapsam
+    # tests/test_v310_hibrit_tank_kutlesi.py).
+    assert w['oxidizer_tank_weight'] == \
+        m['oxidizer_tank_pressure_vessel']['shell_mass_kg'] > 0.0
+    # 3.1.0 (B29): iki toplam aynı parçalardandır; fark yalnız tank kabuğu.
     assert kd['dry_mass_estimate_kg'] - mb['total_dry_mass'] == \
-        pytest.approx(w['end_caps_weight'], rel=1e-9)
+        pytest.approx(w['oxidizer_tank_weight'], rel=1e-9)
     assert 'injector plate' in kd['dry_mass_basis']
     assert sum(w['weight_breakdown'].values()) == pytest.approx(100.0)
 
