@@ -483,7 +483,7 @@ def test_sixdof_rozetleri_time_limit_null_alanlarinda_cokmez(tmp_path):
     SONRA: sayı basılmaz, niçin basılmadığı yazılır.
     """
     out = _run_badge_block(tmp_path, SUMMARY_TIME_LIMIT, 'time_limit')
-    assert 'APOGEE NOT REPORTED' in out, out
+    assert 'Apogee not reported' in out, out
     assert 'STABILITY NOT EVALUATED' in out, out
     assert 'UNSTABLE' not in out, (
         'ölçülmemiş kararlılık "UNSTABLE" diye uydurulmuş hüküm olarak '
@@ -498,9 +498,9 @@ def test_sixdof_rozetleri_time_limit_null_alanlarinda_cokmez(tmp_path):
 def test_sixdof_rozetleri_tamamen_null_ozette_cokmez(tmp_path):
     """Çözücü çöktüğünde (`solver_failed`) alanların hepsi null gelir."""
     out = _run_badge_block(tmp_path, SUMMARY_SOLVER_FAILED, 'solver_failed')
-    assert 'APOGEE NOT REPORTED' in out, out
+    assert 'Apogee not reported' in out, out
     assert 'STABILITY NOT EVALUATED' in out, out
-    for kirli in ('null', 'NaN', 'undefined', 'MAX MACH', 'MARGIN', 'CNα'):
+    for kirli in ('null', 'NaN', 'undefined', 'Max Mach', 'MARGIN', 'CNα'):
         assert kirli not in out, (
             'ölçülmemiş büyüklük yine de basılıyor (%s):\n%s' % (kirli, out))
 

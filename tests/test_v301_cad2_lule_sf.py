@@ -115,8 +115,7 @@ def test_cizilen_et_yapisal_sf_nin_eti(yanitlar, vaka):
     yapısal analiz gövdeyi kendi malzemesi/eti/yarıçapıyla doğrular.
     """
     from hrma.analysis.structural_analysis import (
-        STRUCTURAL_DESIGN_PRESSURE_FACTOR, StructuralAnalyzer,
-        nozzle_throat_wall_sizing)
+        StructuralAnalyzer, nozzle_throat_wall_sizing)
     m = yanitlar[vaka]['motor']
     ng = m['nozzle_geometry']
     na = m['structural_analysis']['nozzle_analysis']
@@ -135,9 +134,12 @@ def test_cizilen_et_yapisal_sf_nin_eti(yanitlar, vaka):
     kayit = StructuralAnalyzer().materials[gov['material_key']]
     assert na['yield_strength_used_MPa'] == pytest.approx(
         kayit['yield_strength'] / 1e6, rel=1e-12)
-    # Tek kural: gövde eti yapısal boğaz kuralının sonucu (iç yarıçapında)
+    # Tek kural: gövde eti yapısal boğaz kuralının sonucu (iç yarıçapında).
+    # 3.1.0 (karar K6): basınç oda basıncı, katsayı hedefin kendisi; 1,5
+    # ayrıca çarpılmaz.
+    assert gov['safety_factor_target'] >= 1.5
     beklenen = nozzle_throat_wall_sizing(
-        m['chamber_pressure'] * 1e5 * STRUCTURAL_DESIGN_PRESSURE_FACTOR,
+        m['chamber_pressure'] * 1e5,
         gov['inner_radius_mm'] / 1000.0, kayit['yield_strength'],
         gov['safety_factor_target'], m['nozzle_type'])
     # V306/HİBRİT-MODEL (4 Kas): gövde kuralın üstüne beyanlı sayısal pay
@@ -151,7 +153,7 @@ def test_cizilen_et_yapisal_sf_nin_eti(yanitlar, vaka):
     assert gov['stress_concentration_factor'] == \
         beklenen['stress_concentration_factor']
     assert gov['design_pressure_bar'] == pytest.approx(
-        m['chamber_pressure'] * STRUCTURAL_DESIGN_PRESSURE_FACTOR, rel=1e-12)
+        m['chamber_pressure'], rel=1e-12)
     # Yapısal doğrulama gövdeyi en az hedefinde bulur (taban kalınlığı
     # hedefin üstünde tutabilir). Toleranssız: 1 ulp altı merdivende
     # bir basamak aşağı (SF 2'de UNSAFE) demektir.

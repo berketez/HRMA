@@ -616,7 +616,9 @@
     //: Kapsam künyesi makine kodu taşımıyor; köprünün sabit kapsam metninin
     //: ÖNEKİ okunur (bridge.py ``_yuk_modeli_kur`` ``kapsam``). Önek tutmazsa
     //: kapsam satırı basılmaz (uydurma kapsam iddiası yok).
-    const YUK_KAPSAMI_YALNIZ_BASINC_ONEKI = 'YALNIZ BASINÇ YÜKLEMESİ';
+    //: A24: API dili İngilizce; eski gövde (kayıtlı sonuç) Türkçe önek taşır.
+    const YUK_KAPSAMI_YALNIZ_BASINC_ONEKLERI = ['PRESSURE LOAD ONLY',
+        'YALNIZ BASINÇ YÜKLEMESİ'];
     const MM_PER_M = 1000;
     const N_PER_KN = 1000;
 
@@ -631,7 +633,9 @@
             gamma: isNum(lm.gamma) ? lm.gamma : null,
             end_force_n: isNum(uc.force_n) ? uc.force_n : null,
             pressure_only: typeof lm.scope === 'string'
-                && lm.scope.indexOf(YUK_KAPSAMI_YALNIZ_BASINC_ONEKI) === 0,
+                && YUK_KAPSAMI_YALNIZ_BASINC_ONEKLERI.some(function (o) {
+                    return lm.scope.indexOf(o) === 0;
+                }),
             balance: null,
         };
         const fb = lm.force_balance;
@@ -993,6 +997,15 @@
         }
     }
 
+    // Akma / en büyük zar gerilmesi (von Mises); veri yoksa null.
+    function zarKatsayisi(fea) {
+        const s = (((fea || {}).meta || {}).hukum || {}).scl_lineerlestirme;
+        const akma = ((fea || {}).scalars || {}).yield_strength_pa;
+        if (!s || !isNum(s.P_m_maks_pa) || !(s.P_m_maks_pa > 0) || !isNum(akma)
+                || (fea.two_layer && fea.two_layer.solved)) return null;
+        return akma / s.P_m_maks_pa;
+    }
+
     // Manşet kaynağı (uçun makine etiketi) kullanıcı dilinde.
     function kaynakAdi(kaynak) {
         if (kaynak === 'nodal/SPR field') {
@@ -1001,7 +1014,9 @@
         // V306/KATI-MODEL (M-KATI-10): asgari emniyet katsayısı ASME
         // P_L+P_b lineerleştirmesidir (scalars._basis), düğüm alanı değil.
         if (kaynak === 'asme_linearised') {
-            return T('fea.sfSourceLinearised', 'ASME P_L+P_b, linearised');
+            return T('fea.sfSourceAsmeLimit', 'ASME limit: yield / larger of '
+                + '(1.5 \u00d7 membrane, membrane + bending); the verdict uses '
+                + 'this row, limit 1');
         }
         return String(kaynak);
     }
@@ -1109,6 +1124,9 @@
                 headline_source: scalars.headline_source || null,
                 min_safety_factor: isNum(scalars.min_safety_factor)
                     ? scalars.min_safety_factor : null,
+                // Motorla aynı tanım: akma / en büyük zar gerilmesi. Katmanlı
+                // cidarda katman rozetleri kendi sayılarını taşır.
+                membrane_safety_factor: zarKatsayisi(fea),
                 // V306/KATI-MODEL (M-KATI-10): tepe (düğüm) katsayısı ve
                 // köprünün dayanım hükmü (verildi / geri çekme gerekçeleri)
                 // rozet satırına taşınır.
@@ -1781,6 +1799,13 @@
                     'NO SAFETY FACTOR PUBLISHED — the solver WITHHELD the strength '
                     + 'verdict: {reasons}'), 'warn');
             } else {
+                if (vm.scalars.membrane_safety_factor !== null) {
+                    html += badge(TF('fea.badgeSfMembrane',
+                        { v: fmt(vm.scalars.membrane_safety_factor, 2) },
+                        'SAFETY FACTOR ON MEMBRANE STRESS {v}: yield / largest '
+                        + 'membrane stress, the definition the engine uses (the '
+                        + 'verdict comes from the ASME row)'), 'info');
+                }
                 html += badge(sfMetni, kind);
             }
             // V306/KATI-MODEL (M-KATI-10): tepe (düğüm) gerilmesi akmanın

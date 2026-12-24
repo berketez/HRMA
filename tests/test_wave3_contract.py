@@ -1244,6 +1244,12 @@ TERS_MUAFIYET = {
                      '`mdot_total` panelde geçmiyor); basılan eğriler itki '
                      've kamara basıncı, debi ekseni P11 borcudur',
         'mdot_ox': 'ham dizi — bkz. `mdot_fuel`',
+        # V310/E10: SAYI 13 (ee01d1920) alanı çözücü ⟷ yayım kuralı arasında
+        # ekledi. Kullanıcıya giden eşi tasarımın yakıt kütlesidir: motor
+        # `m_fuel` taşıyorsa bu alan onun kendisidir (`web_limit`).
+        'fuel_available_kg': 'hesap girdisi — `blowdown_published_series` '
+                             'son adımı yakıtın bittiği anda bununla keser; '
+                             'ekranda yakıt kütlesi tasarım sonucundan yazılır',
         'throat_diameter': 'ham dizi — boğaz büyümesi erozyon bloğunun '
                            'özetiyle veriliyor',
         # ÖH D27 / arayuz a2 (OH-B3-02) — GEREKÇE YENİLENDİ. Eski iki

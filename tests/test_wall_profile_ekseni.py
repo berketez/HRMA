@@ -52,6 +52,7 @@ testlerinin işi: tests/test_axial_profile.py); burada kilitlenen şey iki
 
 import contextlib
 import io
+import math
 
 import numpy as np
 import pytest
@@ -114,8 +115,31 @@ KUNYE_SAPMA_ORANI = (KUNYE_PROFIL_MM - KUNYE_KONTUR_MM) / KUNYE_KONTUR_MM
 #: bu gövdede D_ch 68,66 mm) ve çapa main bd05a6f9e'de kırmızıydı. 2026-10-22
 #: YENİDEN ÖLÇÜLDÜ: 97,595082 − 70,919630 = 26,675452 mm (bell boyunun
 #: %37,6'sı); ön koşul ("iki geometri gerçekten ayrı", > %25) aynen sağlanıyor.
-#: Meta bekçi bu farkı TOL ile değil bu ölçümle sınar.
-KONIK_BELL_FARK_MM = 26.675452
+#: Meta bekçi bu farkı TOL ile değil geometrinin kendisiyle sınar.
+#: E8 (23 Ara), SAYI 1 (karar K1): yeni HTPB çifti odayı büyüttü (D_ch 71,9 →
+#: 80,6 mm); konik girişin yarı açısı 30°, çanınki 45° olduğundan fark 26,68 →
+#: 30,94 mm açıldı. Donmuş sayı yerine iki boy da kapalı formülden kurulur.
+
+
+def konik_boy_mm(r_oda, r_bogaz, r_cikis):
+    """30° giriş konisi + 15° çıkış konisi + boğaz arkasındaki 0,382·R_t yay."""
+    return ((r_oda - r_bogaz) / math.tan(math.radians(30.0))
+            + (r_cikis - r_bogaz) / math.tan(math.radians(15.0))
+            + 0.382 * r_bogaz * math.tan(math.radians(7.5)))
+
+
+def can_boy_mm(r_oda, r_bogaz, r_cikis):
+    """45° giriş konisi + eşdeğer 15° koninin %80'i (Rao; boğaz yayı 1,5·R_t;
+    Huzel & Huang, NASA SP-125 Böl. IV çan boyu bağıntısı)."""
+    return ((r_oda - r_bogaz) / math.tan(math.radians(45.0))
+            + 0.8 * (r_cikis - r_bogaz + 1.5 * r_bogaz
+                     * (1.0 / math.cos(math.radians(15.0)) - 1.0))
+            / math.tan(math.radians(15.0)))
+
+
+def _yaricaplar_mm(motor):
+    return [500.0 * motor[k] for k in (
+        'chamber_diameter', 'throat_diameter', 'exit_diameter')]
 
 
 def _quiet(fn, *args, **kwargs):
@@ -306,7 +330,12 @@ class TestEksenKimligi:
             'taşınır. Eksen kapısı gevşetilmiş olabilir '
             '(THERMAL_PROFILE_DOMAIN_TOL).'
             % (ad, kaydirma, 100.0 * KUNYE_SAPMA_ORANI))
-        assert 'eksen' in (sonuc.get('reason') or ''), sonuc.get('reason')
+        # Ret nedeni UÇ kapısıdır: yanıtın kimlik alanı (``missing``) ve
+        # İngilizce iletisi. Boğaz hizası kapısı (P8B2-04) başka ad taşır.
+        assert sonuc['missing'] == [
+            'axial_profile axis (does not match the contour)'], sonuc
+        assert ('the axial_profile axis does not match the contour'
+                in sonuc['reason']), sonuc['reason']
         # Kaydırılmamış profil AYNI çağrıda kabul ediliyor: red, kapının
         # topyekûn kapalı olmasından değil eksen uyuşmazlığından geliyor.
         assert bridge.extract_thermal_inputs(
@@ -352,7 +381,13 @@ class TestEksenKimligi:
         _, konik_boy = kontur_araligi_mm(motor_konik)
         _, bell_boy = kontur_araligi_mm(motor_bell)
         fark = abs(konik_boy - bell_boy)
-        assert fark == pytest.approx(KONIK_BELL_FARK_MM, rel=0.05), fark
+        assert konik_boy == pytest.approx(
+            konik_boy_mm(*_yaricaplar_mm(motor_konik)), rel=1e-4)
+        assert bell_boy == pytest.approx(
+            can_boy_mm(*_yaricaplar_mm(motor_bell)), rel=1e-4)
+        assert fark == pytest.approx(
+            konik_boy_mm(*_yaricaplar_mm(motor_konik))
+            - can_boy_mm(*_yaricaplar_mm(motor_bell)), rel=1e-3), fark
         assert fark > 0.25 * bell_boy, (fark, bell_boy)
 
 

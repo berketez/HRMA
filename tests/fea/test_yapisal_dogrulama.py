@@ -208,8 +208,8 @@ class TestLameKalinCidar:
         meta = result.meta
         assert "_source" in meta and "_basis" in meta
         beyanlar = " ".join(meta["not_modelled"])
-        assert "termal" in beyanlar          # termal gerilme sonraki dalga
-        assert "plastisite" in beyanlar.replace("Plastisite", "plastisite")
+        assert "thermal" in beyanlar          # termal gerilme sonraki dalga
+        assert "plasticity" in beyanlar.lower()
 
 
 class TestPatchSabitGerinim:
@@ -329,7 +329,7 @@ class TestMeshYakinsama:
         assert ref.final_rel_change is not None
         assert ref.final_rel_change < ref.tol
         # Kullanıcı beyanı: eleman sayısı + fark + tolerans içermeli.
-        assert "eleman" in ref.meta["beyan"]
+        assert "elements" in ref.meta["beyan"]
         assert str(ref.mesh.n_elems) in ref.meta["beyan"]
         # Yakınsamış çözüm analitikten uzak olmamalı: düğüm alanının içteki
         # maksimumu Lamé von Mises'ine < %2 yakın.
@@ -440,7 +440,7 @@ class TestCozucuGuvenlik:
         result = solve_pressure(mesh, malzeme, LAME_P, axial_fix="both_ends")
         assert result.safety_factor_nodal is None
         assert result.min_safety_factor is None
-        assert "HESAPLANMADI" in result.meta["safety_factor_durumu"]
+        assert "NOT COMPUTED" in result.meta["safety_factor_durumu"]
 
 
 class TestPaketBeyani:

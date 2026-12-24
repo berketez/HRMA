@@ -154,7 +154,7 @@ from tests.test_sivi_form_alanlari import (          # noqa: E402
 #: 'Heat Flux' değil, kart/seri adlarının kendisiydi (q_throat, Heat flux q,
 #: PEAK HEAT FLUX). Şablon kümesi olduğu gibi içerilir.
 CIPLAK_AKI = CIPLAK_AKI_SABLON | {
-    'Heat flux q', 'Heat Flux q', 'PEAK HEAT FLUX', 'Peak heat flux',
+    'Heat flux q', 'Heat Flux q', 'Peak heat flux', 'Peak heat flux',
     'q_throat', 'q_chamber', 'q throat', 'q chamber'}
 
 #: BİLİNÇLİ İSTİSNA — gerekçesiz genişletmek bu bekçiyi anlamsızlaştırır.

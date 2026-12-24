@@ -334,8 +334,24 @@ class TestOrneklerdeBaglanma:
                         json={'motor_type': 'liquid', 'results': sivi})
         assert r.status_code == 200, r.get_json()
         g_uc = r.get_json()['vehicle']['airframe_resolved']
-        g = fv.normalize('liquid', sivi)['airframe_resolved']
+        # 3.1.0 (G1): uçuş uçları motoru çizilen montajının ağırlık merkezine
+        # koyar; karşılaştırma aynı çağrıyla yapılır (``assembly=True``).
+        g = fv.normalize('liquid', sivi, assembly=True)['airframe_resolved']
         assert g_uc == json.loads(json.dumps(g))
+        # motorun yeri parçalardan elle: Σ m·x / Σ m, çıkış düzleminden
+        from hrma.export.assembly_full import size_full_motor
+        from hrma.export.assembly_mass import mass_properties
+        from hrma.export.assembly_model import build_models
+        m = build_models(size_full_motor(sivi, 'liquid'), drop_invalid=True)
+        k = mass_properties(m, 'liquid', sivi)['parts']
+        l = [(k[q.id]['mass_kg'], k[q.id]['centroid_mm'][0]) for q in m.values()
+             if q.cls != 'propellant' and k[q.id]['mass_kg']]
+        x = sum(a * c for a, c in l) / sum(a for a, _c in l)
+        son = max(q.x_range[1] for q in m.values() if q.id in ('L07', 'L05'))
+        motor = next(q for q in g_uc['mass_layout']['inert']
+                     if q['key'] == 'engine_dry')
+        assert motor['x_from_tail_m'] == pytest.approx((son - x) / 1e3,
+                                                       abs=1e-6)
 
 
 # ===========================================================================
@@ -660,6 +676,14 @@ class TestK4Tablo:
             sayac['n'] += 1
             return asil(*a, **k)
         monkeypatch.setattr(sa, 'esdeger_model_tablosu', say)
+        # 3.1.0 A1 (CV-9): başlıklı motor tankının tablosu biçimden ölçeklenir.
+        from hrma.analysis import tank_mass_properties as tmp
+        hizli = tmp.slosh_table_for_profile
+
+        def say_profil(*a, **k):
+            sayac['n'] += 1
+            return hizli(*a, **k)
+        monkeypatch.setattr(tmp, 'slosh_table_for_profile', say_profil)
         gorunum, tablolar = ca.tank_modeli(
             {'motor_type': 'liquid', 'motor_sonucu': sivi})
         assert gorunum['durum'] == 'HESAPLANDI'
@@ -668,20 +692,49 @@ class TestK4Tablo:
         for t in gorunum['tanklar']:
             assert t['beyan'] == ['YOGUNLUK_SABIT', 'TUKETIM_SABIT_DEBI']
 
-    def test_6dof_yaniti_tabloyu_tasimaz(self, client, hibrit):
-        arac = fv.normalize('hybrid', hibrit)
-        govde = _istek(arac, 'hybrid', hibrit, body_diameter=0.15,
-                       body_length=2.0, nose_length=0.4)      # dar gövde: ret
+    def test_6dof_yaniti_tabloyu_tasimaz(self, client, sivi):
+        """Motoru taşıyan ama tanktan dar gövde: tank bağlanmaz, araç rijit
+        uçar, yanıt kütle tablosunu taşımaz.
+
+        3.1.0: motor zarfı flanşları da kapsar ve hibrit örnekte tanktan
+        geniştir (218 mm); orada tanktan dar her gövde motoru da almaz ve uç
+        adıyla reddeder (aşağıdaki sınama). Vaka sıvıya taşındı: tankı
+        motorundan geniştir, arada bir gövde kalır.
+        """
+        arac = fv.normalize('liquid', sivi)
+        tank = min(fv.tank_outer_diameter_m(t)
+                   for t in arac['propellant_tanks'])
+        assert arac['engine_od_m'] < tank      # vakanın önkoşulu
+        d = 0.5 * (arac['engine_od_m'] + tank)
+        govde = _istek(arac, 'liquid', sivi, body_diameter=d)
         govde.pop('fin_geometry_rule')
-        govde.update(fin_root_chord=0.2, fin_tip_chord=0.1, fin_span=0.11,
-                     fin_sweep=0.08)
+        govde.update(fin_root_chord=2.0 * d, fin_tip_chord=d, fin_span=1.5 * d,
+                     fin_sweep=d)
         kod, y = _gonder(client, govde)
         assert kod == 200, y
-        t = y['calkanti']['tanklar'][0]
-        assert t['durum'] == 'BAGLANMADI' and 'TANK_GOVDEDEN_GENIS' in t['sebep']
-        assert 'tablo' not in t and t['beyan'] == []
+        assert len(y['calkanti']['tanklar']) == 2
+        for t in y['calkanti']['tanklar']:
+            assert t['durum'] == 'BAGLANMADI'
+            assert 'TANK_GOVDEDEN_GENIS' in t['sebep']
+            assert 'tablo' not in t and t['beyan'] == []
         assert 'yayim' not in y['calkanti']         # hüküm yok: yayım kaydı yok
         assert y['summary']['apogee'] is not None   # rijit uçuş, olduğu gibi
+
+    def test_motordan_dar_govde_iki_olcuyle_reddedilir(self, client, hibrit):
+        """Gövde motorun en geniş parçasından darsa uçuş yok; ret iki ölçüyü
+        de taşır ve gövdeyi motor genişliğine getirmek reddi kaldırır."""
+        arac = fv.normalize('hybrid', hibrit)
+        od = arac['engine_od_m']
+        kod, y = _gonder(client, _istek(arac, 'hybrid', hibrit,
+                                        body_diameter=od - 0.002))
+        assert kod == 422 and y['error'] == 'airframe_cannot_carry_engine', y
+        alan = next(a for a in y['invalid_fields']
+                    if a['field'] == 'body_diameter')
+        assert alan['body_diameter_m'] == pytest.approx(od - 0.002, rel=1e-12)
+        assert alan['engine_od_m'] == pytest.approx(od, rel=1e-12)
+        assert fv.airframe_fit_conflicts(
+            od, arac['engine_length_m'], od, 10.0 * arac['engine_length_m'],
+            arac['airframe_resolved']['nose_length_m']) == []
 
 
 # ===========================================================================
@@ -700,9 +753,9 @@ class TestEkranMetni:
         assert 'neither a safe flight nor a conservative bound' in en
 
     def test_sinir_asimi_rozeti_ilk_asim_anini_ve_gecersizligi_yazar(self):
-        for dil, parcalar in (('tr', ('{t}', 'DOĞRUSAL GEÇERLİLİK SINIRINI AŞTI',
+        for dil, parcalar in (('tr', ('{t}', 'doğrusal geçerlilik sınırını aştı',
                                       'geçersiz', 'yayımlanmaz')),
-                              ('en', ('{t}', 'LINEAR VALIDITY LIMIT', 'invalid',
+                              ('en', ('{t}', 'linear validity limit', 'invalid',
                                       'not reported'))):
             metin = _sozluk_degeri('sixdof.coupledInvalid', dil)
             for p in parcalar:
@@ -817,7 +870,7 @@ class TestEkranMetni:
         assert p.returncode == 0, p.stderr
         notlar = json.loads(p.stdout)
         assert len(notlar) == 2 and notlar[0][0] == 'sd_clk_hukum_notu'
-        assert 'SLOSH-INDUCED INSTABILITY' in notlar[0][1]
+        assert 'Slosh-induced instability' in notlar[0][1]
         assert '4.95' in notlar[0][1] and '10.32' in notlar[0][1]
         assert notlar[1][0] == 'sd_clk_hukum_notu'
         assert 'static-margin band' in notlar[1][1] and '2.80' in notlar[1][1]

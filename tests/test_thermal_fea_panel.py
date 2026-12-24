@@ -89,17 +89,23 @@ def panel_gazi_ve_kalinligi(motor):
     (A): panel motorun KENDİ gazını gönderir; köprünün mesh'i kurduğu
     kalınlık metre olarak gider (OH-DK-09). Motor yayımlamıyorsa alan
     konmaz (uydurma yok). Yalnız gövde aynası testinin beklenen gövdesine
-    eklenir; ``profil_govdesi`` (başka fikstürlerin gövdesi) değişmez."""
+    eklenir; ``profil_govdesi`` (başka fikstürlerin gövdesi) değişmez.
+
+    fea41d680 (24 Ara 2026): ısıl ağ nozulun çizilen cidarını taşır, bu yüzden
+    panel önce nozulun yayımlanan etini (``nozzle_geometry.wall_thickness``)
+    okur; yoksa hazne etine döner."""
     ek = {}
     for k in ('gamma', 'molecular_weight', 'c_star'):
         v = motor.get(k)
         if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
             ek[k] = v
     sa = motor.get('structural_analysis') or {}
-    for blok, alan in (('chamber_analysis', 'wall_thickness_used_mm'),
-                       ('chamber_structure', 'wall_thickness'),
-                       ('case_analysis', 'wall_thickness_mm')):
-        v = (sa.get(blok) or {}).get(alan)
+    for kap, blok, alan in (
+            (motor, 'nozzle_geometry', 'wall_thickness'),
+            (sa, 'chamber_analysis', 'wall_thickness_used_mm'),
+            (sa, 'chamber_structure', 'wall_thickness'),
+            (sa, 'case_analysis', 'wall_thickness_mm')):
+        v = (kap.get(blok) or {}).get(alan)
         if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
             ek['wall_thickness'] = v / 1000.0
             break
@@ -562,3 +568,15 @@ class TestBirimDonusumu:
                 # Parti 25: nozzle_contour gibi yapısal alanlar AYNEN
                 # (bit-değişimsiz JSON gidiş-dönüşü) taşınmalı.
                 assert b['body'][k] == v, k
+        # İkinci yol: profil gövdesinin eti, ısıl ağın etiyle AYNI olmalı.
+        # Köprü o eti tek parça nozul çiziminden kurar (yayımlanan alandan
+        # değil); ikisi ayrışırsa profil başka cidarın sıcaklığını taşır.
+        from hrma.fea import nozzle_wall
+        cizilen_m, _ = nozzle_wall._single_piece(motor, 'hybrid')
+        assert b['body']['wall_thickness'] == pytest.approx(
+            cizilen_m, rel=1e-6)
+        # ... ve hazne eti değildir (eski okuma 5 mm hazne etini veriyordu).
+        hazne_mm = motor['structural_analysis']['chamber_analysis'][
+            'wall_thickness_used_mm']
+        assert b['body']['wall_thickness'] * 1000.0 != pytest.approx(
+            hazne_mm, rel=1e-3)

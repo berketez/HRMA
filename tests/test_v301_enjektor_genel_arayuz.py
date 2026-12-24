@@ -273,7 +273,7 @@ def test_metin_raporunda_cea_karsilastirmasi():
                            timeout=60)
     assert p.returncode == 0, p.stderr
     var, yok, bos = json.loads(p.stdout)
-    assert 'NASA CEA COMPARISON' in var and 'HRMA 1520.3000 / CEA 1521.1000' in var
+    assert 'NASA CEA comparison' in var and 'HRMA 1520.3000 / CEA 1521.1000' in var
     assert '-0.053 %' in var and 'Pc = 20.000 bar' in var
     assert 'rocketcea_not_available' in yok
     assert bos == '', 'blok yokken bölüm uydurulmamalı'

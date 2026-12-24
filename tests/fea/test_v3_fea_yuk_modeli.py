@@ -403,7 +403,7 @@ def test_gamma_yokken_sabit_pc_geri_donusu_beyanli(ornek_sivi, bozuk):
     assert lm['distribution'] == bridge.YUK_DAGILIMI_SABIT_GERI_DONUS
     assert lm['gamma'] is None
     assert "results['gamma']" in lm['fallback_reason']
-    assert 'SABİT P_c' in lm['nozzle']
+    assert 'CONSTANT P_c' in lm['nozzle']
     yuk = inp['pressure_load']
     assert yuk.pressure_fn is None                  # her yerde P_c
     assert yuk.end_force_n > 0.0                    # uç kuvveti yine var
@@ -420,7 +420,7 @@ def test_gamma_yokken_kosu_beyani_cozucuye_ulasir(ornek_sivi):
         bridge.YUK_DAGILIMI_SABIT_GERI_DONUS
     yukler = out['result'].meta['yukler']
     assert yukler['ic_basinc_dagilimi'] == 'sabit'
-    assert any('SABİT P_c geri dönüşü' in n
+    assert any('CONSTANT P_c fallback' in n
                for n in out['meta']['not_modelled'] if isinstance(n, str))
     # Sabit P_c'de kuvvet dengesi kapalı biçimde tam tutar.
     assert out['load_model']['force_balance']['rel_error'] < 1e-9
@@ -647,18 +647,18 @@ def test_kapsam_yalniz_basinc_ve_uc_yaniti(istemci, ornek_sivi):
     fea = r.get_json()['fea']
     lm = fea['load_model']
     assert lm['distribution'] == bridge.YUK_DAGILIMI_IZANTROPIK
-    assert 'YALNIZ BASINÇ' in lm['scope']
-    assert 'Isıl yük' in lm['scope'] and 'Sıcaklığa bağlı dayanım' in \
+    assert 'PRESSURE LOAD ONLY' in lm['scope']
+    assert 'thermal load' in lm['scope'] and 'Temperature-dependent strength' in \
         lm['scope']
     assert lm['force_balance']['holds'] is True
     assert fea['meta']['hukum']['yuk_kapsami'] == lm['scope']
-    assert any('ısıl yük ve sıcaklığa bağlı dayanım' in n
+    assert any('thermal load and temperature-dependent strength' in n
                for n in fea['meta']['not_modelled'] if isinstance(n, str))
 
 
 # =========================================================================
-# 7. (V3.0.5) İki katmanlı cidar: dış kabuk yükü — yalnız radyal soğutucu
-#    basıncı (SIVI-CIDAR kalem 3, a58f5afa9; ``SIVI_KABUK_MODEL_BASIS``)
+# 7. İki katmanlı cidar: dış kabuk yükü yalnız radyal (V3.0.5, a58f5afa9);
+#    3.1.0'dan beri kabuk kaburgalarla astara bağlı (SAYI/H1, ed529b438)
 # =========================================================================
 #: Kabuk yükünün iç yüzey integrali ⟷ p·2π·∫r dz kıyas tavanı. HESAPTAN ÖNCE
 #: (28 Eki, A1): her ağ kenarında r doğrusal, p sabit; 3 noktalı Gauss bu
@@ -671,11 +671,51 @@ def _kabuk_kaydi(motor):
     return next(k for k in cs['wall_layers'] if k.get('role') == 'closeout')
 
 
+def _bagsiz(motor):
+    """Aynı motor, kabuk kaydında yük kuralı yok: 3.1.0'dan önce kaydedilmiş
+    sonuç. Köprü o zaman bütün soğutucu basıncını kabuğa verir."""
+    m = copy.deepcopy(motor)
+    _kabuk_kaydi(m).pop('load_model')
+    return m
+
+
+class _ElleYuk:
+    """Kaburgalarla astara bağlı kabuğun yükü, elle (ürün kodu kullanılmaz).
+
+    Yarım halkanın serbest cismi: iki katın çember kuvveti toplamı içeriden
+    gazın r_gaz boyunca, kesilen kanaldan soğutucunun h boyunca ittiği
+    kuvvettir, N = p_gaz·r_gaz + p_su·h [N/m]. Kabuk bunun tamamını taşır;
+    iç yüzüne etkiyen eşdeğer basınç N / r_kabuk. p_gaz: bu dosyanın kendi
+    1B izantropik çözümü; haznede P_c.
+    """
+
+    def __init__(self, motor):
+        cs = motor['structural_analysis']['chamber_structure']
+        astar = next(k for k in cs['wall_layers'] if k['role'] == 'liner')
+        self.h = float(cs['channel_depth_mm']) / 1000.0
+        self.d = float(astar['thickness_mm']) / 1000.0 + self.h
+        self.p_su = float(_kabuk_kaydi(motor)['coolant_pressure_bar']) * 1e5
+        self.pc = float(motor['chamber_pressure']) * 1e5
+        self.g = float(motor['gamma'])
+        self.pts = np.asarray(motor['nozzle_contour']['points'], dtype=float)
+        i = int(np.argmin(self.pts[:, 1]))
+        self.z_t, self.r_t = self.pts[i]
+
+    def p_gaz(self, z, r_g):
+        if z < self.pts[0, 0]:
+            return self.pc
+        return self.pc * _p_oran(_mach(max(r_g / self.r_t, 1.0) ** 2, self.g,
+                                       z > self.z_t), self.g)
+
+    def N(self, z, r_g):
+        return self.p_gaz(z, r_g) * r_g + self.p_su * self.h
+
+
 def test_iki_katman_kabuk_yuku_sozlesmesi(iki_katman_sivi):
-    """Yük = kabuk kaydının soğutucu basıncı, kalınlık = kabuk kalınlığı,
-    düzgün dağılım, uç kuvveti YOK (ürün beyanı: yalnız radyal); γ bu yolda
-    tüketilmez."""
+    """Kabuk kaburgalarla astara bağlıdır (SAYI/H1, 3.1.0): iç yüz basıncı
+    ``_ElleYuk``un N / r_kabuk'u, yalnız radyal, uç kuvveti YOK."""
     kabuk = _kabuk_kaydi(iki_katman_sivi)
+    assert kabuk['load_model'] == 'bonded_lands'
     inp = _ornek_yuk(iki_katman_sivi)
     lm, yuk = inp['load_model'], inp['pressure_load']
     p = float(kabuk['coolant_pressure_bar']) * 1e5
@@ -684,31 +724,64 @@ def test_iki_katman_kabuk_yuku_sozlesmesi(iki_katman_sivi):
     assert yuk.p_ref_pa == pytest.approx(p, rel=1e-12)
     assert inp['thickness_m'] == pytest.approx(
         float(kabuk['thickness_mm']) / 1000.0, rel=1e-12)
-    assert yuk.pressure_fn is None and yuk.yalniz_radyal is True
-    assert lm['radial_only'] is True
+    assert yuk.yalniz_radyal is True and lm['radial_only'] is True
     assert yuk.end_force_n == 0.0 and lm['end_force']['force_n'] == 0.0
+    assert 'p_gas*r_gas + p_coolant*channel_depth' in lm['bonded_lands']
+    # Hazne, yakınsak, boğaz ve ıraksak: eşdeğer basınç × kabuk yarıçapı = N.
+    e = _ElleYuk(iki_katman_sivi)
+    assert e.pc < p, 'vaka ayırt etmiyor: soğutucu gazdan yüksek olmalı'
+    z = np.concatenate([[-0.05], e.pts[:, 0]])
+    r_g = np.concatenate([[e.pts[0, 1]], e.pts[:, 1]])
+    for zk, rk, pk in zip(z, r_g, yuk.pressure_fn(z, r_g + e.d)):
+        assert pk * (rk + e.d) == pytest.approx(e.N(zk, rk), rel=PX_KOK_TOL)
+    # Bağsız yükten (soğutucu basıncı r_kabuk boyunca) belirgin küçük.
+    assert e.N(-0.05, r_g[0]) < 0.8 * p * (r_g[0] + e.d)
+
+
+def test_kabuk_yuk_kurali_yazmayan_kayitta_butun_sogutucu_basinci(
+        iki_katman_sivi):
+    """Yük kuralı kayıtta yoksa eski, daha ağır yük: düzgün soğutucu basıncı."""
+    m = _bagsiz(iki_katman_sivi)
+    inp = _ornek_yuk(m)
+    assert inp['pressure_load'].pressure_fn is None
+    assert 'bonded_lands' not in inp['load_model']
+    assert inp['pressure_load'].p_ref_pa == pytest.approx(
+        float(_kabuk_kaydi(m)['coolant_pressure_bar']) * 1e5, rel=1e-12)
     gamma_yolu = [c for c in inp['consumed_paths'] if c['path'] == 'gamma']
     assert gamma_yolu and gamma_yolu[0]['applied'] is False
 
 
 @pytest.mark.parametrize('n_axial', [16, 64])
-def test_iki_katman_kabuk_yuku_ic_yuzey_integrali(iki_katman_sivi, n_axial):
-    """Çözücünün kurduğu düğüm kuvvetleri: radyal toplam = p·2π·∫r dz
-    (kabuk iç yüzeyinin radyal izdüşümü, ağ çokgeninde kapalı biçim),
-    eksenel bileşen her düğümde SIFIR. Bağımsız kök: ağ düğümlerinden
-    yamuk toplamı (ürünün Gauss kuralı ve normalleri kullanılmaz)."""
-    inp = _ornek_yuk(iki_katman_sivi)
+@pytest.mark.parametrize('bagli', [True, False])
+def test_iki_katman_kabuk_yuku_ic_yuzey_integrali(iki_katman_sivi, n_axial,
+                                                  bagli):
+    """Çözücünün kurduğu düğüm kuvvetleri: radyal toplam = 2π·∫N dz (bağlı
+    kabuk, ``_ElleYuk``) ya da p·2π·∫r dz (bağsız); eksenel bileşen her
+    düğümde SIFIR. Bağımsız kök: ağ düğümleri, bağlıda kenar başına 200
+    noktalı orta nokta toplamı (ürünün Gauss kuralı ve normalleri
+    kullanılmaz)."""
+    m = iki_katman_sivi if bagli else _bagsiz(iki_katman_sivi)
+    inp = _ornek_yuk(m)
     yuk = inp['pressure_load']
-    p = float(_kabuk_kaydi(iki_katman_sivi)['coolant_pressure_bar']) * 1e5
     mesh = build_wall_mesh(inp['contour'], inp['thickness_m'], n_axial, 4)
     F = np.zeros(2 * mesh.n_nodes)
     sa._ic_basinc_yukunu_kur(F, mesh, yuk)
     ic = np.asarray(mesh.nodes)[np.asarray(mesh.node_index_grid)[:, 0]]
-    beklenen = p * 2.0 * math.pi * float(np.sum(
-        0.5 * (ic[1:, 1] + ic[:-1, 1]) * np.diff(ic[:, 0])))
+    dz = np.diff(ic[:, 0])
+    if bagli:
+        e, n = _ElleYuk(m), 200
+        w = (np.arange(n) + 0.5) / n
+        beklenen = 2.0 * math.pi * sum(
+            d / n * sum(e.N(z0 + d * x, r0 + (r1 - r0) * x - e.d) for x in w)
+            for z0, r0, r1, d in zip(ic[:-1, 0], ic[:-1, 1], ic[1:, 1], dz))
+        tol = KABA_AG_YUK_PAYI        # 1e-4: sayısal integral payı
+    else:
+        p = float(_kabuk_kaydi(m)['coolant_pressure_bar']) * 1e5
+        beklenen = p * 2.0 * math.pi * float(np.sum(
+            0.5 * (ic[1:, 1] + ic[:-1, 1]) * dz))
+        tol = KABUK_YUK_INTEGRAL_TOL
     assert beklenen > 0.0
-    assert F[1::2].sum() == pytest.approx(beklenen,
-                                          rel=KABUK_YUK_INTEGRAL_TOL)
+    assert F[1::2].sum() == pytest.approx(beklenen, rel=tol)
     assert np.all(F[0::2] == 0.0)
 
 
@@ -753,15 +826,17 @@ def test_iki_katman_kabuk_silindiri_lame(iki_katman_sivi, kip):
     """Kabuğun hazne silindiri ortası (uçlardan ≥ 5·√(R·t) uzakta): uç
     kuvvetsiz, yalnız radyal iç basınçlı kalın silindir = AÇIK uçlu Lamé
     (Timoshenko & Goodier Böl. 4): σ_θ(a) = p(a²+b²)/(b²−a²), σ_z = 0.
+    p = N / a, N = P_c·r_hazne + p_su·h (kabuk astara bağlı, ``_ElleYuk``).
     Ağ: istasyon bekçisinin sabit ağı; tolerans projenin Lamé çapası."""
     inp = _ornek_yuk(iki_katman_sivi)
-    p = float(_kabuk_kaydi(iki_katman_sivi)['coolant_pressure_bar']) * 1e5
+    e = _ElleYuk(iki_katman_sivi)
     mesh = build_wall_mesh(inp['contour'], inp['thickness_m'], *ISTASYON_AGI)
     res = sa.solve_pressure(mesh, inp['material'], inp['pressure_load'],
                             axial_fix=kip)
     z1 = -0.5 * float(inp['chamber_extension_m'])
     _, P, S = _cizgi(mesh, res, z1)
     a, b = P[0, 1], P[-1, 1]
+    p = e.N(z1, float(e.pts[0, 1])) / a
     s_th = p * (a * a + b * b) / (b * b - a * a)
     assert S[0, 2] == pytest.approx(s_th, rel=S1_TOL)
     assert _vm(S[0, 0], S[0, 1], S[0, 2]) == pytest.approx(

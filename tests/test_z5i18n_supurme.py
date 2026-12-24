@@ -635,7 +635,7 @@ def test_olu_kural_silinmesi_ekrandaki_metni_degistirmedi(tmp_path):
         'WARNING: HTPB/ClF3 is extremely hypergolic and dangerous!',
         'Note: Cryogenic propellants require specialized handling equipment',
     ], tmp_path)
-    assert sonuc[0]['out'] == 'UYARI: HTPB/ClF3 son derece hipergolik ve tehlikelidir.'
+    assert sonuc[0]['out'] == 'Uyarı: HTPB/ClF3 son derece hipergolik ve tehlikelidir.'
     assert sonuc[1]['out'] == ('Not: Kriyojenik iticiler özel taşıma ve '
                                'kullanım ekipmanı gerektirir')
 

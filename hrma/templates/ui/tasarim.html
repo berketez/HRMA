@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en" data-ekran="tasarim" data-surum="{{ surum }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>HRMA</title>
+    <link rel="stylesheet" href="/static/css/fonts.css">
+    <link rel="stylesheet" href="/static/ui/css/temel.css">
+    <link rel="stylesheet" href="/static/ui/css/uygulama.css">
+    <link rel="stylesheet" href="/static/ui/css/urun.css">
+    <link rel="stylesheet" href="/static/ui/css/tasarim.css">
+    <link rel="stylesheet" href="/static/ui/css/gorsel.css">
+    <!-- Sözlükler: çekirdek + yeni arayüz + tasarım uzayı ekranı -->
+    <script src="/static/js/i18n.js"></script>
+    <script src="/static/js/i18n_common.js"></script>
+    <script src="/static/js/i18n_shell.js"></script>
+    <script src="/static/js/i18n_charts.js"></script>
+    <script src="/static/ui/i18n/i18n_ui.js"></script>
+    <script src="/static/ui/i18n/i18n_ui_tasarim.js"></script>
+    <!-- Mevcut pencereler: kılavuz, sürüm notları, ayarlar (dil dahil) -->
+    <script src="/static/js/release_notes.js"></script>
+    <script src="/static/js/user_guide.js"></script>
+    <script src="/static/js/bug_report.js"></script>
+    <script src="/static/js/settings_panel.js"></script>
+</head>
+<body>
+    <section id="ekran" class="e-tasarim"></section>
+    <span id="navLangMount" hidden></span>
+    <script type="module" src="/static/ui/js/tasarim/tasarim.js"></script>
+</body>
+</html>

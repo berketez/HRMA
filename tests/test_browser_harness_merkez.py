@@ -518,7 +518,7 @@ class TestImzalar:
                 '%s sözlükte iki dilde bulunmalı, bulunan: %d'
                 % (anahtar, len(degerler)))
             for deger in degerler:
-                assert any(v in deger for v in varyantlar), (
+                assert any(denetimler._kat(v) in denetimler._kat(deger) for v in varyantlar), (
                     'imza %r, %s karşılığında geçmiyor: %r'
                     % (varyantlar, anahtar, deger))
 

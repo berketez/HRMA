@@ -356,7 +356,7 @@ class TestEksikGirdi:
         kod, govde = kos(client, motor)
         assert kod == 200
         assert govde['fea']['status'] == 'NOT_MODELLED'
-        assert any('malzeme' in m.lower() for m in govde['fea']['missing'])
+        assert any('material' in m.lower() for m in govde['fea']['missing'])
 
     def test_govde_bos_ise_400(self, client):
         resp = _quiet(client.post, FEA_ENDPOINT, json={})

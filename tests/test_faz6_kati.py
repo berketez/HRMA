@@ -335,8 +335,10 @@ yakin(toplam, 20.408622898533178, 0.0015,
 def test_t03_negative_control_dropping_a_component_is_caught(html):
     """Ateşleyici/montaj payı eşlemeden düşerse bekçi KIRILMALI."""
     kaynaklar = inert_sources(html)
-    bozuk = [s.replace("parts: ['closure_kg', 'igniter_misc_kg']",
-                       "parts: ['closure_kg']") for s in kaynaklar]
+    # Eşlemede başka kalem de olabilir (3.1.0'da joint_kg eklendi); bozma
+    # yalnız ateşleyici payını düşürür.
+    bozuk = [re.sub(r"(parts: \['closure_kg'[^\]]*?), 'igniter_misc_kg'\]",
+                    r'\1]', s) for s in kaynaklar]
     assert bozuk != kaynaklar, 'kapak eşlemesi beklenen biçimde değil'
     body = r"""
 formuKur();

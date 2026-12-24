@@ -396,23 +396,70 @@ ok(ELS['traj_initial_mass'].value === '99', 'kullanıcı değeri ezildi');
 
 
 @needs_node
-def test_t05_reference_area_is_the_case_cross_section(html):
-    """Sürükleme alanı, yorumun söz verdiği kasa DIŞ kesiti olmalı."""
+def test_t05_reference_area_is_the_carrying_body_cross_section(html):
+    """Sürükleme alanı motoru taşıyan gövdenin kesitidir.
+
+    3.1.0 (G1, 0cef1d497) — ÖNCÜL DEĞİŞTİ. Eski iddia "kasa DIŞ kesiti"ydi
+    (T05'in kusuru: grain dış çapı okunuyordu). Arka kapağı kasadan taşan
+    motoru kasa çapında bir gövde taşıyamaz; alan artık uçan aracın
+    türetilmiş gövde çapından gelir ve sayfa ile uçuş aynı kesiti kullanır.
+    Korunan kural aynı: alan motorun ölçüsünden türer, grain çapından ya da
+    sayfa varsayılanından değil; ölçü yoksa uydurulmaz."""
     body = r"""
 formuKur();
-prefillTrajectoryInputs(SONUC);
-const a = parseFloat(ELS['traj_ref_area'].value);
-yakin(a, Math.PI * Math.pow(0.111088 / 2, 2), 1e-5,
-      'referans alan kasa dış çapından gelmiyor');
-ok(Math.abs(a - Math.PI * Math.pow(0.100 / 2, 2)) > 1e-4,
-   'grain dış çapı kullanılıyor (eski kusur)');
+document.createElement = () => ({ style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {} },
+    appendChild() {}, setAttribute() {}, addEventListener() {}, remove() {} });
+document.addEventListener = () => {};
+Object.values(ELS).forEach(e => { e.classList = { add() {}, remove() {}, toggle() {} };
+    e.insertAdjacentElement = () => {}; });
+window.addEventListener = () => {};
+KOPRU();
+const m = SONUC.design_summary.masses, FH = window.FlightHandoff;
+const govde = cap => ({ airframe_resolved: { body_diameter_m: cap } });
+const alan = () => ELS['traj_ref_area'].value;
+ELS['traj_ref_area'].value = '';
 
-// Kasa tasarımı yoksa alan UYDURULMAZ (varsayılanında kalır)
+// Araç daha gelmediyse alan UYDURULMAZ
+FH.seedVehicleMass(m.dry_mass_kg, SONUC.propellant_mass, null);
+ok(alan() === '', 'araç yokken alan uyduruldu: ' + alan());
+
+// Elle: gövde Ø0,140 m -> 0,25·pi·0,0196 = 0,015394 m²
+FH.seedVehicleMass(m.dry_mass_kg, SONUC.propellant_mass, govde(0.140));
+yakin(parseFloat(alan()), 0.015394, 1e-5, 'alan taşıyan gövdeden gelmiyor');
+ok(Math.abs(parseFloat(alan()) - Math.PI * Math.pow(0.100 / 2, 2)) > 1e-4,
+   'grain dış çapı kullanılıyor (eski kusur)');
+// Kütleler aynı çağrıda: kuru = motor, kalkış = kuru + itici
+yakin(parseFloat(ELS['traj_initial_mass'].value)
+      - parseFloat(ELS['traj_final_mass'].value), 6.611, 0.002, 'itici farkı');
+
+// Elle yazılan alan ezilmez
+ELS['traj_ref_area'].dataset.userOverride = 'true';
+ELS['traj_ref_area'].value = '0.02';
+FH.seedVehicleMass(m.dry_mass_kg, SONUC.propellant_mass, govde(0.200));
+ok(alan() === '0.02', 'kullanıcı değeri ezildi');
+"""
+    kopru = (REPO_ROOT / 'hrma/static/js/flight_handoff.js').read_text(
+        encoding='utf-8')
+    extra = 'const SONUC = %s;\nfunction KOPRU() {\n%s\n}' % (
+        json.dumps(SOLVER_RESULTS), kopru)
+    proc = run_node(harness(html, [], body, extra=extra))
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    # Sayfa: alan boş açılır ve araç gelince aynı işlev çağrılır.
+    assert re.search(r'id="traj_ref_area" value=""', html)
+    dinleyici = html[html.index("addEventListener('hrma:flight-vehicle'"):]
+    assert 'aracKutlesiniYaz()' in dinleyici[:600]
+    assert 'FH.seedVehicleMass(' in js_function(html, 'aracKutlesiniYaz')
+
+
+@needs_node
+def test_t05_prefill_leaves_the_reference_area_to_the_vehicle(html):
+    """Ön-dolum alana yazmaz: araç gelmeden ikinci bir kesit görünmezdi."""
+    body = r"""
 formuKur();
-const eksik = JSON.parse(JSON.stringify(SONUC));
-delete eksik.cad_design;
-prefillTrajectoryInputs(eksik);
-ok(ELS['traj_ref_area'].value === '0.008', 'eksik veride alan uyduruldu');
+ELS['traj_ref_area'].value = '';
+prefillTrajectoryInputs(SONUC);
+ok(ELS['traj_ref_area'].value === '', 'ön-dolum ikinci bir alan yazdı: '
+   + ELS['traj_ref_area'].value);
 """
     extra = 'const SONUC = %s;' % json.dumps(SOLVER_RESULTS)
     proc = run_node(harness(html, ['prefillTrajectoryInputs'], body,

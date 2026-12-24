@@ -1509,11 +1509,20 @@ def water_hammer_inputs(*,
                 f't_c = {t_critical_s * 1e3:.1f} ms and is not binding.')
         else:
             closure['status'] = 'achievable_by_scheduling'
+            # Michaud hızın DOĞRUSAL düştüğünü varsayar; vana ise açıklığı
+            # yönetir ve akış son ana dek kesilmez. S1-S3 hatlarında gereken
+            # süre bunun 30-55 katıdır (V310/besleme-kanal): emniyet süresi
+            # DEĞİL, alt sınırdır.
+            closure['is_safe_closure_time'] = False
             closure['message'] = (
-                f'closing no faster than {t_min * 1e3:.1f} ms keeps the '
-                'surge under the allowance by the Michaud estimate '
-                f'(pipe period t_c = {t_critical_s * 1e3:.1f} ms). '
-                'Confirm with the water_hammer solver.')
+                f'closing faster than {t_min * 1e3:.1f} ms exceeds the '
+                'allowance even if the velocity fell linearly (Michaud, pipe '
+                f'period t_c = {t_critical_s * 1e3:.1f} ms). This is a LOWER '
+                'limit, not a safe closure time: a valve controls its '
+                'opening, and the time really needed was 30 to 55 times '
+                'longer on the example feed lines. Use the water_hammer '
+                'solver with the valve, line, injector and chamber '
+                'pressures.')
 
     # ------------------------------------------------------------------
     # ÖH Z5S / defter P5B3-02 + P4B4-07 — AKIŞKAN ETİKETİ ⟷ HAT YOĞUNLUĞU.
@@ -1829,7 +1838,7 @@ def analyze_valve_feedline(*,
             'status': 'not_evaluated',
             'message': (
                 'the water-hammer coupling was NOT produced: '
-                'wall_thickness_m is required, because the wave speed '
+                'the pipe wall thickness is required, because the wave speed '
                 'depends on the pipe wall elasticity.')})
     else:
         validity.append({

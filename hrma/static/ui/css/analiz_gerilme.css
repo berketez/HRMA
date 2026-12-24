@@ -1,0 +1,13 @@
+/* 3B gerilme ve titreşim: denetim tablosu, sahne denetimleri, kayıtlı sonuçlar.
+   Ortak yerleşim analiz.css'tedir (.an-*). */
+.an-g3k{gap:8px 18px}.an-g3k .an-sur{width:min(300px,100%)}.an-g3k .an-sur b{min-width:78px}
+.an-gsec,.an-gk{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--kul);white-space:nowrap}.an-gsec select{height:30px;border:0;border-radius:8px;background:#1a1c1e;padding:0 8px;font:500 13px var(--metin);color:var(--ay);max-width:200px}.an-gk{cursor:pointer}.an-gk input{width:16px;height:16px;margin:0;accent-color:var(--cam)}.an-gsec select:focus-visible,.an-gk input:focus-visible{outline:2px solid var(--cam);outline-offset:2px}
+.an-g3t{margin-top:18px;border-top:1px solid var(--ciz2);padding-top:14px;flex:none}.an-g3t h3{font:550 14.5px/1.4 var(--metin)}.an-g3t .ceat{margin-top:8px}.an-g3t .ceat td,.an-g3t .ceat th{padding:7px 0 7px 16px;vertical-align:top}.an-g3t .ceat td{font:500 13.5px/1.4 var(--metin);font-variant-numeric:tabular-nums;white-space:nowrap}.an-g3t .ceat td:first-child,.an-g3t .ceat th:first-child{padding-left:0;text-align:left;white-space:normal;min-width:150px}.an-g3t .ceat td:last-child,.an-g3t .ceat th:last-child{text-align:left;white-space:normal;min-width:150px}.an-g3t .an-not{margin-top:8px}
+.g3-warning .g3-s{color:#dfe95f}.g3-pass .g3-s{color:#7fdda0}.g3-info td,.g3-not_evaluated .g3-s{color:var(--kul)}.g3-info td:first-child{color:inherit}
+.an-tit .g3-bar{position:relative;width:34%;min-width:150px}.an-tit .g3-bar::before{content:"";position:absolute;left:16px;right:0;top:50%;height:1px;background:rgba(222,238,244,.2)}.an-tit .g3-bar i{position:absolute;top:calc(50% - 5px);height:10px;border-radius:2px;background:#6cc3b0;transform:translateX(16px)}
+.an-kay{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center;margin-top:18px}.an-kay p{flex-basis:100%;font-size:13px;max-width:none}
+.an-tit .ceat th:nth-child(4){text-align:left}
+.an-g3k+.an-not{margin-top:10px}
+.an-ay>div>section{min-width:0}
+.an-al input::placeholder{color:var(--kul);opacity:1}
+@media(max-width:760px){.an-g3t .ceat td,.an-g3t .ceat th{padding-left:9px}.an-g3t .ceat td:first-child,.an-g3t .ceat th:first-child{min-width:92px}.an-g3t .ceat td:last-child,.an-g3t .ceat th:last-child{min-width:92px}.an-g3t .ceat td{font-size:13px}}

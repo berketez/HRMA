@@ -395,7 +395,7 @@ class TestP17B114ViskozKipCifti:
         """
         from tools.browser_harness import esikler
         imza = esikler.ROZET_IMZALARI['cfd_viskoz_kipi']
-        assert imza['varyantlar'] == ('VISCOUS —', 'VİSKOZ —')
+        assert imza['varyantlar'] == ('Viscous —', 'Viskoz —')
         assert imza['sozluk_anahtarlari'] == ('panel.cfd.badgeViscousMode',)
         sozluk = (KOK / 'hrma/static/js/i18n_common.js').read_text(
             encoding='utf-8')

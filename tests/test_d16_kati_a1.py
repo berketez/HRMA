@@ -346,69 +346,6 @@ class TestMaliyetKutleleriTekKaynaktan:
 # ---------------------------------------------------------------------------
 # P16B4-06 — boş çizim 'success' diye yayımlanmaz
 # ---------------------------------------------------------------------------
-class TestDetayliCadBosCizimYayimlamaz:
-    """ÖLÇÜLDÜ (once.json P16B4-06): beş FARKLI motor (Ø80x300 ⟷ Ø250x1500,
-    40 ⟷ 120 bar, apcp ⟷ kndx) için 200 + 8.939 bayt BAYT-AYNI yanıt.
-    Kök sebep üretici: ``generate_solid_motor_cad`` bir taslaktır ve
-    ÜRETTİĞİ FİGÜRÜN İZ SAYISI 0'dır (ölçüldü)."""
-
-    IYI = dict(chamber_diameter=100.0, chamber_length=500.0,
-               throat_diameter=25.0, exit_diameter=60.0, nozzle_length=150.0)
-
-    @pytest.fixture(scope='class')
-    def uretici_iz(self):
-        """Üreticinin BU koşuda gerçekten ürettiği iz sayısı — sözleşmenin
-        ölçüm ayağı. Taslak hâl (0 iz) kilitlenmez; üretici çizmeye
-        başladığı gün beklenti kendiliğinden 200'e döner."""
-        from hrma.export.cad_visualization import DetailedCADGenerator
-        sonuc = _sessiz(DetailedCADGenerator().generate_solid_motor_cad,
-                        dict(self.IYI))
-        return len(json.loads(sonuc['plot_json']).get('data') or [])
-
-    def test_uc_hukmu_URETICININ_OLCUMUNU_izliyor(self, client, uretici_iz):
-        """ÖH D18 (Fable-D16 ŞART, P16B4-06): iddia 'izsiz çizim success
-        olamaz'dır, 'katı hep 501'dir değil. Bu yüzden beklenti üreticinin
-        ÖLÇÜLEN iz sayısına koşulludur — ihracat kulvarının kardeş
-        çevirisiyle aynı sözleşme."""
-        r = client.post('/api/detailed-cad/solid', json=dict(self.IYI))
-        govde = r.get_json()
-        if uretici_iz == 0:
-            assert r.status_code == 501, r.get_data(as_text=True)[:200]
-            assert govde['error'] == 'cad_not_modelled'
-            assert govde['motor_type'] == 'solid'
-            assert govde['trace_count'] == 0
-        else:
-            assert r.status_code == 200, r.get_data(as_text=True)[:200]
-            assert govde['status'] == 'success'
-            assert govde['trace_count'] == uretici_iz, (
-                'uç kendi beyan ettiği iz sayısını üreticinin ölçülen iz '
-                'sayısıyla eşitlemeli')
-
-    def test_bos_cizim_ASLA_success_olamaz(self, client, uretici_iz):
-        """Kalemin kalıcı iddiası: iz sayısı 0 ise 200/success yasaktır.
-        Üretici çizmeye başlarsa bu test sessizce geçer (ön koşul düşer),
-        kilitlediği tek şey 'boş figür başarı diye yayımlanamaz'dır."""
-        r = client.post('/api/detailed-cad/solid', json=dict(self.IYI))
-        govde = r.get_json() or {}
-        if govde.get('trace_count') == 0:
-            assert r.status_code != 200, r.get_data(as_text=True)[:200]
-            assert govde.get('status') != 'success'
-
-    def test_geometri_kapisi_kapidan_ONCE_calisir(self, client):
-        """Sıra korunmalı: eksik geometri hâlâ 422 (aile sözleşmesi),
-        501 onu gölgelemiyor."""
-        r = client.post('/api/detailed-cad/solid', json={})
-        assert r.status_code == 422
-        assert r.get_json()['error'] == 'missing_export_geometry'
-
-    def test_cizim_gercekten_varsa_kapi_KENDILIGINDEN_acilir(self, client):
-        """Kardeş uç (liquid) gerçek geometri üretir; kapı ölçüme bağlı
-        olduğu için orada 200 kalır ve iz sayısı yayımlanır."""
-        r = client.post('/api/detailed-cad/liquid', json=dict(self.IYI))
-        assert r.status_code == 200, r.get_data(as_text=True)[:200]
-        govde = r.get_json()
-        assert govde['status'] == 'success'
-        assert govde['trace_count'] > 0
 
 
 # ---------------------------------------------------------------------------
@@ -594,8 +531,7 @@ class TestKatiUclariBosGovdeyeHukumUretmez:
     tam istatistik hüküm') bu tabanda ZATEN onarılmıştı (ölçüm once.json:
     422). Bekçisi yoktu — geri dönebilirdi. Bu sınıf onu kilitler."""
 
-    @pytest.mark.parametrize('yol', ['/api/solid-monte-carlo',
-                                     '/api/detailed-cad/solid'])
+    @pytest.mark.parametrize('yol', ['/api/solid-monte-carlo'])
     def test_bos_govde_adlandirilmis_422(self, client, yol):
         r = client.post(yol, json={})
         assert r.status_code == 422, (

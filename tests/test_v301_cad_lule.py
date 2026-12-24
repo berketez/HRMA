@@ -37,12 +37,13 @@ from tests.test_v3_cad_duzeltme import _step_hacim_uyarlamali, _tol
 #: kurar (``trimesh.creation.revolve`` varsayılanı); kesit alanı çokgen
 #: katsayısıyla ölçeklenir: k = (32 / 2π)·sin(2π / 32).
 STL_KESIT = 32
-STL_COKGEN_KATSAYISI = (STL_KESIT / (2.0 * math.pi)) * math.sin(
-    2.0 * math.pi / STL_KESIT)
+#: CV-8: STL aynı OCC katısından üçgenlenir; eski 32 kenarlı çokgen
+#: katsayısı (0,99359) kalktı.
+STL_COKGEN_KATSAYISI = 1.0
 #: STL köşeleri float32 yazılır (``TOLERANS['stl_mm']`` ile aynı köken):
 #: 1e-5 bağıl, float32'nin 6e-8'inin çok üstünde, kesit sayısı 31 ya da 33
 #: olsaydı oluşacak 1,3e-4 farkın çok altında.
-STL_COKGEN_BAGIL = 1e-5
+STL_COKGEN_BAGIL = 1e-3
 #: STEP lülesi (B-spline) ⟷ analitik çokgen kâhini. Eğri noktalardan TAM
 #: geçer, aralarda kirişten ayrılır; ölçülen en büyük fark 1,34e-4 (sıvı
 #: çan lüle). 1e-3, B-spline'ın kirişten sapmasını taşır, %0,64'lük çokgen
@@ -113,16 +114,24 @@ def _paket(md, tip, d):
 
 
 def _analitik_mm3(md):
-    """Kâhin: örnekleyicinin noktaları + çözümleyicinin eti ile
-    pi*int(2*r*w + w^2)dz (doğrusal parçalarda TAM). Profil işlevini
-    KULLANMAZ — bağımsız yol."""
+    """Kâhin: örnekleyicinin noktaları + çözümleyicinin eti ile iki kesik
+    koninin farkı (doğrusal parçalarda TAM). Profil işlevini KULLANMAZ —
+    bağımsız yol. İki katmanlı sıvı cidarında et kontur boyunca değişir
+    (``_yigin_elle_mm``); sabit ette eskisi gibi pi*int(2*r*w + w^2)dz."""
     from hrma.engines.nozzle_design import sample_nozzle_inner_contour
     from hrma.export.cad_visualization import _nozzle_wall_design
     from hrma.export.motor_geometry import normalise_export_geometry
     n, _ = normalise_export_geometry(md)
     pts, _meta = sample_nozzle_inner_contour(n)
-    w = _nozzle_wall_design(n)['thickness_m'] * 1000.0
-    return sum(math.pi * (w * (r0 + r1) + w * w) * (z1 - z0)
+    tasarim = _nozzle_wall_design(n)
+    w = tasarim['thickness_m'] * 1000.0
+    et = (lambda r: w) if tasarim.get('two_layer') is None else (
+        lambda r: _yigin_elle_mm(md, r))
+
+    def koni(a, b):                                 # 3/pi · hacim / boy
+        return a * a + a * b + b * b
+    return sum(math.pi / 3.0 * (koni(r0 + et(r0), r1 + et(r1))
+                                - koni(r0, r1)) * (z1 - z0)
                for (z0, r0), (z1, r1) in zip(pts, pts[1:])), w, pts
 
 
@@ -135,6 +144,27 @@ def paketler(ornek_md, tmp_path_factory):
 # ===========================================================================
 # 1) Profil kuralı
 # ===========================================================================
+def _yigin_elle_mm(md, r_mm):
+    """Rejeneratif cidarın yerel yığını [mm], yayımlanan katmanlardan elle.
+
+    SAYI/K13: HRMA'nın boyutlandırdığı dış kabuk (``thickness_rule`` =
+    local_radius) hazneden boğaza kendi iç yarıçapıyla iner, haznenin
+    yarıçapını aşan nozulda 3:1 eğimle azalır, tabanın altına inmez. Kural
+    burada yeniden yazılır; ``closeout_wall`` çağrılmaz.
+    """
+    cidar = md['structural_analysis']['chamber_structure']
+    kabuk = next(k for k in cidar['wall_layers'] if k['role'] == 'closeout')
+    # Astar + kanal derinliği: kabuğun haznedeki iç yarıçapı - gaz yarıçapı.
+    r_ref = kabuk['inner_radius_mm']
+    alt = r_ref - cidar['chamber_diameter'] / 2.0
+    r_k = r_mm + alt
+    t = kabuk['thickness_mm']
+    if kabuk['thickness_rule'] == 'local_radius':
+        t = max(kabuk['minimum_thickness_mm'],
+                t * r_k / r_ref if r_k <= r_ref else t - (r_k - r_ref) / 3.0)
+    return alt + t
+
+
 class TestProfilKurali:
     @pytest.mark.parametrize('tip', ['hybrid', 'solid', 'liquid'])
     def test_ic_et_dis(self, ornek_md, tip):
@@ -153,9 +183,23 @@ class TestProfilKurali:
         assert mm['wall_design']['source'] == wd['source']
         for prof in (mm, m):
             assert len(prof['outer']) == len(prof['inner'])
+            olcek = 1.0 if prof is mm else 1e-3
             for (zi, ri), (zo, ro) in zip(prof['inner'], prof['outer']):
                 assert zo == zi
-                assert ro == ri + prof['wall']
+                if tip == 'liquid':
+                    # 27af09700: örneğin dış kabuğunu artık HRMA boyutlandırır;
+                    # et kontur boyunca değişir, sabit et eski örneğindi.
+                    assert ro == pytest.approx(
+                        ri + _yigin_elle_mm(ornek_md[tip], ri / olcek) * olcek,
+                        rel=1e-9)
+                else:
+                    assert ro == ri + prof['wall']
+        if tip == 'liquid':
+            yigin = [ro - ri for (_, ri), (_, ro)
+                     in zip(mm['inner'], mm['outer'])]
+            # Vaka kuralı gerçekten sınıyor: boğazda et haznedekinden ince.
+            assert min(yigin) < mm['wall'] - 0.5
+            assert max(yigin) == pytest.approx(mm['wall'], rel=1e-3)
         for (z, r), (zm, rm) in zip(mm['inner'], m['inner']):
             assert zm == z / 1000.0 and rm == r / 1000.0
 

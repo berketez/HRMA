@@ -46,6 +46,7 @@ OH-ON-02: Sutton & Biblarz 9. baskı Eş. 3-7 (p0/p–M), 3-14 (A/A*–M), 3-25
 from __future__ import annotations
 
 import ast
+import inspect
 import math
 import os
 from fractions import Fraction
@@ -154,10 +155,24 @@ def _bagil(x, y):
 _HEDEF_ADLAR = ('a', 'q', 'area_plate', 'pitch', 'eta', 't_required', 'sigma')
 
 
+def _plaka_kaynak_dosyasi():
+    """``injector_plate_structural``ın TANIMLANDIĞI dosya (CAD-CVH9 / H9-a).
+
+    3.0.8 H9-a: plaka bloğu ``hrma/engines/injector_design.py``ye taşındı,
+    utils aynı nesneyi yeniden ihraç ediyor. Yer bulucu modül dosyasına
+    (``ID.__file__``) değil, işlevin gerçek tanımına gider; yeniden ihraca
+    düşmediği burada ayrıca doğrulanır. Okuma yine AST'tir.
+    """
+    yol = os.path.abspath(inspect.getsourcefile(injector_plate_structural))
+    assert yol.replace(os.sep, '/').endswith(
+        'hrma/engines/injector_design.py'), yol
+    return yol
+
+
 def _plaka_kod_ast_ifadeleri():
     """``injector_plate_structural`` gövdesindeki atamaları (a, q, area_plate,
     pitch, eta[IfExp], t_required, sigma) kaynak DOSYADAN okur."""
-    yol = os.path.abspath(ID.__file__)
+    yol = _plaka_kaynak_dosyasi()
     agac = ast.parse(open(yol, encoding='utf-8').read(), filename=yol)
     fn = next(d for d in ast.walk(agac)
               if isinstance(d, ast.FunctionDef) and d.name == 'injector_plate_structural')
@@ -197,7 +212,7 @@ def _plaka_kod_ast_degerlendir(dP_bar, n, d_m, d_plate_m, t_m, sigma_y_Pa, SF_he
 
 def _sigma_katsayisi_kaynaktan():
     """``sigma = 0.75 * q * a ** 2 / ...`` satırındaki literal (AST)."""
-    fn_kaynak = open(os.path.abspath(ID.__file__), encoding='utf-8').read()
+    fn_kaynak = open(_plaka_kaynak_dosyasi(), encoding='utf-8').read()
     fn = next(d for d in ast.walk(ast.parse(fn_kaynak))
               if isinstance(d, ast.FunctionDef) and d.name == 'injector_plate_structural')
     for dugum in ast.walk(fn):

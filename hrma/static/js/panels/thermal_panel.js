@@ -631,6 +631,23 @@
         const el = document.getElementById('ad_f_thermal_' + alan);
         return !!(el && el.dataset && el.dataset.dirty === '1');
     }
+    /* V310/T19 — GAZ ÖZELLİKLERİ. Sıvı motor boğaz katsayısını kurduğu c_p,
+       μ ve Pr'yi yayımlar (cooling_system.gas_property_set); üçü formda kutu
+       değildir, gövdeye form dışı bağlam olarak girer ve bu kart motorla aynı
+       katsayıyı görür. Yokken uç üçünü γ'dan kuruyordu (RP-1'de h_g %17 fazla).
+       Kullanıcı gazı ya da basıncı elle değiştirdiyse küme o gaza ait değildir:
+       gönderilmez, uç γ ve M'den türetir. */
+    function gazOzellikleri(r) {
+        const mt = (window.AnalysisDock && typeof window.AnalysisDock.getMotorType === 'function')
+            ? window.AnalysisDock.getMotorType() : null;
+        if (mt !== 'liquid' || ['chamber_pressure', 'chamber_temperature',
+            'gamma', 'molecular_weight'].some(kutuKirli)) return {};
+        const g = yolOku(U.motorDict(r), 'cooling_system.gas_property_set');
+        const uclu = g && g.applied === true ? [g.cp_J_kgK, g.mu_Pa_s, g.Pr] : [];
+        return (uclu.length === 3 && uclu.every(function (v) {
+            return typeof v === 'number' && Number.isFinite(v) && v > 0;
+        })) ? { gas_cp: uclu[0], gas_viscosity: uclu[1], prandtl: uclu[2] } : {};
+    }
     function nozulGeometrisi(r) {
         const m = U.motorDict(r);
         const out = {};
@@ -828,7 +845,7 @@
             }
             // V306/TERMAL-KONTUR: ıslak alanla AYNI geometri (tek kaynak):
             // motorun konturu, yoksa genleşme oranı + lüle tipi.
-            const geo = nozulGeometrisi(results);
+            const geo = Object.assign(nozulGeometrisi(results), gazOzellikleri(results));
             Object.keys(geo).forEach(function (k) {
                 if (payload[k] == null) payload[k] = geo[k];
             });
@@ -1724,7 +1741,7 @@
         localResult: modelsizSogutmaSonucu,
         // V307/GÜVERTE-ISIL (kalem 1): + motorun astar istasyonu girdileri.
         contextFromResults: function (r) {
-            return Object.assign(nozulGeometrisi(r), astarIstasyonu(r));
+            return Object.assign(nozulGeometrisi(r), gazOzellikleri(r), astarIstasyonu(r));
         },
         render: render,
     });

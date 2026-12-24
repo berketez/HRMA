@@ -131,7 +131,15 @@ class TestF51TekCidar:
         """Cidar verilmeyince yol ADIYLA beyan edilir (sessiz seçim yok)."""
         eng, res = cidarsiz
         pol = res['chamber_wall_policy']
-        assert pol['policy'] == 'sized_by_structural_analysis'
+        # 3.1.0 (T4): hedef 2,5. Elle: 1,2 · p · r / (σ_akma / 2,5) bu
+        # motorda 2,0 mm imalat tabanının altında; cidarı taban belirler.
+        kural = (1.2 * 3.0 * res['chamber_diameter'] * 500.0 * 2.5
+                 / res['structural_analysis']['chamber_analysis'][
+                     'yield_strength_used_MPa'])
+        assert kural < 2.0
+        assert pol['required_wall_thickness_mm'] == pytest.approx(
+            kural, rel=5e-3)
+        assert pol['policy'] == 'manufacturing_minimum'
         assert pol['wall_thickness_m'] == pytest.approx(eng.wall_thickness,
                                                         rel=1e-12)
         assert pol['sizing_iterations'] >= 1
@@ -164,7 +172,7 @@ class TestF51TekCidar:
         assert 'warn.hybrid.wall_thickness_out_of_range' in _kodlar(res)
         assert eng.wall_thickness_user_supplied is False
         pol = res['chamber_wall_policy']
-        assert pol['policy'] == 'sized_by_structural_analysis'
+        assert pol['policy'] == 'manufacturing_minimum'
         ca = res['structural_analysis']['chamber_analysis']
         # 0,5 mm'lik girdinin de, sessiz 5 mm'nin de izi olmamalı: cidar
         # boyutlandırmanın kendi sonucudur ve ısı zinciri onu okur.
@@ -178,7 +186,7 @@ class TestF51TekCidar:
         eng, res = _kos(**ORNEK_3KN, wall_thickness='kalin')
         assert 'warn.hybrid.wall_thickness_invalid' in _kodlar(res)
         assert res['chamber_wall_policy']['policy'] == \
-            'sized_by_structural_analysis'
+            'manufacturing_minimum'
 
 
 # ---------------------------------------------------------------------------

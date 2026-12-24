@@ -765,8 +765,8 @@ class TestGreyRowsAreDeclared:
         kh = kalici['nodes']['ac_tree']['html']
         gh = gecici['nodes']['ac_tree']['html']
         assert 'NOT APPLICABLE' in kh, 'kalıcı rozet metni kaybolmuş'
-        assert 'AWAITING RESULT' in gh, 'geçici rozet metni ekranda yok'
-        assert 'AWAITING RESULT' not in kh, (
+        assert 'Awaiting result' in gh, 'geçici rozet metni ekranda yok'
+        assert 'Awaiting result' not in kh, (
             'kalıcı satır geçici rozeti giyiyor')
 
     def test_tenant_applicability_reason_is_shown_verbatim(self, tmp_path):
@@ -895,7 +895,7 @@ class TestRunCardAndHistory:
                          registerTenant=True, verdict=False,
                          select=['nozzle_flow', 'cfd'], runs=1)
         strip = out['nodes']['ac_history']['html']
-        assert 'NO VERDICT DECLARED' in strip, (
+        assert 'No verdict declared' in strip, (
             'beyansız koşuma hüküm rozeti uydurulmuş')
         assert 'ac.verdict.undeclared' in strip, 'rozet sözlük anahtarına bağlı değil'
 
@@ -909,7 +909,7 @@ class TestRunCardAndHistory:
         assert entry['errorText'] == 'grid too coarse'
         assert 'grid too coarse' in out['nodes']['ac_view']['html'], (
             'hata görüntüleyicide görünmüyor — kullanıcı boş ekran görür')
-        assert 'RUN FAILED' in out['nodes']['ac_history']['html']
+        assert 'Run failed' in out['nodes']['ac_history']['html']
 
 
 # ---------------------------------------------------------------------------

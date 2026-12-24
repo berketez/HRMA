@@ -391,7 +391,7 @@ def test_K3_rozet_blogu_yatay_uzakligi_basar(tmp_path):
     cikti = _run_badge_block(tmp_path, s, 's2k_drift')
     assert 'HORIZONTAL DISTANCE AT FLIGHT END 405 m' in cikti
     cikti_yok = _run_badge_block(tmp_path, dict(SUMMARY_TIME_LIMIT), 's2k_nodrift')
-    assert 'HORIZONTAL DISTANCE' not in cikti_yok
+    assert 'Horizontal distance' not in cikti_yok
 
 
 def test_K3_sivi_6dof_ekraninda_tek_buyukluk(tarayici, sunucu):
@@ -425,7 +425,7 @@ def test_K3_sivi_6dof_ekraninda_tek_buyukluk(tarayici, sunucu):
             # örnek 17 Kas'tan beri t = 24,09 s'de sınırı aşıyordu; eski beklenti
             # yayımlanmayan sayıyı arıyordu.)
             assert not re.search(r'UÇUŞ SONU YATAY UZAKLIK [0-9]', rozet), rozet
-            assert 'DOĞRUSAL GEÇERLİLİK SINIRINI AŞTI' in rozet, rozet
+            assert 'doğrusal geçerlilik sınırını aştı' in rozet, rozet
         else:
             beklenen = s.evaluate('(v) => I18N.number(v, 0)', drift)
             assert 'UÇUŞ SONU YATAY UZAKLIK %s m' % beklenen in rozet

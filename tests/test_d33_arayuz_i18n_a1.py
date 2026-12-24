@@ -594,7 +594,7 @@ def test_s82_orani_EN_metninde_de_ornege_baglanir():
         'kampanyanın kendi hükmü (raw/P12B/H2-hukum.md:311-318) bu oranı '
         'motora bağlı buldu, genel kural olarak yazılamaz.\n%s' % en[-220:])
     assert 'not a general rule' in en
-    assert 'Bu oran BU örneğe aittir' in tr, (
+    assert 'Bu oran bu örneğe aittir' in tr, (
         'TR beyanı (fix-37c) kaybolmuş')
 
 

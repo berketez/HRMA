@@ -300,8 +300,13 @@ class TestYapisalTarama:
                 (v_tank - v_sivi) * 1000, rel=1e-9)
             cap = (4 * v_tank / (np.pi * TANK_LD_RATIO)) ** (1 / 3)  # m
             assert dims['diameter'] == pytest.approx(cap * 1000, rel=1e-9)
+            # 3.1.0 A1 (CV-9): L/D eşdeğer düz uçlu silindirindir; başlıklar
+            # hacmin (4/3)·(R/2)'sini tutar, iç boy L_eş + R/3'tür.
+            r_mm = cap * 1000 / 2
+            assert dims['cylinder_length_mm'] == pytest.approx(
+                cap * TANK_LD_RATIO * 1000 - 2 * r_mm / 3, rel=1e-9)
             assert dims['length'] == pytest.approx(
-                cap * TANK_LD_RATIO * 1000, rel=1e-9)
+                cap * TANK_LD_RATIO * 1000 + r_mm / 3, rel=1e-9)
             # Besleme kartı aynı hacmi m³ cinsinden gösterir.
             besleme = sonuc['feed_system']['tanks'][
                 'oxidizer_tank' if ad == 'oxidizer_tank' else 'fuel_tank']

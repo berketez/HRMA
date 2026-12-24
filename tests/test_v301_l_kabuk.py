@@ -41,7 +41,15 @@ H = {'Host': '127.0.0.1:8080'}
 #: O/F 2,0, Pc 50 bar. Bedel: Isp_vak 309,2 → 301,1 s.
 GECERLI_NOKTA = {'chamber_material': 'cucrzr', 'chamber_wall_thickness': 1.0,
                  'mixture_ratio': 2.0, 'chamber_pressure': 50,
-                 'feed_pressure': 75}
+                 'feed_pressure': 75,
+                 # Dış kabuğu HRMA boyutlandırır (örnek dosya kalınlık girse
+                 # de bu sınıfın sorusu varsayılan boyutlandırmadır).
+                 'closeout_thickness': ''}
+#: SAYI/B27: 1,0 mm astar + 3,0 mm kanalda birikimin döküldüğü yer 1355 K'e
+#: çıkıyor, CuCrZr'nin 1349 K erimesini aşıyordu. SAYI/H1: kanal boşsa HRMA
+#: cidarı tutan kanalı seçer; paket örneği 0,8 mm astar + 2,0 mm kanaldır.
+HEDEFI_TUTAN_NOKTA = dict(GECERLI_NOKTA, chamber_wall_thickness=0.8,
+                          cooling_channel_width=2.0)
 
 
 def _ornek_alanlari():
@@ -119,7 +127,21 @@ class TestIkiKatman:
         h = cs['channel_depth_mm']
         assert h == pytest.approx(
             gecerli['cooling_system']['channel_height_mm'], rel=1e-12)
-        yigin = astar['thickness_mm'] + h + kabuk['thickness_mm']
+        # SAYI/K13: kabuk yerel yarıçapla iner; çizilen hazne cidarı haznenin
+        # kendi kesitindedir. Elle: t_max · r_iç / r_iç,max. Taban imalat
+        # asgarisi (2 mm) ile astarın hedefi için gereken levhanın büyüğüdür
+        # (SAYI 33): burada astar hedefi yönetir ve astar hedefini tutar.
+        r_ic = gecerli['chamber_diameter_mm'] / 2.0 + 1.0 + h
+        taban = kabuk['minimum_thickness_mm']
+        assert taban >= 2.0
+        assert (kabuk['minimum_thickness_governing']
+                == 'liner_pressure_strength') is (taban > 2.0)
+        assert astar['safety_factor'] >= astar['safety_factor_target']
+        t_hazne = max(taban, kabuk['thickness_mm'] * r_ic
+                      / kabuk['inner_radius_mm'])
+        assert kabuk['chamber_thickness_mm'] == pytest.approx(t_hazne,
+                                                              rel=1e-9)
+        yigin = astar['thickness_mm'] + h + t_hazne
         assert cs['wall_stack_thickness_mm'] == pytest.approx(yigin, rel=1e-12)
         # CAD'in çizdiği alan yığındır (tek katı gövde).
         assert cs['wall_thickness'] == pytest.approx(yigin, rel=1e-12)
@@ -148,8 +170,12 @@ class TestIkiKatman:
         assert st['bending_stress_MPa'] == pytest.approx(sig_b / 1e6, rel=1e-9)
         assert st['thermal_stress_MPa'] == pytest.approx(sig_th / 1e6, rel=1e-9)
         assert st['shear_stress_MPa'] == pytest.approx(tau / 1e6, rel=1e-9)
-        sig_eq = ((sig_b + sig_th) ** 2 + 3.0 * tau * tau) ** 0.5
-        assert st['stress_MPa'] == pytest.approx(sig_eq / 1e6, rel=1e-9)
+        # SAYI/K11: şerit + kalınlık boyunca ısıl toplamı artık hüküm değil,
+        # karşılaştırma kaydıdır (``strip_model``); hüküm zar + eğilmedir ve
+        # elle hesabı tests/test_v310_sayi_sivi_k11.py'dedir (113,78 MPa).
+        from tests.test_v310_sayi_sivi_k11 import _elle
+        assert astar['strip_model']['stress_MPa'] < st['stress_MPa']
+        assert st['stress_MPa'] == pytest.approx(_elle(gecerli), rel=1e-3)
         assert st['safety_factor'] == pytest.approx(
             st['yield_at_mean_temperature_MPa'] / st['stress_MPa'], rel=1e-9)
         # Akma astarın ORTALAMA sıcaklığında.
@@ -161,9 +187,18 @@ class TestIkiKatman:
         kabuk = cs['wall_layers'][1]
         p = kabuk['coolant_pressure_bar'] * 1e5
         t = kabuk['thickness_mm'] / 1e3
-        r_out = kabuk['outer_radius_mm'] / 1e3
-        assert kabuk['stress_MPa'] == pytest.approx(p * r_out / t / 1e6,
-                                                    rel=1e-9)
+        # SAYI/H1: kabuk astara kaburgalarla bağlı; iki kat birlikte
+        # N = p_gaz·r_gaz + p_soğutucu·h taşır (3B: bit-sivi-sogutma/OLCUT.md).
+        g = kabuk['governing_station']
+        assert kabuk['load_model'] == 'bonded_lands'
+        t = g['thickness_mm'] / 1e3
+        r, h = g['r_mm'] / 1e3, cs['channel_depth_mm'] / 1e3
+        w = cs['channel_width_mm'] / 1e3
+        N = g['gas_static_pressure_bar'] * 1e5 * r + p * h
+        r_ic = r + cs['wall_layers'][0]['thickness_mm'] / 1e3 + h
+        elle = N / t * (1 + t / (2 * r_ic)) + p * w * w / (2 * t * t)
+        assert kabuk['stress_MPa'] == pytest.approx(elle / 1e6, rel=1e-9)
+        t = kabuk['thickness_mm'] / 1e3
         assert kabuk['safety_factor'] == pytest.approx(
             kabuk['yield_at_temperature_MPa'] / kabuk['stress_MPa'], rel=1e-9)
         # Boyutlandırma: gereksinim ≥ 2 mm tabanı, çizilen = bir üst levha.
@@ -213,27 +248,31 @@ class TestGecerliOrnekNoktasi:
 
     def test_gecerli_nokta_kritik_yok_kapi_acik_uc_disa_aktarim(
             self, client, gecerli):
+        # SAYI/H1: örneğin 2,0 mm kanalıyla 1,0 mm astar da hedefleri tutar.
         assert _kritik(gecerli) == []
-        md = _md(gecerli)
+        assert gecerli['cooling_system']['channel_selection'][
+            'missing'] == []
+        assert _kapi(_md(gecerli)) == []
+        tutan = _govde(client, HEDEFI_TUTAN_NOKTA)
+        assert _kritik(tutan) == []
+        md = _md(tutan)
         assert _kapi(md) == []
         assert self._uc_uclari(client, md) == {'step': 200, 'stl': 200,
                                                'dxf': 200}
 
     def test_ornek_dosya_girdileriyle_kritik_yok_kapi_acik(self, client):
-        """BUGÜN KIRMIZI, ÖRNEK TAZELENİNCE YEŞİL (bilerek).
-
-        Örnek dosya (examples/Example Liquid LOX-RP1 25kN.hrma) bugün astarı
-        Inconel 718 ile tanımlıyor: iki katmanlı modelde Inconel astar 1,0
-        mm'de 1119 K (izin 977 K) ve ısıl gerilme SF 1,04 < 2,5 — fiziksel
-        olarak geçersiz bir rejeneratif tasarım; ayrıca O/F 2,3 / Pc 70 bar'da
-        birikim dökülürse CuCrZr de erir (SP-8087 §3.4.1). Örneği ana model
-        günün sonunda kalem 7'nin tablosuyla (RAPOR.md §7: astar CuCrZr 1,0
-        mm, O/F 2,0, Pc 50 bar, besleme 75 bar; dış kabuk varsayılanı)
-        yeniden üretir; bu bekçi o zaman yeşile döner. Dosyadan okur — girdi
-        burada yazılmaz.
-        """
+        """Paketteki örnek kendi dosyasının girdileriyle kritik uyarı vermez
+        ve bütün hedeflerini tutar. Girdi burada yazılmaz, dosyadan okunur."""
         b = _govde(client)
+        # SAYI/H1: örnek 0,8 mm astar + 2,0 mm kanal, kabuğu HRMA seçer.
         assert _kritik(b) == [], _kritik(b)
+        astar = b['structural_analysis']['chamber_structure'][
+            'wall_layers'][0]
+        assert astar['verdict'] == 'pass'
+        assert astar['safety_factor'] >= astar['safety_factor_target']
+        bant = b['thermal_protection']['station_march']['carbon_deposit'][
+            'band']['conservative']
+        assert bant['peak_wall_hot_K'] < 1349.0 - 100.0     # örnek metni
         md = _md(b)
         assert _kapi(md) == []
         assert self._uc_uclari(client, md) == {'step': 200, 'stl': 200,
@@ -291,7 +330,10 @@ class TestKokIkiKademe:
         assert 'CR-168277' in R.RP1_COKING_BASIS
         assert 'NOT mean' in R.RP1_COKING_BASIS
 
-    def test_561_728_arasi_yalniz_uyari(self, ornek):
+    def test_561_728_arasi_yalniz_uyari(self, client):
+        # Örneğin 2,0 mm kanalında yakıt yüzü 559 K, eşiğin altında; 3,0 mm
+        # genişlikte 598 K.
+        ornek = _govde(client, {'cooling_channel_width': 3.0})
         sm = ornek['thermal_protection']['station_march']
         t = sm['peak_coolant_side_wall_temperature_K']
         assert 561.0 < t < 728.0
@@ -311,7 +353,10 @@ class TestKokIkiKademe:
         b = _govde(client, {'chamber_material': 'cucrzr',
                             'chamber_wall_thickness': 1.0,
                             'chamber_pressure': 30, 'feed_pressure': 45,
-                            'nozzle_expansion_ratio': 9})
+                            'nozzle_expansion_ratio': 9,
+                            # Hız hedefi girilince kanal aranmaz (SAYI/H1).
+                            'cooling_channel_width': 3.0,
+                            'coolant_velocity_target': 40})
         sm = b['thermal_protection']['station_march']
         assert sm['peak_coolant_side_wall_temperature_K'] > 728.0
         assert sm['coking'] is True
@@ -501,7 +546,7 @@ class TestArayuz:
 
     @pytest.mark.parametrize('anahtar', [
         'liq.ui.closeout_material', 'liq.ui.closeout_material_tip',
-        'liq.ui.closeout_thickness', 'liq.ui.closeout_thickness_tip',
+        'liq.ui.closeout_thickness', 'liq.ui.closeout_thickness_tip_h1',
         'liq.ui.closeout_material_default', 'liq.js.layer_liner',
         'liq.js.layer_closeout', 'liq.js.wall_stack'])
     def test_form_anahtarlari_en_tr(self, anahtar):

@@ -796,7 +796,7 @@
                 + ns(t.geometri.V_ic_m3, 5) + ' m³ — '
                 + esc(gd ? TF('panel.calkanti.kGeoDosya', { file: gd.dosya_adi || '—', sha: (gd.sha256 || '—').slice(0, 12) },
                               'from the uploaded file {file} (sha256 {sha}…)')
-                         : T('panel.calkanti.kGeoMotor', 'motor design: flat-capped upright cylinder, V = π/4·D²·L'))]);
+                         : T('panel.calkanti.kGeoMotor', 'motor design: barrel and heads as sized, the same shape as the CAD tank'))]);
         }
         // ONARIM2-ÇALK-GEO (M7-CALK-11): yüklenen tankta bu satır motorun
         // kendi silindirinin sayısıdır (f1 notuyla aynı dil); bu tanka ait

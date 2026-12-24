@@ -299,7 +299,9 @@ class TestOhB105YanlilikGovdesi:
         # JSON'da demet yoktur ve gövde gidiş-dönüşte liste olarak geri
         # geliyordu (taban kırmızısı ``test_sonuc_json_serilestirilebilir``).
         # İDDİA GÜÇLENDİ: hem kap tipi hem sayılar sınanıyor.
-        assert p['independent_campaign_bias_band_pct'] == [-50.6, -41.8]
+        # 3.1.0 (karar K1): aynı kampanyalar, yeni HTPB çifti; eski bant
+        # (−50,6; −41,8).
+        assert p['independent_campaign_bias_band_pct'] == [5.1, 18.7]
         assert isinstance(p['independent_campaign_bias_band_pct'], list), (
             'yayımlanan bant JSON-yerli olmayan bir kapta: %r'
             % (p['independent_campaign_bias_band_pct'],))
@@ -310,23 +312,21 @@ class TestOhB105YanlilikGovdesi:
         p = _uyari(sonuc, 'warn.hybrid.htpb_coeff_bias')['params']
         assert 'bias_pct' in p
         eksik = {'independent_campaigns', 'independent_pool_points',
-                 'own_pool_points', 'reconciled',
-                 'unreconciled_reasons'} - set(p)
+                 'own_pool_points', 'test_error_range_pct'} - set(p)
         assert not eksik, (
             'Yanlılık beyanı kazanılmamış bir kesinlik iddiası taşıyor: '
             'eksik alanlar %r' % sorted(eksik))
-        assert p['reconciled'] is False, (
-            'reconciled=True iddia ediliyor. İki ölçüm UZLAŞTIRILDIYSA '
-            'ölçümü yaz (hangi havuz, hangi akı kapanışı) ve '
-            'tests/test_hibrit_sure_cf.py içindeki xfail borç imini AYNI '
-            'commit\'te kaldır.')
-        # V306/HİBRİT-ÇAPRAZ-2 ek tur (DEVİR 4): bu fikstür ürün varsayılanı
-        # G_ox akı kipinde koşuyor (ölçüldü: regression_flux_mode = 'ox');
-        # "G_ox katsayısı G_total kapanışında" gerekçesi bu koşu için yanlış
-        # olduğundan basılmaz (``htpb_bias_unreconciled_reasons``). Kalan
-        # gerekçe kayıt havuzlarının farkıdır; reconciled yine False.
-        kodlar = [g['code'] for g in p['unreconciled_reasons']]
-        assert kodlar == ['warn.hybrid.htpb_bias_unreconciled_pools'], kodlar
+        # 3.1.0 — İKİ ÖLÇÜM UZLAŞTI. Aynı yasa ve aynı akı tanımıyla
+        # (bildirilen Ḡ_ox) ölçülünce havuzlar tek kayıtla (Heydari 2017)
+        # ayrılıyor: 45 nokta +%6,1, 46 nokta +%6,4. Ölçüm:
+        # tools/hibrit_dogruluk/yasa_sinavi.py; bekçi:
+        # tests/test_v310_htpb_baglama.py. Borç imi (test_hibrit_sure_cf.py
+        # xfail) aynı değişiklikte kaldırıldı; ``reconciled`` ve
+        # ``unreconciled_reasons`` alanları da kalktı.
+        # V306/HİBRİT-ÇAPRAZ-2 ek tur (DEVİR 4): bu fikstür G_ox akı kipinde
+        # koşuyor; "G_ox katsayısı G_total kapanışında" gerekçesi basılmaz.
+        assert _uyari(sonuc, 'warn.hybrid.'
+                      'htpb_bias_unreconciled_flux_closure') is None
         assert sonuc['regression_flux_mode'] == 'ox'
 
     def test_ASTRA_yayimlanan_her_kampanya_N2O_dur(self, htpb):
@@ -345,25 +345,21 @@ class TestOhB105YanlilikGovdesi:
         for k in HTPB_INDEPENDENT_CAMPAIGNS:
             assert k['oxidizer'] == 'n2o'
 
-    def test_kampanya_govdesi_yayimlanan_sayiyi_KAPSAMIYOR(self):
-        """Açık borç GÖRÜNÜR kalır: −%39,5 gövdenin dışındadır.
+    def test_kampanya_govdesi_yayimlanan_sayiyi_KAPSIYOR(self):
+        """Borç KAPANDI (3.1.0): beyan kampanya gövdesinin içinde.
 
-        Bu bir kusurun kilidi değil, kusurun ÖLÇÜSÜDÜR: gövde ürünün
-        beyanını kapsar hâle gelirse (katsayı ya da ölçüm değişirse) test
-        kırmızı verir ve borç iminin kaldırılmasını zorlar.
+        Eski adı ``..._KAPSAMIYOR``du ve −%39,5'in (−50,6; −41,8) dışında
+        kaldığını ölçüyordu; kendi metni uzlaşınca güncellenmesini istiyordu.
         """
         alt, ust = HTPB_INDEPENDENT_CAMPAIGN_BIAS_BAND_PCT
         from hrma.engines.hybrid_rocket_engine import HTPB_COEFF_DB_BIAS_PCT
-        assert not (alt <= HTPB_COEFF_DB_BIAS_PCT <= ust), (
-            'Ürünün yayımladığı yanlılık artık bağımsız kampanya gövdesinin '
-            'İÇİNDE: iki ölçüm uzlaşmış olabilir. Uzlaşmayı yaz, '
-            'reconciled bayrağını ve test_hibrit_sure_cf.py xfail imini '
-            'AYNI commit\'te güncelle.')
+        assert alt <= HTPB_COEFF_DB_BIAS_PCT <= ust
 
-    def test_katsayi_DEGISMEDI(self):
-        """Bu kalem beyanı onarır, katsayıya DOKUNMAZ (kaynak borcu)."""
+    def test_katsayi_karar_K1_degeri(self):
+        """3.1.0'a kadar 3,68e-5 / 0,555 idi (bu kalem katsayıya dokunmuyordu).
+        Karar K1 çifti kaynağın sayısına çekti: 0,417·G^0,347."""
         assert HYBRID_REGRESSION_COEFFICIENTS['htpb'] == {
-            'a': 3.68e-5, 'n': 0.555}
+            'a': 1.876e-4, 'n': 0.347}
 
 
 # ===========================================================================
@@ -371,36 +367,58 @@ class TestOhB105YanlilikGovdesi:
 # ===========================================================================
 
 class TestOhD2104OduncKatsayi:
+    """Çiftin nereden geldiği kullanıcıya söylenir.
 
-    def test_abs_kosusunda_odunc_bildirimi_var(self, abs_motoru):
-        _, sonuc = abs_motoru
-        u = _uyari(sonuc, 'warn.hybrid.regression_coeff_borrowed')
-        assert u, (
-            'ABS seçen kullanıcı HTPB/N₂O çiftiyle koşuyor ve bunu söyleyen '
-            'tek bir uyarı yok (ölçüldü: once.json K4).')
+    3.1.0 (karar K12): ``abs`` HTPB'den ödünç, kaynaksız çiftten yayımlanmış
+    N2O/ABS uyarlamasına geçti. Uyarlama ikincil bir derlemeden okundu;
+    bildirim bunu ve eski çiftle farkı söyler.
+    """
+
+    KOD = 'warn.hybrid.regression_coeff_secondary_source'
+
+    def test_abs_kosusunda_ikincil_kaynak_bildirimi_var(self, abs_motoru):
+        motor, sonuc = abs_motoru
+        assert _uyari(sonuc, 'warn.hybrid.regression_coeff_borrowed') is None
+        assert _uyari(sonuc, 'warn.hybrid.htpb_coeff_bias') is None
+        u = _uyari(sonuc, self.KOD)
+        assert u, 'ABS seçen kullanıcıya çiftin ikincil kaynağı söylenmiyor'
         p = u['params']
-        assert p['fuel'] == 'abs'
-        # ÖH D32 fix-35d: yayımlanan kap JSON-yerlidir (bkz. yukarıdaki
-        # bant bekçisi); ödünç verenlerin KİMLİĞİ ve SIRASI değişmedi.
-        assert p['borrowed_from'] == ['htpb'], p['borrowed_from']
-        assert isinstance(p['borrowed_from'], list), p['borrowed_from']
-        assert p['independent_fit'] is False
-        assert 'Whitmore' in (p['citation'] or '')
+        assert p['fuel'] == 'abs' and p['fit_oxidizer'] == 'n2o'
+        assert (p['a_used'], p['n_used']) == (motor.a, motor.n)
+        assert (motor.a, motor.n) == (1.179e-5, 0.799)
+        assert 'Whitmore' in p['citation']
+        assert 'secondary compilation' in p['citation']
+
+    def test_eski_ciftle_fark_bu_akida_hesaplanir(self, abs_motoru):
+        """Fark, yayının kendi birimlerinden bağımsız hesapla aynı."""
+        _, sonuc = abs_motoru
+        p = _uyari(sonuc, self.KOD)['params']
+        g = p['flux_kg_m2_s'] / 10.0                      # g/cm²·s
+        beklenen = (0.0742 * g ** 0.799) / (0.132 * g ** 0.555) - 1.0
+        assert p['previous_rate_diff_pct'] == pytest.approx(
+            100.0 * beklenen, abs=0.2)
 
     def test_bagimsiz_katsayili_yakitta_uyari_susar(self, htpb):
         _, sonuc = htpb
         assert _uyari(sonuc, 'warn.hybrid.regression_coeff_borrowed') is None
+        assert _uyari(sonuc, self.KOD) is None
 
-    def test_veren_yakit_ELLE_YAZILMAZ_katalogdan_turer(self, abs_motoru):
-        _, sonuc = abs_motoru
-        p = _uyari(sonuc, 'warn.hybrid.regression_coeff_borrowed')['params']
-        c_abs = HYBRID_REGRESSION_COEFFICIENTS['abs']
-        beklenen = tuple(sorted(
-            ad for ad, c in HYBRID_REGRESSION_COEFFICIENTS.items()
-            if ad != 'abs' and (c['a'], c['n']) == (c_abs['a'], c_abs['n'])
-            and HYBRID_REGRESSION_SOURCES[ad]['independent']))
-        # Kaynak sabiti demet üretir; yayımlanan kayıt JSON-yerli listedir.
-        assert p['borrowed_from'] == list(beklenen)
+    def test_veren_yakit_ELLE_YAZILMAZ_katalogdan_turer(self, monkeypatch):
+        """Ödünç kuralı durur: katalogda bağımsız bir ikiz varsa adı ondan
+        türer (bugün böyle bir ikiz yok, ``pe``ye geçici olarak kurulur;
+        ``abs``nin künyesi de o an "bağımsız değil" yapılır)."""
+        from hrma.engines.hybrid_rocket_engine import HybridRocketEngine
+        monkeypatch.setitem(HYBRID_REGRESSION_COEFFICIENTS, 'pe',
+                            dict(HYBRID_REGRESSION_COEFFICIENTS['abs']))
+        monkeypatch.setitem(
+            HYBRID_REGRESSION_SOURCES, 'abs',
+            dict(HYBRID_REGRESSION_SOURCES['abs'], independent=False))
+        with contextlib.redirect_stdout(io.StringIO()):
+            m = HybridRocketEngine(thrust=1000, burn_time=10, of_ratio=6.0,
+                                   chamber_pressure=20.0, fuel_type='abs')
+        u, = [w for w in m.design_warnings
+              if w['code'] == 'warn.hybrid.regression_coeff_borrowed']
+        assert u['params']['borrowed_from'] == ['pe']
 
     def test_KUNYESIZ_ikizlik_yasak(self):
         """Aynı (a, n) çiftini taşıyan iki yakıt künyeyle açıklanmalı.

@@ -205,19 +205,56 @@ class TestOHD2009TekMarj:
             assert blok['npsh_required_m'] == pytest.approx(beklenen,
                                                             rel=1e-12), ad
 
+    #: NASA SP-8107 (1974) Tablo II s. 4, "NPSH_min" sütunu [ft]: uçmuş
+    #: pompaların sözleşme değeri. Tablodan elle okundu, üründen alınmadı.
+    #: LOX: A-7 18, MB-3 55, LR87 40, LR91 31, H-1 35, MA-5 sürdürme 30,
+    #: MA-5 takviye 40, F-1 65, RL10 17, J-2 25 -> ortanca (31 + 35)/2 = 33.
+    #: Depolanabilir ve RP-1 (14 pompa): A-7 40, MB-3 34, LR87 30, LR91 100,
+    #: H-1 35, MA-5 85 ve 33, F-1 70, YLR81 12 ve 34, YLR87 44 ve 43,
+    #: YLR91 30 ve 100 -> ortanca (35 + 40)/2 = 37,5.
+    SP8107_ORTANCA_FT = {'cryogenic_ox': 33.0, 'storable': 37.5}
+
     def test_tank_basinci_tek_marjla_kapanir(self):
+        """Tank basıncı = buhar basıncı + ρ·g·NPSH_tasarım + emme kaybı.
+
+        BEKLENTİ YENİLENDİ (24 Ara 2026, 7667701b7): tasarım NPSH'si artık
+        hız yükü kuralının tabanı ile uçmuş pompaların ortancasından büyük
+        olanıdır. TEK MARJ sözleşmesi aynen durur: ortanca tabanın ÜSTÜNE
+        binmez (toplam ya da çarpan değil, en büyüğü alınır) ve k = 1'dir.
+        """
         m = _motor()
         rapor = m._npsh_tank_sizing_report()
         for ad, blok in rapor['per_pump'].items():
-            p = tp.tank_pressure_from_npsh_Pa(
-                blok['vapor_pressure_Pa'],
-                (m.rho_ox if ad == 'oxidizer_pump' else m.rho_fuel),
-                blok['npsh_required_m'],
-                blok['suction_loss_bar'] * PA_PER_BAR,
-                tp.NPSH_STATIC_HEAD_DEFAULT_M,
-                tp.NPSH_MARGIN_FACTOR_VELOCITY_HEAD_RULE)
+            ortanca_m = self.SP8107_ORTANCA_FT[
+                blok['velocity_head_class']] * 0.3048
+            tasarim_m = max(blok['npsh_required_m'], ortanca_m)
+            assert blok['npsh_design_m'] == pytest.approx(
+                tasarim_m, rel=1e-9), ad
+            rho = m.rho_ox if ad == 'oxidizer_pump' else m.rho_fuel
+            elle_bar = (blok['vapor_pressure_Pa']
+                        + rho * 9.80665 * tasarim_m) / 1e5 \
+                + blok['suction_loss_bar']
             assert blok['required_tank_pressure_bar'] == pytest.approx(
-                p / PA_PER_BAR, rel=1e-9), ad
+                elle_bar, rel=1e-6), ad
+        # Taban ortancanın altında kaldığı için sayıyı ortanca belirliyor;
+        # tersi olsaydı yukarıdaki max sınanmamış olurdu.
+        assert all(b['npsh_required_m'] < b['npsh_design_m']
+                   for b in rapor['per_pump'].values())
+
+    def test_hiz_yuku_tabani_ortancayi_gecince_taban_gecerli(self):
+        """max'ın öteki dalı: hızlı emme hattında kural sayıyı belirler."""
+        m = _motor()
+        gercek = m._npsh_velocity_head_factor
+        # Hattın hızı ürünün kendi hat boyutlandırmasından gelir; kural
+        # tabanı çarpan 10 kat büyütülerek ortancanın üstüne çıkarılır.
+        m._npsh_velocity_head_factor = lambda i: (
+            10.0 * gercek(i)[0], gercek(i)[1])
+        m._npsh_tank_cache = None
+        for ad, blok in m._npsh_tank_sizing_report()['per_pump'].items():
+            assert blok['npsh_required_m'] > self.SP8107_ORTANCA_FT[
+                blok['velocity_head_class']] * 0.3048, ad
+            assert blok['npsh_design_m'] == pytest.approx(
+                blok['npsh_required_m'], rel=1e-12), ad
 
     def test_pompa_karti_da_tek_marji_yayimlar(self):
         m = _motor()

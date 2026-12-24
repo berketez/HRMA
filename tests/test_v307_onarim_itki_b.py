@@ -60,6 +60,8 @@ def hibrit_plaka_yaniti():
     yuk = dict(SAYFA_YUKLERI['hybrid'])
     # Mühendisin adımı: Enjektör Malzemesi = Paslanmaz çelik 316.
     yuk['injector_material'] = 'stainless_steel'
+    # V310: sayfanın 3 mm'si yalnız açık beyanla plakanın etidir.
+    yuk['plate_thickness_source'] = 'user'
     yanit = app.test_client().post('/calculate', json=yuk)
     assert yanit.status_code == 200
     return yanit.get_json()
@@ -70,16 +72,42 @@ def test_itki9_hibrit_ornek_plaka_hedefi_motorun_yapisal_hedefiyle_ayni(
     """ÖNCE: plaka hedefi 2,00 (``default``), gereken 9,54 mm; motorun
     kamara/kapak/lüle/cıvata hedefi 4,0. SONRA: plaka da 4,0 hedefle,
     gereken 13,49 mm (mühendisin el hesabı: Roark 10b + PG-52 η 0,9246,
-    p 5,0525 MPa, a 51,615 mm -> 13,49 mm)."""
+    p 5,0525 MPa, a 51,615 mm -> 13,49 mm).
+
+    V310 (CV-H9b2): el hesabı kare adımlı ve deliksiz plakaydı. Yayımlanan
+    gereksinim gerçek halkanın bağ verimini ve ortadaki ateşleyici deliğini
+    sayar; el hesabı yanıtın yapraklarından yine 13,49 verir ve altında
+    kalır.
+
+    3.1.0: üçüncü denetim (vana boş manifolda açılırken koç, SP-125 Denk.
+    4-45) akmamayı ister, hedefi 1'dir; motorun hedefi iki yarı-statik yük
+    durumunda aranır. Koç yönetince kaynak ona göre adlandırılır (ekranda
+    "girilen emniyet katsayısı 1,00" yazıyordu)."""
     d = hibrit_plaka_yaniti
     ps = d['injector']['plate_structural']
     hedef = d['motor']['structural_analysis']['chamber_analysis'][
         'design_safety_factor_target']
-    assert ps['required_safety_factor'] == pytest.approx(hedef)
-    assert ps['required_safety_factor_source'] == 'motor_design_target'
-    assert ps['required_thickness_mm'] == pytest.approx(13.49, abs=0.01)
-    assert ps['load_cases']['startup_shutdown']['required_thickness_mm'] == (
-        pytest.approx(13.49, abs=0.01))
+    for durum in ps['load_cases'].values():
+        assert durum['target_safety_factor'] == pytest.approx(hedef)
+    c = ps['load_cases']['startup_shutdown']
+    if ps['governing_load_case'] == 'start_ram':
+        assert ps['required_safety_factor'] == ps['start_ram_case'][
+            'target_safety_factor'] == 1.0
+        assert ps['required_safety_factor_source'] == 'start_ram_yield'
+    else:
+        assert ps['required_safety_factor'] == pytest.approx(hedef)
+        assert ps['required_safety_factor_source'] in (
+            'motor_design_target', 'user')
+    a = ps['plate_diameter_mm'] / 2.0
+    el = a * math.sqrt(0.75 * c['delta_P_bar'] * 0.1 * hedef
+                       / (c['yield_strength_MPa'] * 0.9246))
+    # Mühendisin sayısı hedef 4 içindi; et hedefin kareköküyle ölçeklenir.
+    assert el == pytest.approx(13.49 * math.sqrt(hedef / 4.0), abs=0.01)
+    assert ps['required_thickness_mm'] >= c['required_thickness_mm']
+    assert c['required_thickness_mm'] == pytest.approx(
+        el * math.sqrt(ps['plate_coefficient'] / 0.75
+                       * 0.9246 / ps['ligament_efficiency']), rel=1e-3)
+    assert c['required_thickness_mm'] > el
 
 
 # ===========================================================================

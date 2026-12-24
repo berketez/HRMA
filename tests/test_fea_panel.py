@@ -209,7 +209,7 @@ def _kalite_rozetleri(html):
     # sıkılıkta bulunmaya devam ediyor.
     bozulma = uzama = None
     for sinif, metin in _rozetler(html):
-        if 'WORST ELEMENT' in metin or 'EN KÖTÜ ELEMAN' in metin:
+        if 'WORST ELEMENT' in metin or 'En kötü eleman' in metin:
             continue
         if 'Jacobian' in metin:
             bozulma = (sinif, metin)

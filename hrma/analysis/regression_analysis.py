@@ -396,7 +396,8 @@ class UnresolvedFuelType(ValueError):
             f'density of the fuel. Available: {", ".join(self.available)}')
 # Regresyon katsayıları TEK yerde tanımlıdır (magic-number kuralı):
 # kaynak atıfları için hrma/data/propellant_database.py içindeki tabloya bakın.
-from hrma.data.propellant_database import HYBRID_REGRESSION_COEFFICIENTS as _REG
+from hrma.data.propellant_database import (
+    HYBRID_REGRESSION_COEFFICIENTS as _REG, hybrid_regression_pair as _cift)
 # ÖH D17 / P15B2-08: yakıt yoğunluğu ve adı TEK KAYNAKTAN.
 from hrma.data.propellant_database import (
     HYBRID_FUEL_DENSITY_KG_M3 as _RHO,
@@ -923,8 +924,14 @@ class RegressionAnalyzer:
         # düşüyordu. ``mdot_ox`` BU KAPIYA ALINMADI: onun sözleşmesi D15 /
         # P5B4-03'e aittir (:class:`NonPhysicalOxidizerFlux`, akı üzerinden)
         # ve o bekçi ayaktadır — aynı alan için iki ret sınıfı doğmasın.
-        burn_time = _require_positive_finite(motor_data['burn_time'],
-                                             'burn_time')  # s
+        #
+        # V310/H4: bu koşu SABİT oksitleyici debisiyledir ve yakıt bloğu o
+        # debiyle İSTENEN süreye göre boyutlandı. Tankı boşalan motorda
+        # ``burn_time`` gaz kuyruğunu da sayar; onunla koşulunca port blok dış
+        # çapını aşıyordu (ölçüldü: 62,3 mm ⟷ 61,8 mm).
+        burn_time = _require_positive_finite(
+            motor_data.get('burn_time_requested_s') or motor_data['burn_time'],
+            'burn_time')  # s
         # ÖH D26 / P5B4-04 (Fable-D20 ŞART): üst uç da kapanır. Bant HTTP
         # katmanının okuduğu AYNI kanonik tablodan gelir; kopya yoktur.
         burn_time = _require_within_canonical_max(burn_time, 'burn_time')
@@ -932,6 +939,17 @@ class RegressionAnalyzer:
         port_initial = _require_positive_finite(
             motor_data['port_diameter_initial'],
             'port_diameter_initial')  # m
+        # V310/H4: seri TEK portu yürütür. Çok portlu motorda bütün debi tek
+        # porttan geçiriliyordu (ölçüldü, 6 + 1 port: 2,67 mm/s ⟷ motorun
+        # 1,36 mm/s'si). Porta düşen debi, akı motorunkiyle aynı olacak
+        # biçimde alınır: G = ṁ_ox / A_toplam.
+        duzen = (motor_data.get('grain_design') or {}).get('port_layout') or {}
+        n_port = float(motor_data.get('port_count') or 1)
+        tek_alan = np.pi / 4.0 * port_initial ** 2
+        toplam_alan = float(duzen.get('flow_area_initial_m2')
+                            or n_port * tek_alan)
+        port_payi = tek_alan / toplam_alan
+        mdot_ox *= port_payi
         # --- ÖH D23 / P5B4-11: GÖNDERİLEN SON ÇAP OKUNUYOR AMA YOK -------
         # Eski kod ``port_final = float(...)`` diyor, sonra bu değişkeni
         # HİÇBİR YERDE kullanmıyordu; alan verilmediğinde de 0,05 m
@@ -1026,7 +1044,10 @@ class RegressionAnalyzer:
 
         # Yakıt özelliklerini al (anahtar yukarıda ÇÖZÜLDÜ; sessiz HTPB
         # yedeği kaldırıldı — bkz. UnresolvedFuelType).
-        fuel_props = self.fuel_properties[fuel_type]
+        # Gönderilmeyen (a, n), yakıt + oksitleyicinin çiftidir (3.1.0).
+        fuel_props = dict(self.fuel_properties[fuel_type])
+        _kat = _cift(fuel_type, motor_data.get('oxidizer_type'))
+        fuel_props.update(a=_kat['a'], n=_kat['n'])
         a = motor_data.get('regression_a', fuel_props['a'])
         n = motor_data.get('regression_n', fuel_props['n'])
         rho_f = motor_data.get('fuel_density', fuel_props['density'])  # kg/m³
@@ -1097,7 +1118,7 @@ class RegressionAnalyzer:
             #   fuel_mass_flow  : grain'in toplam yakıt debisi [kg/s]
             fuel_flux.append(reg['G_fuel'])
             fuel_flux_exit.append(reg['G_fuel_exit'])
-            fuel_mass_flow.append(reg['mdot_f'])
+            fuel_mass_flow.append(reg['mdot_f'] / port_payi)   # bütün portlar
 
             # --- Port yarıçapını ilerlet ---------------------------------
             # v2.6.2 FİZİK DENETİMİ (F158): eski koşul `t < burn_time - dt`
@@ -1192,7 +1213,10 @@ class RegressionAnalyzer:
             # ÖH D15 / P5B4-01: eğriyi yöneten sayılar yanıtta DENETLENEBİLİR.
             'inputs_used': {
                 'burn_time_s': burn_time,
-                'mdot_ox_kg_s': mdot_ox,
+                'mdot_ox_kg_s': mdot_ox / port_payi,
+                # tek portta yanıt eskisiyle aynı kalır
+                **({'port_share_of_flow': port_payi}
+                   if port_payi < 1.0 else {}),
                 'port_diameter_initial_m': port_initial,
                 'grain_length_m': grain_length,
             },
@@ -1429,8 +1453,9 @@ class RegressionAnalyzer:
             # Base conditions'ı kopyala ve yakıt tipini değiştir
             conditions = base_conditions.copy()
             conditions['fuel_type'] = fuel_type
-            conditions['regression_a'] = fuel_props['a']
-            conditions['regression_n'] = fuel_props['n']
+            _kat = _cift(fuel_type, conditions.get('oxidizer_type'))
+            conditions['regression_a'] = _kat['a']
+            conditions['regression_n'] = _kat['n']
             # v2.6.2 FİZİK DENETİMİ (F159): yoğunluk da yakıtla birlikte
             # DEĞİŞTİRİLMELİ. Eskiden yalnız a/n güncelleniyor, rho_f ise
             # base_conditions['fuel_density'] (ör. parafin 900 kg/m³) olarak

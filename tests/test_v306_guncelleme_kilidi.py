@@ -21,6 +21,7 @@ belgelenmiş davranışı); ``-n`` verilirse her durumda yeni süreç açar.
 
 import os
 import re
+import shlex
 import shutil
 import signal
 import stat
@@ -143,9 +144,15 @@ def sahte_app(yol, alan, surum, kip="kilitli", cokme=False, omur_s=12.0,
     """Küçük sahte HRMA.app: Info.plist + MacOS/HRMA + sahte başlatıcı.
 
     ``MacOS/HRMA`` gerçek paketteki gibi kendi paketindeki başlatıcıyı
-    ``exec`` eder; süreç komut satırı paket yolunu taşır (gerçek HRMA:
+    ``exec`` eder ve YORUMLAYICI PAKETİN İÇİNDEDİR (gerçek HRMA:
     ``…/HRMA.app/Contents/Resources/python/bin/python3.12 …/launcher.py``).
+    3.1.0'dan beri güncelleyici süreci yürütülen dosyasından tanır; paket
+    dışındaki bir python'un paket içi betiği çalıştırması HRMA sayılmaz.
     """
+    yorumlayici = os.path.join(yol, "Contents", "Resources", "python", "bin",
+                               "python3.12")
+    os.makedirs(os.path.dirname(yorumlayici), exist_ok=True)
+    shutil.copy(os.path.realpath(sys.executable), yorumlayici)
     _yaz(os.path.join(yol, "Contents", "Info.plist"),
          '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>'
          '<key>CFBundleIdentifier</key><string>test.hrma.sahte</string>'
@@ -154,8 +161,12 @@ def sahte_app(yol, alan, surum, kip="kilitli", cokme=False, omur_s=12.0,
          '</dict></plist>\n' % surum)
     _yaz(os.path.join(yol, "Contents", "MacOS", "HRMA"),
          '#!/bin/bash\nAPP="$(cd "$(dirname "$0")/../.." && pwd)"\n'
-         'exec %s "$APP/Contents/Resources/app/sahte_baslatici.py"\n'
-         % sys.executable, calistirilabilir=True)
+         'export PYTHONHOME=%s PYTHONPATH=%s\n'
+         'exec "$APP/Contents/Resources/python/bin/python3.12" '
+         '"$APP/Contents/Resources/app/sahte_baslatici.py"\n'
+         % (shlex.quote(sys.base_prefix),
+            shlex.quote(os.pathsep.join(p for p in sys.path if p))),
+         calistirilabilir=True)
     uyg = os.path.join(yol, "Contents", "Resources", "app")
     if hrma_dizini:
         os.makedirs(os.path.join(uyg, "hrma"), exist_ok=True)
@@ -321,6 +332,8 @@ def senaryo(alan, betik, *, kip="kilitli", yeni_cokme=False,
     """Bir güncelleme senaryosunu koşar; gözlemleri sözlük olarak döndürür.
 
     ``betigi_oldur_adimda``: kilitte bu adım görülünce betiğe SIGTERM.
+    ``betik`` işlev de olabilir: üretilen DMG'nin yolunu alır, betiği döndürür
+    (V310 özet denetimi DMG'nin içeriğine bağlıdır).
     """
     dz = Duzenek(alan)
     sahte_app(dz.hedef, alan, "1.0.0", kip=eski_kip or kip, omur_s=40,
@@ -340,6 +353,8 @@ def senaryo(alan, betik, *, kip="kilitli", yeni_cokme=False,
     dmg = dmg_uret(alan, kit)
     if ditto:
         dz.ditto_golge(ditto)
+    if callable(betik):
+        betik = betik(dmg)
     gozlem = {"kilit_goruntuleri": []}
     try:
         a = dz.uygulama_baslat()
@@ -589,7 +604,10 @@ IKI_ASAMALI_DITTO = r"""#!/bin/bash
 KAYNAK="${@: -2:1}"; HEDEF="${@: -1}"
 /usr/bin/ditto --noqtn "$KAYNAK/Contents/Resources" "$HEDEF/Contents/Resources" || exit $?
 sleep 2.5
-/usr/bin/ditto "$@"
+# Resources ikinci kez kopyalanmaz: ditto üstüne yazarken geçici kopya açar ve
+# du paket içi yorumlayıcıyı (6,7 MB) iki kez sayardı.
+/usr/bin/ditto --noqtn "$KAYNAK/Contents/MacOS" "$HEDEF/Contents/MacOS" || exit $?
+/usr/bin/ditto --noqtn "$KAYNAK/Contents/Info.plist" "$HEDEF/Contents/Info.plist"
 """
 
 

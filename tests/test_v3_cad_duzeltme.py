@@ -372,11 +372,16 @@ def _stl(hibrit_paket, ad):
     return trimesh.load(os.path.join(hibrit_paket['stl_dir'], ad + '.stl'))
 
 
-def _step_adi(path):
-    """STEP dosyasındaki ilk PRODUCT adı (boşluklar sıkıştırılmış)."""
+def _step_adlari(path):
+    """STEP dosyasındaki PRODUCT adları (boşluklar sıkıştırılmış)."""
     compact = ''.join(open(path, encoding='utf-8', errors='ignore')
                       .read().split())
-    adlar = re.findall(r"PRODUCT\('([^']*)'", compact)
+    return re.findall(r"PRODUCT\('([^']*)'", compact)
+
+
+def _step_adi(path):
+    """STEP dosyasındaki ilk PRODUCT adı (boşluklar sıkıştırılmış)."""
+    adlar = _step_adlari(path)
     return adlar[0] if adlar else ''
 
 
@@ -958,7 +963,9 @@ process.stdout.write(window.HRMAReject.metni(g, 422));
     metin = p.stdout.decode('utf-8')
     assert 'İmalat dışa aktarımı emniyet kapısında reddedildi' in metin, (
         metin + p.stderr.decode(errors='replace')[-400:])
-    assert 'Kamara:' in metin and '1,0 değerinin altında' in metin
+    # Terim 3.1.0'da "oda"dır.
+    assert 'Oda:' in metin and '1,0 değerinin altında' in metin
+    assert 'amara' not in metin, metin
     assert 'refused' not in metin, 'TR kipinde İngilizce cümle kaldı'
 
 
@@ -977,10 +984,11 @@ TOLERANS.update({
     # 7 Eki CAD kontrolünün kütle/hacim UYUMLU eşiği (``06_iddia_karsilastir``
     # beyanı: |Δ| ≤ %3). Kütle = CAD hacmi x yanıtın KENDİ yoğunluğu.
     'kutle_bagil': (0.03, 'CAD kontrolü kütle UYUMLU eşiği %3'),
-    # Tank boşluğu B-rep'tir ve yayımlanan hacimle aynı D ve L'den kurulur
-    # (π·D²·L/4); ölçüm zarf silindiri eksi kabuk hacmidir. Okuyucunun hacim
-    # tümlevi ~1e-9 bağıl; eşik imalat anlamında "eşit".
-    'tank_hacim_bagil': (1e-6, 'B-rep boşluk ⟷ π·D²·L/4'),
+    # Tank boşluğu B-rep'tir ve yayımlanan hacimle aynı ölçülerden kurulur;
+    # ölçüm dış zarf hacmi eksi kabuk hacmidir. Okuyucunun hacim tümlevi
+    # ~1e-9 bağıl; eşik imalat anlamında "eşit". SAYI 3 (2200de85f): bağıntı
+    # π·D²·L/4 -> silindir + iki yarım elipsoit; eşik DEĞİŞMEDİ.
+    'tank_hacim_bagil': (1e-6, 'B-rep boşluk ⟷ πR²Ls + (4/3)πR²h'),
     # Tank STL'si TANK_MESH_RESOLUTION = 30 kesitlik revolve'dur: iç çokgen
     # alan açığı 1 - (30 / 2π)·sin(2π / 30) = %0,729 (+ pay).
     'tank_stl_hacim_bagil': (0.010, '30 kesitli revolve açığı %0,729 + pay'),
@@ -1133,7 +1141,8 @@ class TestH7BatesUcBicim:
 class TestH6AstarBeyani:
     def test_radyal_pay_olculur_ve_kunyede_yazar(self, kati_paket):
         olc = kati_paket['olcum']
-        bore = olc['chamber']['solids'][0]['r_ic']
+        # CV-8: kamara dosyasında kapak ve boru ayrı katıdır; boru sonuncu.
+        bore = olc['chamber']['solids'][-1]['r_ic']
         tane = olc['fuel_grain']['solids'][0]['r_dis']
         pay = bore - tane
         kunye = _step_adi(kati_paket['step']['fuel_grain'])
@@ -1373,7 +1382,7 @@ process.stdout.write(window.HRMAReject.metni(g, 422));
 
 
 # ===========================================================================
-# 6) H4 / H9 — tank: düz uçlu silindir, iç hacim = iddia, STL kabuk +X
+# 6) H4 / H9 — tank: 2:1 elips başlık (SAYI 3), iç hacim = iddia, STL +X
 # ===========================================================================
 @pytest.fixture(scope='module')
 def tank_paket(client, tmp_path_factory):
@@ -1389,17 +1398,13 @@ def tank_paket(client, tmp_path_factory):
     r = _sessiz(client.post, ENDPOINTS['liquid'],
                 json=calculate_payload('liquid', f), headers=HEADERS)
     assert r.status_code == 200
-    # ÖH V31 CV-0 — ÇEVRİLDİ (19 Eki; ana model izni, dört koşul, koşul 1;
-    # docs/scofield/raw/OH/V31/cv0/etkilenen_dugumler.md). Bu fikstürün
-    # testleri tank STEP/STL GEOMETRİSİNİ sınar. Örnek tankların çizilen
-    # 3 mm düz kapağı artık imalat kapısında hesaplanır ve yetersizdir
-    # (SF < 1 -> 422; tests/test_cv0_tank_kapak.py). Girdi, AYNI geometrinin
-    # kapağı YETERLİ açık gövdesine çevrildi: yalnız işletme basıncı
-    # düşürülür (σ ∝ q); ``kapagi_yeterli`` her tankın kapak SF'sini
-    # bağıntıdan hesaplayıp hedefe eşit olduğunu denetler. Çap, boy, cidar,
-    # hacim, kütle ve iç yapılar değişmez; geometri iddiaları AYNEN durur.
-    from tests.test_cv0_tank_kapak import kapagi_yeterli
-    pt = kapagi_yeterli(r.get_json()['propellant_tanks'])
+    # SAYI 3 (2200de85f, A1): başlıklar 2:1 elips ve imalat kapısından
+    # motorun kendi basıncıyla geçer (kapak SF 12,2 / 11,0). 19 Eki'de düz
+    # kapağı yeterli kılmak için işletme basıncı düşürülüyordu
+    # (``kapagi_yeterli``); artık yanıtın kendi kartı dokunulmadan gönderilir.
+    # 3.0.7'nin düz kapaklı kartı: tests/test_cv0_tank_kapak.py.
+    pt = r.get_json()['propellant_tanks']
+    defter = r.get_json()['mass_flow_ledger']
     rr = _sessiz(client.post, '/export_tank_cad', json={'tank_data': pt},
                  headers=HEADERS)
     assert rr.status_code == 200, rr.get_data(as_text=True)[:400]
@@ -1408,40 +1413,145 @@ def tank_paket(client, tmp_path_factory):
         z.extractall(out)
     olcum = _step_olc({k: str(out / f'{k}.step')
                        for k in ('fuel_tank', 'oxidizer_tank')}, str(out))
-    return {'pt': pt, 'dir': str(out), 'olcum': olcum}
+    return {'pt': pt, 'dir': str(out), 'olcum': olcum, 'debi': {
+        'fuel_tank': defter['fuel_flow_kg_s'],
+        'oxidizer_tank': defter['oxidizer_flow_kg_s']}}
 
 
 TANKLAR = ('fuel_tank', 'oxidizer_tank')
 
 
+# --- 2:1 elips başlıklı tankın bağımsız geometrisi (ürün işlevi YOK) -------
+def _tank_dis_nokta(q, R, h, t):
+    """İç elipse (yarı eksenler R, h) t uzaklıktaki paralel eğri: kutup
+    açısı q'da (yarıçap, başlık düzleminden yükseklik)."""
+    import math
+    s, c = math.sin(q), math.cos(q)
+    n = math.hypot(s / R, c / h)
+    return R * s + t * s / R / n, h * c + t * c / h / n
+
+
+def _tank_dis_yukseklik(r, R, h, t):
+    """Başlığın dış yüzünün r yarıçapındaki yüksekliği."""
+    from scipy.optimize import brentq
+    q = brentq(lambda x: _tank_dis_nokta(x, R, h, t)[0] - r, 0.0, 1.0,
+               xtol=1e-15)
+    return _tank_dis_nokta(q, R, h, t)[1]
+
+
+def _tank_kahini(kart):
+    """Karttan yalnız D, gövde boyu, başlık eti, cidar ve ağız çapları okunur;
+    2:1 oranı (h = D/4) burada yazılıdır."""
+    import math
+    from scipy.integrate import quad
+    d = kart['dimensions']
+    R = float(d['diameter']) / 2.0
+    Ls, t = float(d['cylinder_length_mm']), float(d['wall_thickness'])
+    assert float(d['head_thickness_mm']) == t      # örnekte iki et eşit
+    h = R / 2.0
+    ic = math.pi * R * R * Ls + 2.0 * (2.0 / 3.0) * math.pi * R * R * h
+
+    def dilim(q, e=1e-6):
+        dz = (_tank_dis_nokta(q + e, R, h, t)[1]
+              - _tank_dis_nokta(q - e, R, h, t)[1]) / (2.0 * e)
+        return -math.pi * _tank_dis_nokta(q, R, h, t)[0] ** 2 * dz
+    dis = (math.pi * (R + t) ** 2 * Ls
+           + 2.0 * quad(dilim, 0.0, math.pi / 2, epsabs=1e-3, epsrel=1e-11,
+                        limit=400)[0])
+    agizlar = [p for p in kart['ports'] if p['drawn']]
+    delik = sum(quad(
+        lambda r: 2.0 * math.pi * r * (
+            _tank_dis_yukseklik(r, R, h, t)
+            - h * math.sqrt(1.0 - (r / R) ** 2)),
+        0.0, p['inner_diameter_mm'] / 2.0, epsrel=1e-10)[0] for p in agizlar)
+    uc = {'top': -t, 'bottom': Ls + 2.0 * h + t}   # deliksiz kutup
+    for p in agizlar:                              # delik kutbu alır
+        y = _tank_dis_yukseklik(p['inner_diameter_mm'] / 2.0, R, h, t)
+        uc[p['end']] = h - y if p['end'] == 'top' else Ls + h + y
+    return {'R': R, 't': t, 'h': h, 'ic_boy': Ls + 2.0 * h, 'ic_hacim': ic,
+            'dis_hacim': dis, 'delik_hacmi': delik, 'agizlar': agizlar,
+            'x_min': uc['top'], 'x_max': uc['bottom']}
+
+
+def _tank_kabugu(tank_paket, ad):
+    """Kabuk katısı (en büyük hacim) ve ağız boruları: katı sayısı =
+    1 + çizilen ağız."""
+    k = sorted(tank_paket['olcum'][ad]['solids'], key=lambda q: -q['volume'])
+    assert len(k) == 1 + len(_tank_kahini(tank_paket['pt'][ad])['agizlar'])
+    assert all(q['valid'] for q in k)
+    return k[0], k[1:]
+
+
 class TestH4Tank:
+    #: Yoğunluk [kg/m³] (RP-1, LOX). Gaz jeneratörünün payı pompayla değişir
+    #: (24 Ara, oksitleyici pompası devri: yakıt 3,459449 → 3,457951 kg/s);
+    #: bu yüzden sayı kilitlenmez, debi defterinden elle hesaplanır.
+    YOGUNLUK = {'fuel_tank': 815.0, 'oxidizer_tank': 1141.16}
+
+    def _elle(self, tank_paket, ad):
+        """``(iç hacim [L], iç boy [mm])`` elle: V = ṁ·30 s·1,15/(ρ·0,95);
+        düz silindir karşılığı L/D = 2,5 → D = (4V/(2,5π))^(1/3); 2:1 başlıkla
+        gövde D/3 kısalır, iki başlık D/2 ekler → iç boy 2,5·D + D/6."""
+        import math
+        V = tank_paket['debi'][ad] * 30.0 * 1.15 / (
+            self.YOGUNLUK[ad] * 0.95)
+        D = (4.0 * V / (2.5 * math.pi)) ** (1.0 / 3.0)
+        return V * 1e3, (2.5 + 1.0 / 6.0) * D * 1e3
+
     @pytest.mark.parametrize('ad', TANKLAR)
     def test_ic_hacim_iddiaya_esit(self, tank_paket, ad):
-        """Boşluk = π·(zarf/2)²·zarf boyu − kabuk hacmi (STEP ölçümü)."""
+        """Boşluk = dış zarf (elipsin paralel yüzeyi) − ağız delikleri −
+        kabuk hacmi (STEP ölçümü) = πR²Ls + 2·(2/3)πR²h = yayımlanan hacim."""
         import math
-        k = tank_paket['olcum'][ad]['solids']
-        assert len(k) == 1 and k[0]['valid']
-        k = k[0]
-        R = k['r_dis']
-        assert k['dy'] == pytest.approx(2 * R, abs=_tol('step_mm')), (
+        k, _borular = _tank_kabugu(tank_paket, ad)
+        b = _tank_kahini(tank_paket['pt'][ad])
+        assert k['dy'] == pytest.approx(2 * k['r_dis'], abs=_tol('step_mm')), (
             'dış zarf silindir değil')
-        bosluk = math.pi * R * R * (k['x_max'] - k['x_min']) - k['volume']
-        iddia = float(tank_paket['pt'][ad]['dimensions']['volume']) * 1e6
+        d = tank_paket['pt'][ad]['dimensions']
+        assert d['head_type'] == 'ellipsoidal_2_1'
+        assert float(d['head_depth_mm']) == pytest.approx(b['h'], rel=1e-12)
+        iddia = float(d['volume']) * 1e6
+        assert b['ic_hacim'] == pytest.approx(iddia, rel=1e-9)
+        assert iddia == pytest.approx(
+            self._elle(tank_paket, ad)[0] * 1e6, rel=1e-7)
+        bosluk = b['dis_hacim'] - b['delik_hacmi'] - k['volume']
         assert bosluk == pytest.approx(iddia, rel=_tol('tank_hacim_bagil')), (
             f'{ad}: CAD boşluğu {bosluk / 1e6:.4f} L, iddia '
-            f'{iddia / 1e6:.4f} L (yarıküre başlık 1,225x idi)')
+            f'{iddia / 1e6:.4f} L')
+        # Eski çapanın düz kapak hacmi bu geometride %6,7 fazladır (1/15).
+        duz = math.pi * b['R'] ** 2 * b['ic_boy']
+        assert duz / iddia == pytest.approx(16.0 / 15.0, rel=1e-9)
 
     @pytest.mark.parametrize('ad', TANKLAR)
     def test_olculer_bosluk_arti_dis_cidar(self, tank_paket, ad):
         d = tank_paket['pt'][ad]['dimensions']
-        k = tank_paket['olcum'][ad]['solids'][0]
+        k, borular = _tank_kabugu(tank_paket, ad)
+        b = _tank_kahini(tank_paket['pt'][ad])
         t = float(d['wall_thickness'])
         assert 2 * k['r_ic'] == pytest.approx(float(d['diameter']),
                                               abs=_tol('step_mm'))
         assert k['r_dis'] - k['r_ic'] == pytest.approx(t, abs=_tol('step_mm'))
-        assert k['x_min'] == pytest.approx(-t, abs=_tol('step_mm'))
-        assert k['x_max'] == pytest.approx(float(d['length']) + t,
-                                           abs=_tol('step_mm'))
+        assert float(d['length']) == pytest.approx(b['ic_boy'], rel=1e-9)
+        assert float(d['length']) == pytest.approx(
+            self._elle(tank_paket, ad)[1], abs=1e-3)
+        # Kutup noktasını ağız deliği alır: kabuk ucu delik kenarındadır
+        # (yakıt çıkışı: 1144,9010 -> 1144,5944 mm). Deliksiz uç tam −t.
+        assert k['x_min'] == pytest.approx(b['x_min'], abs=_tol('step_mm'))
+        assert k['x_max'] == pytest.approx(b['x_max'], abs=_tol('step_mm'))
+        assert float(d['overall_length_mm']) == pytest.approx(
+            b['ic_boy'] + 2 * t, rel=1e-9)
+        # Ağız boruları: yayımlanan iç çap, et ve kutuptan boy.
+        for p in b['agizlar']:
+            ucu = -t if p['end'] == 'top' else b['ic_boy'] + t
+            uzak = ucu + (-1 if p['end'] == 'top' else 1) * p['length_mm']
+            es = [q for q in borular if abs(
+                (q['x_min'] if p['end'] == 'top' else q['x_max']) - uzak)
+                <= _tol('step_mm')]
+            assert len(es) == 1, (p['name'], uzak, borular)
+            assert 2 * es[0]['r_ic'] == pytest.approx(
+                p['inner_diameter_mm'], abs=_tol('step_mm'))
+            assert es[0]['r_dis'] - es[0]['r_ic'] == pytest.approx(
+                p['wall_mm'], abs=_tol('step_mm'))
 
     @pytest.mark.parametrize('ad', TANKLAR)
     def test_kabuk_kutlesi_iddiaya_esit(self, tank_paket, ad):
@@ -1459,38 +1569,68 @@ class TestH4Tank:
     def test_stl_kabuk_ve_ekseni_step_ile_ayni(self, tank_paket, ad):
         trimesh = pytest.importorskip('trimesh')
         m = trimesh.load(os.path.join(tank_paket['dir'], f'{ad}.stl'))
-        k = tank_paket['olcum'][ad]['solids'][0]
+        k, _borular = _tank_kabugu(tank_paket, ad)
+        b = _tank_kahini(tank_paket['pt'][ad])
         assert m.is_watertight and m.is_volume
         assert len(m.split(only_watertight=False)) == 2, (
             'kabuk = dış yüzey + iç boşluk yüzeyi; içi dolu katı geri gelmiş')
-        assert float(m.bounds[0][0]) == pytest.approx(k['x_min'],
+        # STL kapalı kabuktur (ağız deliği açılmaz), STEP'te kutbu delik alır:
+        # ortak eksen ve zarf, deliksiz kutuplardan (−t … iç boy + t) sınanır.
+        assert float(m.bounds[0][0]) == pytest.approx(-b['t'],
                                                       abs=_tol('stl_mm'))
-        assert float(m.bounds[1][0]) == pytest.approx(k['x_max'],
+        assert float(m.bounds[1][0]) == pytest.approx(b['ic_boy'] + b['t'],
                                                       abs=_tol('stl_mm'))
+        # SAYI 3: STEP ucu, aynı kutuptan delik kenarının çöküntüsü kadar geride.
+        for stl_x, step_x, uc in (
+                (float(m.bounds[0][0]), k['x_min'], b['x_min'] + b['t']),
+                (float(m.bounds[1][0]), k['x_max'],
+                 b['x_max'] - b['ic_boy'] - b['t'])):
+            assert step_x - stl_x == pytest.approx(
+                uc, abs=_tol('step_mm')), 'STL ile STEP aynı eksende değil'
         assert m.volume == pytest.approx(
-            tank_paket['olcum'][ad]['volume'],
-            rel=_tol('tank_stl_hacim_bagil'))
+            k['volume'] + b['delik_hacmi'], rel=_tol('tank_stl_hacim_bagil'))
 
     @pytest.mark.parametrize('ad', TANKLAR)
     def test_kunye_duz_kapagi_beyan_eder(self, tank_paket, ad):
-        kunye = _step_adi(os.path.join(tank_paket['dir'], f'{ad}.step'))
-        duz = kunye.replace('_', '')
-        assert 'flat-endedcylinder' in duz
-        # ÖH V31 CV-0 kalem 3 — ÇEVRİLDİ (19 Eki; ana model izni, dört
-        # koşul, koşul 1 + 3). Eski iddia künyenin "adequacy ... NOT
-        # computed" demesiydi; kart bu beyanı hesaplanan kapak SF'si ve
-        # kapının hükmüyle DEĞİŞTİRİR. Beklenti ürün çıktısından kopyalanmaz:
-        # SF bu testte bağıntıdan (Roark 11.2 durum 10a, ``kapak_kahini``)
-        # hesaplanır, cümle biçimi (3 ondalık) ``tank_head_declaration``
-        # sözleşmesidir. Girdi fikstürde kapağı yeterli gövdedir.
-        from tests.test_cv0_tank_kapak import kapak_kahini
+        """Künye çizilen başlığı ve hesaplanan kapak emniyetini söyler
+        (düğüm adı korundu; SAYI 3: düz kapak -> 2:1 elips)."""
+        adlar = [n.replace('_', '') for n in _step_adlari(
+            os.path.join(tank_paket['dir'], f'{ad}.step'))]
+        kabuk = [n for n in adlar if 'hollowshell' in n]
+        assert len(kabuk) == 1, adlar
+        duz = kabuk[0]
+        kart = tank_paket['pt'][ad]
+        b = _tank_kahini(kart)
+        # eski 'flat-ended cylinder' -> yeni '2:1 ellipsoidal heads' (SAYI 3)
+        assert 'hollowshell,2:1ellipsoidalheads' in duz
+        assert 'flat-ended' not in duz and 'hemispherical' not in duz
+        # Basınç hesabı da çizilen başlığı değerlendirir (eskiden ayrışıyordu).
+        assert kart['pressure_vessel']['head_type'] == 'ellipsoidal_2_1'
+        assert (f"cavitydiameter{2 * b['R']:.2f}xinnerlength"
+                f"{b['ic_boy']:.2f}mm") in duz, duz
+        assert f"twoheadsof{b['h']:.2f}mminnerdepth" in duz
+        assert f"cavityvolume{b['ic_hacim'] / 1e6:.4f}L" in duz
+        assert (f"overalldiameter{2 * (b['R'] + b['t']):.2f}xlength"
+                f"{b['ic_boy'] + 2 * b['t']:.2f}mm") in duz
+        # Kapak SF'si ürün çıktısından kopyalanmaz: ASME VIII-1 UG-32(d)
+        # sigma = q(D + 0,2t)/(2t), q = işletme basıncı x emniyet vanası
+        # çarpanı. Eski bağıntı Roark düz plaka (``kapak_kahini``) idi.
+        from hrma.data.materials_db import get_material
+        from hrma.engines.liquid_rocket_engine import (
+            RELIEF_VALVE_SET_PRESSURE_FACTOR)
+        st = kart['structural']
+        q = float(st['pressure_rating']) * 1e5 * (
+            RELIEF_VALVE_SET_PRESSURE_FACTOR)
+        sigma = q * (2 * b['R'] + 0.2 * b['t']) / (2 * b['t'])
+        sf = float(get_material(st['material_key'])['yield_strength']) / sigma
         assert 'NOTcomputed' not in duz
-        sf = kapak_kahini(tank_paket['pt'][ad])['sf']
         assert f'headsafetyfactor{sf:.3f}' in duz, duz[-400:]
         assert 'manufacturingsafetygate:headcleared' in duz
-        hd = tank_paket['pt'][ad]['pressure_vessel']['head_type']
-        assert f"evaluates{hd.replace('_', '')}heads" in duz
-        assert 'hemisphericalheads-overall' not in duz
+        # Ağız boruları ayrı ve adlı katıdır.
+        for p in b['agizlar']:
+            assert any(n.startswith(
+                f"{p['name']}portstub,bore{p['inner_diameter_mm']:.2f}mm")
+                for n in adlar), (p['name'], adlar)
 
     def test_hacim_celiskisi_reddedilir(self, tmp_path):
         pytest.importorskip('build123d')
@@ -1504,11 +1644,31 @@ class TestH4Tank:
     def test_cad_talimati_cizilen_kabugu_anlatir(self, tank_paket):
         g = json.load(open(os.path.join(tank_paket['dir'],
                                         'fuel_tank_geometry.json')))
-        k = tank_paket['olcum']['fuel_tank']['solids'][0]
-        s1 = g['cad_instructions']['step1_outer_cylinder']
-        assert s1['diameter'] == pytest.approx(k['dy'], abs=_tol('step_mm'))
-        assert s1['length'] == pytest.approx(k['x_max'] - k['x_min'],
-                                             abs=_tol('step_mm'))
+        k, _borular = _tank_kabugu(tank_paket, 'fuel_tank')
+        b = _tank_kahini(tank_paket['pt']['fuel_tank'])
+        # SAYI 3: 'step1_outer_cylinder' (düz silindir) -> yarım kesit
+        # döndürme + zarf denetimi.
+        s1 = g['cad_instructions']['step1_half_section']
+        s2 = g['cad_instructions']['step2_envelope']
+        assert s1['axis'] == '+X' and s1['head_type'] == 'ellipsoidal_2_1'
+        assert 2 * s1['inner_radius_mm'] == pytest.approx(
+            2 * k['r_ic'], abs=_tol('step_mm'))
+        assert s1['barrel_wall_mm'] == pytest.approx(
+            k['r_dis'] - k['r_ic'], abs=_tol('step_mm'))
+        assert s2['overall_diameter_mm'] == pytest.approx(
+            k['dy'], abs=_tol('step_mm'))
+        assert s2['overall_length_mm'] == pytest.approx(
+            b['ic_boy'] + 2 * b['t'], abs=_tol('step_mm'))
+        # İç profilin her noktası bağımsız elipsin (ya da gövdenin) üstünde.
+        ic = s1['inner_profile_xr_mm']
+        assert len(ic) >= 10
+        for x, r in ic:
+            u = max(b['h'] - x, x - (b['ic_boy'] - b['h']), 0.0)
+            assert r == pytest.approx(
+                b['R'] * max(0.0, 1.0 - (u / b['h']) ** 2) ** 0.5,
+                abs=_tol('step_mm')), (x, r)
+        assert min(x for x, _r in s1['outer_profile_xr_mm']) == pytest.approx(
+            -b['t'], abs=_tol('step_mm'))
 
 
 # ===========================================================================
@@ -1608,16 +1768,26 @@ class TestU4MontajBoyu:
 # 8) U5 + D-A2-4 — DXF kapak, ölçü varlıkları, eksen künyesi
 # ===========================================================================
 class TestU5Dxf:
-    def test_kapak_beyan_edilir_ve_olculer_varlik(self, kati_paket):
+    def test_kapak_beyan_edilir_ve_olculer_varlik(self, kati_paket, kati_md):
         """Kapak kalınlığı STEP'in çizdiği sayıyla yazılır (çizimi devirde);
         kamara boyu, delik çapı ve cidar ilişkisel DIMENSION varlığıdır."""
         ezdxf = pytest.importorskip('ezdxf')
         doc = ezdxf.readfile(kati_paket['dxf'])
-        kamara = kati_paket['olcum']['chamber']['solids'][0]
-        cap = -kamara['x_min']
+        kapak, kamara = kati_paket['olcum']['chamber']['solids']
+        boy = -kapak['x_min']
         metin = [e.dxf.text for e in doc.modelspace()
                  if e.dxftype() == 'TEXT'
                  and e.dxf.text.startswith('CLOSURE HEAD')]
+        # Düz kapakta kalınlık = boy. 2:1 elips başlıkta (karar K5) boy =
+        # iç derinlik (çapın dörtte biri) + kutuptaki et; ikisi de yazılır.
+        blok = kati_md['structural_analysis']['end_cap_analysis']
+        if blok.get('closure_type') == 'dished':
+            cap = boy - kamara['r_ic'] / 2.0
+            assert cap == pytest.approx(blok['closure_thickness_mm'],
+                                        abs=_tol('step_mm'))
+            assert f'(dished, {boy:.2f} mm deep overall)' in metin[0], metin
+        else:
+            cap = boy
         assert metin and f'CLOSURE HEAD = {cap:.2f} mm' in metin[0], metin
         olculer = [e.get_measurement() for e in doc.modelspace()
                    if e.dxftype() == 'DIMENSION']
@@ -1931,9 +2101,21 @@ process.stdout.write(JSON.stringify(out));
 #: Lüle: iç ve dış yüz birer düzgün yüzey + iki uç halka düzlemi.
 PURUZSUZ_LULE_YUZ_SAYISI = 4
 PURUZSUZ_LULE_DUZLEM_SAYISI = 2
-#: Kamara (düz cidar + baş kapak): zaten analitik; çokgene dönmesin.
-PURUZSUZ_KAMARA_YUZEY = {'CYLINDRICAL_SURFACE': 2, 'PLANE': 3,
-                         'CONICAL_SURFACE': 0}
+#: CV-8: konik lülenin düz bölümü CAD planında gerçek konidir (iç ve dış
+#: birer yüz), eğri bölüme teğet bağlanır; çan lülede koni yoktur.
+PURUZSUZ_KONIK_YUZ_SAYISI = {'liquid': 0}
+PURUZSUZ_KONIK_YUZ_VARSAYILAN = 2
+#: Kamara (boru + ayrı kapak): analitik; çokgene dönmesin. Boru: 2 silindir +
+#: 2 uç düzlemi. Kapak düzse 1 silindir + 2 düzlem; bombeliyse (karar K5)
+#: yalnız ağız halkası düzlemdir, iç ve dış yüzü tek birer dönel eğri yüzdür.
+PURUZSUZ_BORU_YUZEY = {'CYLINDRICAL_SURFACE': 2, 'PLANE': 2,
+                       'CONICAL_SURFACE': 0}
+PURUZSUZ_KAPAK_YUZEY = {
+    'flat': {'CYLINDRICAL_SURFACE': 1, 'PLANE': 2, 'CONICAL_SURFACE': 0},
+    'dished': {'CYLINDRICAL_SURFACE': 0, 'PLANE': 1, 'CONICAL_SURFACE': 0}}
+#: Kapağın eğri yüz sayısı (``SURFACE_OF_REVOLUTION`` ya da döndürülmüş
+#: B-spline): çokgen kapakta onlarca koni şeridi olurdu.
+PURUZSUZ_KAPAK_EGRI_YUZ = {'flat': 0, 'dished': 2}
 #: Et ölçüm istasyonu sayısı; boğaz çevresi tarama yarı genişliği [mm] ve
 #: nokta sayısı.
 PURUZSUZ_ISTASYON = 40
@@ -2179,7 +2361,7 @@ def puruzsuz_vakalar(client, hibrit_md, tmp_path_factory):
                        for i in range(PURUZSUZ_BOGAZ_TARAMA_N)]
             + [x_t]}
         vakalar[ad] = {'files': files, 'kahin': k, 'x0': x0, 'x1': x1,
-                       'x_t': x_t}
+                       'x_t': x_t, 'md': md}
     olcum = _puruzsuz_olc(girdi, str(out)) if girdi else {}
     for ad in girdi:
         vakalar[ad]['olcum'] = olcum[ad]
@@ -2199,8 +2381,11 @@ class TestPuruzsuzYuzey:
     def test_lule_yuzleri_tek_duzgun_yuzey(self, puruzsuz_vakalar, vaka):
         sayi, uretec = _step_varliklari(
             _vaka(puruzsuz_vakalar, vaka)['files']['nozzle'])
-        assert sayi.get('CONICAL_SURFACE', 0) == 0, sayi
-        assert sayi.get('ADVANCED_FACE', 0) == PURUZSUZ_LULE_YUZ_SAYISI, sayi
+        koni = PURUZSUZ_KONIK_YUZ_SAYISI.get(vaka,
+                                             PURUZSUZ_KONIK_YUZ_VARSAYILAN)
+        assert sayi.get('CONICAL_SURFACE', 0) == koni, sayi
+        assert sayi.get('ADVANCED_FACE', 0) == \
+            PURUZSUZ_LULE_YUZ_SAYISI + koni, sayi
         assert sayi.get('PLANE', 0) == PURUZSUZ_LULE_DUZLEM_SAYISI, sayi
         egri_yuz = (uretec.count('B_SPLINE_CURVE_WITH_KNOTS')
                     + sayi.get('B_SPLINE_SURFACE_WITH_KNOTS', 0))
@@ -2211,17 +2396,30 @@ class TestPuruzsuzYuzey:
     def test_kamara_yuzeyleri_analitik_kalir(self, puruzsuz_vakalar, vaka):
         sayi, _ = _step_varliklari(
             _vaka(puruzsuz_vakalar, vaka)['files']['chamber'])
-        for tur, n in PURUZSUZ_KAMARA_YUZEY.items():
-            assert sayi.get(tur, 0) == n, (tur, sayi)
+        # Kapağın tipi çözücünün yayımladığıdır (yalnız katı yazar).
+        md = _vaka(puruzsuz_vakalar, vaka)['md']
+        blok = (md.get('structural_analysis') or {}).get(
+            'end_cap_analysis') or {}
+        kapak = blok.get('closure_type') or 'flat'
+        for tur, n in PURUZSUZ_BORU_YUZEY.items():
+            n += PURUZSUZ_KAPAK_YUZEY[kapak][tur]
+            assert sayi.get(tur, 0) == n, (kapak, tur, sayi)
+        analitik = sum(PURUZSUZ_BORU_YUZEY.values()) + sum(
+            PURUZSUZ_KAPAK_YUZEY[kapak].values())
+        assert sayi['ADVANCED_FACE'] == \
+            analitik + PURUZSUZ_KAPAK_EGRI_YUZ[kapak], sayi
 
     @pytest.mark.parametrize('vaka', PURUZSUZ_VAKALAR)
     def test_basiz_okuyucu_acar_tek_gecerli_kati(self, puruzsuz_vakalar,
                                                  vaka):
         o = _vaka(puruzsuz_vakalar, vaka)['olcum']
         assert o['kati_sayisi'] == 1 and o['gecerli'], o
-        assert sum(o['yuz'].values()) == PURUZSUZ_LULE_YUZ_SAYISI, o['yuz']
+        koni = PURUZSUZ_KONIK_YUZ_SAYISI.get(vaka,
+                                             PURUZSUZ_KONIK_YUZ_VARSAYILAN)
+        assert sum(o['yuz'].values()) == PURUZSUZ_LULE_YUZ_SAYISI + koni, \
+            o['yuz']
         assert o['yuz'].get('Plane') == PURUZSUZ_LULE_DUZLEM_SAYISI, o['yuz']
-        assert 'Cone' not in o['yuz'], o['yuz']
+        assert o['yuz'].get('Cone', 0) == koni, o['yuz']
 
     @pytest.mark.parametrize('vaka', PURUZSUZ_VAKALAR)
     def test_kontur_noktalari_yuzeyin_ustunde(self, puruzsuz_vakalar, vaka):
@@ -2406,6 +2604,9 @@ def _bozuk_bogaz(md, rn):
     return m
 
 
+from tests.test_d15_app_api_a3 import assert_tek_govde_stl  # noqa: E402
+
+
 class TestImalatKapisiTutarliligi:
     @pytest.mark.parametrize('uc', IMALAT_UCLARI)
     def test_ornek_hibrit_hicbir_imalat_ucundan_dosya_almaz(
@@ -2441,6 +2642,9 @@ class TestImalatKapisiTutarliligi:
             pytest.importorskip('build123d')
         assert _kapi(hibrit_md) == []
         r = _post_tip(client, uc, hibrit_md, 'hybrid')
+        if uc == '/api/export-stl':
+            assert_tek_govde_stl(r)      # çekirdek yoksa adlı 422
+            return
         assert r.status_code == 200, (uc, r.status_code, r.get_data()[:300])
         assert len(r.get_data()) > 1000
 
@@ -2451,6 +2655,10 @@ class TestImalatKapisiTutarliligi:
         md = _kati_veya_sivi_md(client, tip)
         assert _kapi(md) == []
         r = _post_tip(client, uc, md, tip)
+        if uc == '/api/export-stl':
+            # çekirdek yoksa adlı 422; katıda dilimler kovana değmez
+            assert_tek_govde_stl(r, tek_parca=tip != 'solid')
+            return
         assert r.status_code == 200, (uc, r.status_code, r.get_data()[:300])
         assert 'json' not in r.headers['content-type']
         assert len(r.get_data()) > 1000

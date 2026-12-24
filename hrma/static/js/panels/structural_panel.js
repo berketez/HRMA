@@ -879,6 +879,10 @@
                      'source: material database default (the motor result '
                      + 'published no design safety factor target)');
         }
+        if (src === 'hrma_default') {
+            return T('panel.structural.sfTargetHrmaDefault',
+                     'source: HRMA default (no target was given)');
+        }
         if (src !== 'user_supplied') return null;
         const t = dta && dta.design_safety_factor_target;
         if (motorSfTarget && isNum(t) && Math.abs(motorSfTarget.value - t)
@@ -1020,12 +1024,16 @@
             : (isNum(ca && ca.design_safety_factor_target)
                ? ca.design_safety_factor_target : null);
         const yt = yukTabani(dpY, hedefY);
+        const capY = (sa && sa.end_cap_analysis) || {};
         const tabanEki = yt
             ? ` <span data-structural-load-basis="design_pressure"
                  style="color:var(--hd-ink-dim, #7d97a5); font-size:0.72rem;">· ${
                 U.esc(U.tf('panel.structural.atDesignPressure',
                            { pd: numL(yt.pd, 1), f: numL(yt.f, 2) },
-                           'at the design pressure {pd} bar ({f} × chamber pressure)'))}</span>`
+                           'at the design pressure {pd} bar ({f} × chamber pressure)')
+                    + (capY.head_pressure_source === 'injector feed pressure'
+                       ? U.tf('panel.structural.headAtPressure', { p: numL(capY.head_pressure_bar, 1) },
+                              '; head at the feed pressure, {p} bar') : ''))}</span>`
             : '';
         let earnedCell;
         if (earnedVal !== null) {
@@ -1778,6 +1786,10 @@
             'panel.structural.mvReasonMelting',
             'The wall temperature is at or above the melting point of its '
             + 'material.'],
+        wall_temperature_not_solved: [
+            'panel.structural.mvReasonNotSolved',
+            'The temperature of the load-carrying wall was not solved, so no '
+            + 'strength verdict is given.'],
         wall_temperature_above_derating_curve_data: [
             'panel.structural.mvReasonDerating',
             'The wall temperature is above the end of the strength-derating '
@@ -1963,6 +1975,17 @@
                   + 'motor\'s wall.')}</p>`;
         }
         return html;
+    }
+
+    // Hibritte bu kapak, tam montajın oksitleyici kubbesi (H04) gibi besleme
+    // basıncıyla boyutlanır; hangi basınç olduğu satırda yazar. Sayı ucundur.
+    function headPressureRows(cap) {
+        if (!isNum(cap.head_pressure_bar)) return [];
+        const besleme = cap.head_pressure_source === 'injector feed pressure';
+        return [[T('panel.structural.headPressure', 'Head pressure'),
+            U.tf(besleme ? 'panel.structural.headPressureFeed' : 'panel.structural.headPressureChamber',
+                { p: U.fmt(cap.head_pressure_bar, 1) },
+                besleme ? 'Feed pressure, {p} bar' : 'Chamber pressure, {p} bar')]];
     }
 
     //: V306/GÜVERTE-HATA (kalem 1): fromResults gaz sıcaklığını motorun
@@ -2496,7 +2519,7 @@
             [T('panel.structural.headThickness', 'Head thickness (dished / flat)'),
              U.fmt(cap.dished_head_thickness) + ' / ' + U.fmt(cap.flat_head_thickness) + ' mm'],
             [T('panel.structural.headSf', 'Head safety factor'), sfCell(cap.head_safety_factor, required)],
-        ]);
+        ].concat(headPressureRows(cap)));
         // ---- ÖH D23 / OH-D18-10 (ayak-3): İKİ KAPAK TİPİNİN AYRI HÜKMÜ --
         // ÖLÇÜLDÜ (once.json OH-D18-10): üretici (structural_analysis.py,
         // P9B1-17) `head_stress_by_type_MPa` + `head_safety_factor_by_type`
@@ -2570,7 +2593,10 @@
                 (${U.tf('panel.structural.massBreakdown',
                         { chamber: U.fmt(wt.chamber_weight), nozzle: U.fmt(wt.nozzle_weight),
                           caps: U.fmt(wt.end_caps_weight) },
-                        'chamber {chamber} · nozzle {nozzle} · end caps {caps} kg')})</p>`;
+                        'chamber {chamber} · nozzle {nozzle} · end caps {caps} kg')}${
+                wt.joint_weight == null ? '' : ' · ' + U.tf('panel.structural.massJoints',
+                        { joints: U.fmt(wt.joint_weight) },
+                        'flanges, retainer and bolts {joints} kg')})</p>`;
         }
 
         // ---- Öneriler ----
@@ -2822,6 +2848,8 @@
                 // alanına "çözüldü" diye TOHUMLANMAZ — beyanlı bir
                 // sıcaklıktır). Uç yalnız tohumlar eşleşirse benimser.
                 if (motorType === 'hybrid') {
+                    const pBes = (m.injector_design || {}).feed_pressure_bar;
+                    if (isNum(pBes)) ctx.head_pressure_bar = pBes;
                     const th = (m.structural_analysis || {}).thermal_analysis
                         || {};
                     if (th.wall_temperature_source

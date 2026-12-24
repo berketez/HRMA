@@ -10,6 +10,7 @@ import io
 
 import numpy as np
 import pytest
+from tests.support.nokta_kutle_ucus import apoje_m
 from tests.support.platform_capa import capa_rel
 
 from hrma.analysis.heat_transfer_analysis import (
@@ -481,9 +482,32 @@ class TestOHD1611CalculateItkiEgrisi:
         # ortam-tek/olcum/k1_olcum.json 'd17_apoje'): açık 1,0 bar eski çapayı
         # BİT-AYNI verir; ortamsız istek açık 1,01325 ile BİT-AYNI. Bekçinin
         # sorusu DEĞİŞMEDİ; tolerans aynı.
-        assert apoje == pytest.approx(15910.338333190808,
+        # 3.1.0 — ÇAPA BAĞINTIYA ÇEVRİLDİ. Motorun kendisi dört onaylı
+        # adımda değişti (SAYI 1 HTPB çifti b5218eccc: yakıt bloğu kısaldı,
+        # kasa genişledi; SAYI 3 tank başlığı; SAYI 26 hibrit tankının
+        # kabuğu aracın kütlesinde 8b07263b8) ve yukarıdaki sayı her seferinde
+        # yeniden ölçülüyordu. Artık aynı uçuş üründen bağımsız bir çözücüyle
+        # (tests/support/nokta_kutle_ucus.py: sabit adımlı RK4, USSA 1976)
+        # motorun yayımladığı GİRDİLERDEN baştan hesaplanır; tolerans aynı.
+        traj = yanit['trajectory']
+        arac = traj['vehicle_parameters']
+        telafi = traj['thrust_altitude_compensation']
+        egri = self._ucan_egri(yanit)
+
+        def kahin(t, f):
+            return apoje_m(arac['mass_dry'], arac['mass_loaded'],
+                           arac['diameter'], arac['drag_coefficient'], t, f,
+                           traj['flight_model']['launch_angle_deg'],
+                           telafi['nozzle_exit_area_m2'],
+                           telafi['reference_pressure_pa'])
+        assert apoje == pytest.approx(kahin(egri['time'], egri['thrust']),
                                       rel=capa_rel(1e-6, 1e-5))
-        assert apoje != pytest.approx(5656.753349589398, rel=1e-6)
+        # Aynı impulsun DİKDÖRTGEN profili başka bir apoje verir (kusurun
+        # kendisi); yayımlanan o değildir.
+        ki = traj['thrust_input']
+        dikdortgen = kahin([0.0, ki['burn_time_s']],
+                           [ki['average_thrust_N']] * 2)
+        assert abs(dikdortgen / apoje - 1.0) > 1e-3
 
 
 class TestOHD1611TekKaynakEgriSozlesmesi:
