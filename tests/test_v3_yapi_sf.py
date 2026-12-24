@@ -315,7 +315,8 @@ class TestOrnekHibrit:
         w = m['structural_analysis']['weight_analysis']
         cad = ornek_hibrit['cad_design']['performance_summary'][
             'mass_breakdown']['nozzle_mass']
-        assert w['nozzle_weight_source'] == 'drawn_solid'
+        # 3.1.0 (B29): tek kaynak tam motorun nozul parçalarıdır.
+        assert w['nozzle_weight_source'] == 'drawn_assembly'
         kutleler = {
             'weight_analysis.nozzle_weight': w['nozzle_weight'],
             'cad mass_breakdown.nozzle_mass': cad,
@@ -331,10 +332,18 @@ class TestOrnekHibrit:
         # V306/HİBRİT-KÜTLE (kalem 6): kuru kütle enjektör plakasını da
         # içerir (CAD injector_mass ile aynı sayı; motorla uçar). Toplam yine
         # dökümün kendi kalemlerinden, aynı işlem sırasıyla kurulur.
+        # 3.1.0: oksitleyici tankının kabuğu da kalemdir (enjektörden önce
+        # eklenir).
         assert w['injector_weight'] > 0.0
-        assert w['total_weight'] == (w['chamber_weight'] + w['nozzle_weight']
-                                     + w['end_caps_weight']
-                                     + w['injector_weight'])
+        assert w['oxidizer_tank_weight'] > 0.0
+        # B29: flanş, cıvata, astar ve ateşleyici de kendi kalemindedir.
+        assert w['joint_weight'] > 0.0
+        assert w['total_weight'] == pytest.approx(sum(
+            w.get(k) or 0.0 for k in (
+                'chamber_weight', 'nozzle_weight', 'end_caps_weight',
+                'oxidizer_tank_weight', 'injector_weight', 'joint_weight',
+                'insulation_weight', 'igniter_weight', 'other_weight')),
+            rel=1e-12)
         kd = ornek_hibrit['design_summary']['key_dimensions']
         assert kd['dry_mass_estimate_kg'] == w['total_weight']
 
@@ -654,7 +663,8 @@ def test_kunyeler_tr_karsiligi_var(tmp_path):
     assert p.returncode == 0, p.stderr[-2000:]
     out = json.loads(p.stdout.strip().splitlines()[-1])
     for m, en, tr in zip(metinler, out['en'], out['tr']):
-        assert en == m, ('EN kimlik değil', m[:80])
+        # Ekranın İngilizcesi sunucununkinden yalnız harf büyüklüğünde ayrılır.
+        assert en.casefold() == m.casefold(), ('EN kimlik değil', m[:80])
         assert tr != m, ('TR karşılığı yok', m[:80])
         assert any(h in tr for h in 'çğıöşüÇĞİÖŞÜ'), ('TR değil', tr[:80])
 
@@ -776,7 +786,7 @@ class TestPanelRender:
     """(e) DG/DH: panel geçerlilik bloğu ve iki ΔT satırı DAVRANIŞ olarak
     (render çıktısında) ölçülür; kaynak metin çapası yetmez."""
 
-    _ROZET = 'OUTSIDE MODEL VALIDITY'
+    _ROZET = 'Outside model validity'
     _NOT = 'outside the validity limit of the current model'
 
     def test_bayrak_true_rozet_not_kod(self):
@@ -1677,8 +1687,11 @@ _DOCK_EV = (
 #: Ekranda onay/doğrulama İDDİASI sayılan ifadeler (olumsuzlar — "not a
 #: verification", "not verified" — ve makine alan adları — is_verification_
 #: scope — bilerek dışarıda: bunlar iddia değil, geri çekmedir).
-_DOCK_ONAY_IDDIASI = (r'\bSAFE\b', r'\bACCEPTABLE\b', r'\bPASS\b',
-                      r'VERDICT ISSUED', r'verifies', r'is a verification',
+#: Ekran rozetleri cümle düzeninde yazar (T25): iki yazım da aranır; yalnız
+#: büyük harfi arayan denetim 'Safe' basan bir panelde boşa geçerdi.
+_DOCK_ONAY_IDDIASI = (r'\b(?:SAFE|Safe)\b', r'\b(?:ACCEPTABLE|Acceptable)\b',
+                      r'\b(?:PASS|Pass)\b',
+                      r'(?i:verdict issued)', r'verifies', r'is a verification',
                       r'independent verification', r'would pass')
 #: Motorun künye bloğu (analysis_dock.js WALL_PROVENANCE_PATHS ile aynı ad).
 _DOCK_KUNYE_BLOGU = {'solid': 'case_analysis', 'liquid': 'chamber_structure',
@@ -1688,7 +1701,8 @@ _DOCK_KUNYE_BLOGU = {'solid': 'case_analysis', 'liquid': 'chamber_structure',
 _DOCK_KUNYE_OKUNUR = {'solid': 'Motor case wall', 'liquid': 'Chamber wall',
                       'hybrid': 'Combustion chamber wall'}
 #: Başarısız hükümler: bayrak TRUE iken de SUSTURULMAZ (§28-44 deseni).
-_DOCK_BASARISIZ = r'\b(?:UNSAFE|MARGINAL|CRITICAL|FAIL)\b'
+_DOCK_BASARISIZ = (r'\b(?:UNSAFE|MARGINAL|CRITICAL|FAIL|'
+                   r'Unsafe|Marginal|Critical|Fail)\b')
 _DOCK_VAKA = {'kati_erime_ustu': 'solid', 'sivi_radyatif': 'liquid',
               'ornek_kati': 'solid', 'ornek_sivi': 'liquid'}
 
@@ -1783,7 +1797,7 @@ class TestDockPaneliGecerlilik:
         for desen in _DOCK_ONAY_IDDIASI:
             assert not re.search(desen, d['html']), (ad, desen)
         assert 'withheld' in d['metin']
-        assert 'VERDICT WITHHELD' in d['metin']
+        assert 'verdict withheld' in d['metin'].lower()
         if ad == 'sivi_radyatif':
             # V306/SIVI-MODEL kalem 5: çözülen cidar çifti uca gider; uç
             # ölçütü o sıcaklıkta KENDİSİ uygular, panel motor künye satırını
@@ -1791,7 +1805,7 @@ class TestDockPaneliGecerlilik:
             # readMotorValidity çağrısı). Ucun kendi bayrağı ekranda.
             assert d['uc']['structural_analysis']['safety_analysis'][
                 'model_validity_limit_exceeded'] is True
-            assert 'OUTSIDE MODEL VALIDITY' in d['metin']
+            assert 'Outside model validity' in d['metin']
         else:
             # V307/DİL-SON kalem 3: motor künye satırı okunur cümleyle
             # (önce 'model_validity_limit_exceeded true · motor.structural_
@@ -1833,7 +1847,7 @@ class TestDockPaneliGecerlilik:
             del blok[k]
         d = dock_paneli[ad]
         assert _dock_akisi(tur, motor)['html'] == d['html']
-        assert re.search(r'\bSAFE\b|\bACCEPTABLE\b', d['html']), ad
+        assert re.search(r'\b(?:SAFE|Safe|ACCEPTABLE|Acceptable)\b', d['html']), ad
         assert 'model_validity_limit_exceeded true' not in d['metin']
         assert 'Motor result outside the model' not in d['metin']
         assert 'diagnostic only' not in d['metin']
@@ -2156,9 +2170,15 @@ class TestUcKendiBayragiOnayYok:
         assert dta_satiri, d['metin'][:400]
         # V307/SEKME-GÜVERTE (NK3-K-2): dta satırı kullanıcı dilinde
         # ("status: NOT_EVALUATED" → "grade of the target: NOT EVALUATED").
-        assert 'grade of the target: NOT EVALUATED' in dta_satiri.group(1)
-        assert not re.search(r'\bSAFE\b|VERY LOW', d['metin']), (
-            re.findall(r'.{60}\bSAFE\b.{20}', d['metin']))
+        # Ucun hedefe göre notu onaysa geri çekilir; başarısızsa susturulmaz
+        # (§28-44). 3.1.0'da örnek hibritin hedefi 2,5 ve ucun notu MARGINAL.
+        dta = d['uc']['structural_analysis']['safety_analysis'][
+            'design_target_assessment']['status']
+        assert ('grade of the target: %s' % str(dta).replace('_', ' ')).lower() \
+            in dta_satiri.group(1).lower()
+        assert str(dta).upper() in _UC_BASARISIZ_DEGERLERI + ('NOT_EVALUATED',)
+        assert not re.search(r'\b(?:SAFE|Safe)\b|(?i:very low)', d['metin']), (
+            re.findall(r'.{60}\b(?:SAFE|Safe)\b.{20}', d['metin']))
         assert 'withheld' in d['metin']
         assert re.search(_DOCK_BASARISIZ, d['metin'])
 
@@ -2361,13 +2381,23 @@ class TestHibritMotorCiktisi:
         # Yanıtın HER yapısal kopyasında (motor + openrocket motor_data)
         # onay yok.
         assert _t7_yapraklar(yeni, _UC_ONAY_DEGERLERI, yapisal=True) == []
+        # Hedefin notu: onay geri çekilir, tehlike bildirimi susturulmaz.
+        # Örneğin hedefi 3.1.0'da 4 → 2,5 oldu; merdivende 2,5 onay değildir
+        # (MARGINAL). Onayın geri çekilişi hedef 4 ile modülde sınanır
+        # (TestModulGecerlilikOnayYok, _TARGET_SF).
         dta = ys['safety_analysis']['design_target_assessment']
-        assert dta['status'] == STRUCTURAL_VERDICT_NOT_EVALUATED
-        assert dta['risk_level'] == STRUCTURAL_VERDICT_NOT_EVALUATED
+        dta_eski = eski['motor']['structural_analysis']['safety_analysis'][
+            'design_target_assessment']
+        geri = dta_eski['status'] in _UC_ONAY_DEGERLERI
+        for k in ('status', 'risk_level'):
+            assert dta[k] == (STRUCTURAL_VERDICT_NOT_EVALUATED if geri
+                              else dta_eski[k])
         assert ys['buckling_analysis']['axial_buckling_status'] == (
             STRUCTURAL_VERDICT_NOT_EVALUATED)
-        assert 'safety_analysis.design_target_assessment.status' in ys[
-            'safety_analysis']['model_validity_approvals_withheld']
+        cekilen = ys['safety_analysis']['model_validity_approvals_withheld']
+        assert cekilen
+        assert ('safety_analysis.design_target_assessment.status'
+                in cekilen) == geri
         # Başarısız hükümler aynı (F4-2: uyarı susturulmaz).
         assert _t7_yapraklar(yeni, _UC_BASARISIZ_DEGERLERI, True) == (
             _t7_yapraklar(eski, _UC_BASARISIZ_DEGERLERI, True))
@@ -2493,19 +2523,20 @@ class TestKabFormYoluSivi:
             return str(v).replace('_', ' ')
         dta_satiri = 'grade of the target: {} · risk {}'.format(
             _soz(dta_eski['status']), _soz(dta_eski['risk_level']))
-        assert dta_satiri in eski['metin']
+        assert dta_satiri.lower() in eski['metin'].lower()
         if str(dta_eski['status']).upper() in _UC_BASARISIZ_DEGERLERI:
-            assert dta_satiri in yeni['metin']
-        assert 'Fatigue Status SAFE' in eski['metin']
-        assert not re.search(r'\bSAFE\b|\bACCEPTABLE\b|VERY LOW|'
-                             r'risk_level: LOW|\brisk LOW\b', yeni['metin']), (
-            re.findall(r'.{60}(?:\bSAFE\b|ACCEPTABLE|LOW).{20}',
+            assert dta_satiri.lower() in yeni['metin'].lower()
+        assert re.search(r'Fatigue(?: Status|:) (?:SAFE|Safe)\b', eski['metin'])
+        assert not re.search(r'\b(?:SAFE|Safe|ACCEPTABLE|Acceptable)\b|'
+                             r'(?i:very low|risk_level: low|\brisk:? low\b)',
+                             yeni['metin']), (
+            re.findall(r'.{60}(?:\b(?:SAFE|Safe)\b|(?i:acceptable|low)).{20}',
                        yeni['metin']))
         # (Eski iddia 'status: NOT_EVALUATED' "earned_scope_status:
         # NOT_EVALUATED" satırından da karşılanıyordu; iki satır artık
         # kullanıcı dilinde.)
         assert re.search(r'(?:measured sections|grade of the target): '
-                         r'NOT EVALUATED', yeni['metin'])
+                         r'(?i:not evaluated)', yeni['metin'])
         assert re.search(_DOCK_BASARISIZ, yeni['metin'])
         assert _t7_yapraklar(yeni['uc'], _UC_ONAY_DEGERLERI) == []
 
@@ -2529,7 +2560,7 @@ class TestSiviKartiSfAdlari:
         # Kart: σ_y(T_sıcak) / σ_çember(P_c) — işletme basıncı, yalnız basınç.
         assert cs['hoop_safety_factor'] == pytest.approx(
             cs['yield_strength_at_wall_temp'] / cs['hoop_stress'], rel=1e-12)
-        # Panel: tasarım basıncı (×1,5) ve basınç + ısıl çember gerilmesi.
+        # Panel: motorun beyan ettiği yük ve basınç + ısıl çember gerilmesi.
         assert ch['pressure_hoop_stress'] == pytest.approx(
             cs['hoop_stress'] * dp['design_pressure_factor'], rel=1e-12)
         assert ch['safety_factor_total'] == pytest.approx(
@@ -2542,13 +2573,22 @@ class TestSiviKartiSfAdlari:
         # motorun cidar çözücüsü yok: cooling_system.wall_temperature_
         # solved_K = None, kart 800 K HEDEFTE). Tahmin motorun cidarı
         # değildir; panel artık onu tohumlamaz, termal yol adıyla koşmaz.
-        # Kâhin aynı kalır (SF_total = σ_y / (basınç + ısıl)); ısıl terim
-        # doğru olarak sıfırdır ve nedeni yanıtta yazılıdır.
+        # Kâhin aynı kalır (SF_total = σ_y / (basınç + ısıl)).
+        # 3.1.0: film motorunun cidarı ÇÖZÜLÜYOR (NASA SP-125 denk. 4-34);
+        # sekme motorun kendi cidarını kullanır. Soğutucusuz cidarda kalınlık
+        # boyunca düşüş çözülmez, iki yüz aynı sıcaklıktadır: ısıl terim sıfır.
         assert ch['thermal_hoop_stress'] == 0.0
-        assert motor['cooling_system']['wall_temperature_solved_K'] is None
-        assert uc['thermal_analysis']['wall_temperature_source'] == (
-            'not_evaluated')
-        assert dp['design_pressure_factor'] != 1.0
+        T_cidar = motor['cooling_system']['wall_temperature_solved_K']
+        assert T_cidar is not None
+        ta = uc['thermal_analysis']
+        assert ta['wall_temperature_inner_K'] == pytest.approx(T_cidar, rel=1e-9)
+        assert ta['wall_temperature_outer_K'] == ta['wall_temperature_inner_K']
+        assert ta['wall_temperature_source'] == 'heat_transfer_module'
+        # 3.1.0: sekme motorun beyan ettiği yükü kullanır (basınç çarpanı 1);
+        # aynı cidar, aynı sıcaklık ve aynı yükte iki ekran aynı katsayıyı yazar.
+        assert dp['design_pressure_factor'] == 1.0
+        assert ch['safety_factor_total'] == pytest.approx(
+            cs['hoop_safety_factor'], rel=1e-12)
         # Kartın 'Safety Factor' satırı tasarım hedefinin geri okunması.
         assert cs['safety_factor'] != cs['hoop_safety_factor']
 

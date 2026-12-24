@@ -16,9 +16,8 @@ bar → J = 0,4). FİZİK-2 dalı bu birleşmeden önce ayrılmıştı; fe72e04b
 iki bekçi bu yüzden kırmızıydı. Yeni örnekte iki ölçek de 'stable' ve bu
 FİZİKSEL OLARAK DOĞRU (aşağıdaki kapalı biçim nötr eğri bekçisi). Ölçeğe
 duyarlı ('marginal') yolun bekçileri FİZİK-2'nin ölçüm koşulunda
-(``FIZIK2_OLCUM_KOSULU``) koşar; o koşulda nominal τ bugün de k5_kararlilik
-_sonra.json'daki değerle bit-aynı (0,002549909132311208 s, büyüme hızı
-2,5811006081067944 1/s; ölçüldü). Örneğin kendi hükmü ayrıca çapalanır.
+(``FIZIK2_OLCUM_KOSULU``) koşar; o koşulda nominal τ elle kurulur (``_tau_elle``;
+FİZİK-2'nin ölçtüğü değer 0,002549909 s idi). Örneğin kendi hükmü ayrıca çapalanır.
 """
 import contextlib
 import copy
@@ -113,21 +112,40 @@ def test_ornek_pintle_olcege_duyarli(pintle_duyarli):
     assert loop['verdict'] == 'marginal'
     assert loop['nominal_verdict'] == 'unstable'
     assert loop['atomisation_scale_check']['verdicts_agree'] is False
-    # FİZİK-2 ölçümüyle bit-aynı nominal (k5_kararlilik_sonra.json) idi:
-    # 0,002549909132311208 s. ÇAPA YENİLENDİ — V306/SIVI-ONARIM kalem 4;
-    # iki kasıtlı, kaynaklı birleşme (ölçüm: docs/scofield/raw/OH/V306/
-    # sivi-onarim/kalem4_tau.json, git archive kopyalarında aynı gövde):
-    #   964ce24b1 (SIVI-DEFTER K5 debi defteri): enjektör ana oda debisini
-    #     taşır (türbin debisi GG'de enjektörden geçmez) -> pintle geometrisi
-    #     ve hızı -> τ = T*·L/v·√(ρ_l/ρ_g): 0,002549909132311208 ->
-    #     0,0025312836311887567 s (rc.0'ın ölçtüğü sayı);
-    #   2bc09c130 (SIVI-CEKET K2 ceket ΔP'si tek sayı): GG pompa çıkışı ->
-    #     türbin debisi -> defter: 0,0025312836311887567 ->
-    #     0,0025312315623620286 s.
-    # Hükümler (marginal / nominal unstable / ölçekler ayrışır) DEĞİŞMEDİ.
-    # Tolerans DEĞİŞMEDİ.
-    assert loop['inputs']['tau_s'] == pytest.approx(
-        0.0025312315623620286, rel=1e-12)
+    # Nominal gecikme eskiden üründen alınan sayıyla kilitliydi (son çapa
+    # 0,002531269462865896 s) ve ceket düşümü ya da pompa devri değiştikçe
+    # oynuyordu (964ce24b1, 2bc09c130, ef088a122, 7667701b7, 4c9f12313):
+    # hepsi ana oda debisi üzerinden. 24 Ara 2026: beklenti elle kurulur.
+    s = pintle_duyarli
+    assert loop['inputs']['tau_s'] == pytest.approx(_tau_elle(s), rel=1e-9)
+    # Gecikmenin gaz tarafı motorun kendi gazından: tau_c aynı döngüde.
+    assert loop['tau_over_tau_c'] == pytest.approx(
+        _tau_elle(s) / loop['tau_c_s'], rel=1e-9)
+
+
+def _tau_elle(s):
+    """Pintle'ın nominal gecikmesi, boğazdan elle.
+
+    Ana oda debisi A_t·P_c·C_D/c*; oksitleyici payı O/F/(1 + O/F). Halkanın
+    hızı orifis yasasından (form: C_d 0,7, düşüm 20 bar); açıklığı
+    pi·t·(D_p + t) = m/(rho·v). tau = 5·t/v·sqrt(rho_ox/rho_gaz) (Pilch &
+    Erdman 1987), rho_gaz = P_c/(R·T_c).
+    """
+    import math
+    girdi = dict(kabul.sayfa_yuku('liquid'), **FIZIK2_OLCUM_KOSULU)
+    pc, of = girdi['chamber_pressure'] * 1e5, girdi['mixture_ratio']
+    rho = girdi['oxidizer_density']
+    m_ox = (math.pi / 4.0 * s['throat_diameter'] ** 2 * pc
+            * s['throat_discharge_coefficient'] / s['c_star'] * of / (1 + of))
+    v = girdi['discharge_coefficient'] * math.sqrt(
+        2.0 * girdi['injector_pressure_drop'] * 1e5 / rho)
+    d_p = s['injection_system']['injector_design_detail'][
+        'pintle_geometry']['d_pintle_mm'] / 1e3
+    t = (math.sqrt(d_p ** 2 + 4.0 * m_ox / (math.pi * rho * v)) - d_p) / 2.0
+    gaz = s['combustion_analysis']['stability_analysis']['acoustic_modes'][
+        'inputs']
+    rho_gaz = pc / (gaz['gas_constant'] * gaz['chamber_temperature'])
+    return 5.0 * t / v * math.sqrt(rho / rho_gaz)
 
 
 def _notr_tau_orani(j):

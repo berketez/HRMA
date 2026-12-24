@@ -90,6 +90,8 @@ alanlar bar/mm/ms cinsinden de sunulur. Tüm kullanıcı metinleri İngilizce.
 import math
 from typing import Dict, List, Optional, Tuple
 
+from hrma.analysis.liquid_startup import (allievi_closure,
+                                          required_closure_time)
 from hrma.constants import P_SEA_LEVEL_PA, isa_pressure
 from hrma.data.materials_db import get_material
 from hrma.data.propellant_database import (
@@ -647,8 +649,19 @@ class WaterHammerAnalyzer:
                 density_kg_m3: Optional[float] = None,
                 delta_v_m_s: Optional[float] = None,
                 vapor_pressure_Pa: Optional[float] = None,
-                working_pressure_reference: Optional[str] = None) -> Dict:
+                working_pressure_reference: Optional[str] = None,
+                valve_pressure_drop_bar: Optional[float] = None,
+                line_pressure_drop_bar: Optional[float] = None,
+                downstream_pressure_drop_bar: Optional[float] = None,
+                chamber_pressure_bar: Optional[float] = None) -> Dict:
         """Su koçu analizi.
+
+        ``valve_pressure_drop_bar`` (vana TAM AÇIK), ``line_pressure_drop_bar``,
+        ``downstream_pressure_drop_bar`` (enjektör, ceket) ve
+        ``chamber_pressure_bar`` dördü birden verilirse yavaş kapanma, orifis
+        yasalı vanayla (doğrusal açıklık, debiyle inen oda basıncı) çözülür.
+        Verilmezse kapanma süresi artışı AZALTMAZ: akışı vananın açıklığı
+        yönetir ve Michaud'nun doğrusal hız varsayımı doğrulanamaz.
 
         Args:
             fluid: Sıvı anahtarı ('water' | 'n2o' | 'rp1' | 'lox') — bulk
@@ -923,6 +936,19 @@ class WaterHammerAnalyzer:
         # --- ani (Joukowsky) basınç artışı ---
         dp_instant = joukowsky_pressure_rise(rho, a_elastic, dv)  # Pa
 
+        # --- vana karakteristiği (yavaş kapanma için gerekli) ---
+        vana_girdisi = (valve_pressure_drop_bar, line_pressure_drop_bar,
+                        downstream_pressure_drop_bar, chamber_pressure_bar)
+        vana_hatti = None
+        if all(x is not None for x in vana_girdisi):
+            vana_hatti = dict(
+                length_m=L, density_kg_m3=rho, wave_speed_m_s=a_elastic,
+                velocity_m_s=dv, valve_drop_Pa=vana_girdisi[0] * 1e5,
+                line_drop_Pa=vana_girdisi[1] * 1e5,
+                series_drop_Pa=vana_girdisi[2] * 1e5,
+                chamber_pressure_Pa=vana_girdisi[3] * 1e5,
+                chamber_follows_flow=True)
+
         # --- geçerli basınç artışı (ani veya yavaş) ---
         closure_regime = 'instantaneous'
         t_close_s: Optional[float] = None
@@ -935,8 +961,22 @@ class WaterHammerAnalyzer:
                     f"(got {valve_closure_time_ms!r}).")
             t_close_s = float(valve_closure_time_ms) / 1e3
             if t_close_s > t_c:
-                dp_applied = slow_closure_pressure_rise(dp_instant, t_c, t_close_s)
                 closure_regime = 'slow'
+                if vana_hatti is None:
+                    dp_applied = dp_instant
+                    warnings.append(
+                        "The closure is slower than 2L/a but the valve is not "
+                        "characterised, so the full Joukowsky rise is kept: a "
+                        "valve controls its opening, not the velocity, and "
+                        "the linear-velocity (Michaud) reduction can be far "
+                        "too optimistic. Supply valve_pressure_drop_bar, "
+                        "line_pressure_drop_bar, downstream_pressure_drop_bar "
+                        "and chamber_pressure_bar.")
+                else:
+                    # Tepe hat girişindeki çalışma basıncının üstünden ölçülür
+                    dp_applied = min(dp_instant, max(0.0, allievi_closure(
+                        closure_time_s=t_close_s, **vana_hatti)[
+                            'peak_above_source_Pa']))
             else:
                 dp_applied = dp_instant
                 closure_regime = 'rapid'  # t_close <= t_c -> tam Joukowsky
@@ -1224,7 +1264,8 @@ class WaterHammerAnalyzer:
         recommendation, recommended_close_ms, _allowance = \
             self._closure_recommendation(dp_instant, p_mawp, p_work, rho, L,
                                          dv, t_c, p_vap,
-                                         COLUMN_SEPARATION_PEAK_FACTOR)
+                                         COLUMN_SEPARATION_PEAK_FACTOR,
+                                         vana_hatti)
 
         # --- çıktı (JSON-güvenli) ---
         result = {
@@ -1329,8 +1370,10 @@ class WaterHammerAnalyzer:
             'recommended_closure_time_ms': recommended_close_ms,
             'model_note': (
                 "Joukowsky/Allievi lumped water-hammer model: instantaneous "
-                "rise dP = rho*a*dv (valid for closure <= 2L/a), linear "
-                "Michaud reduction for slower closure. Wave speed uses the "
+                "rise dP = rho*a*dv (valid for closure <= 2L/a); for slower "
+                "closure an orifice-law valve whose area closes linearly, "
+                "or the full rise when the valve is not characterised. Wave "
+                "speed uses the "
                 "Wylie & Streeter elastic-pipe correction (restraint factor "
                 "c1 = 1). The pipe rating uses a thin-wall hoop formula "
                 "(Shigley Ch. 3) and the fluid bulk modulus is approximate "
@@ -1402,8 +1445,11 @@ class WaterHammerAnalyzer:
                 "(Wylie & Streeter Ch. 9; Bergant et al. 2006).",
                 "Elastic-pipe wave speed a = sqrt(K/rho)/sqrt(1+K*D/(E*t)) "
                 "with restraint factor c1 = 1 (Wylie & Streeter Eq. 1-10).",
-                "Slow-closure reduction is the first-order linear (Michaud) "
-                "approximation dP_slow = dP*(t_c/t_close) (approximate).",
+                "Slow closure: the valve controls its opening, not the "
+                "velocity. The rise follows the orifice law at the valve with "
+                "an opening that closes linearly in time (Allievi chain). "
+                "Without the valve, line, downstream and chamber pressures "
+                "no reduction is taken: the full Joukowsky rise is kept.",
                 "Liquid bulk modulus is approximate and state-dependent "
                 "(see fluid_properties.source); cryogen/near-saturation "
                 "values carry large uncertainty.",
@@ -1438,6 +1484,7 @@ class WaterHammerAnalyzer:
                                 critical_time_s: float,
                                 vapor_pressure_Pa: Optional[float],
                                 peak_factor: float,
+                                valve_line: Optional[Dict] = None,
                                 ) -> Tuple[str, Optional[float], Dict]:
         """HÜKÜM basıncını MAWP içinde tutan minimum kapanma süresi önerisi.
 
@@ -1537,10 +1584,27 @@ class WaterHammerAnalyzer:
             return ("Even instantaneous closure keeps the peak within the "
                     "pipe MAWP; no closure-time restriction is required."
                     + ek), None, kunye
-        # dP_slow = 2*rho*L*dv/t_close = dp_target
-        t_req_s = 2.0 * rho * length_m * delta_v / dp_target
-        t_req_s = max(t_req_s, critical_time_s)
-        t_req_ms = t_req_s * 1e3
+        # Michaud tersi (2*rho*L*dv/dp) KULLANILMAZ: hızın doğrusal düştüğünü
+        # varsayar; düşük vana düşümünde önerilen süre 15-27 kat kısa çıktı (S1-S3).
+        if valve_line is None:
+            return ("No closure time can be recommended without the valve "
+                    "characteristic: supply valve_pressure_drop_bar, "
+                    "line_pressure_drop_bar, downstream_pressure_drop_bar "
+                    "and chamber_pressure_bar, or raise the pipe rating to "
+                    "the full Joukowsky peak." + ek), None, kunye
+        t_req_s = required_closure_time(
+            allowed_rise_Pa=dp_target + valve_line['line_drop_Pa'],
+            **valve_line)
+        if t_req_s is None:
+            return ("No valve closure time up to 60 s keeps the peak within "
+                    "the pipe MAWP with this valve." + ek), None, kunye
+        t_req_ms = max(t_req_s, critical_time_s) * 1e3
+        # Süre DOĞRUSAL açıklık içindir. Sonu hızlı kapanan vanada (açıklık ~
+        # sqrt(1 - t/T)) aynı sürede tepe neredeyse tam Joukowsky'dir: S1-S3'ün
+        # altı hattında da MAWP aşılır (docs/.../V310/besleme-kanal/su_kocu_sonra.json).
         metin = (f"Valve closure slower than {t_req_ms:.1f} ms recommended to "
-                 f"keep the peak pressure within the pipe MAWP." + ek)
+                 "keep the peak pressure within the pipe MAWP. This time "
+                 "assumes that the flow area closes linearly with time; a "
+                 "valve that closes its last part faster needs a longer time "
+                 "or a rating for the full Joukowsky peak." + ek)
         return metin, float(t_req_ms), kunye

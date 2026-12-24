@@ -29,6 +29,7 @@ import zipfile
 import pytest
 
 from hrma.app import app
+from tests.bagimlilik_kapisi import kurulu_mu
 
 # Yol kaçışı adları TEK YERDE tanımlı: tests/test_export_injection_guard.py.
 # İkinci bir liste yazmak iki listenin zamanla ayrışması demektir (aynı
@@ -257,6 +258,8 @@ class TestPackageReadmeHonesty:
     def test_stl_readme_reports_measured_watertight_state(self, client):
         """'Watertight' sözü ancak ölçülen değerle birlikte geçebilir."""
         trimesh = pytest.importorskip('trimesh')
+        # 3.1.0: birleşik gövde CAD çekirdeğiyle kurulur (`step-export` işi).
+        pytest.importorskip('build123d')
         resp = client.post('/api/export-stl-zip',
                            json={'motor_data': GOOD_GEOMETRY})
         assert resp.status_code == 200
@@ -268,6 +271,13 @@ class TestPackageReadmeHonesty:
         # içermiyor')`` idi. Birleşik assembly'nin KAYBOLMASI tam olarak bu
         # testin yakalaması gereken şeydir; atlarsa kusur görünmez olur.
         # Ölçüldü (3 Ağustos 2026): paket bugün motor_assembly.stl içeriyor.
+        if not kurulu_mu('build123d'):
+            # Çekirdek yoksa birleşik gövde yazılmaz ve README nedenini söyler
+            # (3.1.0; E2). Parçalar pakette durur.
+            assert not assembly, archive.namelist()
+            assert [n for n in archive.namelist() if n.endswith('.stl')]
+            assert 'motor_assembly' in readme and 'build123d' in readme, readme
+            return
         assert assembly, (
             'STL paketinde motor_assembly.stl yok — birleşik model kaybolmuş '
             f'(paket içeriği: {sorted(archive.namelist())})')

@@ -120,19 +120,33 @@ BEKLENEN_CIZILEN = {
 #: Üç örnekte ÇİZİLMEYEN katalog kalemleri, (tür, katalog sınıfı) başına
 #: (denetçi Ş2: rapordaki sayılar koddan; "hepsi basınç sınırı" DEĞİL —
 #: new_calc_required ⟷ not_modelled/donanım ayrımı). Bölge sayısı ayrı.
+#: V308 CAD-CV1 ÇEVİRİSİ (dur_listesi.md #1-3, ana model dört şartı): sınıf
+#: artık şema v2 sözlüğündendir (B1 §2.3 ``PART_CLASSES``); v1 ``hardware`` /
+#: ``layout`` / ``geometry`` ayrıldı (conta -> seal, cıvata/segman ->
+#: fastener, port/kanal -> flow_path, ısıl katman -> thermal, ateşleyici
+#: gövdesi -> pressure_boundary, motor flanşı -> structural). Kimlik kümesi,
+#: tür ve toplamlar (8 / 10 / 12) v1 ile aynı.
 BEKLENEN_CIZILMEYEN = {
     'hybrid': {('new_calc_required', 'pressure_boundary'): 3,
-               ('not_modelled', 'hardware'): 4,
-               ('not_modelled', 'layout'): 1},
-    'solid': {('new_calc_required', 'pressure_boundary'): 2,
-              ('new_calc_required', 'layout'): 2,
-              ('new_calc_required', 'hardware'): 1,
-              ('not_modelled', 'hardware'): 3,
-              ('not_modelled', 'layout'): 2},
-    'liquid': {('new_calc_required', 'pressure_boundary'): 6,
-               ('new_calc_required', 'geometry'): 1,
-               ('not_modelled', 'hardware'): 4,
-               ('not_modelled', 'layout'): 1},
+               ('not_modelled', 'flow_path'): 1,
+               ('not_modelled', 'thermal'): 1,
+               ('not_modelled', 'seal'): 1,
+               ('not_modelled', 'fastener'): 1,
+               ('not_modelled', 'pressure_boundary'): 1},
+    'solid': {('new_calc_required', 'pressure_boundary'): 3,
+              ('new_calc_required', 'thermal'): 2,
+              ('not_modelled', 'fastener'): 2,
+              ('not_modelled', 'thermal'): 2,
+              ('not_modelled', 'seal'): 1},
+    # CAD dalga 2: L07 (ceket) 'yeni hesap gerekli' DEĞİL — dış kabuk eti
+    # yanıtta var ve çizilen yığının içinde (neden kodu superseded).
+    'liquid': {('new_calc_required', 'pressure_boundary'): 5,
+               ('not_modelled', 'pressure_boundary'): 1,
+               ('new_calc_required', 'flow_path'): 1,
+               ('not_modelled', 'flow_path'): 2,
+               ('not_modelled', 'thermal'): 1,
+               ('not_modelled', 'structural'): 1,
+               ('not_modelled', 'fastener'): 1},
 }
 BEKLENEN_BOLGE = {'hybrid': 2, 'solid': 0, 'liquid': 0}
 
@@ -273,13 +287,26 @@ class TestB4AssumedBeyani:
                     bulunan += 1
         assert bulunan >= 1
 
-    def test_hibrit_alan_varken_assumed_yok(self, planlar):
+    def test_hibrit_alan_varken_assumed_yok(self, planlar, yanitlar):
         ph = planlar['hybrid']
         assert _parca(ph, 'H07')['dims']['axial_position_mm']['source'][
             'kind'] == 'solver'
         assert _parca(ph, 'H10')['dims']['wall_thickness_mm']['source'][
             'kind'] == 'solver'
+        # 3.1.0 SAYI 2 (6988fedcd): formun plaka kalınlığı kutusu boştur,
+        # et gerçek delik deseninden hesaplanır (ürün künyesi
+        # 'sized_from_hole_pattern'); eskiden formun varsayılanı
+        # 'kullanıcı girdisi' sayılıyordu.
         assert _parca(ph, 'H03')['dims']['thickness_mm']['source'][
+            'kind'] == 'solver'
+        # Kalınlığı kullanıcı verdiyse kaynak yine kullanıcıdır: künyenin
+        # kodu değişince planın kaynağı da değişir.
+        g, inj = _govde(yanitlar, 'hybrid')
+        plaka = g['injector_design']
+        assert plaka['plate_thickness_source'] == 'sized_from_hole_pattern'
+        plaka['plate_thickness_source'] = 'request_value'
+        verilen = build_plan(g, 'hybrid', injector=inj)
+        assert _parca(verilen, 'H03')['dims']['thickness_mm']['source'][
             'kind'] == 'user'
         assert 'GRAIN_AXIAL_POSITION_RULE' not in ph['assumed_rules_used']
         assert 'NOZZLE_WALL_GENERATOR_RULE' not in ph['assumed_rules_used']
@@ -307,21 +334,28 @@ class TestB4AssumedBeyani:
         g.pop('nozzle_geometry')
         p = build_plan(g, 'hybrid', injector=inj)
         src = _parca(p, 'H10')['dims']['wall_thickness_mm']['source']
+        # V308 CAD-CV1 çevirisi (dur_listesi.md #4): v2 her kaynağa künye
+        # kimliğini (D4) ekler; sözlük yine TAM eşitlikle sınanır.
         assert src == {'kind': 'assumed',
                        'rule': 'NOZZLE_WALL_GENERATOR_RULE',
-                       'basis': src['basis']}
+                       'basis': src['basis'],
+                       'kunye_id': 'rule:NOZZLE_WALL_GENERATOR_RULE'}
+        assert 'rule:NOZZLE_WALL_GENERATOR_RULE' in p['sources']
 
-    def test_kati_sivi_lule_eti_stepl_ayni_kural(self, planlar):
-        from hrma.export.step_export import (NOZZLE_WALL_MIN_MM,
-                                             NOZZLE_WALL_THROAT_FRACTION)
+    def test_kati_sivi_lule_eti_stepl_ayni_kural(self, yanitlar, planlar):
+        # 3.1.0 (T27): katının nozul eti üreteç kuralı (en çok 3 mm ve
+        # 0,1·d_boğaz) değil, tam motorda çizilen ve tartılan gövdenin (S09)
+        # etidir. Beklenti tam montajın kendi parçasından okunur.
+        from hrma.export.assembly_full import size_full_motor
+        tam = _parca(size_full_motor(copy.deepcopy(yanitlar['solid']),
+                                     'solid'), 'S09')
+        d = _parca(planlar['solid'], 'S09')['dims']['wall_thickness_mm']
+        assert d['source']['kind'] == 'solver'
+        assert d['value'] == pytest.approx(
+            tam['dims']['wall_thickness_mm']['value'], rel=1e-12)
         # V301 CAD-2 kalem 8 — GEREKÇELİ GÜNCELLEME: örnek sıvı rejeneratif
         # ve cidarı iki katmanlı; ceket lüleyi çıkışa kadar kaplar, lüle eti
         # üreteç kuralı değil yayımlanan yığındır (STEP ile aynı kaynak).
-        for m, pid in (('solid', 'S09'),):
-            d = _parca(planlar[m], pid)['dims']
-            dt = d['throat_diameter_mm']['source']['raw']
-            assert d['wall_thickness_mm']['value'] == max(
-                NOZZLE_WALL_MIN_MM, NOZZLE_WALL_THROAT_FRACTION * dt * 1000)
         d = _parca(planlar['liquid'], 'L10')['dims']['wall_thickness_mm']
         assert d['source']['kind'] == 'solver'
         assert d['source']['field'] == ('structural_analysis.chamber_structure'
@@ -515,10 +549,15 @@ class TestKarar1:
         # Ş5(b): 0,0 = yayımlanmadı kuralı kapak alanında da (denetçi D7).
         g, inj = _govde(yanitlar, m)
         ec = g['structural_analysis']['end_cap_analysis']
+        # Karar K5 (3.1.0): katıda çizilen kapağın alanı seçilen kapağındır;
+        # düz kapağın kalınlığı yanıtta DURURKEN bile onun yerine geçmez.
+        alan = 'closure_thickness_mm' if m == 'solid' else (
+            'flat_head_thickness')
+        assert not (m == 'solid') or ec['flat_head_thickness'] > 0
         if deger == 'sil':
-            del ec['flat_head_thickness']
+            del ec[alan]
         else:
-            ec['flat_head_thickness'] = deger
+            ec[alan] = deger
         p = build_plan(g, m, injector=inj)
         assert all(x['id'] != pid for x in p['parts'])
         assert _cizilmeyen(p, pid)['kind'] == 'new_calc_required'
@@ -603,7 +642,9 @@ class TestB5GirisimTemas:
         g['pre_chamber_length'] = g['pre_chamber_length'] + 0.1
         p = build_plan(g, 'hybrid', injector=inj)
         assert all(x['id'] != 'H07' for x in p['parts'])
-        assert _cizilmeyen(p, 'H07')['class'] == 'interference'
+        # V308 CAD-CV1 çevirisi (dur_listesi.md #6): düşme nedeni v2'de
+        # ``reason_code``tadır (D3); ``class`` parçanın kendi sınıfı.
+        assert _cizilmeyen(p, 'H07')['reason_code'] == 'interference'
         b = p['checks']['axial_budget']
         mg = g['motor_geometry']
         beklenen = (g['pre_chamber_length'] * 1000.0
@@ -681,8 +722,9 @@ class TestB5GirisimTemas:
         p = build_plan(g, 'solid', extra_groups=self._taneye_gomulu_ek(
             x0, x1, r0))
         assert self._segmentler(p) == []
+        # V308 CAD-CV1 çevirisi (dur_listesi.md #7): reason_code (D3).
         assert [n['id'] for n in p['not_modelled']
-                if n.get('class') == 'interference'] == [
+                if n.get('reason_code') == 'interference'] == [
             'S05-1', 'S05-2', 'S05-3']
         b = p['checks']['axial_budget']
         yigin, L = self._kati_yigin_yanittan(g)
@@ -702,7 +744,8 @@ class TestB5GirisimTemas:
         p = build_plan(g, 'solid', extra_groups=self._taneye_gomulu_ek(
             x0 + 10.0, x1 - 10.0, s2['bbox_mm']['r_mm'][0]))
         assert [x['id'] for x in self._segmentler(p)] == ['S05-1', 'S05-3']
-        assert _cizilmeyen(p, 'S05-2')['class'] == 'interference'
+        # V308 CAD-CV1 çevirisi (dur_listesi.md #8): reason_code (D3).
+        assert _cizilmeyen(p, 'S05-2')['reason_code'] == 'interference'
         b = p['checks']['axial_budget']
         yigin, L = self._kati_yigin_yanittan(g)
         assert b['stack_mm'] == yigin
@@ -796,7 +839,8 @@ class TestB5GirisimTemas:
                 if {'X01', 'H03'} == {c['a'], c['b']}]
         assert cift and cift[0]['not_drawn'] == ['X01']
         assert abs(cift[0]['penetration_mm'] - 1.0) < 0.2
-        assert _cizilmeyen(p, 'X01')['class'] == 'interference'
+        # V308 CAD-CV1 çevirisi (dur_listesi.md #9): reason_code (D3).
+        assert _cizilmeyen(p, 'X01')['reason_code'] == 'interference'
 
     def test_esit_oncelikte_ikisi_de_dusmez_kalmaz(self, yanitlar):
         # Ölçülen vaka (K-6): astar + yalıtım yığını tane-kasa boşluğundan
@@ -820,8 +864,9 @@ class TestB5GirisimTemas:
             'ön koşul: yanıt ısıl bariyer bloğunu (astar kalınlığı) taşımalı')
         tb['liner_thickness'] = float(tb['liner_thickness']) + 2.0
         p = build_plan(g, 'solid')
+        # V308 CAD-CV1 çevirisi (dur_listesi.md #10): reason_code (D3).
         dusen = {n['id'] for n in p['not_modelled']
-                 if n.get('class') == 'interference'}
+                 if n.get('reason_code') == 'interference'}
         assert dusen == {'S06', 'S07'}
         cift = p['checks']['interference_pairs'][0]
         assert abs((cift['overlap_r_mm'][1] - cift['overlap_r_mm'][0])
@@ -870,10 +915,20 @@ class TestSafGeometri:
 # ---------------------------------------------------------------------------
 class TestImza:
     def test_imza_tanimi(self, planlar):
+        # V308 CAD-CV1 çevirisi (dur_listesi.md #11): v2 tanımı (B1 §2.2)
+        # imzaya şema ve kural sürümünü de katar; tanım hashlib ile
+        # BAĞIMSIZ kurulur. geometry_signature yalnız şekildir.
         p = planlar['hybrid']
-        beklenen = hashlib.sha256(
-            canonical_json(p['parts']).encode('utf-8')).hexdigest()[:16]
-        assert p['plan_signature'] == beklenen == plan_signature(p['parts'])
+        beklenen = hashlib.sha256(canonical_json({
+            'schema_version': p['schema_version'],
+            'rules_version': p['rules_version'],
+            'parts': p['parts']}).encode('utf-8')).hexdigest()[:16]
+        assert p['plan_signature'] == beklenen == plan_signature(
+            p['parts'], p['rules_version'])
+        assert p['rules_version'] == ma.rules_version()
+        assert p['geometry_signature'] == hashlib.sha256(canonical_json(
+            [x['geometry'] for x in p['parts']]).encode(
+                'utf-8')).hexdigest()[:16]
 
     def test_imza_kararli_ve_duyarli(self, yanitlar, planlar):
         g, inj = _govde(yanitlar, 'solid')
@@ -1050,7 +1105,12 @@ class TestMotorTipiVeCapa:
         assert p['parts'] == []
         n = _cizilmeyen(p, 'T01')
         assert n['kind'] == 'not_modelled'
-        assert n['class'] == 'not_anchored'
+        # V308 CAD-CV1 çevirisi (dur_listesi.md #12-14): düşme nedeni D3
+        # sözlüğünde; boş gövdede çapa alanları YOK -> field_missing ve
+        # aranan alanlar adıyla.
+        assert n['reason_code'] == 'field_missing'
+        assert {'chamber_length', 'chamber_diameter'} <= set(
+            n['fields_looked_for'])
         assert n['reason'].startswith('plan not anchored')
         assert p['inputs']['extra_parts'] == ['T01']
         assert p['checks']['interference_pairs'] == []
@@ -1082,7 +1142,22 @@ class TestHacimIkinciYol:
         p = planlar[m]
         kasa = {'solid': ('S01', 'S02'), 'liquid': ('L05', 'L16')}[m]
         lule = {'solid': 'S09', 'liquid': 'L10'}[m]
-        plan_kamara = sum(part_volume_mm3(_parca(p, x)) for x in kasa)
+        if m == 'solid':
+            # Karar K5: S02 artık bombeli kabuktur (B-spline). OCC'nin
+            # varsayılan hacim integrali eğride kaba; plan ise kesit
+            # çokgenidir. Bağımsız değer kapalı biçimdir (2:1 elips
+            # kabuğu); tüp kesin karşılaştırmada kalır.
+            from hrma.export.cad_solids import solid_volume_mm3
+            katilar = import_step(yollar['chamber']).solids()
+            occ['chamber'] = sum(solid_volume_mm3(s) for s in katilar)
+            ec = g['structural_analysis']['end_cap_analysis']
+            assert ec['closure_type'] == 'dished'
+            plan_kamara = (part_volume_mm3(_parca(p, 'S01'))
+                           + ec['closure_volume_mm3'])
+            assert part_volume_mm3(_parca(p, 'S02')) == pytest.approx(
+                ec['closure_volume_mm3'], rel=5e-4)
+        else:
+            plan_kamara = sum(part_volume_mm3(_parca(p, x)) for x in kasa)
         assert abs(plan_kamara - occ['chamber']) / occ['chamber'] < 1e-6
         # Lüle (ana model çevirisi, 14 Eki; dört koşul): CAD pürüzsüz yüzey
         # turu (karar §28-41) STEP lülesini AYNI kontur noktalarından geçen
@@ -1125,9 +1200,10 @@ class TestPlakaCadTekKaynak:
         plaka = _parca(p, 'H03')
         assert plaka['bbox_mm']['x_mm'] == [x0, x1]
         assert plaka['dims']['axial_position_mm']['value'] == x0
+        # V308 CAD-CV1 çevirisi (dur_listesi.md #5): künye kimliği (D4).
         assert plaka['dims']['axial_position_mm']['source'] == {
             'kind': 'assumed', 'rule': 'INJECTOR_PLATE_SEAT_RULE',
-            'basis': not_}
+            'basis': not_, 'kunye_id': 'rule:INJECTOR_PLATE_SEAT_RULE'}
         assert not_ in plaka['declared']
         temas = [c for c in p['contacts']
                  if (c['a'], c['b']) == ('H02', 'H03')]

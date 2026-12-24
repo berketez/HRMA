@@ -59,11 +59,22 @@ KOK = pathlib.Path(__file__).resolve().parents[1]
 if str(KOK) not in sys.path:
     sys.path.insert(0, str(KOK))
 
+from tests.fea.tek_et_araci import tek_etli_yol  # noqa: E402
+
 
 def _sessiz(fn, *a, **kw):
     with contextlib.redirect_stdout(io.StringIO()):
         with contextlib.redirect_stderr(io.StringIO()):
             return fn(*a, **kw)
+
+
+@pytest.fixture(scope='module', autouse=True)
+def _tek_etli_yol():
+    """Çapalar motorun tek cidarının nozul boyunca sürdüğü yolda ölçüldü
+    (3.0.x; bugün planın gövdesi çizilemediğinde sürülen yedek yol). Çizilen
+    gövdeli yolun sınaması bağımsız ağla: tests/fea/test_v310_nozul_govdesi.py."""
+    with tek_etli_yol():
+        yield
 
 
 @pytest.fixture(scope='module')
@@ -579,7 +590,7 @@ class TestOHD1601KapiHukumBuyuklugunde:
             'kisit_duyarliligi') or {}
         yy = kd.get('yayimlanan_kip_yakinsamasi') or {}
         beyan = yy.get('beyan') or ''
-        assert 'BU KOŞUMDA' in beyan, beyan[-200:]
+        assert 'IN THIS RUN' in beyan, beyan[-200:]
         assert 'max_von_mises_hukum' in beyan
         assert 'FAIL-CLOSED' not in beyan, (
             'hüküm büyüklüğü kurulduğu hâlde beyan fail-closed diyor')

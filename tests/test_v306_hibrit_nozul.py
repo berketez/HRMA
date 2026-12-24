@@ -190,7 +190,13 @@ def test_k2_uctan_kanon_disi_yol(client):
     g.pop('plate_thickness', None)
     inj = _hesapla(client, g)['injector']
     assert inj['orifice_plan_is_canon'] is False
-    assert inj['plate_thickness'] is None
+    # E8 (23 Ara), SAYI 2 (6988fedcd): plaka eti artık gerçek delik deseninden
+    # boyutlanır ve yayımlanır (eskiden null). Bu bekçinin iddiası sürer:
+    # kimsenin seçmediği orifis boyundan L/D çıkmaz, delik sayısını etkilemez.
+    assert inj['plate_thickness'] > 0 and inj['plate_thickness_earned'] is True
+    assert inj['plate_thickness_basis'].startswith(
+        'sized from the actual hole pattern')
+    assert inj['L_D_ratio'] is None and inj['l_d_ratio_earned'] is False
     assert inj['hole_count_basis'].startswith(U.HOLE_COUNT_BASIS_NO_PLATE)
     assert inj['n_holes'] == 10
     assert inj['hole_diameter'] == pytest.approx(2.3995, abs=5e-4)

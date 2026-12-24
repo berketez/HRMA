@@ -348,8 +348,17 @@ def test_ohd1605_bant_ikinci_kez_yazilmamis(istemci):
 # öncesi, 100 kN'de aynı). Kapının kendisi
 # test_p6b401_1MN_kapida_adli_nedenle ile sınanır.
 P6B401_ITKILER = (25000.0, 100000.0, 250000.0)
-#: EK7 kapısına giren eski üçüncü nokta (1 MN).
+#: EK7 kapısına giren eski üçüncü nokta (1 MN). SAYI/B27 (23 Ara): kapı marşın
+#: ΔP'sini toplu kestirimle kıyaslar; marş 15 derecelik uzun konide koştuğu
+#: için 400 kN ve üstü haksız yere kapıya giriyordu. Marş çizilen nozulda
+#: koşunca 1 MN çözülür (70,1 ⟷ 64,7 bar, pay 7,8 bar). Kapıya gerçekten giren
+#: motor, enjektör düşümü bu farktan küçük olandır (4 bar < 5,4 bar).
 P6B401_KAPIDAKI_ITKI = 1000000.0
+P6B401_KAPIDAKI_ENJEKTOR_BAR = 4.0
+#: 3.1.0 (karar B28-2): kanalı HRMA seçince marş ile toplu kestirimin farkı
+#: 4 bar'ın altına iner ve motor çözülür. Kapı, hız hedefini kullanıcının
+#: verdiği motorda (3 mm kanal, yukarıdaki 5,4 bar'lık fark) sınanır.
+P6B401_KAPIDAKI_HIZ_M_S = 40.0
 # =====================================================================
 @pytest.mark.parametrize('itki', P6B401_ITKILER)
 def test_p6b401_chug_cizilen_l_stari_tuketir(istemci, itki):
@@ -373,6 +382,16 @@ def test_p6b401_1MN_kapida_adli_nedenle(istemci):
     SESSİZCE değil adlı nedenle bekletilir."""
     st, j = _cagir(istemci, '/calculate_liquid',
                    dict(TABAN_YUK, thrust=P6B401_KAPIDAKI_ITKI))
+    assert st == 200
+    r = j.get('results') or j
+    assert r['cooling_circuit_publication']['status'] == 'solved'
+    pay = r['thermal_protection']['station_march']['jacket_model_limit']
+    assert 0 < pay['margin_bar'] < pay['fuel_injector_pressure_drop_bar']
+
+    st, j = _cagir(istemci, '/calculate_liquid', dict(
+        TABAN_YUK, thrust=P6B401_KAPIDAKI_ITKI,
+        injector_pressure_drop=P6B401_KAPIDAKI_ENJEKTOR_BAR,
+        coolant_velocity_target=P6B401_KAPIDAKI_HIZ_M_S))
     assert st == 200
     r = j.get('results') or j
     ccp = r['cooling_circuit_publication']

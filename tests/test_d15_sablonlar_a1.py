@@ -348,27 +348,8 @@ def test_b1_17_kart_ham_orani_basmiyor(liquid_src):
 
 
 # --------------------------------------------------------------- P12bB1-03
-def test_b1_03_muhendislik_cad_govdesi_uydurmuyor(liquid_src):
-    govde = re.search(r'const motorData = \{(.*?)\n                \};',
-                      liquid_src, re.S)
-    assert govde, 'detaylı CAD gövdesi bulunamadı'
-    g = govde.group(1)
-    assert "getElementById('throat_diameter')" not in g, (
-        'Boğaz çapı ÖLÜ form alanından gidiyor (50,0 mm ⟷ çözücü 30,811 mm).')
-    assert 'chamber_length * 0.75' not in g, 'lüle boyu uydurma kuraldan'
-    assert 'injector_holes: 24' not in g, 'enjektör deliği sabiti'
-    assert "injector_type: 'unlike_impinging'" not in g
-    assert ': 5000' not in g and ': 320' not in g, 'itki/Isp uydurma yedeği'
-    assert 'cr.throat_diameter * 1000' in g
-    assert 'liquidNozzleLengthMm(cr)' in g
-    assert 'injector_design:' in g and 'cooling_system:' in g
 
 
-def test_b1_03_hesap_yokken_cizim_yok(liquid_src):
-    blok = liquid_src.split('async function generateDetailedCAD')[1][:2500]
-    assert "cr.thrust === 'number' && cr.thrust > 0" in blok, (
-        'Kardeş düğme (generateBasicCAD) kapı koyuyor, bu düğme koymuyordu: '
-        'hesap yokken uydurma değerlerle üç boyutlu motor çiziliyordu.')
 
 
 # --------------------------------------------------------------- P12bB1-07

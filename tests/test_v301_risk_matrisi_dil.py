@@ -34,7 +34,9 @@ def test_kabul_tablosu_ham_makine_yolu_basmaz():
     js = PANEL.read_text(encoding='utf-8')
     assert "machineLabel('risk_matrix.acceptance.' + k)" not in js
     for bant in ('LOW', 'MEDIUM', 'HIGH', 'CRITICAL'):
-        assert "T('panel.safety.accBand.%s', '%s')" % (bant, bant) in js
+        # Yedek metin sözlüğün İngilizcesiyle aynı (cümle düzeni: 'Low').
+        en = _sozluk_degerleri('panel.safety.accBand.' + bant)[0]
+        assert "T('panel.safety.accBand.%s', '%s')" % (bant, en) in js
         assert "T('panel.safety.acc.%s', String(acc.%s))" % (bant, bant) in js
 
 
@@ -47,7 +49,7 @@ def test_en_kabul_cumleleri_ucun_cumleleriyle_ayni_tr_cevrili():
         assert en_tr[0] == cumle, bant
         assert en_tr[1] and en_tr[1] != cumle, bant
         bant_adi = _sozluk_degerleri('panel.safety.accBand.' + bant)
-        assert len(bant_adi) == 2 and bant_adi[0] == bant, bant
+        assert len(bant_adi) == 2 and bant_adi[0].upper() == bant, bant
 
 
 def test_ucun_her_eksen_adi_sozlukte_cevrili():

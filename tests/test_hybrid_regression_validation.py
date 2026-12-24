@@ -17,9 +17,11 @@ Marxman & Gilbert (1963); Sutton & Biblarz, Rocket Propulsion Elements, 9th ed.,
 Böl. 16; Chiaverini & Kuo, AIAA Progress Vol. 218 (2007).
 
 FİZİKSEL SINIR NOTU: Hibrit regresyon korelasyonları çalışmadan çalışmaya
-±%20-30 (HTPB/N2O için 'a' katsayısı ~2x) saçılır. Bu nedenle toleranslar
-gevşek tutulmuştur; amaç EĞİLİMİ (G_total > G_ox; konservatif yön) ve birim
-tutarlılığını doğrulamaktır, ondalık-eşleşme değil.
+±%20-30 saçılır; toleranslar bu yüzden ölçülen saçılmadan türetilir.
+
+3.1.0 (karar K1): HTPB çifti 0,132·G^0,555 -> 0,417·G^0,347. "HTPB/N2O için a
+~2x saçılır" cümlesi kaldırıldı: o 2 kat, partiler arası saçılma değil yanlış
+aktarılmış katsayıydı (tools/hibrit_dogruluk/RAPOR.md §1).
 """
 
 import numpy as np
@@ -100,13 +102,17 @@ class TestMarxmanGTotal:
         assert reg['iterations'] < 50
 
 
-class TestRezaeiRegressionRate:
-    """Rezaei et al. HTPB/N2O altın-standart regresyon hızı doğrulaması.
+#: Rezaei kampanyasının (29 saf HTPB/N2O testi) yeni çifte göre test-test hata
+#: saçılması, 1σ [%]; tools/hibrit_dogruluk/yasa_sinavi.py ile ölçüldü.
+REZAEI_TEST_SD_PCT = 10.2
 
-    Doran (AIAA 2007-5352) HTPB/N2O katsayıları Rezaei'nin HTPB partisinden
-    farklı bir partiye aittir; ~2x 'a' saçılması beklenir. Test, G_total
-    düzeltmesinin sapmayı G_ox-only'ye göre AZALTTIĞINI (doğru yön) ve sonucun
-    fiziksel bant içinde kaldığını doğrular.
+
+class TestRezaeiRegressionRate:
+    """Rezaei et al. HTPB/N2O regresyon hızı doğrulaması (Tablo 4 test 26).
+
+    3.1.0'a kadar üç iddia eski, yanlış aktarılmış çiftin izini taşıyordu:
+    "G_ox kipi ölçümün altında kalır", "G_total sapmayı azaltır", "kalan sapma
+    %55 parti saçılmasıdır". Üçü de yeniden ölçüldü ve yeniden yazıldı.
     """
 
     def _r_ox(self):
@@ -126,40 +132,48 @@ class TestRezaeiRegressionRate:
         )
         return reg['r_dot'] * 1000
 
-    def test_g_total_reduces_deviation(self):
-        """G_total sapması, G_ox-only sapmasından küçük olmalı (iyileşme)."""
-        r_meas = REZAEI['r_meas']
-        dev_ox = abs(self._r_ox() - r_meas) / r_meas
-        dev_total = abs(self._r_total() - r_meas) / r_meas
-        assert dev_total < dev_ox, (
-            f"G_total sapması ({dev_total:.1%}) G_ox-only'den "
-            f"({dev_ox:.1%}) büyük — düzeltme yanlış yönde"
-        )
+    def test_g_ox_mode_is_the_consistent_basis(self):
+        """Çift G_ox'a uyarlanmıştır: G_total ile koşturmak sapmayı BÜYÜTÜR.
 
-    def test_g_ox_only_underpredicts(self):
-        """G_ox-only ölçülen değerin ALTINDA kalmalı (bilinen non-konservatif hata)."""
-        assert self._r_ox() < REZAEI['r_meas']
+        Eski iddia ("G_total sapmayı azaltır") yalnız eski çift ölçümün
+        yarısını verdiği için doğruydu. Ölçüldü: G_ox +%4,6, G_total +%9,6.
+        Ürün varsayılanı bu yüzden G_ox'tur (DEFAULT_FLUX_MODE).
+        """
+        from hrma.analysis.regression_analysis import DEFAULT_FLUX_MODE
+        r_meas = REZAEI['r_meas']
+        dev_ox = self._r_ox() / r_meas - 1.0
+        dev_total = self._r_total() / r_meas - 1.0
+        assert dev_total > dev_ox > 0.0, (dev_ox, dev_total)
+        assert DEFAULT_FLUX_MODE == 'ox'
+
+    def test_g_ox_prediction_within_measured_scatter(self):
+        """G_ox tahmini ölçümle, kampanyanın kendi saçılması içinde örtüşür.
+
+        Eski iddia "G_ox kipi ölçümün ALTINDA kalır (non-konservatif)" idi
+        (−%51); yeni çiftle tahmin 0,814 ⟷ ölçüm 0,779 mm/s.
+        """
+        dev = abs(self._r_ox() / REZAEI['r_meas'] - 1.0) * 100.0
+        assert dev <= REZAEI_TEST_SD_PCT, dev
 
     def test_regression_within_physical_band(self):
         """Tahmin edilen r, hibrit fiziksel bandında (0.2-2 mm/s) olmalı."""
         r = self._r_total()
         assert 0.2 < r < 2.0, f"r={r:.3f} mm/s fiziksel bant dışında"
 
-    def test_residual_within_interstudy_scatter(self):
-        """Kalan sapma ±%55 içinde (HTPB/N2O partiler arası 'a' saçılma sınırı).
+    def test_residual_within_scatter_and_flux_lift(self):
+        """G_total kipinin sapması, saçılma + akı tabanı yükseltmesi içinde.
 
-        Fiziksel gerekçe: HRMA'nın HTPB katsayıları Doran (AIAA 2007-5352)
-        partisine aittir; Rezaei'nin kendi fit'i (Eş. 10: r=0.3977·Go^0.3667)
-        ile oranı G=6.88 g/cm²·s'de 0.478'dir (~2.1x partiler arası 'a'
-        saçılması) — yani bu partiye karşı beklenen taban sapma ≈ −%52'dir.
-        G_total düzeltmesi bunu −%47'ye çeker (doğru yön, ayrı test). Üst
-        sınır %55 = belgelenmiş saçılma (+%3 pay); ondalık-eşleşme değil,
-        parti saçılması içinde kalma denetimidir. (Eski %40 sınırı, yanlış
-        O/F=1.766'nın G_fuel'i ~2 kat şişirmesi sayesinde tutuyordu — düzgün
-        sabitlerle fiziksel olarak savunulamazdı.)
+        Eski sınır %55'ti ve yanlış çiftin −%47 sapmasını "parti saçılması"
+        diye örtüyordu. Yeni sınır türetilmiştir: (1 + 1σ saçılma) × (1 +
+        G_ox uyarlamasının G_total kapanışındaki üst yükseltmesi, %18) − 1.
         """
+        from hrma.data.propellant_database import (
+            HYBRID_GOX_FIT_UNDER_GTOTAL_LIFT_PCT)
+        limit = ((1.0 + REZAEI_TEST_SD_PCT / 100.0)
+                 * (1.0 + HYBRID_GOX_FIT_UNDER_GTOTAL_LIFT_PCT[1] / 100.0)
+                 - 1.0)
         dev = abs(self._r_total() - REZAEI['r_meas']) / REZAEI['r_meas']
-        assert dev < 0.55, f"Kalan sapma %{dev*100:.0f} > %55 (parti saçılma sınırı)"
+        assert dev < limit, (dev, limit)
 
 
 class TestParaffinEntrainment:
@@ -183,17 +197,26 @@ class TestParaffinEntrainment:
                 f"G={G_cgs} g/cm²·s: DB {r_db:.3f} vs Karabeyoglu {r_pub:.3f} mm/s"
             )
 
-    def test_paraffin_exceeds_htpb(self):
-        """Parafin (sıvılaşan, entrainment'li) aynı G'de HTPB'den 3-4x hızlı
-        regrese olmalı — entrainment'in fiziksel imzası."""
-        Gp = REG['paraffin']
-        Gh = REG['htpb']
-        G_si = 100.0  # kg/m²·s
-        r_par = Gp['a'] * G_si ** Gp['n']
-        r_htpb = Gh['a'] * G_si ** Gh['n']
-        assert r_par / r_htpb > 2.5, (
-            f"Parafin/HTPB oranı {r_par/r_htpb:.2f} < 2.5 — entrainment kaybolmuş"
-        )
+    def test_paraffin_exceeds_every_non_liquefying_fuel(self):
+        """Parafin (sıvılaşan) aynı akıda sıvılaşmayan her yakıttan hızlıdır.
+
+        3.1.0 — İDDİA YENİDEN YAZILDI. Eski hâli "HTPB'den 3-4 kat hızlı"
+        (eşik 2,5) idi; oranı eski HTPB çifti şişiriyordu (4,3). Parafinin
+        kendi hızı DEĞİŞMEDİ. Yeni çiftle oran akıyla büyür: 100 kg/m²·s'de
+        2,19, 350'de 3,09 (parafin/GOX ⟷ HTPB/N2O, oksitleyiciler farklı).
+        Sıvılaşmanın imzası iki ölçütle durur: 100 kg/m²·s'de en az 2 kat ve
+        HTPB'den daha dik akı bağımlılığı.
+        """
+        p = REG['paraffin']
+
+        def ratio(fuel, g):
+            f = REG[fuel]
+            return p['a'] * g ** p['n'] / (f['a'] * g ** f['n'])
+
+        for fuel in ('htpb', 'pe', 'pmma', 'abs'):
+            assert ratio(fuel, 100.0) > 2.0, (fuel, ratio(fuel, 100.0))
+        assert ratio('htpb', 100.0) == pytest.approx(2.19, abs=0.01)
+        assert ratio('htpb', 350.0) == pytest.approx(3.09, abs=0.01)
 
 
 class TestHTPBBandSanity:

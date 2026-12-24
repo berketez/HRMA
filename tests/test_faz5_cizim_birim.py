@@ -341,7 +341,9 @@ class TestH4_1SiviMotordaGrainYok:
         assert 'fuel_grain' not in files, (
             'sıvı motor STEP montajında yakıt grain parçası var: '
             f'{sorted(files)}')
-        assert {'chamber', 'nozzle', 'injector', 'assembly'} <= set(files)
+        # CV-8: kanallı astar nozul çıkışına dek tek parçadır; nozul ayrı
+        # dosya değildir.
+        assert {'chamber', 'injector', 'assembly'} <= set(files)
 
     def test_liquid_step_has_no_grain_even_with_default_motor_type(
             self, liquid_results, tmp_path):
@@ -451,8 +453,13 @@ class TestUcDosyaAyniMotor:
         # farkın kapak kalınlığına EŞİT olmasıdır; kapağın nereden geldiği
         # step_export'un çağırdığı tek çözümleyicinin işidir (aynı imzayla,
         # step_export.py:509).
-        cap_mm = _front_cap_design(
-            md, wall_mm=wall_mm, bore_radius_mm=rc_mm)['thickness_mm']
+        # Karar K5: bombeli kapakta öne taşma kalınlık değil kapağın BOYUdur
+        # (iç derinlik D/4 + kalınlık); elle: aşağıdaki eşitlik.
+        kapak = _front_cap_design(md, wall_mm=wall_mm, bore_radius_mm=rc_mm)
+        cap_mm = kapak['thickness_mm']
+        if kapak.get('type') == 'dished':
+            cap_mm += rc_mm / 2.0
+            assert kapak['length_mm'] == pytest.approx(cap_mm, rel=1e-12)
         assert cap_mm is not None, (
             f'{kind}: kapak kalınlığı çözülemedi — STEP zaten üretilemezdi')
         assert step_x - dxf_x == pytest.approx(cap_mm, abs=1e-6), (
@@ -591,8 +598,13 @@ class TestH4_7KutleOtoritesi:
         # kapaklarını, CAD toplamı enjektörü içerir. Kâhin: iki bağımsız
         # çıktının farkı (kapak modeli ⟷ enjektör tasarımı); kamara kabuğu
         # iki tarafta aynı formüldür.
-        assert rec['difference_kg'] == pytest.approx(
-            abs(struct['end_caps_weight'] - cad_bd['injector_mass']))
+        # 3.1.0 (SAYI 26): yapısal toplam oksitleyici tankının kabuğunu da
+        # içerir (motor, araç ve yörüngede BİR kez sayılsın diye); CAD toplamı
+        # içermez. Üçüncü kapsam farkı odur.
+        assert struct['oxidizer_tank_weight'] > 0.0
+        assert rec['difference_kg'] == pytest.approx(abs(
+            struct['oxidizer_tank_weight'] + struct['end_caps_weight']
+            - cad_bd['injector_mass']))
         assert rec['difference_percent'] > 0.0
 
     def test_eng_file_carries_the_discrepancy(self, hybrid_with_cad):

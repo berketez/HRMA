@@ -822,3 +822,28 @@ class TestGeciciRejimBeyani:
         for alan in ('engine_start_time', 'engine_shutdown_time',
                      'throttle_response'):
             assert alan in beyan
+
+
+class TestParalelHatVanaBlogu:
+    """SAYI 19: vana ve hat bütçesi bloğu, hattın KENDİ kol debisini kullanır.
+
+    3.0.x bütün debiyi tek koldan geçiriyordu; aynı yanıtın basınç düşümü
+    bloğu iki kol derken vana bloğunda hız iki katıydı (B21, 23 Ara 2026)."""
+
+    @pytest.mark.parametrize('taraf', ('oxidizer_line', 'fuel_line'))
+    def test_iki_blok_ayni_hizi_soyler(self, client, taraf):
+        r = client.post('/calculate_liquid', json={
+            'thrust': 25000, 'chamber_pressure': 50, 'mixture_ratio': 2.3,
+            'fuel_type': 'rp1', 'oxidizer_type': 'lox',
+            'engine_cycle': 'gas_generator'}).get_json()
+        hat = r['feed_system']['pressure_drops'][taraf]
+        blok = r['detailed_feed_system']['valve_feedline'][taraf]
+        n = hat['n_parallel_lines']
+        assert blok['parallel_line_count'] == n
+        assert blok['line']['flow']['velocity_m_s'] == pytest.approx(
+            hat['line_velocity_m_s'], rel=1e-9)
+        # bağımsız ayak: süreklilik, kol debisi ve standart çap
+        alan = math.pi / 4 * (hat['line_diameter_mm'] * 1e-3) ** 2
+        rho = blok['line']['inputs']['density_kg_m3']
+        assert hat['line_velocity_m_s'] == pytest.approx(
+            hat['total_mass_flow_kg_s'] / n / (rho * alan), rel=1e-6)

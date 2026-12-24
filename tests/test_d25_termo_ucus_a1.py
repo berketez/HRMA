@@ -359,13 +359,12 @@ class TestKanitZinciri:
         benim = [e for e in kayit['entries']
                  if e['lean_file'].endswith('HRMAFinTip.lean')]
         assert len(benim) == 10
-        py = open(os.path.join(
-            KOK, 'hrma/analysis/six_dof_trajectory.py'),
-            encoding='utf-8').read().splitlines()
+        # Satır numarası ipucudur; bağ çapayla kurulur (tests/test_formal_baglar.py).
+        from tests.test_formal_baglar import chk
         for e in benim:
             assert e['python_file'] == 'hrma/analysis/six_dof_trajectory.py'
             assert e['status'] == 'proved'
-            assert e['anchor'] in py[e['python_line'] - 1], e['theorem']
+            chk.locate(e)
 
     def test_TURETIM_kaniti_dosyada_ve_TAMAMI_ISPAT(self):
         yol = os.path.join(

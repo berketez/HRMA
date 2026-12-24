@@ -385,11 +385,11 @@
         let rozet = '';
         if (motor) {
             rozet += carbonStatusBadge(motor.status,
-                T('panel.regen.cdEngine', 'ENGINE SOLUTION'));
+                T('panel.regen.cdEngine', 'Engine solution'));
         }
         if (panelCd) {
             rozet += carbonStatusBadge(panelCd.status,
-                T('panel.regen.cdPanelRun', 'THIS PANEL RUN'));
+                T('panel.regen.cdPanelRun', 'This panel run'));
         }
         html += '<div style="display:flex; flex-wrap:wrap; gap:8px; margin:8px 0;">'
             + rozet + '</div>';
@@ -422,12 +422,12 @@
             if (motor.spalled_above_melting === true) {
                 html += '<div style="margin:8px 0;">' + U.badge(
                     T('panel.regen.cdSpallMelt',
-                      'WHERE THE DEPOSIT SPALLS THE WALL EXCEEDS MELTING'),
+                      'Where the deposit spalls the wall exceeds melting'),
                     'err') + '</div>';
             } else if (motor.spalled_above_allowable === true) {
                 html += '<div style="margin:8px 0;">' + U.badge(
                     T('panel.regen.cdSpallAllow',
-                      'WHERE THE DEPOSIT SPALLS THE WALL EXCEEDS THE ALLOWABLE'),
+                      'Where the deposit spalls the wall exceeds the allowable'),
                     'warn') + '</div>';
             }
             if (band.optimistic === null || band.optimistic === undefined) {
@@ -444,6 +444,21 @@
                 'Engine solution band not available: run the main liquid calculation first.')
                 + '</p>';
         }
+        // V310/UZAY-ONARIM (kalem 1): ölçüm aralığı dışında gösterilen
+        // (tahmin) ve hükme giren (birikimsiz) cidar yan yana.
+        const gost = motor && motor.display, hukum = motor && motor.verdict;
+        if (gost && hukum && gost.label === 'estimate') {
+            const kelvin = function (v) {
+                return (typeof v === 'number' && Number.isFinite(v))
+                    ? U.num(v, 0) + ' K' : '—';
+            };
+            html += U.kvTable([
+                [T('panel.regen.cdShownEst', 'Shown wall (estimate: deposit held at the edge of its measured range)'),
+                 kelvin(gost.peak_wall_hot_K)],
+                [T('panel.regen.cdVerdictWall', 'Wall used for the safety verdict (no deposit outside the measured range)'),
+                 kelvin(hukum.peak_wall_hot_K)],
+            ]);
+        }
         kutu.innerHTML = html;
         root.appendChild(kutu);
         return kutu;
@@ -458,35 +473,35 @@
 
         // ---- Rozetler ----
         let badges = '';
-        badges += U.badge(T('panel.regen.badgeCoolant', 'COOLANT') + ': '
+        badges += U.badge(T('panel.regen.badgeCoolant', 'Coolant') + ': '
             + String(sm.coolant || '—').toUpperCase(), 'info');
-        badges += U.badge(T('panel.regen.badgeLiner', 'LINER') + ': '
+        badges += U.badge(T('panel.regen.badgeLiner', 'Liner') + ': '
             + String(sm.wall_material_name || sm.wall_material || '—'),
             'info', T('panel.regen.linerTip', 'Regenerative liner material (k_w, temperature limits)'));
-        badges += U.badge(T('panel.regen.badgeFlow', 'FLOW') + ': '
+        badges += U.badge(T('panel.regen.badgeFlow', 'Flow') + ': '
             + String(sm.flow_direction || '—').toUpperCase(), 'dim');
 
         const wk = wallKind(sm);
         if (wk === 'err') {
-            badges += U.badge(T('panel.regen.wallOver', 'WALL OVER LIMIT'), 'err',
+            badges += U.badge(T('panel.regen.wallOver', 'Wall over limit'), 'err',
                 T('panel.regen.wallOverTip',
                   'Peak hot-wall temperature exceeds the material service/melting limit — '
                   + 'liner failure; increase coolant flow, change material or resize channels.'));
         } else if (wk === 'warn') {
-            badges += U.badge(T('panel.regen.wallNear', 'WALL NEAR LIMIT'), 'warn',
+            badges += U.badge(T('panel.regen.wallNear', 'Wall near limit'), 'warn',
                 T('panel.regen.wallNearTip',
                   'Peak hot-wall temperature exceeds the allowable (strength) limit — margin reduced.'));
         } else if (wk === 'ok') {
             // Hangi limite göre "içinde"? Rozet artık kıyas noktalarını da
             // taşır — "limit içinde" hükmü ancak bir limit adıyla anlamlı.
-            badges += U.badge(T('panel.regen.wallWithin', 'WALL WITHIN LIMIT'),
+            badges += U.badge(T('panel.regen.wallWithin', 'Wall within limit'),
                 'ok', 'Compared against: ' + wallLimitsResolved(sm).join(', '));
         } else if (wk === 'dim' && Number.isFinite(sm.max_wall_hot_K)) {
             // P11B5-15: cidar sıcaklığı ÇÖZÜLDÜ ama kıyaslanacak limit
             // yayımlanmadı (ablatif / limitsiz kayıt). Eskiden burada
             // YEŞİL rozet vardı; artık hükmün geri çekildiği yazılıyor.
             badges += U.badge(T('panel.regen.wallNoLimit',
-                                'WALL LIMIT NOT PUBLISHED'), 'warn',
+                                'Wall limit not published'), 'warn',
                 'No melting / service / allowable temperature was published '
                 + 'for this liner material, so no "within limit" verdict is '
                 + 'earned for T_wall,hot = '
@@ -516,13 +531,13 @@
         const cokingChip = (cokingInfo && typeof U.source.chip === 'function')
             ? U.source.chip(cokingInfo) : '';
         if (sm.coking) {
-            badges += U.badge(T('panel.regen.coking', 'RP-1 COKING LIMIT'), 'err',
+            badges += U.badge(T('panel.regen.coking', 'RP-1 coking limit'), 'err',
                 T('panel.regen.cokingTip',
                   'Coolant-side wall temperature exceeds the 728 K NASA SP-8087 '
                   + 'design criterion for RP-1 liquid-wall temperature: the design '
                   + 'does not meet this criterion.') + cokingBasis) + cokingChip;
         } else if (sm.coking_risk) {
-            badges += U.badge(T('panel.regen.cokingRisk', 'RP-1 DEPOSIT RISK'), 'warn',
+            badges += U.badge(T('panel.regen.cokingRisk', 'RP-1 deposit risk'), 'warn',
                 T('panel.regen.cokingRiskTip',
                   'Coolant-side wall temperature exceeds the 561 K deposit-risk '
                   + 'warning level (software warning based on NASA CR-168277; '
@@ -537,25 +552,25 @@
         const head = document.createElement('div');
         head.innerHTML = `<div style="display:flex; flex-wrap:wrap; gap:8px; margin:8px 0;">${badges}</div>`
             + `<div style="display:flex; flex-wrap:wrap; gap:10px; margin:10px 0;">`
-            + U.statCard(T('panel.regen.cardPeakWall', 'PEAK WALL T'), U.fmt(sm.max_wall_hot_K, 0), 'K', wk,
+            + U.statCard(T('panel.regen.cardPeakWall', 'Peak wall T'), U.fmt(sm.max_wall_hot_K, 0), 'K', wk,
                 U.tf('panel.regen.cardPeakWallTip', { x: U.fmt(sm.max_wall_hot_x_mm, 1) },
                      'Peak hot-wall (gas side) temperature at x = {x} mm'))
-            + U.statCard(T('panel.regen.cardMargin', 'WALL MARGIN'), U.fmt(sm.wall_temp_margin_K, 0), 'K', marginKind,
+            + U.statCard(T('panel.regen.cardMargin', 'Wall margin'), U.fmt(sm.wall_temp_margin_K, 0), 'K', marginKind,
                 T('panel.regen.cardMarginTip', 'Allowable limit − peak wall temperature'))
-            + U.statCard(T('panel.regen.cardExitT', 'COOLANT EXIT T'), U.fmt(sm.coolant_exit_temp_K, 0), 'K', 'info',
+            + U.statCard(T('panel.regen.cardExitT', 'Coolant exit T'), U.fmt(sm.coolant_exit_temp_K, 0), 'K', 'info',
                 T('panel.regen.cardExitTip', 'Coolant bulk temperature at the outlet'))
-            + U.statCard(T('panel.regen.cardDeltaT', 'COOLANT ΔT'), U.fmt(sm.coolant_dT_K, 0), 'K', 'dim',
+            + U.statCard(T('panel.regen.cardDeltaT', 'Coolant ΔT'), U.fmt(sm.coolant_dT_K, 0), 'K', 'dim',
                 T('panel.regen.cardDeltaTip', 'Total coolant temperature rise (enthalpy balance)'))
-            + U.statCard(T('panel.regen.cardDrop', 'PRESSURE DROP'), U.fmt(sm.total_pressure_drop_bar, 2), 'bar', 'info',
+            + U.statCard(T('panel.regen.cardDrop', 'Pressure drop'), U.fmt(sm.total_pressure_drop_bar, 2), 'bar', 'info',
                 T('panel.regen.cardDropTip', 'Darcy-Weisbach + Haaland friction across the channels'))
-            + U.statCard(T('panel.regen.cardPeakFluxBalance', 'PEAK HEAT FLUX (coupled wall balance)'),
+            + U.statCard(T('panel.regen.cardPeakFluxBalance', 'Peak heat flux (coupled wall balance)'),
                 U.fmt(sm.peak_heat_flux_MW_m2, 2), 'MW/m²', 'dim',
                 T('panel.regen.cardPeakFluxTip',
                   'Peak of the coupled gas/wall/coolant station balance '
                   + 'q = (T_aw - T_coolant)/(1/h_g + t_w/k_w + 1/h_c); the '
                   + 'hot-wall temperature is solved, not a fixed reference'))
-            + U.statCard(T('panel.regen.cardMaxV', 'MAX VELOCITY'), U.fmt(sm.max_coolant_velocity_m_s, 1), 'm/s', 'dim', '')
-            + U.statCard(T('panel.regen.cardMinRe', 'MIN REYNOLDS'), U.fmt(sm.min_reynolds, 0), '', 'dim',
+            + U.statCard(T('panel.regen.cardMaxV', 'Max velocity'), U.fmt(sm.max_coolant_velocity_m_s, 1), 'm/s', 'dim', '')
+            + U.statCard(T('panel.regen.cardMinRe', 'Min Reynolds'), U.fmt(sm.min_reynolds, 0), '', 'dim',
                 T('panel.regen.cardMinReTip',
                   'Minimum channel Reynolds number (Dittus-Boelter turbulent floor ~1e4)'))
             + '</div>';

@@ -441,7 +441,15 @@ class TestNozzleMassUsesSelectedMaterial:
         # Bu testin önceki hâli tek malzeme varsayıyordu (grafit × yığın
         # hacim) ve M-HIBRIT-22'den beri kırmızıydı (rc.0 :433).
         yapim = (motor.get('nozzle_geometry') or {}).get('nozzle_construction')
-        if isinstance(yapim, dict) and yapim.get('type') == \
+        if isinstance(yapim, dict) and yapim.get('drawn'):
+            # 3.1.0 (T27): tek parça katı, montajın çizdiği metal gövdenin
+            # etini ve malzemesini taşır; grafit ek montajda ayrı parçadır ve
+            # kendi malzemesinin yoğunluğunu orada taşır.
+            assert yapim['insert']['density_kg_m3'] == density
+            assert yapim['housing']['thickness_mm'] == pytest.approx(
+                wall_m * 1000.0, rel=1e-12)
+            beklenen = _halka(wall_m) * yapim['housing']['density_kg_m3']
+        elif isinstance(yapim, dict) and yapim.get('type') == \
                 'insert_plus_structural_housing':
             ek, gov = yapim['insert'], yapim['housing']
             assert ek['density_kg_m3'] == density, (
@@ -481,7 +489,18 @@ class TestNozzleMassUsesSelectedMaterial:
         değildi.
         """
         motor = _cad_input(run)
-        mass = cad['performance_summary']['mass_breakdown']['nozzle_mass']
+        # 3.1.0 (B29): kütle özeti tam motorun nozul parçalarıdır (gövde, ek
+        # halkaları, ek yalıtımı, giriş ve çıkış astarı); ağdaki nozul ise ana
+        # parça görünümünün tek katısıdır ve kendi kütlesiyle kıyaslanır.
+        yayim = cad['performance_summary']['mass_breakdown']['nozzle_mass']
+        parca = run['motor']['structural_analysis']['weight_analysis'][
+            'drawn_assembly']['parts']
+        assert yayim == pytest.approx(sum(
+            p['mass_kg'] for p in parca
+            if p['id'].split('-')[0] in ('H09c', 'H10', 'H11', 'H11b',
+                                         'H11c')), rel=1e-12)
+        mass = MotorCADDesigner()._estimate_component_mass('nozzle', motor)
+        assert yayim > mass
         meshes = dict(cad['assembly_meshes'])
         from hrma.data.materials_db import get_material
         # V306/HİBRİT-KÜTLE (kalem 1): çizilen katının YAYIMLANAN yoğunluğu
@@ -493,15 +512,15 @@ class TestNozzleMassUsesSelectedMaterial:
         ms = cad['performance_summary']['material_summary']
         density = ms['nozzle_mass_density_kg_m3']
         yapim = (motor.get('nozzle_geometry') or {}).get('nozzle_construction')
-        if isinstance(yapim, dict) and yapim.get('type') == \
-                'insert_plus_structural_housing':
+        if isinstance(yapim, dict) and yapim.get('drawn'):
+            # T27: katı metal gövdenin malzemesindendir.
             bilesen = ms['nozzle_mass_components']
-            assert (bilesen['insert']['mass_kg'] + bilesen['housing']['mass_kg']
-                    == pytest.approx(mass, rel=1e-12))
+            assert bilesen['housing']['mass_kg'] == pytest.approx(
+                mass, rel=1e-9)
             assert density == pytest.approx(
-                mass / bilesen['drawn_volume_m3'], rel=1e-12)
-            assert bilesen['insert']['density_kg_m3'] == get_material(
-                motor['nozzle_material'])['density']
+                mass / bilesen['drawn_volume_m3'], rel=1e-9)
+            assert density == get_material(
+                yapim['housing']['material_key'])['density']
         else:
             assert density == get_material(motor['nozzle_material'])['density']
         # Revolve fasetlemesi hacimde ~%1 sapma bırakır; oran 1'e yakın olmalı
@@ -528,6 +547,15 @@ class TestMassBreakdownIsGeometryTimesDensity:
         inner_r = motor['chamber_diameter'] / 2.0
         outer_r = inner_r + geo['wall_thickness_mm'] / 1000.0
         volume = math.pi * motor['chamber_length'] * (outer_r ** 2 - inner_r ** 2)
+        # 3.1.0 (B29): tartılan kasa çizilen kasadır; enjektör plakası kasanın
+        # ağzına açılan yuvaya oturur ve yuvanın halkası kasada yoktur.
+        from hrma.export.assembly_full import size_full_motor
+        plaka = next(p for p in size_full_motor(motor, 'hybrid')['parts']
+                     if p['id'] == 'H03')['geometry']['profile_rz_mm']
+        r_yuva = max(q[1] for q in plaka) / 1000.0
+        t_yuva = (max(q[0] for q in plaka) - min(q[0] for q in plaka)) / 1000.0
+        assert inner_r < r_yuva < outer_r
+        volume -= math.pi * t_yuva * (r_yuva ** 2 - inner_r ** 2)
         density = get_material(
             motor['structural_analysis']['design_parameters']['material']
         )['density']
@@ -543,6 +571,8 @@ class TestMassBreakdownIsGeometryTimesDensity:
     def test_total_is_the_sum_of_its_parts(self, cad):
         breakdown = cad['performance_summary']['mass_breakdown']
         parts = (breakdown['chamber_mass'] + breakdown['nozzle_mass']
-                 + breakdown['injector_mass'])
+                 + breakdown['injector_mass'] + breakdown['closure_mass']
+                 + breakdown['joint_mass'] + breakdown['insulation_mass']
+                 + breakdown['igniter_mass'])
         assert breakdown['total_dry_mass'] == pytest.approx(parts, rel=1e-12)
         assert breakdown['mass_basis'], 'kütlenin dayanağı beyan edilmeli'

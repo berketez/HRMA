@@ -442,8 +442,8 @@ class TestIsimaLineerlestirme:
         """Sahte veri yasağı: lineerleştirme hatası sonuçta BEYAN edilmeli."""
         result = cozum
         assert "isima_lineerlestirme_hatasi" in result.meta
-        assert "önceki adım" in result.meta["isima_lineerlestirme_hatasi"]
-        assert "LİNEERLEŞTİRİLMİŞ" in (
+        assert "previous step" in result.meta["isima_lineerlestirme_hatasi"]
+        assert "LINEARISED" in (
             result.meta["sinir_kosullari"]["dis_yuzey"])
 
 
@@ -474,7 +474,7 @@ class TestZamanAdimiOtomatik:
         assert za["n_steps"] == DEFAULT_N_STEPS0 * 2 ** za["halvings"]
         assert len(za["history"]) == za["halvings"] + 1
         assert za["history"][0]["rel_change"] is None
-        assert "yakınsadı" in za["beyan"] and "adım" in za["beyan"]
+        assert "time step converged" in za["beyan"] and "steps" in za["beyan"]
         # Fiziksel doğruluk: yüzey sıcaklığı ierfc analitiğine < %2
         # (otomatik tolerans %1 + uzaysal hata payı; ölçülen ~%0,23).
         yuzey = int(line[0])
@@ -508,7 +508,7 @@ class TestZamanAdimiOtomatik:
             max_halvings=0)
         za = result.meta["zaman_adimi"]
         assert za["converged"] is False
-        assert "DENETLENEMEDİ" in za["beyan"]
+        assert "COULD NOT BE CHECKED" in za["beyan"]
 
     def test_yakinsamayan_kosu_durust_beyan(self, kurulum):
         """Tolerans erişilemeyecek kadar sıkıyken sürücü YAKINSAMADI demeli."""
@@ -522,7 +522,7 @@ class TestZamanAdimiOtomatik:
             tol=1e-12, n_steps0=4, max_halvings=1)
         za = result.meta["zaman_adimi"]
         assert za["converged"] is False
-        assert "YAKINSAMADI" in za["beyan"]
+        assert "DID NOT CONVERGE" in za["beyan"]
 
 
 class TestSicakligaBagliOzellikler:
@@ -551,7 +551,7 @@ class TestSicakligaBagliOzellikler:
         qp_ana = 2.0 * np.pi * integral_k / np.log(self.B / self.A)
         qp_num = result.energy["qdot_inner_W"][-1] / self.L
         assert qp_num == pytest.approx(qp_ana, rel=0.01)
-        assert "önceki adım" in result.meta["sicakliga_bagli_ozellikler"]
+        assert "previous step" in result.meta["sicakliga_bagli_ozellikler"]
 
     def test_sabit_donduren_fonksiyon_skalerle_ayni(self):
         """Fonksiyon yolu ile skaler yol aynı fiziği çözmeli (birebir)."""
@@ -578,7 +578,7 @@ class TestSicakligaBagliOzellikler:
         material = ThermalMaterial(
             rho=1.0, cp=1.0,
             k=lambda T: 15.0 - 0.2 * (T - 300.0))   # T > 375 K → k < 0
-        with pytest.raises(ValueError, match="pozitif"):
+        with pytest.raises(ValueError, match="positive"):
             solve_transient(mesh, material, np.linspace(0.0, 1.0, 21),
                             inner_bc=FixedTemperatureBC(T=1000.0),
                             outer_bc=AdiabaticBC(), T_initial=300.0)
@@ -668,17 +668,17 @@ class TestPaketVeSonucBeyani:
             T_initial=300.0)
         meta = result.meta
         assert "_source" in meta and "_basis" in meta
-        assert "geri Euler" in meta["_basis"]
+        assert "backward Euler" in meta["_basis"]
         # NOT_MODELLED beyanları (görev kalemi 4).
         beyanlar = " ".join(meta["not_modelled"])
-        assert "ablasyon" in beyanlar.lower()
-        assert "faz değişimi" in beyanlar
+        assert "ablation" in beyanlar.lower()
+        assert "phase change" in beyanlar
         # Eksenel iletim İHMAL EDİLMİYOR — açıkça öyle beyan edilmeli.
-        assert "MODELLENIYOR" in meta["eksenel_iletim"]
-        assert "ihmal YOK" in meta["eksenel_iletim"]
+        assert "MODELLED" in meta["eksenel_iletim"]
+        assert "NOTHING is neglected" in meta["eksenel_iletim"]
         # Uç kesitler ve başlangıç koşulu beyanı.
-        assert "adyabatik" in meta["sinir_kosullari"]["uc_kesitler"]
-        assert "ateşleme" in meta["baslangic_kosulu"]
+        assert "adiabatic" in meta["sinir_kosullari"]["uc_kesitler"]
+        assert "ignition" in meta["baslangic_kosulu"]
         # Işıma açıkken lineerleştirme hatası beyanı zorunlu.
         assert "isima_lineerlestirme_hatasi" in meta
         # Enerji bütçesi alanları eksiksiz.

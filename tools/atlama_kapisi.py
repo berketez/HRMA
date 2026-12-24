@@ -74,9 +74,36 @@ import xml.etree.ElementTree as ET
 #:     test_v307_fs_ucus_2 1). Adaydan sonra birleşen +2: yerelde üretilen
 #:     pilot görüntü paketi CI'da yok (test_v307_harita_goruntu::
 #:     test_uretilmis_pilot_paketi[sinop_tr|ccsfs_slc40]) = 136. Pay eklenmedi.
+#:   23 Aralık 2026 (3.1.0): aday 7'nin birleşik raporu (koşu 51379412929,
+#:     8b0274358) 737 atlama verdi: 522'den fazlası tarayıcı isteyen, 12'si
+#:     modül düzeyi. O adaydan sonra değişen dosyalar CI'ın paket kümesiyle
+#:     (playwright, build123d, OCP, waitress, jsonschema, astropy gizli;
+#:     docs/scofield yok) yerelde yeniden koşuldu ve dosya dosya yerine
+#:     kondu. Sonuç: tarayıcı 628 (aşağıda, ayrı bütçe), kalan 192. Kalanın
+#:     dökümü: yalnız macOS 49, C++ çekirdeği (cfd-native işlerinde koşar)
+#:     48, CalculiX 24, pdftotext 8, öteki 63. Pay yok; ilk CI koşusunda
+#:     doğrulanacak. Betik ve döküm: docs/scofield/raw/OH/V310/kirmizi-kapi.
+#:   24 Aralık 2026 (3.1.0, aday 17): o sayı ilk tam birleşik raporda tutmadı
+#:     (aday 14, koşu 51561669208: 213 atlama, 743 tarayıcı). Düğüm düğüm
+#:     yeniden sayıldı: aday 17'nin (koşu 51591502196) biten 12 dilimi + kesilen
+#:     dört dilimin dosyaları aday 14'ten, sonradan değişenler yerelden = 211.
+#:     Döküm: C++ çekirdeği 53, yalnız macOS 51, CalculiX 34, cidar ısısı
+#:     ekranı 10 (ekran menüde değil), pdftotext 8, yeni arayüz CSP yaması 2,
+#:     öteki 53. C++ isteyenlerin 19'u (oda içi akış) cfd-native-linux'ta koşar,
+#:     kalan 34'ü yalnız geliştirme makinesinde. Düğüm listesi:
+#:     docs/scofield/raw/OH/V310/kirmizi-kapi/olcum/atlama_dokumu_aday17.json.
 #: Dökümün tamamı `.github/workflows/tests.yml` içindeki gerekçe bloğundadır.
 #: Değiştirirken ölçüm komutunu, tarihi ve dökümü BİRLİKTE güncelleyin.
-ATLAMA_BUTCESI = 136
+ATLAMA_BUTCESI = 211
+
+#: Tarayıcı isteyen testlerin AYRI bütçesi (3.1.0, E11). CI playwright kurmaz,
+#: bu testler hiçbir CI işinde koşmaz. Tek bütçede dursalardı silinen bir
+#: tarayıcı testi, sessizce düşen başka bir bağımlılığa yer açardı. Tarayıcı
+#: işi eklenince sayı sıfıra iner. Gerekçede ``playwright`` geçmeyen atlama
+#: bu sınıfa giremez. 24 Ara 2026: 628 → 907 → 982 (yeni arayüzün ekran testleri;
+#: dosya başına sayılar aynı dökümde). Her yeni tarayıcı testi sayıyı bir artırır.
+TARAYICI_BUTCESI = 982
+TARAYICI_DESENI = r'playwright'
 
 #: Toplama çöktüğünde "0 test, 0 atlama" ile yeşil kalmayı engelleyen taban.
 #: Ölçülen toplama 9497; taban %94,8'ine kondu.
@@ -96,14 +123,28 @@ DEPO_KOKLERI = ('hrma', 'app', 'tools', 'data')
 #: kapı, devredilmiş ve başka işte koşan testleri "sessiz atlama" sayıyordu.
 #: Kural (iki gövdede AYNI): gövde içi atlama (``type='pytest.skip'``),
 #: gerekçesi aşağıdaki desene uyar VE dosyası `step-export` işinin komutunda
-#: geçiyorsa bütçeye SAYILMAZ, ayrı listelenir. Modül düzeyi atlama bu
-#: sınıfa GİREMEZ (toplama düzeyi kuralı aynen). İş akışı okunamazsa küme
+#: geçiyorsa bütçeye SAYILMAZ, ayrı listelenir. İş akışı okunamazsa küme
 #: boştur: hiçbir atlama devredilmiş sayılmaz (fail-closed).
+#: 3.1.0 (23 Ara, E11) — MODÜL DÜZEYİ de devredilebilir, daha dar şartla:
+#: aynı gerekçe VE dosya `step-export` komutunda BÜTÜN olarak geçmeli
+#: (``dosya.py::düğüm`` yetmez: öteki düğümler hiçbir yerde koşmazdı). O işte
+#: modül düzeyi atlama bütçesi sıfır olduğundan dosyanın bütün testleri orada
+#: raporlanır. Ölçüldü (aday 7, koşu 51379412929): 12 modülün 8'i böyleydi.
+#: gmsh aynı işte kuruludur; CalculiX hiçbir CI işinde yoktur, devredilemez.
 STEP_DEVIR_DESENI = (r"build123d (kurulu de[gğ]il|yok)"
-                     r"|could not import 'build123d'"
-                     r"|No module named 'build123d'")
+                     r"|build123d ya da gmsh"
+                     r"|gmsh kurulu de[gğ]il"
+                     r"|could not import '(build123d|OCP)'"
+                     r"|No module named '(build123d|OCP)'")
 STEP_IS_AKISI = '.github/workflows/tests.yml'
 STEP_IS_ADI = 'step-export'
+
+#: `step-export` işinde atlanması beklenen tek düğüm kümesi: ekran kartı
+#: ister, GitHub'ın Linux koşucusunda yoktur. HİÇBİR CI işinde koşmaz; macOS
+#: geliştirme makinesinde koşar. Düğüm adı + gerekçe birlikte aranır.
+EKRANSIZ_GEREKCE = 'ekran kartı yok'
+EKRANSIZ_DUGUMLER = (
+    'tests.test_cad_kabul_denetim::test_small_assembly_end_to_end',)
 
 #: Kanıt atlaması sözleşmesinin kaynağı (depo köküne göre). Önek
 #: (``GEREKCE_ONEKI``) ve geliştirme ağacı işareti (``GELISTIRME_ISARETI``)
@@ -218,9 +259,10 @@ def atlamalari_ayikla(rapor_yolu, kanit_oneki):
     return atlanan, toplama_duzeyi, kanit, toplam
 
 
-def step_devir_dosyalari(kok='.'):
+def step_devir_dosyalari(kok='.', butun=False):
     """`step-export` işinin komutlarında geçen test dosyaları (kümesi).
 
+    ``butun``: yalnız düğüm seçimi olmadan, dosyanın tamamı koşan kalemler.
     YAML ayrıştırıcısı GEREKMEZ (birleştirme işi yalnız stdlib ile koşar):
     iş, iki boşluk girintili ``<STEP_IS_ADI>:`` satırından bir sonraki aynı
     girintili iş adına kadar okunur; yorum satırları sayılmaz.
@@ -236,15 +278,24 @@ def step_devir_dosyalari(kok='.'):
     son = re.search(r'(?m)^  [A-Za-z0-9_-]+:\s*$', metin[m.end():])
     blok = metin[m.end():m.end() + son.start()] if son else metin[m.end():]
     satirlar = [x for x in blok.splitlines() if not x.lstrip().startswith('#')]
-    return frozenset(re.findall(r'tests/[\w/]+\.py', '\n'.join(satirlar)))
+    desen = r'tests/[\w/]+\.py(?!::)' if butun else r'tests/[\w/]+\.py'
+    return frozenset(re.findall(desen, '\n'.join(satirlar)))
 
 
-def step_devri_mi(kayit, dosyalar):
-    """``(ad, mesaj, tip)`` kaydı STEP işine devredilmiş bir atlama mı?"""
+def step_devri_mi(kayit, dosyalar, butun_dosyalar=frozenset()):
+    """``(ad, mesaj, tip)`` kaydı STEP işine devredilmiş bir atlama mı?
+
+    Modül düzeyi atlamada (``tip`` yok) junit'in sınıf adı boştur, dosya
+    düğüm adındadır ve yalnız ``butun_dosyalar`` geçerlidir.
+    """
     ad, mesaj, tip = kayit
-    if tip != 'pytest.skip' or not re.search(STEP_DEVIR_DESENI, mesaj):
+    if tip not in ('pytest.skip', None) or not re.search(STEP_DEVIR_DESENI,
+                                                         mesaj):
         return False
-    parcalar = ad.split('::', 1)[0].split('.')
+    sinif, _, isim = ad.partition('::')
+    if tip is None:
+        return isim.replace('.', '/') + '.py' in butun_dosyalar
+    parcalar = sinif.split('.')
     return any('/'.join(parcalar[:k]) + '.py' in dosyalar
                for k in range(len(parcalar), 0, -1))
 
@@ -322,13 +373,24 @@ def kapi(rapor_yolu, butce=ATLAMA_BUTCESI, tests_dizini='tests',
                 'OLCULEMIYOR']
 
     devir_dosyalari = step_devir_dosyalari(kok)
-    devredilen = [k for k in atlanan if step_devri_mi(k, devir_dosyalari)]
-    atlanan = [k for k in atlanan if not step_devri_mi(k, devir_dosyalari)]
+    tarayici = [k for k in atlanan if k[2] == 'pytest.skip'
+                and re.search(TARAYICI_DESENI, k[1])]
+    atlanan = [k for k in atlanan if k not in tarayici]
+    butun = step_devir_dosyalari(kok, butun=True)
+    devredilen = [k for k in atlanan
+                  if step_devri_mi(k, devir_dosyalari, butun)]
+    atlanan = [k for k in atlanan if k not in devredilen]
+    toplama_duzeyi = [k for k in toplama_duzeyi if k not in devredilen]
 
     yaz(f'toplanan={toplam} atlanan={len(atlanan)} '
         f'(toplama_duzeyi={len(toplama_duzeyi)}) butce={butce}')
     yaz(f'step_devri={len(devredilen)} ({STEP_IS_ADI} isinde koşan '
         f'{len(devir_dosyalari)} dosyadan; butceye sayilmaz)')
+    for ad, _mesaj, tip in devredilen:
+        if tip is None:
+            yaz(f'  DEVREDILEN MODUL {ad}')
+    yaz(f'tarayici={len(tarayici)} (hicbir CI isinde kosmaz) '
+        f'butce={TARAYICI_BUTCESI}')
     for ad, mesaj, tip in atlanan:
         yaz(f"  {'MODUL DUSTU' if tip is None else 'ATLANDI'} {ad} "
             f'-> {mesaj[:160]}')
@@ -352,6 +414,10 @@ def kapi(rapor_yolu, butce=ATLAMA_BUTCESI, tests_dizini='tests',
         hata.append(f'{len(atlanan)} test atlandi, butce {butce} (yukaridaki '
                     'listeye bakin: yeni bir bagimlilik sessizce dusmus '
                     'olabilir)')
+    if len(tarayici) > TARAYICI_BUTCESI:
+        hata.append(f'{len(tarayici)} tarayici testi atlandi, butce '
+                    f'{TARAYICI_BUTCESI}: yeni tarayici testi eklendiyse sayi '
+                    'olculerek guncellenir')
     if toplama_duzeyi:
         hata.append(f'{len(toplama_duzeyi)} MODUL toplama duzeyinde atlandi — '
                     'tek satir gorunur ama dosyanin BUTUN testleri '

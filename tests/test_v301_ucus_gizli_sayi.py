@@ -33,6 +33,7 @@ import subprocess
 import pytest
 
 from hrma.analysis import flight_vehicle as fv
+from tests.support.ucus_tohumu import kati_tohumu, sivi_tohumu
 
 KOK = pathlib.Path(__file__).resolve().parents[1]
 LS = (KOK / 'hrma' / 'templates' / 'launch_site.html').read_text(
@@ -360,11 +361,18 @@ def test_sivi_yorunge_kutleleri_hesaptan_hemen_sonra_tohumlanir():
         LIQUID_HTML, 'displayResults')
     tohum = _islev_metin(LIQUID_HTML, 'liquidTrajectorySeed')
     # V306/UÇUŞ NR-13: kural ortak yardımcıya taşındı (FlightHandoff.
-    # seedField: katı + sıvı aynı işlev). Davranış aynı: kullanıcının
-    # yazdığı ezilmez; motora ait sayı yoksa alan BOŞALIR. Bekçi işlevin
-    # kendisini ve sıvı tohumunun onu kullandığını sınar.
-    assert 'FH.seedField(sonEl,' in tohum and 'FH.seedField(ilkEl,' in tohum
-    assert ': null, 3,' in tohum
+    # seedField: katı + sıvı aynı işlev). 3.1.0 (0cef1d497): üç motorun
+    # toplamını seedVehicleMass kurar ve seedField ile yazar. Davranış aynı:
+    # kullanıcının yazdığı ezilmez; motora ait sayı yoksa alan BOŞALIR.
+    assert 'FH.seedVehicleMass(' in tohum
+    if NODE:
+        bos = sivi_tohumu(None, {'traj_initial_mass': 5000,
+                                 'traj_final_mass': 2000})
+        assert (bos['traj_initial_mass'], bos['traj_final_mass']) == ('', '')
+        elle = sivi_tohumu({'engine_inert_mass': 50.0, 'propellant_mass': 80.0},
+                           elle={'traj_final_mass': 77})
+        assert elle['traj_final_mass'] == '77'
+        assert float(elle['traj_initial_mass']) == pytest.approx(157.0)
     yardimci = (KOK / 'hrma' / 'static' / 'js' / 'flight_handoff.js').read_text(
         encoding='utf-8')
     tohumlayici = yardimci[yardimci.index('function seedField'):]
@@ -480,9 +488,7 @@ def test_sivi_kutleleri_ucus_aracindan_tek_kaynak():
     assert 'arac.engine_inert_mass' in tohum and 'arac.propellant_mass' in tohum
     assert 'mas.engine_mass_kg' not in tohum, 'eski motor-yalnız kuralı kaldı'
     alti = _islev_metin(LIQUID_HTML, 'liquidSixDofSeed')
-    for parca in ("yaz('sd_prop_m', arac.propellant_mass, 3);",
-                  "yaz('sd_dry_m', arac.engine_inert_mass, 3);"):
-        assert parca in alti, parca
+    assert "yaz('sd_prop_m', arac.propellant_mass, 3);" in alti
     # V306/UÇUŞ-KÜTLE (kalem 6): gövde çapının motor zarfı kuralı TEK yerde
     # (sixdof_panel.js govdeyiMotordanTohumla, aynı 'hrma:flight-vehicle'
     # olayında, aynı aracın engine_od_m'i); sıvı sayfasındaki satır içi
@@ -493,3 +499,34 @@ def test_sivi_kutleleri_ucus_aracindan_tek_kaynak():
     assert 'govdeyiMotordanTohumla(d.vehicle)' in panel
     assert "addEventListener('hrma:flight-vehicle'" in LIQUID_HTML
     assert "new CustomEvent('hrma:flight-vehicle'" in HANDOFF_JS
+
+
+#: Araç ve girdiler [kg]: beklenti elle toplanır.
+_ARAC = {'engine_inert_mass': 145.448, 'propellant_mass': 262.5}
+_GIRDI = [({}, 145.448),
+          ({'airframe_mass': 28.9}, 174.348),
+          ({'payload_mass': 120}, 265.448),
+          ({'airframe_mass': 28.9, 'payload_mass': 120}, 294.348),
+          # Yük 6-DOF panelinde yeriyle de girildi: iki kez sayılmaz.
+          ({'airframe_mass': 28.9, 'payload_mass': 120, 'sd_payload_m': 120},
+           294.348)]
+
+
+@needs_node
+@pytest.mark.parametrize('tohumla', [sivi_tohumu, kati_tohumu],
+                         ids=['sivi', 'kati'])
+@pytest.mark.parametrize('girdi, kuru', _GIRDI)
+def test_alti_dof_ve_duzlemsel_ucus_ayni_kutleyi_ucurur(tohumla, girdi, kuru):
+    """Motor + gövde + yük, iki uçuşta da aynı kuru kütle.
+
+    24 Ara 2026'da ölçüldü: sıvı sayfasında yük 120 kg girilince düzlemsel
+    uçuş 294,348 kg, 6-DOF paneli 174,348 kg yazıyordu (yük düşüyordu).
+    Panel, kendi yük alanı doluysa onu kuru kütleye kendisi ekler
+    (sixdof_panel.js: ``payload.dry_mass + payload.payload_mass``).
+    """
+    y = tohumla(_ARAC, girdi)
+    assert float(y['traj_final_mass']) == pytest.approx(kuru, abs=1e-9)
+    assert float(y['traj_initial_mass']) == pytest.approx(
+        kuru + 262.5, abs=1e-9)
+    alti = float(y['sd_dry_m']) + float(y['sd_payload_m'] or 0)
+    assert alti == pytest.approx(kuru, abs=1e-9)

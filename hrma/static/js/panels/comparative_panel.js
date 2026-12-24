@@ -613,7 +613,7 @@
                 border:1px solid var(--hd-line, rgba(0,229,255,0.14));
                 border-radius:4px; color:var(--hd-ink-dim, #7d97a5);
                 font-family:var(--hd-mono, monospace); font-size:0.68rem;
-                padding:2px 8px;">${T('common.removeUpper', 'REMOVE')}</button>
+                padding:2px 8px;">${T('common.removeUpper', 'Remove')}</button>
         </div>`;
     }
 
@@ -786,7 +786,7 @@
 
         btn.disabled = true;
         root.style.display = 'none';
-        status.textContent = T('panel.validation.comparing', 'COMPARING…');
+        status.textContent = T('panel.validation.comparing', 'Comparing…');
         try {
             const resp = await fetch(ENDPOINT, {
                 method: 'POST',
@@ -836,19 +836,19 @@
     function summaryCards(analysis) {
         if (!analysis) return '';
         return '<div style="display:flex; gap:10px; flex-wrap:wrap;">'
-            + U.statCard(T('panel.comparative.bestThrust', 'BEST THRUST'),
+            + U.statCard(T('panel.comparative.bestThrust', 'Best thrust'),
                 escapeHtml(analysis.best_thrust || '—'), '',
                 analysis.best_thrust ? 'ok' : 'dim',
                 ortamKarisik ? ortamKapisiIpucu()
                     : T('panel.comparative.bestThrustTip',
                         'Highest thrust among configurations that report it'))
-            + U.statCard(T('panel.comparative.bestIsp', 'BEST ISP'),
+            + U.statCard(T('panel.comparative.bestIsp', 'Best Isp'),
                 escapeHtml(analysis.best_isp || '—'), '',
                 analysis.best_isp ? 'ok' : 'dim',
                 ortamKarisik ? ortamKapisiIpucu()
                     : T('panel.comparative.bestIspTip',
                         'Highest specific impulse among configurations that report it'))
-            + U.statCard(T('panel.comparative.bestEfficiency', 'BEST EFFICIENCY'),
+            + U.statCard(T('panel.comparative.bestEfficiency', 'Best efficiency'),
                 escapeHtml(analysis.best_efficiency || '—'), '',
                 analysis.best_efficiency ? 'ok' : 'dim',
                 kutleKapsamiKarisik
@@ -864,7 +864,7 @@
             // ÖH D25 / P11B2-12: `|| 0` yedeği uç sayımı yayımlamadığında
             // "CONFIGS 0" basıyordu — komşu iki kart ('—' + 'dim') zaten
             // fail-closed'dı; üçü de aynı sözleşmede.
-            + U.statCard(T('panel.comparative.configs', 'CONFIGS'),
+            + U.statCard(T('panel.comparative.configs', 'Configs'),
                 Number.isFinite(analysis.total_configs)
                     ? String(analysis.total_configs) : '—', '',
                 Number.isFinite(analysis.total_configs) ? 'info' : 'dim',

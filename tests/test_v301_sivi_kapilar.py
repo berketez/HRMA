@@ -82,6 +82,10 @@ def _govde(cevrim=None, **ek):
     return d
 
 
+#: Güç dengesi kapanmayan genleşmeli motor (200 kN metan, Pc 100 bar).
+EXPANDER_ACIK = dict(fuel_type='methane', mixture_ratio=3.2, thrust=200000)
+
+
 @pytest.fixture(scope='module')
 def istemci():
     with contextlib.redirect_stdout(io.StringIO()):
@@ -286,11 +290,16 @@ def test_kapanmayan_turbopompa_cevrimi_422(istemci):
 
 
 def test_guc_acigi_olan_expander_422_ve_acik_yazili(istemci):
-    """Türbin gücü < pompa gücü (CH4/LOX expander, 10 kN, Pc 100): önce
-    200 + not_converged (L-A once_expander_ek.json), şimdi 422 ve çözücünün
-    güç açığı sayısı cümlede."""
-    kod, g = _post(istemci, _govde('expander', fuel_type='methane',
-                                   mixture_ratio=3.2))
+    """Türbin gücü < pompa gücü (CH4/LOX expander, Pc 100): önce 200 +
+    not_converged (L-A once_expander_ek.json), şimdi 422 ve çözücünün güç
+    açığı sayısı cümlede.
+
+    3.1.0 (karar B28-2): kanalı HRMA cidara göre seçince metan ısınıyor ve
+    eski vaka (10 kN) gerçekten kapanıyor. Kapı büyük motorda sınanır:
+    pompanın istediği özgül iş basınçla belirlenir ve büyüklükle değişmez,
+    yakıtın kilogramı başına topladığı ısı ise motor büyüdükçe düşer (hazne
+    boyu L* ile belirlenir, büyümez: soğutulan yüzey ~ D, debi ~ D²)."""
+    kod, g = _post(istemci, _govde('expander', **EXPANDER_ACIK))
     assert kod == 422, g
     (k,) = g['invalid_fields']
     assert k['reason'] == 'warn.cycle.expander_power_balance_infeasible'
@@ -332,7 +341,7 @@ def test_ret_cumleleri_turkcede_kesilmeden_cevrilir(istemci, tmp_path):
         _govde(chamber_diameter=20),
         _govde(feed_pressure=115),
         _govde(feed_pressure=KeyError),
-        _govde('expander', fuel_type='methane', mixture_ratio=3.2),
+        _govde('expander', **EXPANDER_ACIK),
         _govde(feed_pressure=90),
         _govde(feed_pressure=105),
         _govde(discharge_coefficient=1.2),

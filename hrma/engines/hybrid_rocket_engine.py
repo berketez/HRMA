@@ -24,6 +24,7 @@ from hrma.analysis.curve_sampling import (
     decimate_curve_indices as _ortak_seyreltme_indeksleri,
     sampling_block as _ornekleme_blogu,
 )
+from hrma.analysis.uncertainty import DEFAULT_UQ_MODELS
 from hrma.data.external_data_fetcher import data_fetcher
 from hrma.data.propellant_database import (
     HYBRID_REGRESSION_COEFFICIENTS,
@@ -33,7 +34,12 @@ from hrma.data.propellant_database import (
     HYBRID_GOX_FIT_UNDER_GTOTAL_LIFT_PCT,
     # ÖH D31 / OH-D21-04: ödünç alınmış (a, n) çiftini ADIYLA bildirmek için
     # künye tablosu TEK KAYNAKTAN okunur; buraya kopyalanmaz.
+    ABS_RETIRED_REGRESSION_PAIR,
+    HTPB_N2O_SECOND_PUBLISHED_FIT,
+    HTPB_RETIRED_REGRESSION_PAIR,
     HYBRID_REGRESSION_SOURCES,
+    htpb_oxygen_fit_spread_pct,
+    hybrid_regression_pair,
     N2O_LIQUID_DENSITY_SAT_25C,
 )
 from hrma.constants import (G_0, LAMBDA_BELL, LAMBDA_PARABOLIC,
@@ -808,6 +814,15 @@ class GasPhaseFeedNotModelled(ValueError):
 # kopyanın eşit kaldığı bekçiyle denetlenir:
 #   tests/test_hibrit_baglama_a5a8a2.py::test_tank_ld_orani_sivi_motorla_ayni
 OX_TANK_LD_RATIO = 2.5
+#: En yüksek tank sıcaklığı girdisinin kabul bandı [K]: alt sınır N₂O'nun üçlü
+#: noktasının üstünde yuvarlak bir sayı, üst sınır 80 °C (güneşte kapalı araç
+#: içi ve sıcak hava sahası dahil). HRMA seçimi; dışı birim hatasıdır
+#: (°C yazılmış kelvin).
+MAX_TANK_TEMPERATURE_RANGE_K = (200.0, 353.15)
+#: Tank başlığı ve gövdesi için asgari imalat eti [m]: sıvı motorun
+#: ``TANK_WALL_MIN_THICKNESS_M``i ile AYNI değer (motor dosyaları birbirini
+#: ithal etmez; eşitlik ``tests/test_cv9_tank.py``de sınanır).
+OX_TANK_WALL_MIN_THICKNESS_M = 0.003
 OX_TANK_LD_RATIO_BASIS = (
     'length/diameter ratio L/D = 2.5, a structural-efficiency design choice '
     'for a cylindrical tank (the same declared value the liquid engine uses '
@@ -1333,7 +1348,8 @@ def _critical_thermal_verdicts(*blocks):
 # HYBRID_REGRESSION_COEFFICIENTS) her satırının HANGİ OKSİTLEYİCİ ile
 # ölçüldüğü. Sayısal değil, kaynak/kapsam meta verisidir; o dosyadaki atıf
 # yorumlarından birebir okunur:
-#   htpb    -> N2O  (Doran et al., AIAA 2007-5352)
+#   htpb    -> N2O  (Doran et al., AIAA 2007-5352); oksijenle yanan HTPB'nin
+#              ayrı çifti var: propellant_database.hybrid_regression_pair
 #   abs     -> N2O  (Whitmore & Peterson, JPP 29(3) 2013)
 #   paraffin-> GOX  (Karabeyoglu et al., JPP 20(6) 2004 SP-1a;
 #                    Zilliac & Karabeyoglu AIAA 2006-4504 Tablo 2)
@@ -1358,19 +1374,22 @@ REGRESSION_COEFF_OXIDIZER_BASIS = {
 # kullanıcı bunu görmeliydi ama hiçbir yerde söylenmiyordu (F020 eki).
 UNVALIDATED_REGRESSION_FUELS = ('pla', 'carbon', 'aluminum', 'al2o3')
 
-# HTPB katsayısının doğrulama veritabanına karşı ÖLÇÜLEN sapması (F019).
-# n=0.555 sabit tutulup DB'nin HTPB kayıtlarına (n=43 test, carmicino2013 ve
-# rezaei2018 kampanyaları) en iyi a arandığında a=6.24e-5 çıkıyor; koddaki
-# 3.68e-5 değerinin 1.70 KATI. Bu, koddaki modelin HTPB regresyonunu
-# sistematik olarak DÜŞÜK tahmin ettiği anlamına gelir (bias −%39.5,
-# medAPE %46.6) — ve bu GÜVENLİ OLMAYAN yöndür: yakıt debisi düşük, O/F
-# yüksek tahmin edilir, grain ~%25 fazla uzun boyutlandırılır ve web
-# gerçekte tahminden ~%25 ERKEN tükenir.
-# Katsayı DEĞİŞTİRİLMEDİ (birincil kaynak Doran et al. AIAA 2007-5352'nin
-# tam metni doğrulanamadı; "asla uydurma" ilkesi gereği ölçülen sapma
-# uyarı olarak bildirilir, sessizce yeni bir sayı uydurulmaz).
-HTPB_COEFF_DB_BIAS_PCT = -39.5
-HTPB_COEFF_DB_MEDAPE_PCT = 46.6
+# HTPB katsayısının doğrulama veritabanına karşı ÖLÇÜLEN sapması.
+#
+# 3.1.0 (karar K1): katsayı 0,132·G^0,555'ten 0,417·G^0,347'ye düzeltildi
+# (mm/s, g/cm²·s). Eski çift bu kayıtlarda ortalama −%47,6 düşük öngörüyordu
+# (F019'un −%39,5 / %46,6'sı toplam akı kapanışıyla ölçülmüştü ve 43 kayıtlık
+# havuzu yeniden kurulamadı). Yeni sayılar
+# ``tools/hibrit_dogruluk/yasa_sinavi.py`` ile, kayıtların BİLDİRDİĞİ Ḡ_ox
+# üzerinden, saf HTPB/N₂O kayıtlarının hepsinde ölçülür (Rezaei 29 +
+# Carmicino 16 = 45 nokta; metal/karbon katkılı 9 kayıt dışarıda) ve
+# ``tests/test_v310_htpb_baglama.py`` onları her koşuda yeniden hesaplar.
+# Yanlılık ORTALAMA hatadır, medyan değildir.
+#
+# YÖN: artı = gerileme FAZLA öngörülür. Yakıt debisi fazla sanılır, yakıt
+# bloğu kısa boyutlandırılır; motor tasarımdan yüksek O/F ile çalışır.
+HTPB_COEFF_DB_BIAS_PCT = 6.1
+HTPB_COEFF_DB_MEDAPE_PCT = 6.2
 
 # ---------------------------------------------------------------------------
 # ÖH D31 / OH-B1-05 — TEK YANLILIK SAYISI TEK BAŞINA YAYIMLANMAZ
@@ -1390,7 +1409,9 @@ HTPB_COEFF_DB_MEDAPE_PCT = 46.6
 #   :187-192 kampanya bazında HRMA yanlılığı,
 #   :288-293 46 noktalı havuz (üç kampanya, saf HTPB, anomali bayraklı ve
 #            metal/karbon yüklü grainler hariç).
-# Sayılar o dosyadan BİREBİR alındı; burada yeni bir fit yapılmadı.
+# 3.1.0: aynı kampanyalar ve aynı ayıklama, yeni katalog çiftiyle yeniden
+# ölçüldü (``tools/hibrit_dogruluk/yasa_sinavi.py``); yukarıdaki satırlar eski
+# çiftin sayılarıdır. Burada yeni bir fit yapılmadı.
 #
 # ASTRA UYARISI (14 Eylül 2026) — BU SAYILAR KATSAYIYI DEĞİŞTİRMEZ:
 # A3'ün aynı tablosundaki Zilliac & Karabeyoglu 2006 Tablo 2 satırları
@@ -1401,20 +1422,28 @@ HTPB_COEFF_DB_MEDAPE_PCT = 46.6
 #: Bağımsız (ürün kodundan bağımsız) HTPB/N₂O kampanyaları — A3:187-192.
 HTPB_INDEPENDENT_CAMPAIGNS = (
     {'campaign': 'Rezaei 2018', 'oxidizer': 'n2o', 'points': 29,
-     'bias_pct': -50.6, 'medape_pct': 50.9},
+     'bias_pct': 5.1, 'medape_pct': 5.9},
     {'campaign': 'Carmicino 2013', 'oxidizer': 'n2o', 'points': 16,
-     'bias_pct': -41.8, 'medape_pct': 43.5},
+     'bias_pct': 8.0, 'medape_pct': 9.1},
     {'campaign': 'Heydari 2017', 'oxidizer': 'n2o', 'points': 1,
-     'bias_pct': -50.3, 'medape_pct': None},
+     'bias_pct': 18.7, 'medape_pct': None},
 )
 #: Üç kampanyanın GÖVDESİ (en hafif ... en ağır) — A3:187-192.
-HTPB_INDEPENDENT_CAMPAIGN_BIAS_BAND_PCT = (-50.6, -41.8)
+HTPB_INDEPENDENT_CAMPAIGN_BIAS_BAND_PCT = (5.1, 18.7)
 #: 46 noktalı birleşik havuz — A3:288-293.
 HTPB_INDEPENDENT_POOL_POINTS = 46
-HTPB_INDEPENDENT_POOL_BIAS_PCT = -47.6
-HTPB_INDEPENDENT_POOL_MEDAPE_PCT = 49.4
-#: Ürünün KENDİ ölçümünün havuzu (F019; carmicino2013 + rezaei2018 kayıtları).
-HTPB_OWN_POOL_POINTS = 43
+HTPB_INDEPENDENT_POOL_BIAS_PCT = 6.4
+HTPB_INDEPENDENT_POOL_MEDAPE_PCT = 6.3
+#: Ürünün KENDİ ölçümünün havuzu (carmicino2013 + rezaei2018, saf HTPB).
+HTPB_OWN_POOL_POINTS = 45
+#: Tek tek ateşlemelerin hata aralığı (46 nokta): kampanya ortalaması küçük
+#: diye tek motorun hatası küçük sanılmasın.
+HTPB_INDEPENDENT_TEST_ERROR_RANGE_PCT = (-20.4, 41.8)
+#: Yanlılık bu sınırı aşarsa bildirim UYARI, altındaysa BİLGİ olur. Sınır yeni
+#: bir sayı değildir: belirsizlik modelinin gerileme çarpanına verdiği 1σ'dır
+#: (kaynakları ``DEFAULT_UQ_MODELS['hybrid']['regression_lambda']``te).
+HTPB_BIAS_WARNING_LIMIT_PCT = 100.0 * float(
+    DEFAULT_UQ_MODELS['hybrid']['regression_lambda'].sigma)
 #: Yayımlanan yanlılık gövdesinin OKSİTLEYİCİ ZARFI — elle yazılmaz,
 #: kampanya kayıtlarından TÜRETİLİR (doktrin 4). Kampanya listesine başka
 #: oksitleyicili bir satır eklenirse zarf kendiliğinde büyür.
@@ -1433,33 +1462,19 @@ HTPB_OWN_POOL_POINTS = 43
 #: o zarfın İÇİNDE olup olmadığının makine-okur SÖYLENMESİDİR.
 HTPB_INDEPENDENT_CAMPAIGN_OXIDIZERS = tuple(sorted(
     {k['oxidizer'] for k in HTPB_INDEPENDENT_CAMPAIGNS}))
-#: İki ölçümün neden birebir eşit BEKLENMEDİĞİ — ölçülmüş iki aday, ikisi de
-#: uzlaştırılmadı (bu yüzden ``reconciled: False`` yayımlanır).
+#: Yanlılık sayılarının BU KOŞUYA neden tam uymadığı — açık kalan gerekçeler.
 #:
-#: ÖH D33-3 / OH-D33-46 — GEREKÇELER ARTIK NESİR DEĞİL, KAYIT.
-#: ÖLÇÜLDÜ (bu depo, 16 Eylül 2026; varsayılan hibrit koşusu, node içinde
-#: ürünün KENDİ ``warnToText``i): bu iki gerekçe Türkçe uyarı panelinde
-#: İngilizce basılıyordu —
-#:     "... ölçülen gerekçeler: record pools differ (43 own vs 46
-#:      independent points) · the product path runs a G_ox-fitted
-#:      coefficient under a G_total flux closure, which lifts the predicted
-#:      regression by +10-18% (propellant_database.py header)."
-#: — ve bu hâliyle Türkçe kullanma kılavuzunun uyarı paneli ekran karesine
-#: (``docs/user_guide/img/tr-07-warnings.png``) girdi. Kök, kanalın değil
-#: KABIN kusuruydu: gerekçeler Python tarafında İNGİLİZCE CÜMLE olarak
-#: üretiliyordu, oysa bu deponun ``warn.*`` kanonu "sayı ve olgu Python'dan,
-#: DİL JS'ten" der. Artık her gerekçe ``{code, params, severity}`` kaydıdır;
-#: ``app.js::warnToText`` / ``analysis_dock.js::warnText`` iç içe kayıtları
-#: ZATEN özyinelemeli çeviriyordu (kanal vardı, kap yanlıştı).
+#: ÖH D33-3 / OH-D33-46: gerekçe nesir değil ``{code, params, severity}``
+#: kaydıdır (dil JS'in işidir); band
+#: ``propellant_database.HYBRID_GOX_FIT_UNDER_GTOTAL_LIFT_PCT``ten okunur.
 #:
-#: SAYI DEĞİŞMEDİ: 43 ⟷ 46 havuz farkı ve +%10-18 yükseltme bandı aynı
-#: sayılardır; yalnız nesrin içinden çıkıp ada kavuştular (band artık
-#: ``propellant_database.HYBRID_GOX_FIT_UNDER_GTOTAL_LIFT_PCT``ten okunur).
+#: 3.1.0 — HAVUZ GEREKÇESİ KALKTI, ÇÜNKÜ İKİ ÖLÇÜM UZLAŞTI. Eski kayıt "43
+#: ürün noktası ⟷ 46 bağımsız nokta, uzlaşmadı" diyordu (−%39,5 ⟷ −%47,6).
+#: Aynı yasa ve aynı akı tanımıyla (bildirilen Ḡ_ox) ölçülünce iki havuz
+#: yalnız Heydari 2017'nin tek noktasıyla ayrılıyor: 45 nokta +%6,1, 46 nokta
+#: +%6,4 (bekçi: tests/test_v310_htpb_baglama.py). Açık kalan tek gerekçe,
+#: G_ox uyarlamasının toplam akı kipinde kullanılmasıdır.
 HTPB_BIAS_UNRECONCILED_REASONS = (
-    {'code': 'warn.hybrid.htpb_bias_unreconciled_pools',
-     'severity': 'info',
-     'params': {'own_pool_points': HTPB_OWN_POOL_POINTS,
-                'independent_pool_points': HTPB_INDEPENDENT_POOL_POINTS}},
     {'code': 'warn.hybrid.htpb_bias_unreconciled_flux_closure',
      'severity': 'info',
      'params': {'lift_low_pct': HYBRID_GOX_FIT_UNDER_GTOTAL_LIFT_PCT[0],
@@ -1477,11 +1492,33 @@ def htpb_bias_unreconciled_reasons(flux_mode):
     ("G_ox ile uyarlanmış katsayı G_total kapanışında, regresyon %10-18
     yükselir") koşulsuz basılıyordu; G_ox yolunda bu iddia yanlıştır. Gerekçe
     yalnız koşu GERÇEKTEN toplam akı kipindeyse (``flux_mode == 'total'``)
-    yayımlanır; havuz farkı gerekçesi akı kipinden bağımsızdır, her zaman.
+    yayımlanır.
     """
     aki_kodu = 'warn.hybrid.htpb_bias_unreconciled_flux_closure'
     return tuple(g for g in HTPB_BIAS_UNRECONCILED_REASONS
                  if g['code'] != aki_kodu or flux_mode == 'total')
+
+
+def htpb_bias_severity(scope_match, open_reasons=()):
+    """Yanlılık bildiriminin önemi: ``info`` ya da ``warning``.
+
+    BİLGİ yalnız üç koşul birlikte sağlanınca: koşunun oksitleyicisi
+    kampanyaların zarfında, açık gerekçe yok, iki havuzun yanlılığı belirsizlik
+    modelinin 1σ'sı içinde. Bildirim hiçbir durumda SUSMAZ: tek ateşleme
+    −%20…+%42 sapabiliyor ve çiftin asıl makalesi okunmadı.
+    """
+    buyuk = max(abs(HTPB_COEFF_DB_BIAS_PCT), abs(HTPB_INDEPENDENT_POOL_BIAS_PCT))
+    return ('info' if scope_match and not open_reasons
+            and buyuk <= HTPB_BIAS_WARNING_LIMIT_PCT else 'warning')
+
+
+def _cift_eslesiyor(a, n, cift):
+    """(a, n) verilen çiftle katalog toleransında aynı mı?"""
+    return bool(
+        np.isclose(float(a), float(cift['a']),
+                   rtol=REGRESSION_COEFF_CATALOG_MATCH_RTOL)
+        and np.isclose(float(n), float(cift['n']),
+                       rtol=REGRESSION_COEFF_CATALOG_MATCH_RTOL))
 
 
 #: ÖH D33-3 / OH-D33-46 — KAMPANYA SATIRLARI EKRANDA HAM JSON'DU.
@@ -1824,6 +1861,13 @@ COOLING_GEOMETRY_MISSING_INPUTS = (
 # İkisi farklı kavram olduğu için ayrı adlandırıldı (aynı ad iki
 # dosyada iki farklı anlamda kullanılıyordu).
 WALL_THICKNESS_INPUT_MIN_M = 0.0005
+#: HRMA'nın BOYUTLANDIRDIĞI hibrit cidarının imalat tabanı [m] (H3). Katı
+#: kasada ve sıvı haznede olan taban hibritte yoktu: 100 N / 5 bar'da 0,09 mm
+#: çiziliyordu. Değer sıvı motorun ``WALL_THICKNESS_MANUFACTURING_MIN_M``i ve
+#: katının ``SOLID_CASE_DESIGN['min_wall_thickness_m']``i ile aynıdır (motor
+#: dosyaları birbirini içe aktarmaz; eşitlik testte). Yalnız HRMA'nın seçtiği
+#: cidara uygulanır; kullanıcının girdiği cidar olduğu gibi kalır.
+WALL_THICKNESS_SIZED_MIN_M = 0.002
 WALL_THICKNESS_MAX_M = 0.100
 
 #: Kamara cidarı sabit-nokta boyutlandırması (bebek-Scofield F5-1).
@@ -1913,6 +1957,78 @@ HYBRID_TAU_C_RESIDUAL = (
 #: 10 üstü (kütle cezası anlamsız) girdi hatasıdır.
 SAFETY_FACTOR_MIN = 1.05
 SAFETY_FACTOR_MAX = 10.0
+#: Kullanıcı hedef vermediğinde hibritin akma katsayısı hedefi (karar, 24 Ara
+#: 2026). HRMA varsayılanıdır, malzeme kaydının değeri değil; katı ve sıvı
+#: formun açılış değeriyle ve sıvı motorun ``SAFETY_FACTOR_DEFAULT``ıyla
+#: aynıdır (motor dosyaları birbirini içe aktarmaz; eşitlik testte).
+#: 3.0.x'te kaydın 4,0'ı geçiyordu: aynı basınç ve malzemede hibrit kasa katı
+#: motorunkinden %60 kalın çıkıyordu (5 kN çelik motor 199 kg).
+SAFETY_FACTOR_DEFAULT = 2.5
+#: ``design_safety_factor_source`` değerleri.
+SAFETY_FACTOR_SOURCE_USER = 'user_supplied'
+SAFETY_FACTOR_SOURCE_DEFAULT = 'hrma_default'
+#: ``design_safety_factor_basis`` (EN; TR i18n_common.js SUNUCU_METNI_TR'de).
+SAFETY_FACTOR_BASIS = {
+    SAFETY_FACTOR_SOURCE_USER: 'your design safety factor',
+    SAFETY_FACTOR_SOURCE_DEFAULT: (
+        'HRMA default, used because no design safety factor was given; the '
+        'solid and liquid forms open with the same value. It is not a '
+        'property of the material.')}
+
+#: Hibritin tasarım basıncı katsayısı: işletme (oda) basıncı, ek çarpan yok.
+HYBRID_DESIGN_PRESSURE_FACTOR = 1.0
+#: ``design_parameters.design_pressure_factor_basis`` (EN; TR karşılığı
+#: i18n_common.js SUNUCU_METNI_TR'de).
+HYBRID_DESIGN_MARGIN_BASIS = (
+    'design pressure = chamber pressure. One factor covers yield: the larger '
+    'of your design safety factor and 1.5 (the proof factor). The two are '
+    'not multiplied.')
+
+
+#: ``wall_thickness_policy.policy``: cidarı gerilme değil imalat belirledi.
+WALL_SOURCE_MINIMUM = 'manufacturing_minimum'
+#: ``wall_thickness_policy.wall_set_by``: seçilen cidarın nedeni.
+WALL_SET_BY_USER = 'user'
+WALL_SET_BY_STRESS = 'stress'
+WALL_SET_BY_FLOOR = 'manufacturing_floor'
+WALL_SET_BY_FLANGE = 'front_flange'
+#: ``chamber_analysis.safety_factor_basis``, cidarı ön flanş belirlediğinde.
+FRONT_FLANGE_WALL_BASIS = (
+    'the pressure needs a thinner wall, but the front flange cannot be welded '
+    'to it at this safety target; the case is drawn at the thinnest wall that '
+    'holds the flange, and the safety factor is computed at the drawn wall')
+#: ``chamber_analysis.safety_factor_basis``, o cidarda (EN; TR i18n_charts.js).
+MINIMUM_WALL_BASIS = (
+    'the pressure needs a thinner wall than the manufacturing minimum of the '
+    'case, so the case is drawn at that minimum; the safety factor is '
+    'computed at the drawn wall')
+
+
+def structural_design_margin(safety_factor=None):
+    """Hibrit basınç parçalarının TEK emniyet kuralı (karar K6, 22 Ara 2026).
+
+    1,5 kanıt katsayısı (``STRUCTURAL_DESIGN_PRESSURE_FACTOR``) ile
+    kullanıcının akma katsayısı ÇARPILMAZ; büyük olan geçer ve işletme
+    basıncına uygulanır. 3.0.x'te hazne cidarı, kapak ve nozul gövdesi
+    ``1,5 x Pc`` basıncında ayrıca SF'ye bölünüyordu: hedef 4 iken işletmede
+    6 aranıyordu. Flanş (``part_flange_joint.single_design_factor``) ve katı
+    motor kasası aynı kuralı kullanır.
+
+    Dönüş ``(design_pressure_factor, design_safety_factor)``. Hedef
+    verilmediyse ``SAFETY_FACTOR_DEFAULT`` geçer; malzeme kaydının katsayısı
+    okunmaz (bekçi: ``tests/test_v310_hibrit_hedef.py``).
+    """
+    from hrma.analysis.structural_analysis import (
+        STRUCTURAL_DESIGN_PRESSURE_FACTOR)
+    return HYBRID_DESIGN_PRESSURE_FACTOR, max(
+        float(safety_factor or SAFETY_FACTOR_DEFAULT),
+        STRUCTURAL_DESIGN_PRESSURE_FACTOR)
+
+
+def safety_factor_source(safety_factor=None):
+    """Hedefin kaynağı: kullanıcının değeri mi, HRMA varsayılanı mı."""
+    return (SAFETY_FACTOR_SOURCE_USER if safety_factor
+            else SAFETY_FACTOR_SOURCE_DEFAULT)
 
 #: Lüle (boğaz) malzemesinin soğutma varsayımı. Arayüzün KENDİ etiketi
 #: "Copper (Regeneratively Cooled)" olduğu için bakır rejeneratif soğutmalı
@@ -2115,7 +2231,9 @@ class HybridRocketEngine:
                  plate_thickness=None, orifice_inlet=None,
                  launch_site=None, closure_bolt_count=None,
                  feed_line_length_m=None, feed_line_inner_diameter_mm=None,
-                 discharge_coefficient=None, oxidizer_phase=None):
+                 discharge_coefficient=None, oxidizer_phase=None,
+                 max_tank_temperature_k=None, tank_head_type=None,
+                 port_layout=None):
         
         # Tasarım uyarıları (v2.6.2): kullanıcıya ULAŞAN kanal. Liste her
         # şeyden ÖNCE kurulur; aksi hâlde erken üretilen uyarılar kaybolur
@@ -2227,6 +2345,18 @@ class HybridRocketEngine:
         # NOT_MODELLED beyanıyla eksik girdinin ADINI söyler.
         self.closure_bolt_count = self._resolve_closure_bolt_count(
             closure_bolt_count)
+
+        # --- 3.1.0 A1: oksitleyici tankının başlığı ve en yüksek sıcaklığı --
+        # max_tank_temperature_k [K]: tankın dolumdan ateşlemeye kadar göreceği
+        #   en yüksek sıcaklık. VARSAYILANI YOKTUR (karar 22 Ara 20:43): N₂O
+        #   tankının tamamen sıvıyla dolup dolmadığı bununla sınanır,
+        #   verilmezse dolma sıcaklığı yine yayımlanır ve uyarı istenir.
+        # tank_head_type: 'ellipsoidal_2_1' | 'hemispherical' | 'flat';
+        #   verilmezse sıvı motorla AYNI varsayılan
+        #   (``tank_mass_properties.TANK_HEAD_TYPE_DEFAULT``).
+        self.max_tank_temperature_k = self._resolve_max_tank_temperature(
+            max_tank_temperature_k)
+        self.tank_head_type = self._resolve_tank_head_type(tank_head_type)
 
         # --- Besleme hattı atalet kapıları (v2.6.27, F2b hibrit chug) ------
         # Sıvıdaki karar 5'in ikizi: hat uzunluğu/çapı ÇÖZÜLMEZ ve
@@ -2420,13 +2550,11 @@ class HybridRocketEngine:
         # Eskiden 'OX', 'G_ox' gibi her tanınmayan dize sessizce 'total'a
         # düşüyordu (KARS-YP ölçümü, varsayılan nokta: ṙ₀ +%25,3, tane boyu
         # −%20,1). Web ucu zaten reddediyordu; değişen yalnız Python API.
-        # None için eski yedek ('total') KORUNDU: o yedek DEFAULT_FLUX_MODE
-        # ('ox') ile çelişir ama bir bekçi bu ifadeyi kilitliyor
-        # (tests/test_d29_arayuz_panel_a2.py) — devir listesinde.
+        # None da varsayılandır ('ox'); eski yedek 'total' idi (V310/A10).
         if flux_mode is not None:
             from hrma.analysis.regression_analysis import resolve_flux_mode
             flux_mode = resolve_flux_mode(flux_mode)
-        self.flux_mode = flux_mode if flux_mode in ('total', 'ox') else 'total'
+        self.flux_mode = flux_mode if flux_mode in ('total', 'ox') else 'ox'
         # O/F kayması -> anlık c*/Isp izleme (denetim bulgusu #2). False ise
         # performans tasarım O/F'sinde donar (eski hızlı davranış).
         self.track_performance = bool(track_performance)
@@ -2587,8 +2715,8 @@ class HybridRocketEngine:
         # sayısı ne girdi ne çıktıydı. N portlu grain'de her portun akısı
         # G_ox = mdot_ox/(N·A_tek_port), yanma çevresi ise N·π·D'dir. Tek-port
         # varsayımı N portlu geometride G_ox'u N kat büyütür, çevreyi N kat
-        # küçültür: r ∝ N^n, mdot_f ∝ N^(n−1) (n=0.555, N=4 için r ~2.2 kat
-        # yüksek, mdot_f ~%45 düşük). Doğrulama DB'sinde çok portlu kayıt VAR
+        # küçültür: r ∝ N^n, mdot_f ∝ N^(n−1) (n=0.347, N=4 için r ~1.6 kat
+        # yüksek, mdot_f ~%60 düşük). Doğrulama DB'sinde çok portlu kayıt VAR
         # (hyb-amroc1993-htpb-lox-dm01-*), bunlar tek-port modeliyle koşuluyordu.
         # Kaynak: Sutton & Biblarz 9. baskı Böl. 16 (çok portlu grain akı
         # dağılımı); Story, "Large-Scale Hybrid Motor Testing", NTRS 20060047689.
@@ -2612,6 +2740,24 @@ class HybridRocketEngine:
             self.port_count = 1
         else:
             self.port_count = int(_port_ham)
+        # V310 G3 — SEÇİLEN PORT DÜZENİ. Verilmezse (ya da tek dairesel port
+        # seçilirse) aşağıdaki zincir eski hâliyle, bit-aynı koşar. Şekli
+        # daire olmayan ya da artık duvarı istenen düzende çevre, alan ve
+        # hidrolik çap ``hybrid_port_layout``tan okunur.
+        self.port_grain = None
+        self.port_layout_request = self._resolve_port_layout(port_layout)
+        #: Formun port sayısı: kullanıcı port ÇAPI verdiyse akış alanı ondan.
+        self._form_port_count = self.port_count
+        self.port_layout_echo = None
+        if self.port_layout_request is not None:
+            istek = self.port_layout_request
+            self.port_count = 1         # çok portta sayı düzenle birlikte gelir
+            self.port_layout_echo = istek.echo()
+            if istek.residual_web_m is not None:
+                self.residual_web = istek.residual_web_m
+                self.residual_web_source = 'user_input'
+            if istek.shape == 'single_circular':
+                self.port_layout_request = None
         if self.port_count > 1:
             # Çok portlu grain'de portlar arası etkileşim, kanat (web) kalınlığı
             # ve merkezi port yerleşimi modellenmiyor: N eşdeğer dairesel port
@@ -2715,12 +2861,29 @@ class HybridRocketEngine:
         self.nozzle_designer = NozzleDesigner()
         self.heat_transfer_analyzer = HeatTransferAnalyzer()
         self.structural_analyzer = StructuralAnalyzer()
+        self.structural_analyzer.chamber_minimum_thickness_m = (
+            WALL_THICKNESS_SIZED_MIN_M)
+        # Kapak da aynı imalat tabanını paylaşır (T18).
+        self.structural_analyzer.head_minimum_thickness_m = (
+            WALL_THICKNESS_SIZED_MIN_M)
         
         # Set fuel-specific properties
         self._set_fuel_properties()
 
         # Kurucu bitti: bundan sonra yazılan her hüküm KOŞUM hükmüdür.
         self._defter_evresi = 'run'
+
+    def _resolve_port_layout(self, raw):
+        """``port_layout`` girdisi. Bozuksa ret ``calculate()`` başında
+        yükselir: uçlar tane retlerini 422 künyesine orada çevirir."""
+        from hrma.analysis import hybrid_port_layout as hpl
+        self._port_layout_error = None
+        try:
+            return hpl.parse(raw)
+        except hpl.PortLayoutError as exc:
+            self._port_layout_error = GrainEnvelopeError(
+                str(exc), [exc.record()])
+            return None
 
     # --- ÖH D17 / B1-06 (Fable-D15 ŞARTI) · HÜKÜM DEFTERİ TEKİLLEŞTİRMESİ ---
     # Defter D15'te ``list.append`` ile yazılıyordu ve HİÇ sıfırlanmıyordu.
@@ -2788,6 +2951,26 @@ class HybridRocketEngine:
             else:
                 evreler.pop(anahtar, None)
         self.design_gate_checks = kalan
+
+    def _head_feed_pressure_bar(self):
+        """Enjektörün önündeki basınç [bar]; devre çözülmüyorsa ``None``.
+
+        Yapı, enjektörden ÖNCE çözülür; burada devrenin P₁ kuralı aynı
+        işlevlerle okunur (kullanıcı tankı, N2O doyması ya da P_c + ΔP).
+        Yayımlanan ``injector_design.feed_pressure_bar`` ile eşitliğinin
+        bekçisi: ``tests/test_v310_hibrit_kapak_basinci.py``.
+        """
+        if getattr(self, 'oxidizer_phase', None) == 'gas':
+            return None
+        if self._user_tank_feed is not None:
+            return float(self._user_tank_feed['injector_inlet_pressure_bar'])
+        if (self.oxidizer_type or 'n2o').lower() == 'n2o':
+            from hrma.engines.injector_design import _SAT
+            return float(_SAT.psat(
+                self.tank_temperature if self.tank_temperature is not None
+                else TANK_TEMPERATURE_DEFAULT_K)) / PA_PER_BAR
+        dp = getattr(self, '_inj_delta_P', None)
+        return float(self.P_c) + float(dp) if dp else None
 
     def _set_fuel_properties(self):
         """Set fuel-specific regression rate parameters and density
@@ -2881,14 +3064,12 @@ class HybridRocketEngine:
                 'warn.hybrid.unvalidated_regression_fuel', 'warning',
                 fuel=fuel_key))
         # v2.6.2 (F019): HTPB katsayısının doğrulama veritabanına karşı ÖLÇÜLEN
-        # sapması. Sabitler tanımlıydı ama hiçbir uyarıya bağlanmamıştı; katsayı
-        # bilinçli olarak DEĞİŞTİRİLMEDİĞİ için (bkz. HTPB_COEFF_DB_BIAS_PCT
-        # yorumu) sapmanın kullanıcıya bildirilmesi tek dürüst yoldur.
+        # sapması kullanıcıya bildirilir (sayılar: HTPB_COEFF_DB_BIAS_PCT).
         #
         # v2.6.27 B1 — KAPI ÜRÜNDE ÖLÜYDÜ. Eski koşul ``self.a is None or
         # self.n is None`` idi; oysa advanced.html regresyon alanlarını
-        # 0.0000368 / 0.555 ile ÖNCEDEN DOLDURUYOR (:1256, :1267) ve her
-        # istekte gönderiyor (:3684-3685). Yani a/n hiçbir zaman None değil
+        # katalog çiftiyle (o gün 0.0000368 / 0.555) ÖNCEDEN DOLDURUYOR ve her
+        # istekte gönderiyor. Yani a/n hiçbir zaman None değil
         # ve uyarı hiç ateşlenmiyordu. ÖLÇÜLDÜ (Flask test istemcisi,
         # 2026-08-11, bu değişiklikten önce):
         #     a/n gönderilmeden -> warn.hybrid.htpb_coeff_bias VAR
@@ -2902,7 +3083,11 @@ class HybridRocketEngine:
         # ön-dolgusunu geri göndermiş) sapma bildirilir. Gerçekten kendi
         # katsayısını girmişse bu uyarı susar — çünkü artık yerleşik katsayı
         # kullanılmıyor — ama sapmanın YÖNÜ ve BÜYÜKLÜĞÜ ayrıca bildirilir.
-        katalog_kat = HYBRID_REGRESSION_COEFFICIENTS.get(fuel_key)
+        # 3.1.0 (T18): çift yakıt + OKSİTLEYİCİDEN okunur. HTPB oksijenle
+        # yanıyorsa N2O satırı değil, yayımlanmış HTPB/oksijen bağıntısı.
+        _oks_adi = str(getattr(self, 'oxidizer_type', '') or '').lower()
+        katalog_kat = (hybrid_regression_pair(fuel_key, _oks_adi)
+                       if fuel_key in HYBRID_REGRESSION_COEFFICIENTS else None)
         kullanici_verdi = self.a is not None and self.n is not None
         katalogla_ayni = bool(
             kullanici_verdi and katalog_kat
@@ -2928,7 +3113,8 @@ class HybridRocketEngine:
         # Böylece tabloya yeni yakıt eklendiğinde/çıkarıldığında liste
         # çürümez (elle-liste çürümesi sınıfı).
         _htpb_kat = HYBRID_REGRESSION_COEFFICIENTS['htpb']
-        _yururlukteki = katalog_kat if katalog_kat else _htpb_kat
+        _yururlukteki = katalog_kat or hybrid_regression_pair('htpb', _oks_adi)
+        _oksijen_cifti = bool(_yururlukteki['fit_oxidizer'])
         htpb_katsayisi_yururlukte = bool(
             np.isclose(float(_yururlukteki['a']), float(_htpb_kat['a']),
                        rtol=REGRESSION_COEFF_CATALOG_MATCH_RTOL)
@@ -2938,18 +3124,15 @@ class HybridRocketEngine:
         # "katalogla aynı" ölçütünün dayanağı HTPB satırıdır (fiilen o
         # kullanılıyor), yoksa uyarı yine sessiz kalırdı.
         if not katalog_kat and kullanici_verdi:
-            katalogla_ayni = bool(
-                np.isclose(float(self.a), float(_htpb_kat['a']),
-                           rtol=REGRESSION_COEFF_CATALOG_MATCH_RTOL)
-                and np.isclose(float(self.n), float(_htpb_kat['n']),
-                               rtol=REGRESSION_COEFF_CATALOG_MATCH_RTOL))
+            katalogla_ayni = _cift_eslesiyor(self.a, self.n, _yururlukteki)
+        if _oksijen_cifti:
+            self._report_htpb_oxygen_pair(
+                _yururlukteki, _htpb_kat, not kullanici_verdi or katalogla_ayni)
         if htpb_katsayisi_yururlukte and (not kullanici_verdi
                                           or katalogla_ayni):
             # ÖH D31 / OH-B1-05 — TEK SAYI TEK BAŞINA ÇIKMAZ. Ürünün kendi
-            # 43 kayıtlı ölçümünün yanında, bağımsız ÜÇ HTPB/N₂O kampanyası
-            # ADIYLA ve iki ölçümün UZLAŞMADIĞI söylenerek yayımlanır.
-            # Katsayı değişmedi; değişen tek şey, kazanılmamış kesinlik
-            # iddiasının kaldırılmasıdır.
+            # kayıtlı ölçümünün yanında ÜÇ HTPB/N₂O kampanyası ADIYLA ve tek
+            # tek ateşlemelerin hata aralığı yayımlanır.
             # ÖH D32 / OH-B1-05 — BANDIN OKSİTLEYİCİ ZARFI ADIYLA ÇIKAR.
             # Kampanyaların üçü de HTPB/N₂O'dur; koşu başka bir oksitleyici
             # ile yapılıyorsa bant BU KOŞUYA AİT DEĞİLDİR. Bant susturulmaz
@@ -2960,8 +3143,16 @@ class HybridRocketEngine:
             # yeni bant türetilmez (doktrin 1/6).
             _kosum_oks = str(getattr(self, 'oxidizer_type', '') or '').lower()
             _zarf_icinde = _kosum_oks in HTPB_INDEPENDENT_CAMPAIGN_OXIDIZERS
+            _acik_gerekceler = htpb_bias_unreconciled_reasons(self.flux_mode)
+            _aki = float(self.G_ox_design)
+            _ikinci = HTPB_N2O_SECOND_PUBLISHED_FIT
+            _ikinci_fark = (
+                _ikinci['a'] * _aki ** _ikinci['n']
+                / (float(_htpb_kat['a']) * _aki ** float(_htpb_kat['n']))
+                - 1.0) * 100.0
             self.design_warnings.append(_w(
-                'warn.hybrid.htpb_coeff_bias', 'warning',
+                'warn.hybrid.htpb_coeff_bias',
+                htpb_bias_severity(_zarf_icinde, _acik_gerekceler),
                 run_oxidizer=_kosum_oks,
                 campaign_oxidizer_scope=HTPB_INDEPENDENT_CAMPAIGN_OXIDIZERS,
                 campaign_scope_match=_zarf_icinde,
@@ -2987,11 +3178,59 @@ class HybridRocketEngine:
                 independent_pool_bias_pct=HTPB_INDEPENDENT_POOL_BIAS_PCT,
                 independent_pool_medape_pct=(
                     HTPB_INDEPENDENT_POOL_MEDAPE_PCT),
-                reconciled=False,
-                unreconciled_reasons=htpb_bias_unreconciled_reasons(
-                    self.flux_mode),
-                source='docs/arastirma/fizik/A3-hibrit-regresyon.md'))
-        elif kullanici_verdi and not katalogla_ayni:
+                test_error_range_pct=HTPB_INDEPENDENT_TEST_ERROR_RANGE_PCT,
+                flux_kg_m2_s=round(_aki, 1),
+                second_fit_rate_diff_pct=round(_ikinci_fark, 1),
+                second_fit_citation=_ikinci['citation'],
+                source='tools/hibrit_dogruluk/RAPOR.md'))
+            # Açık gerekçe kendi uyarı satırıdır. (3.0.x'in ``reconciled`` ve
+            # ``unreconciled_reasons`` alanları kalktı: iki ölçüm uzlaştı.)
+            self.design_warnings.extend(dict(g) for g in _acik_gerekceler)
+        elif (kullanici_verdi and htpb_katsayisi_yururlukte
+              and _cift_eslesiyor(self.a, self.n,
+                                  HTPB_RETIRED_REGRESSION_PAIR)):
+            # 3.1.0 (karar K1) — ESKİ PROJE ESKİ ÇİFTİ TAŞIR. Kayıtlı dosyadaki
+            # sayı KORUNUR ve sonuç eski sürümün sonucudur; fakat bunu yazan
+            # kullanıcı değil, eski formun ön dolgusudur. "Kendi katsayınızı
+            # girdiniz" demek yanlış olurdu: neyin değiştiği adıyla söylenir.
+            _aki = float(self.G_ox_design)
+            _yeni_hiz = float(_htpb_kat['a']) * _aki ** float(_htpb_kat['n'])
+            _eski_hiz = float(self.a) * _aki ** float(self.n)
+            self.design_warnings.append(_w(
+                'warn.hybrid.htpb_retired_pair', 'warning',
+                a_used=float(self.a), n_used=float(self.n),
+                a_catalogue=float(_htpb_kat['a']),
+                n_catalogue=float(_htpb_kat['n']),
+                replaced_in=HTPB_RETIRED_REGRESSION_PAIR['replaced_in'],
+                retired_bias_pct=HTPB_RETIRED_REGRESSION_PAIR['bias_pct'],
+                retired_bias_points=HTPB_RETIRED_REGRESSION_PAIR['points'],
+                flux_kg_m2_s=round(_aki, 1),
+                rate_change_pct=round(
+                    (_yeni_hiz / _eski_hiz - 1.0) * 100.0, 1)))
+        elif (kullanici_verdi and fuel_key == 'abs' and not katalogla_ayni
+              and _cift_eslesiyor(self.a, self.n,
+                                  ABS_RETIRED_REGRESSION_PAIR)):
+            # 3.1.0 (karar K12) — aynı kural ABS için: kayıtlı sayı korunur,
+            # neyin değiştiği adıyla söylenir. Depoda saf N2O/ABS ateşlemesi
+            # yok; eski çiftin "sapması" diye bir sayı yayımlanmaz.
+            _aki = float(self.G_ox_design)
+            _yeni_hiz = float(katalog_kat['a']) * _aki ** float(
+                katalog_kat['n'])
+            _eski_hiz = float(self.a) * _aki ** float(self.n)
+            self.design_warnings.append(_w(
+                'warn.hybrid.abs_retired_pair', 'warning',
+                a_used=float(self.a), n_used=float(self.n),
+                a_catalogue=float(katalog_kat['a']),
+                n_catalogue=float(katalog_kat['n']),
+                citation=HYBRID_REGRESSION_SOURCES['abs']['citation'],
+                replaced_in=ABS_RETIRED_REGRESSION_PAIR['replaced_in'],
+                flux_kg_m2_s=round(_aki, 1),
+                rate_change_pct=round(
+                    (_yeni_hiz / _eski_hiz - 1.0) * 100.0, 1)))
+        elif kullanici_verdi and not katalogla_ayni and not (
+                _oksijen_cifti and any(
+                    _cift_eslesiyor(self.a, self.n, c)
+                    for c in (HTPB_RETIRED_REGRESSION_PAIR, _htpb_kat))):
             # Kullanıcı yerleşik katsayıyı GERÇEKTEN ezdi: ne kadar ezdiğini
             # görmeli. Sapma hesaplanır, yorum yapılmaz (kullanıcının kendi
             # static-fire verisi katalogdan iyi olabilir).
@@ -3007,40 +3246,54 @@ class HybridRocketEngine:
                                    - 1.0) * 100.0), 1),
                 n_pct=round(float((float(self.n) / float(_yururlukteki['n'])
                                    - 1.0) * 100.0), 1)))
-        # ÖH D31 / OH-D21-04 — ÖDÜNÇ KATSAYI KULLANICIYA SÖYLENİR.
-        # ÖLÇÜLDÜ (``once.json`` K4): ``abs`` ile ``htpb`` BİREBİR aynı
-        # (a, n) = (3,68e-05, 0,555) çiftini taşıyor; künye veri katmanında
-        # "BORROWED ... not an independent ABS regression fit" diyor ama ABS
-        # seçen kullanıcının koşusunda bunu söyleyen TEK BİR UYARI YOKTU
-        # (abs koşusunun uyarı kodları arasında ödünç bildirimi yok).
-        # ``UNVALIDATED_REGRESSION_FUELS`` bu yakıtı kapsamaz — o liste
-        # "hakemli korelasyon YOK" demektir; ABS'de korelasyon VAR ama
-        # BAŞKA YAKITIN korelasyonudur. İki durum ayrı ve ikisi de söylenir.
-        #
-        # Bağış veren yakıt ELLE YAZILMAZ, katalogdan türetilir: aynı çifti
-        # taşıyan ve künyesi ``independent: True`` olan satır. Tabloya üçüncü
-        # bir ikiz eklenirse beyan kendiliğinden doğru kalır.
+        # ÖH D31 / OH-D21-04 — KENDİ ÖLÇÜMÜ OLMAYAN KATSAYI SÖYLENİR.
+        # Katalogda aynı çifti taşıyan, künyesi bağımsız başka bir yakıt varsa
+        # çift ondan ÖDÜNÇTÜR; veren yakıt elle yazılmaz, katalogdan
+        # türetilir. 3.1.0'dan beri böyle bir yakıt yok; kural durur.
+        # ``UNVALIDATED_REGRESSION_FUELS`` kendi uyarısını yukarıda verir.
         _kunye = HYBRID_REGRESSION_SOURCES.get(fuel_key)
         if (katalog_kat and _kunye and not _kunye.get('independent')
-                and _kunye.get('citation')
+                and fuel_key not in UNVALIDATED_REGRESSION_FUELS
                 and (not kullanici_verdi or katalogla_ayni)):
             _verenler = tuple(sorted(
                 ad for ad, c in HYBRID_REGRESSION_COEFFICIENTS.items()
                 if ad != fuel_key
                 and (c['a'], c['n']) == (katalog_kat['a'], katalog_kat['n'])
                 and HYBRID_REGRESSION_SOURCES.get(ad, {}).get('independent')))
+            if _verenler:
+                self.design_warnings.append(_w(
+                    'warn.hybrid.regression_coeff_borrowed', 'warning',
+                    fuel=fuel_key,
+                    borrowed_from=_verenler,
+                    citation=_kunye.get('citation'),
+                    basis=_kunye.get('basis'),
+                    independent_fit=False))
+        # 3.1.0 (karar K12): ABS'nin çifti artık yayımlanmış N2O/ABS
+        # uyarlamasıdır, ama ikincil bir derlemeden okundu ve tablo akı
+        # aralığı vermiyor. Her ABS koşusunda söylenir. Çift N2O içindir:
+        # başka oksitleyicide bildirim uyarıya yükselir.
+        if fuel_key == 'abs' and (not kullanici_verdi or katalogla_ayni):
+            _aki = float(self.G_ox_design)
+            _cift = float(katalog_kat['a']) * _aki ** float(katalog_kat['n'])
+            _eski = float(ABS_RETIRED_REGRESSION_PAIR['a']) * _aki ** float(
+                ABS_RETIRED_REGRESSION_PAIR['n'])
+            _uyarlama_oks = REGRESSION_COEFF_OXIDIZER_BASIS['abs']
+            _kosum_oks = str(getattr(self, 'oxidizer_type', '') or '').lower()
             self.design_warnings.append(_w(
-                'warn.hybrid.regression_coeff_borrowed', 'warning',
+                'warn.hybrid.regression_coeff_secondary_source',
+                'info' if _kosum_oks == _uyarlama_oks else 'warning',
                 fuel=fuel_key,
-                borrowed_from=_verenler,
-                citation=_kunye.get('citation'),
-                basis=_kunye.get('basis'),
-                independent_fit=False))
+                fit_oxidizer=_uyarlama_oks, run_oxidizer=_kosum_oks,
+                a_used=float(katalog_kat['a']),
+                n_used=float(katalog_kat['n']),
+                citation=_kunye['citation'],
+                flux_kg_m2_s=round(_aki, 1),
+                replaced_in=ABS_RETIRED_REGRESSION_PAIR['replaced_in'],
+                previous_rate_diff_pct=round(
+                    (_cift / _eski - 1.0) * 100.0, 1)))
 
         props = fuel_properties.get(fuel_key, fuel_properties['htpb'])
-        regression = HYBRID_REGRESSION_COEFFICIENTS.get(
-            fuel_key, HYBRID_REGRESSION_COEFFICIENTS['htpb']
-        )
+        regression = _yururlukteki
 
         # Set properties - use fuel-specific values if user didn't provide them
         if self.rho_f is None:
@@ -3054,6 +3307,45 @@ class HybridRocketEngine:
         if self.R is None:
             self.R = props['gas_constant']
         
+    def _report_htpb_oxygen_pair(self, pair, n2o_pair, catalogue_used):
+        """HTPB + oksijen: kullanılan çiftin kaynağını ve kapsamını söyler.
+
+        Katalog çifti kullanılıyorsa: küçük motorda, gaz oksijenle ölçüldüğü ve
+        öteki yayımlanmış bağıntıların bu akıda verdiği aralık. Girilen çift
+        eski ürün çifti ya da N2O çiftiyse sayı KORUNUR, fark yazılır.
+        """
+        flux = float(self.G_ox_design)
+        rate = float(pair['a']) * flux ** float(pair['n'])
+        if catalogue_used:
+            low, high = htpb_oxygen_fit_spread_pct(flux)
+            self.design_warnings.append(_w(
+                'warn.hybrid.htpb_oxygen_pair',
+                'info' if max(abs(low), abs(high)) <= HTPB_BIAS_WARNING_LIMIT_PCT
+                else 'warning',
+                a_used=float(pair['a']), n_used=float(pair['n']),
+                tests=pair['tests'], citation=pair['citation'],
+                lo=round(pair['flux_band_kg_m2_s'][0]),
+                hi=round(pair['flux_band_kg_m2_s'][1]),
+                flux_kg_m2_s=round(flux, 1),
+                spread_low_pct=round(low), spread_high_pct=round(high)))
+            return
+        retired = _cift_eslesiyor(self.a, self.n, HTPB_RETIRED_REGRESSION_PAIR)
+        degisim = round((rate / (float(self.a) * flux ** float(self.n)) - 1.0)
+                        * 100.0, 1)
+        if retired:
+            self.design_warnings.append(_w(
+                'warn.hybrid.htpb_oxygen_retired_pair',
+                'warning', a_used=float(self.a), n_used=float(self.n),
+                a_catalogue=float(pair['a']), n_catalogue=float(pair['n']),
+                replaced_in=HTPB_RETIRED_REGRESSION_PAIR['replaced_in'],
+                flux_kg_m2_s=round(flux, 1), rate_change_pct=degisim))
+        elif _cift_eslesiyor(self.a, self.n, n2o_pair):
+            self.design_warnings.append(_w(
+                'warn.hybrid.htpb_n2o_pair_with_oxygen',
+                'warning', a_used=float(self.a), n_used=float(self.n),
+                a_catalogue=float(pair['a']), n_catalogue=float(pair['n']),
+                flux_kg_m2_s=round(flux, 1), rate_change_pct=degisim))
+
     def _resolve_chamber_material(self, name):
         """Malzeme adını KANONİK materials_db anahtarına çözer; verilmediyse ya da
         tanınmıyorsa HYBRID_CHAMBER_MATERIAL_DEFAULT'a düşer (tanınmayanda UYARIR).
@@ -3192,10 +3484,10 @@ class HybridRocketEngine:
     def _resolve_safety_factor(self, value):
         """Tasarım emniyet katsayısını doğrular; aralık dışıysa UYARIR.
 
-        None döndürmek 'kullanıcı vermedi' demektir; o durumda yapısal modül
-        eski davranışını (malzeme kaydındaki değer) sürdürür. Bilinçli bir
-        varsayılan enjekte edilmez ki kullanıcının girdiği ile motorun
-        varsaydığı ayrılabilsin.
+        None döndürmek 'kullanıcı vermedi' demektir; o durumda hedef
+        ``SAFETY_FACTOR_DEFAULT``tır (:func:`structural_design_margin`) ve
+        yanıt kaynağını ``design_safety_factor_source``ta söyler: kullanıcının
+        girdiği ile HRMA'nın varsaydığı ayrılır.
         """
         if value is None or value == '':
             return None
@@ -3204,12 +3496,12 @@ class HybridRocketEngine:
         except (TypeError, ValueError):
             self.design_warnings.append(_w(
                 'warn.hybrid.safety_factor_invalid', 'warning',
-                requested=str(value)))
+                requested=str(value), default_value=SAFETY_FACTOR_DEFAULT))
             return None
         if not (SAFETY_FACTOR_MIN <= sf <= SAFETY_FACTOR_MAX):
             self.design_warnings.append(_w(
                 'warn.hybrid.safety_factor_out_of_range', 'warning',
-                requested=round(sf, 3),
+                requested=round(sf, 3), default_value=SAFETY_FACTOR_DEFAULT,
                 min_value=SAFETY_FACTOR_MIN, max_value=SAFETY_FACTOR_MAX))
             return None
         return sf
@@ -3287,6 +3579,32 @@ class HybridRocketEngine:
                 f'closure_bolt_count(out_of_range:{n})')
             return None
         return n
+
+    def _resolve_max_tank_temperature(self, value):
+        """En yüksek tank sıcaklığı [K]; verilmezse/geçersizse None (beyanlı)."""
+        if value is None or value == '':
+            return None
+        try:
+            t = float(value)
+        except (TypeError, ValueError):
+            t = float('nan')
+        lo, hi = MAX_TANK_TEMPERATURE_RANGE_K
+        if not (np.isfinite(t) and lo <= t <= hi):
+            self._defaults_used.append(
+                f'max_tank_temperature_k(invalid:{value!r})')
+            return None
+        return t
+
+    def _resolve_tank_head_type(self, value):
+        """Tank başlığı seçimi; tanınmayan değer beyanla düşürülür."""
+        if value is None or value == '':
+            return None
+        from hrma.analysis.tank_mass_properties import TANK_HEAD_TYPES
+        aday = str(value).strip().lower()
+        if aday in TANK_HEAD_TYPES[:3]:
+            return aday
+        self._defaults_used.append(f'tank_head_type(unknown:{aday[:32]})')
+        return None
 
     def _resolve_feed_line_length(self, value):
         """Besleme hattı uzunluğunu [m] doğrular; verilmezse/geçersizse None.
@@ -3499,6 +3817,37 @@ class HybridRocketEngine:
             'note': res['model_note'],
         }
 
+    def _nozzle_wall_target(self):
+        """Nozulun akma katsayısı (:func:`structural_design_margin`)."""
+        return structural_design_margin(self.design_safety_factor)[1]
+
+    def _nozzle_designer_safety_factor(self):
+        """``NozzleDesigner`` cidarı ``Pc x 1,5 x SF`` ile boyutlandırır (sıvı
+        motor da onu kullanır). Çarpımın hibritin tek katsayısını vermesi için
+        geçirilen SF 1,5'e bölünür; yayımlanan alanlar
+        :meth:`_publish_nozzle_wall_margin` ile işletme basıncına çevrilir."""
+        from hrma.analysis.structural_analysis import (
+            STRUCTURAL_DESIGN_PRESSURE_FACTOR)
+        return (self._nozzle_wall_target() * HYBRID_DESIGN_PRESSURE_FACTOR
+                / STRUCTURAL_DESIGN_PRESSURE_FACTOR)
+
+    def _publish_nozzle_wall_margin(self, nozzle_results):
+        """Tek parça nozulun cidar künyesi: işletme basıncı ve tek katsayı."""
+        geo = nozzle_results.get('geometry') if isinstance(
+            nozzle_results, dict) else None
+        if not isinstance(geo, dict) or 'wall_safety_factor' not in geo:
+            return
+        geo['wall_safety_factor'] = self._nozzle_wall_target()
+        if geo.get('wall_design_pressure_bar') is None:
+            return
+        geo['wall_design_pressure_factor'] = HYBRID_DESIGN_PRESSURE_FACTOR
+        geo['wall_design_pressure_bar'] = (
+            float(self.P_c) * HYBRID_DESIGN_PRESSURE_FACTOR)
+        geo['wall_sizing_rule'] = (
+            'structural_analysis.nozzle_throat_wall_sizing: t = SCF x '
+            'p_design x r_t x SF / sigma_y (thin-wall hoop, Sutton & '
+            'Biblarz Ch. 8 / Roark Ch. 13); ' + HYBRID_DESIGN_MARGIN_BASIS)
+
     def _apply_nozzle_insert_housing(self, nozzle_results):
         """V306/HİBRİT-MODEL (M-HIBRIT-22) — grafit lüle: EK + YAPISAL GÖVDE.
 
@@ -3537,8 +3886,7 @@ class HybridRocketEngine:
             return
         if not (self.P_c is not None and float(self.P_c) > 0.0):
             return
-        from hrma.analysis.structural_analysis import (
-            STRUCTURAL_DESIGN_PRESSURE_FACTOR, nozzle_throat_wall_sizing)
+        from hrma.analysis.structural_analysis import nozzle_throat_wall_sizing
         from hrma.analysis.transient_ballistics import ThroatErosionModel
         from hrma.data.materials_db import get_material
         t_yanma = float(_isil_maruziyet_suresi_s(
@@ -3555,10 +3903,8 @@ class HybridRocketEngine:
         r_gov = r_t + t_ek
         gov_mal = self.chamber_material
         gov_kayit = get_material(gov_mal)
-        sf = (float(self.design_safety_factor) if self.design_safety_factor
-              else float(gov_kayit.get('safety_factor', 4.0)))
-        p_tasarim_pa = (float(self.P_c) * 1e5
-                        * STRUCTURAL_DESIGN_PRESSURE_FACTOR)
+        p_katsayi, sf = structural_design_margin(self.design_safety_factor)
+        p_tasarim_pa = float(self.P_c) * 1e5 * p_katsayi
         boyut = nozzle_throat_wall_sizing(
             p_tasarim_pa, r_gov, float(gov_kayit['yield_strength']), sf,
             self.nozzle_type)
@@ -3591,6 +3937,11 @@ class HybridRocketEngine:
                 'material': gov_kayit.get('name', gov_mal),
                 'density_kg_m3': float(gov_kayit['density']),
                 'thickness_mm': t_gov * 1000.0,
+                # T27: bu blok nozul çizilmeden önceki ölçüdür; çizilen
+                # gövde ``nozzle_construction.drawn``dadır.
+                'required_thickness_mm':
+                    float(boyut['required_throat_thickness_m']) * 1000.0,
+                'thickness_source': 'stress_rule_at_throat',
                 'inner_radius_mm': r_gov * 1000.0,
                 'design_pressure_bar': p_tasarim_pa / 1e5,
                 'safety_factor_target': sf,
@@ -3675,8 +4026,9 @@ class HybridRocketEngine:
             'wall_thickness_basis': (
                 'chamber wall thickness - single source: the user input if '
                 'one was supplied, otherwise the structural sizing the '
-                'thermal chain consumed (see chamber_wall_policy). No '
-                'separate nozzle wall thickness field exists.'),
+                'thermal chain consumed (see chamber_wall_policy). The '
+                'drawn throat insert and nozzle housing are listed in '
+                'nozzle_geometry.nozzle_construction.drawn.'),
             'warnings': [],
         }
 
@@ -3944,6 +4296,8 @@ class HybridRocketEngine:
             f'atmospheric_pressure (analyse the motor at altitude).')
 
     def calculate(self):
+        if self._port_layout_error is not None:
+            raise self._port_layout_error
         # ÖH D20 / B1-06 (Fable-D17 ŞARTI): önceki koşumun hükümleri düşer.
         self._kosum_hukumlerini_dus()
         self._tank_blowdown_erken = None  # V306/HİBRİT-ÇAPRAZ-2: koşu başına
@@ -4187,8 +4541,7 @@ class HybridRocketEngine:
                 # (N = 1: D_son + 2·t; N >= 2: tek halka). Eski kaynaksız
                 # 1,5·√N·D_son kuralı SÖKÜLDÜ; gerekçe, ölçüm ve dayanak
                 # ``GRAIN_RESIDUAL_WEB_DEFAULT_MM`` künyesinde.
-                self.D_ch = grain_outer_diameter_for_ports_m(
-                    self.D_port_final, self.port_count, self.residual_web)
+                self.D_ch = self._grain_outer_diameter_m()
             # v2.5.2 (Codex bulgusu hybrid:827) — SON kapı: grain portu sarmalı.
             # Yüklenen yakıt kütlesi (π/4)·(D_ch² − D_port_ilk²)·L_grain ile
             # hesaplandığından D_ch <= D_port_ilk durumunda NEGATİF kütle çıkar.
@@ -4226,7 +4579,12 @@ class HybridRocketEngine:
             A_ch = np.pi / 4.0 * self.D_ch ** 2
             L_pre = PRE_CHAMBER_D_FACTOR * self.D_ch
             D_port_avg = 0.5 * (self.D_port_initial + self.D_port_final)
-            V_port_avg = np.pi / 4.0 * D_port_avg ** 2 * self.L_grain
+            # Bütün portlar: eskiden N portlu tanede tek portun hacmi sayılıyordu
+            # (ulaşılan L* ve art oda boyu yanlış çıkıyordu; N = 1'de bit-aynı).
+            V_port_avg = self.port_count * (
+                np.pi / 4.0 * D_port_avg ** 2 * self.L_grain)
+            if self.port_grain is not None:     # yarı yanmış kesit, bütün portlar
+                V_port_avg = self.port_grain.flow_area_m2(0.5) * self.L_grain
             L_post_raw = (self.V_c - V_port_avg) / A_ch if A_ch > 0 else 0.0
             L_post = float(np.clip(L_post_raw,
                                    POST_CHAMBER_D_FACTOR_MIN * self.D_ch,
@@ -4355,6 +4713,7 @@ class HybridRocketEngine:
                           threshold=GRAIN_LD_WARN_THRESHOLD)
             self.design_warnings.append(ld_uyari)
 
+        self._internal_web_warning()
         # Calculate propellant masses
         self.m_ox = self.mdot_ox * self.t_b
         # Yakıt kütlesi grain geometrisinden (denetim bulgusu #6):
@@ -4395,6 +4754,9 @@ class HybridRocketEngine:
         self.m_f_residual = self.rho_f * np.pi / 4.0 * (
             D_o ** 2 - self.port_count * self.D_port_final ** 2
         ) * self.L_grain
+        if self.port_grain is not None:
+            self.m_f_loaded = self.port_grain.fuel_loaded_kg()
+            self.m_f_residual = self.port_grain.fuel_residual_kg()
         self.fuel_sliver_fraction = (
             self.m_f_residual / self.m_f_loaded
             if self.m_f_loaded > 0 else 0.0)
@@ -4441,10 +4803,11 @@ class HybridRocketEngine:
             gamma=self.gamma, R_specific=self.R, T_chamber=self.T_c,
             contraction_area_ratio=_cr,
             wall_material=getattr(self, 'nozzle_material', None),
-            wall_safety_factor=self.design_safety_factor,
+            wall_safety_factor=self._nozzle_designer_safety_factor(),
             kinetic_efficiency=eta_kin,
             friction_efficiency=NOZZLE_FRICTION_EFFICIENCY_DEFAULT,
         )
+        self._publish_nozzle_wall_margin(nozzle_results)
         # Kinetik verimin NEREDEN geldiği çıktıda taşınır (sıvı motordaki
         # 'kinetic' teşhis bloğuyla aynı sözleşme). Çözülemediğinde eta=1,0
         # ve 'not_modelled' denir — sessizce 0,995 uydurulmaz.
@@ -4718,6 +5081,69 @@ class HybridRocketEngine:
                         and 'sea_level_isp' in _tablo):
                     _tablo['sea_level_isp'] = _satir['isp']
 
+        return self._with_front_flange_wall(
+            combustion_results, nozzle_results, altitude_performance,
+            optimum_of, thrust_altitude_analysis)
+
+    def _with_front_flange_wall(self, *cozum):
+        """Cidarı HRMA seçtiyse ön flanşın çizilebildiği cidara çıkarır.
+
+        3.1.0 (T4, karar 3). Önce bugünkü kural koşar; çizilen montajda ön
+        flanş yoksa ``hybrid_front_flange.thinnest_wall`` en ince uygun cidarı
+        bulur ve ısı–yapı–sonuç adımı O cidarla yeniden koşar (tek cidar:
+        ısı, yapı, kütle ve CAD aynı sayıyı okur). Üst sınır gerilme kuralının
+        istediği etin ``WALL_LIMIT_FACTOR`` katıdır; aşılırsa cidar değişmez,
+        ``warn.hybrid.head_joint_not_in_dry_mass`` uyarısı kalır ve flanşı
+        tutacak cidar ``front_flange.needed_wall_mm``de yazar (kullanıcı o
+        değeri kendisi girebilir).
+        """
+        defter = ('design_warnings', '_fallback_used', 'design_gate_checks')
+        once = {ad: list(getattr(self, ad, None) or []) for ad in defter}
+        evreler = dict(getattr(self, '_defter_evreleri', None) or {})
+        self._front_flange_wall_m = None
+        if self.uq_mode or self.wall_thickness_user_supplied:
+            return self._solve_wall_and_compile(*cozum)
+        import copy
+        from hrma.analysis import hybrid_front_flange as hff
+        # Sonuç adımı nozul sözlüğünü yerinde günceller; ikinci geçiş ilk
+        # hâliyle başlar.
+        ilk = copy.deepcopy(cozum)
+        sonuc = self._solve_wall_and_compile(*cozum)
+        cidar_mm = float(self.wall_thickness) * 1000.0
+        kural_mm = self.wall_thickness_policy['required_wall_thickness_mm']
+        try:
+            aranan = hff.thinnest_wall(sonuc, cidar_mm,
+                                       kural_mm * hff.WALL_LIMIT_FACTOR)
+        except (ValueError, KeyError, TypeError, ArithmeticError,
+                AttributeError, IndexError, StopIteration):
+            return sonuc    # montaj kurulamadı: nedeni kütle adımında yazılır
+        if aranan is None:
+            return sonuc
+        if aranan['wall_mm'] is None:
+            sonuc['chamber_wall_policy']['front_flange'] = dict(
+                aranan, drawable=False)
+            if aranan['needed_wall_mm'] is not None and isinstance(
+                    sonuc.get('warnings'), list):
+                sonuc['warnings'].append(_w(
+                    'warn.hybrid.front_flange_needs_wall', 'info',
+                    needed_mm=aranan['needed_wall_mm'],
+                    wall_mm=round(cidar_mm, 2)))
+            return sonuc
+        for ad, deger in once.items():
+            setattr(self, ad, deger)
+        self._defter_evreleri = evreler
+        self._front_flange_wall_m = aranan['wall_mm'] / 1000.0
+        sonuc = self._solve_wall_and_compile(*ilk)
+        sonuc['chamber_wall_policy']['front_flange'] = dict(
+            aranan, drawable=True, wall_without_flange_mm=cidar_mm)
+        return sonuc
+
+    def _solve_wall_and_compile(self, combustion_results, nozzle_results,
+                                altitude_performance, optimum_of,
+                                thrust_altitude_analysis):
+        """Isı–yapı–cidar sabit noktası ve sonuç sözlüğü."""
+        self.structural_analyzer.chamber_minimum_thickness_m = max(
+            WALL_THICKNESS_SIZED_MIN_M, self._front_flange_wall_m or 0.0)
         # Isı transferi analizi
         #
         # v2.6.25 DÜZELTMESİ — ÜÇ KULLANICI GİRDİSİ BURAYA HİÇ ULAŞMIYORDU.
@@ -4866,6 +5292,11 @@ class HybridRocketEngine:
                 ortam = self.ambient_temperature
             if ortam is not None:
                 girdi['ambient_temperature'] = float(ortam)
+            # 3.1.0 (T18): ön kapak, çizilen oksitleyici kubbesiyle aynı
+            # basıncı tutar (enjektörün önündeki besleme basıncı).
+            _p_kapak = self._head_feed_pressure_bar()
+            if _p_kapak is not None:
+                girdi['head_pressure_bar'] = _p_kapak
             # v3.0.1 (V301/H-termal) — KAMARA BÖLGELERİ. Bütün bölgeler
             # korunuyorsa (yakıt bloğu altı: beyanlı koruma; ön/son yanma
             # odası: HRMA'nın boyutlandırdığı astar) yapısal zincirin kasa
@@ -4925,8 +5356,6 @@ class HybridRocketEngine:
         # beş dışa aktarımı ``sf_wall_mismatch`` ile reddediyordu. Yapısal
         # analiz artık ÇİZİLEN lüleyi (kendi malzemesi + yayımlanan eti)
         # DOĞRULAR; et yayımlanmamışsa eski boyutlandırma yolu aynen kalır.
-        from hrma.analysis.structural_analysis import (
-            STRUCTURAL_DESIGN_PRESSURE_FACTOR)
         _luleyi_dogrula = {}
         try:
             _lule_et_mm = float(nozzle_results['geometry']['wall_thickness'])
@@ -4978,15 +5407,25 @@ class HybridRocketEngine:
             ``actual_wall_thickness`` verilirse modül DOĞRULAMA (verify)
             kipinde, verilmezse BOYUTLANDIRMA (size) kipindedir.
             """
+            # Karar K6: tek katsayı, işletme basıncında (nozulla aynı kural).
+            p_katsayi, sf_hedef = structural_design_margin(
+                self.design_safety_factor)
             sonuc = self.structural_analyzer.analyze_structure(
                 _yapisal_girdi(isi_sonucu, isi_cidar_m),
                 material=self.chamber_material,
-                # V301 CAD-2 / K4: lüle tasarımcısıyla AYNI katsayı (tek tanım).
-                design_pressure_factor=STRUCTURAL_DESIGN_PRESSURE_FACTOR,
-                design_safety_factor=self.design_safety_factor,
+                design_pressure_factor=p_katsayi,
+                design_safety_factor=sf_hedef,
                 actual_wall_thickness=gercek_cidar_m,
                 **_luleyi_dogrula,
             )
+            _dp = sonuc.get('design_parameters') if isinstance(
+                sonuc, dict) else None
+            if isinstance(_dp, dict):
+                _dp['design_pressure_factor_basis'] = \
+                    HYBRID_DESIGN_MARGIN_BASIS
+                _dp['design_safety_factor'] = sf_hedef
+                _dp['design_safety_factor_source'] = safety_factor_source(
+                    self.design_safety_factor)
             # v3.0.1 (V301/H-termal): sıcaklığın KAYNAĞI adıyla — modül
             # çağıranın verdiği çifti 'heat_transfer_module' diye etiketler;
             # burada çift bölge beyanından geldi, ısı modülünden değil.
@@ -5019,6 +5458,7 @@ class HybridRocketEngine:
                 'sizing_iterations': None,
                 'sizing_residual_rel': None,
                 'converged': True,
+                'wall_set_by': WALL_SET_BY_USER,
             }
         else:
             # YOL B — cidarın TEK kaynağı yapısal boyutlandırmadır ve ısı
@@ -5076,12 +5516,50 @@ class HybridRocketEngine:
                     residual_rel=float(kalinti_rel),
                     iterations=int(yineleme),
                     wall_mm=round(cidar_m * 1000.0, 3)))
+            # 3.1.0 (H3, H8): kasanın imalat asgarisi boyutlandırma kuralının
+            # İÇİNDEDİR (``chamber_minimum_thickness_m``); ısı ve yapı aynı
+            # cidarla oturur. Tek katsayılı kural küçük motorda 0,09–1,4 mm
+            # veriyordu; o boruya hiçbir ön flanş kaynaklanamıyordu.
+            _ch = structural_results['chamber_analysis']
+            _kural_mm = _ch.get('stress_rule_thickness_mm')
+            neden = (WALL_SET_BY_STRESS if _kural_mm is None
+                     else WALL_SET_BY_FLANGE if self._front_flange_wall_m
+                     else WALL_SET_BY_FLOOR)
+            _ch['wall_set_by'] = neden
+            if _kural_mm is not None:
+                _ch.update(
+                    wall_thickness_sized_by=(
+                        WALL_SET_BY_FLANGE if neden == WALL_SET_BY_FLANGE
+                        else WALL_SOURCE_MINIMUM),
+                    safety_factor_basis=(
+                        FRONT_FLANGE_WALL_BASIS if neden == WALL_SET_BY_FLANGE
+                        else MINIMUM_WALL_BASIS),
+                    manufacturing_floor_mm=(
+                        WALL_THICKNESS_SIZED_MIN_M * 1000.0))
             # Tek sayı: ısı zincirinin tükettiği / yapısalın boyutlandırdığı
             # cidar bundan sonra motorun cidarıdır (lüle termal profili,
             # heat-sink bloğu ve CAD hepsi bunu okur).
             self.wall_thickness = cidar_m
+            if neden == WALL_SET_BY_FLANGE:
+                self.design_warnings.append(_w(
+                    'warn.hybrid.wall_raised_for_front_flange', 'info',
+                    wall_mm=round(cidar_m * 1000.0, 2),
+                    rule_mm=round(float(_kural_mm), 2)))
+            elif neden == WALL_SET_BY_FLOOR:
+                self.design_warnings.append(_w(
+                    'warn.hybrid.wall_at_manufacturing_floor', 'info',
+                    floor_mm=WALL_THICKNESS_SIZED_MIN_M * 1000.0,
+                    rule_mm=round(float(_kural_mm), 2)))
             self.wall_thickness_policy = {
-                'policy': 'sized_by_structural_analysis',
+                'policy': {WALL_SET_BY_STRESS: 'sized_by_structural_analysis',
+                           WALL_SET_BY_FLOOR: WALL_SOURCE_MINIMUM,
+                           WALL_SET_BY_FLANGE: WALL_SET_BY_FLANGE}[neden],
+                'wall_set_by': neden,
+                'required_wall_thickness_mm': (
+                    cidar_m * 1000.0 if _kural_mm is None
+                    else float(_kural_mm)),
+                'minimum_wall_thickness_mm': (
+                    WALL_THICKNESS_SIZED_MIN_M * 1000.0),
                 'wall_thickness_m': float(cidar_m),
                 'wall_thickness_mm': float(cidar_m) * 1000.0,
                 'sizing_iterations': int(yineleme),
@@ -5319,6 +5797,31 @@ class HybridRocketEngine:
                                     if self._oxidizer_phase_given
                                     else 'default (saturated liquid)')
         return blok
+
+    def _combustion_efficiency_band(self):
+        """C11 — ``hybrid_combustion_efficiency.combustion_efficiency_block``."""
+        from hrma.analysis.hybrid_combustion_efficiency import (
+            combustion_efficiency_block)
+        self._sync_oxidizer_inlet_state()
+        ox = (getattr(self, 'oxidizer_type', None) or 'n2o').lower()
+
+        def kuramsal_c_star(of):
+            return float(self.combustion_analyzer.analyze_combustion(
+                {self.fuel_type: 100.0}, ox, of, self.P_c, None,
+                c_star_only=True)['performance']['c_star'])
+        ox_akis, yakit, n_port = self.mdot_ox, self.mdot_f, self.port_count
+        if self.port_grain is not None:
+            # Karışma hesabı dairesel port ister: hidrolik çapı ve akısı
+            # düzeninkiyle aynı olan TEK daireye taşınır.
+            d = 0.5 * (self.D_port_initial + self.D_port_final)
+            pay = np.pi / 4.0 * d ** 2 / self.port_grain.flow_area_m2(0.5)
+            ox_akis, yakit, n_port = ox_akis * pay, yakit * pay, 1
+        return combustion_efficiency_block(
+            ox_akis, yakit, self.D_port_initial, self.D_port_final,
+            self.L_grain, kuramsal_c_star, ox,
+            1.0 if self.eta_c_star is None else self.eta_c_star, self.D_ch,
+            getattr(self, 'L_post_chamber', None) or None,
+            port_count=n_port)
 
     def _perf_grid_c_star(self, node):
         """O/F ızgarasının ``node`` düğümündeki teslim edilen c* [m/s].
@@ -6240,6 +6743,8 @@ class HybridRocketEngine:
 
     def _grain_sizing_rule_block(self):
         """Grain dış zarfı künyesi — ``grain_design`` ve üst düzeyde AYNI."""
+        if self.port_grain is not None:
+            return self._port_layout_sizing_rule()
         n = int(self.port_count)
         t = float(getattr(self, 'residual_web', 0.0))
         d_son = float(getattr(self, 'D_port_final', 0.0) or 0.0)
@@ -6319,6 +6824,8 @@ class HybridRocketEngine:
         # (bulgu #1 düzeltmesi; G_ox_design varsayılanı 350 kg/m²·s).
         # v2.6.2 (F046): N portlu grain. D_port TEK portun çapıdır; akı toplam
         # port alanından hesaplanır: G_ox = mdot_ox / (N · A_tek).
+        if self.port_layout_request is not None:
+            return self._design_port_layout_grain()
         N_port = self.port_count
         if self.initial_port_diameter is not None:
             self.D_port_initial = self.initial_port_diameter
@@ -6327,28 +6834,12 @@ class HybridRocketEngine:
             G_ox_initial = self.mdot_ox / A_port_initial
             self.G_ox_design = G_ox_initial
             if G_ox_initial > OX_FLUX_FLOODING_WARN_KG_M2S:
+                self._port_flux_flooding_record(G_ox_initial)
                 warnings.warn(
                     f"G_ox = {G_ox_initial:.0f} kg/m²·s flooding sınırına "
                     "(~600-700 kg/m²·s) yakın/üstünde — başlangıç port çapını "
                     "büyütün (Sutton & Biblarz 9. baskı, Böl. 16)"
                 )
-                # D15/P1B1-06: kullanıcının verdiği port çapından TÜREYEN akı.
-                self._hukum_kaydet({
-                    'gate': 'oxidizer_flux_flooding',
-                    'status': 'out_of_band',
-                    'quantity': 'G_ox_initial',
-                    'value': float(G_ox_initial),
-                    'limit': float(OX_FLUX_FLOODING_WARN_KG_M2S),
-                    'unit': 'kg/m^2.s',
-                    'source': ('derived from the initial port diameter you '
-                               'supplied'),
-                    'port_diameter_m': float(self.D_port_initial),
-                    'basis': ('Sutton & Biblarz 9th ed. Ch.16: above roughly '
-                              '600-700 kg/m^2.s the hybrid port floods, the '
-                              'flame lifts off the fuel surface and the '
-                              'regression correlation stops describing the '
-                              'motor. Enlarge the initial port diameter.'),
-                })
         else:
             G_ox_initial = self.G_ox_design  # kg/m²·s
             A_port_initial = self.mdot_ox / G_ox_initial   # TOPLAM port alanı
@@ -6567,35 +7058,7 @@ class HybridRocketEngine:
             # Anlık c*/Isp (O/F shift -> performans, bulgu #2). Tablo
             # önbelleği ile (track_performance açıkken).
             if self.track_performance:
-                cstar_inst, isp_inst = self._instantaneous_performance(of_inst)
-                self._of_history.append(of_inst)
-                self._cstar_history.append(cstar_inst)
-                self._isp_history.append(isp_inst)
-                self._time_history.append(t_now)
-
-                # İtki ve oda basıncı, bu adımın KENDİ durumundan türer.
-                # At bu noktada hesaplanmıştır (calculate() sırası:
-                # At -> _design_fuel_grain); yine de savunmacı davranılır,
-                # çünkü At yoksa Pc uydurulamaz — o nokta atlanır.
-                mdot_total_inst = self.mdot_ox + mdot_f_inst
-                self._mdot_total_history.append(mdot_total_inst)
-                self._mdot_f_history.append(mdot_f_inst)
-                self._thrust_history.append(
-                    mdot_total_inst * isp_inst * self.g0)
-                # Pc BAR cinsinden saklanır: katı motorun thrust_curve
-                # sözleşmesi bar kullanıyor (ölçüldü) ve tek bir çizim kodu
-                # üç sayfayı da beslediği için birimler AYNI olmak zorunda.
-                # c* tanımı Pa verir; 1e5'e bölünür.
-                # F3-1 (bebek-Scofield): geri okuma C_D SÖZLEŞMESİYLE —
-                # boyutlandırma At = ṁ·c*/(Pc·C_D) olduğundan geri okuma
-                # Pc = ṁ·c*/(C_D·At) olmak zorundadır. C_D'siz okuma t=0
-                # basıncını tasarımın 0,98 katına düşürüyordu (ölçüldü:
-                # 29,40 / 30,00 bar).
-                at = getattr(self, 'At', None)
-                self._pc_history.append(
-                    mdot_total_inst * cstar_inst
-                    / (THROAT_DISCHARGE_COEFFICIENT * at) / 1e5
-                    if at and at > 0 else float('nan'))
+                self._record_performance_sample(t_now, mdot_f_inst, of_inst)
 
             # Port yarıçapını artır (çap artışı = 2 · yarıçap artışı)
             D_port += 2 * r_dot * dt
@@ -6617,6 +7080,7 @@ class HybridRocketEngine:
         # Final oxidizer flux hesaplama (TOPLAM port alanı, F046)
         A_port_final = N_port * np.pi * (self.D_port_final / 2)**2
         self.G_ox_final = self.mdot_ox / A_port_final
+        self._assess_tested_flux(G_ox_initial)
 
         # Yanma sonu Marxman regresyonu ve anlık yakıt debisi / O/F (bulgu #6)
         reg_final = RegressionAnalyzer.regression_rate(
@@ -6641,21 +7105,8 @@ class HybridRocketEngine:
         # Son nokta UYDURULMAZ: yanma sonu durumu (D_port_final -> G_ox_final ->
         # ṁ_f_final -> O/F_final) bu noktanın hemen üstünde ZATEN çözülmüştür.
         if self.track_performance and self._time_history:
-            cstar_son, isp_son = self._instantaneous_performance(self.OF_final)
-            mdot_toplam_son = self.mdot_ox + self.mdot_f_final
-            self._time_history.append(t_end)
-            self._of_history.append(self.OF_final)
-            self._cstar_history.append(cstar_son)
-            self._isp_history.append(isp_son)
-            self._mdot_total_history.append(mdot_toplam_son)
-            self._mdot_f_history.append(self.mdot_f_final)
-            self._thrust_history.append(mdot_toplam_son * isp_son * self.g0)
-            at_son = getattr(self, 'At', None)
-            # F3-1: son nokta da AYNI C_D sözleşmesiyle (yukarıdaki not).
-            self._pc_history.append(
-                mdot_toplam_son * cstar_son
-                / (THROAT_DISCHARGE_COEFFICIENT * at_son) / 1e5
-                if at_son and at_son > 0 else float('nan'))
+            self._record_performance_sample(t_end, self.mdot_f_final,
+                                            self.OF_final)
 
         # --- Ortalama regresyon hızı (v2.6.2 FİZİK DENETİMİ, bulgu F045) ---
         # ESKİ TANIM: uç noktaların ARİTMETİK ORTALAMA AKISINDA değerlendirilen
@@ -6707,6 +7158,250 @@ class HybridRocketEngine:
         # Store for results
         self.G_ox_initial = G_ox_initial
     
+    def _assess_tested_flux(self, G_ox_initial):
+        # C11 — SINANAN AKI BANDI: gerileme yasasının sınandığı akı aralığının
+        # dışına çıkan motor bunu söyler (hız DEĞİŞMEZ). Eşik ve band tek yerden
+        # okunur; pratik üst sınırın üstünü mevcut 'oxidizer_flux_flooding'
+        # hükmü taşır, burada ikinci kez yazılmaz. Yalnız katalog çiftinde koşar:
+        # kullanıcının kendi çiftinin sınandığı aralık bilinmez.
+        from hrma.analysis.hybrid_regression_models import tested_flux_assessment
+        _oks = str(getattr(self, 'oxidizer_type', '') or '').lower()
+        _kat = (hybrid_regression_pair(self.fuel_type, _oks)
+                if self.fuel_type in HYBRID_REGRESSION_COEFFICIENTS else None)
+        if _kat is not None and np.isclose(self.a, _kat['a'], rtol=1e-3) \
+                and np.isclose(self.n, _kat['n'], rtol=1e-3):
+            _akis = tested_flux_assessment(self.fuel_type, G_ox_initial,
+                                           self.G_ox_final, _oks)
+            if _akis['status'] == 'extrapolated':
+                self.design_warnings.extend(
+                    _w('warn.hybrid.flux_outside_tested_band_htpb'
+                       if u['code'] == 'warn.hybrid.flux_outside_tested_band_htpb'
+                       else 'warn.hybrid.flux_outside_tested_band',
+                       u['severity'], **u['params'])
+                    for u in _akis['warnings'])
+
+    def _record_performance_sample(self, t, mdot_f, of):
+        """O/F, c*, Isp, itki ve oda basıncı serilerine bir an ekler.
+
+        İtki ve oda basıncı o anın KENDİ durumundan türer. At hesaplanmıştır
+        (calculate() sırası: At -> _design_fuel_grain); yoksa Pc uydurulmaz.
+        Pc BAR cinsindendir (katı motorun thrust_curve sözleşmesi) ve C_D
+        SÖZLEŞMESİYLE okunur: boyutlandırma At = ṁ·c*/(Pc·C_D) olduğundan
+        geri okuma Pc = ṁ·c*/(C_D·At) olmak zorundadır (F3-1; ölçüldü: C_D'siz
+        okuma t = 0'da 30,00 yerine 29,40 bar veriyordu).
+        """
+        cstar, isp = self._instantaneous_performance(of)
+        self._of_history.append(of)
+        self._cstar_history.append(cstar)
+        self._isp_history.append(isp)
+        self._time_history.append(t)
+        mdot_total = self.mdot_ox + mdot_f
+        self._mdot_total_history.append(mdot_total)
+        self._mdot_f_history.append(mdot_f)
+        self._thrust_history.append(mdot_total * isp * self.g0)
+        at = getattr(self, 'At', None)
+        self._pc_history.append(
+            mdot_total * cstar / (THROAT_DISCHARGE_COEFFICIENT * at) / 1e5
+            if at and at > 0 else float('nan'))
+
+    def _port_flux_flooding_record(self, flux, source=None):
+        """D15/P1B1-06: port çapından ya da port düzeninden TÜREYEN akı."""
+        self._hukum_kaydet({
+            'gate': 'oxidizer_flux_flooding',
+            'status': 'out_of_band',
+            'quantity': 'G_ox_initial',
+            'value': float(flux),
+            'limit': float(OX_FLUX_FLOODING_WARN_KG_M2S),
+            'unit': 'kg/m^2.s',
+            'source': source or ('derived from the initial port diameter you '
+                                 'supplied'),
+            'port_diameter_m': float(self.D_port_initial),
+            'basis': ('Sutton & Biblarz 9th ed. Ch.16: above roughly '
+                      '600-700 kg/m^2.s the hybrid port floods, the '
+                      'flame lifts off the fuel surface and the '
+                      'regression correlation stops describing the '
+                      'motor. Enlarge the initial port diameter.'),
+        })
+
+    def _port_split_viscosity(self):
+        """Farklı çaplı portların debi bölüşümü için gaz viskozitesi (bir kez)."""
+        if getattr(self, '_port_gas', None) is None:
+            from hrma.analysis.hybrid_port_layout import port_gas_viscosity
+            self._port_gas = port_gas_viscosity(
+                self.fuel_type, (self.oxidizer_type or 'n2o').lower(),
+                self.P_c * 1e5)
+        return self._port_gas
+
+    def _port_layout_sizing_rule(self):
+        """Seçilen düzende dış zarfın künyesi (``layout_factor`` tanımsızdır)."""
+        g = self.port_grain
+        kullanici = bool(self.chamber_diameter_input > 0)
+        return {
+            'name': ('user_chamber_diameter_kept' if kullanici
+                     else 'final_port_envelope'),
+            'formula': 'grain outer diameter = outermost reach of the final '
+                       'ports + 2 × residual web',
+            'port_count': int(self.port_count),
+            'port_layout': g.port_set.shape,
+            'layout_factor': None,
+            'final_port_diameter_mm': float(self.D_port_final) * 1e3,
+            'required_outer_diameter_mm': g.required_outer_diameter_m * 1e3,
+            'grain_outer_diameter_mm': float(self.D_ch) * 1e3,
+            'chamber_diameter_source': ('user_input' if kullanici
+                                        else 'derived_from_final_ports'),
+            'residual_web_mm': float(self.residual_web) * 1e3,
+            'residual_web_source': self.residual_web_source,
+            'chamber_inner_equals_grain_outer': True,
+            'liner_insulation_modelled': False,
+            'basis': (
+                'selected fuel port layout: every port recedes normal to its '
+                'surface for the whole burn; the residual web is left between '
+                'neighbouring ports and to the chamber wall (section geometry '
+                'of hrma/analysis/hybrid_port_geometry.py)'),
+        }
+
+    def _design_port_layout_grain(self):
+        """Seçilen port düzeniyle tane: kesit, boy, yanma geçmişi, kütleler.
+
+        Çevre, alan ve hidrolik çap port nesnesinden gelir
+        (``hybrid_port_layout`` / ``hybrid_grain_sizing``). Kural eski tanenin
+        aynısı: toplam akış alanı tasarım akısından, boy t = 0'daki O/F'den
+        (ya da istenirse yanma ortalamasından); kamara verilmediyse tane dış
+        çapı son portlar + bırakılan duvar. Port ÇAPI girildiyse formun port
+        sayısıyla birlikte akış ALANINI verir, düzen o alanla kurulur.
+        """
+        from hrma.analysis import hybrid_port_layout as hpl
+        if self.initial_port_diameter is not None:
+            self.G_ox_design = self.mdot_ox / (
+                self._form_port_count * np.pi
+                * (self.initial_port_diameter / 2.0) ** 2)
+        G0 = float(self.G_ox_design)
+        try:
+            grain = hpl.size_for_motor(
+                self.port_layout_request, oxidizer_flow_kg_s=self.mdot_ox,
+                of_ratio=self.mdot_ox / self.mdot_f, burn_time_s=self.t_b,
+                initial_flux_kg_m2_s=G0, fuel_density_kg_m3=self.rho_f,
+                regression_a=float(self.a), regression_n=float(self.n),
+                regression_source='regression pair of this motor',
+                flux_mode=self.flux_mode,
+                chamber_diameter_m=self.chamber_diameter_input or None,
+                viscosity=self._port_split_viscosity, thrust_n=float(self.F),
+                cstar_of=lambda of: self._instantaneous_performance(of)[0],
+                l_over_d_max=GRAIN_LD_WARN_THRESHOLD)
+        except hpl.PortLayoutError as exc:
+            raise GrainEnvelopeError(str(exc), [exc.record()]) from None
+        self.port_grain = grain
+        self.port_count = grain.port_count
+        h = grain.sizing.history
+        self.L_grain = grain.length_m
+        # Kesiti daire olmayan portta "port çapı" hidrolik çaptır (4A/P).
+        self.D_port_initial = grain.hydraulic_diameter_m(0.0)
+        self.D_port_final = grain.hydraulic_diameter_m(1.0)
+        self.G_ox_initial = G0
+        self.G_ox_final = self.mdot_ox / grain.flow_area_m2(1.0)
+        en_yuksek = max(float(np.max(g))
+                        for g in h['oxidizer_flux_kg_m2_s'].values())
+        if en_yuksek > OX_FLUX_FLOODING_WARN_KG_M2S:
+            self._port_flux_flooding_record(
+                en_yuksek, 'highest port flux of the selected port layout')
+        yuzey = [self.rho_f * self.L_grain * grain.burning_perimeter_m(x)
+                 for x in (0.0, 1.0)]
+        self.r_dot_initial = float(h['fuel_flow_kg_s'][0]) / yuzey[0]
+        self.r_dot = self.r_dot_initial
+        self.mdot_f_final = float(h['fuel_flow_kg_s'][-1])
+        self.OF_final = self.mdot_ox / self.mdot_f_final
+        # Akı tabanı yakıtı da sayıyorsa (``total``) boy ortalaması: yarısı.
+        yari = 0.5 if self.flux_mode != 'ox' else 0.0
+        self.G_total_initial = G0 + yari * float(
+            h['fuel_flow_kg_s'][0]) / grain.flow_area_m2(0.0)
+        self.G_total_final = self.G_ox_final + yari * self.mdot_f_final \
+            / grain.flow_area_m2(1.0)
+        self._grain_length_iterations = grain.sizing.block['solver'][
+            'web_passes']
+        self._grain_length_converged = True
+        self._assess_tested_flux(G0)
+
+        for ad in ('_of_history', '_cstar_history', '_isp_history',
+                   '_time_history', '_mdot_total_history', '_thrust_history',
+                   '_pc_history', '_mdot_f_history'):
+            setattr(self, ad, [])
+        zaman = [float(t) for t in h['time_s']]
+        self._port_time_history = zaman
+        self._port_diameter_history = [
+            float(v) for v in grain.path.hydraulic]
+        self._port_web_history = {
+            ad: [max(float(v), 0.0) for v in w] for ad, w in h['web_m'].items()}
+        if self.track_performance:
+            for t, mf in zip(zaman, h['fuel_flow_kg_s']):
+                self._record_performance_sample(t, float(mf),
+                                                self.mdot_ox / float(mf))
+        self.t_burn_effective = self.t_b
+        agirlik = {p.name: p.count * p.free_perimeter_m(0.0)
+                   for p in grain.port_set.ports}
+        self.r_dot_avg = sum(agirlik[a] * grain.webs_m[a] for a in agirlik) \
+            / sum(agirlik.values()) / self.t_b
+        self.r_dot_at_avg_flux = float(self.a) * (
+            0.5 * (G0 + self.G_ox_final)) ** float(self.n)
+        self.m_f_grain = grain.fuel_burned_kg()
+        self._web_exhausted = False
+
+    # -- tanenin zarfı ve hacmi: tek dairesel, N daire ya da seçilen düzen --
+    def _grain_outer_diameter_m(self):
+        """Yanma sonu portlarını saran en küçük tane dış çapı [m]."""
+        if self.port_grain is not None:
+            return self.port_grain.required_outer_diameter_m
+        return grain_outer_diameter_for_ports_m(
+            self.D_port_final, self.port_count, self.residual_web)
+
+    def _wall_to_case_final_m(self):
+        """Yanma sonunda kasaya kalan et [m]."""
+        if self.port_grain is not None:
+            return self.port_grain.wall_to_case_m()
+        return 0.5 * (float(self.D_ch)
+                      - grain_port_layout_factor(self.port_count)
+                      * float(self.D_port_final))
+
+    def _burning_surface_m2(self):
+        """Yanan yakıt yüzeyi, t = 0, bütün portlar [m²]."""
+        if self.port_grain is not None:
+            return self.port_grain.burning_perimeter_m(0.0) * self.L_grain
+        return float(self.port_count) * np.pi * float(self.D_port_initial) \
+            * float(self.L_grain)
+
+    def _internal_web_warning(self):
+        """Portlar arasındaki duvar yanma sonunda bitiyorsa ayrı uyarı.
+
+        Eski N daireli düzende duvar, CAD'in çizdiği eşit aralıktan okunur
+        (``motor_assembly._coklu_port``): kamara son portlara tam oturuyorsa
+        ve artık et yoksa portlar birbirine değer.
+        """
+        from hrma.analysis import hybrid_port_geometry as hpg
+        grain = self.port_grain
+        if grain is not None:
+            duvar = grain.wall_between_ports_m()
+            kopuk = grain.unsupported_fuel_kg
+        elif self.port_count > 1:
+            n, s = self.port_count, float(np.sin(np.pi / self.port_count))
+            r_o, d1 = 0.5 * float(self.D_ch), float(self.D_port_final)
+            r_p = (r_o + 0.5 * d1) / (1.0 + 2.0 * s)
+            duvar = 2.0 * r_p * s - d1
+
+            def kopuk():
+                ps = hpg.circular_ring(n, float(self.D_port_initial), r_p,
+                                       2.0 * r_o)
+                w = 0.5 * (d1 - float(self.D_port_initial))
+                return self.rho_f * self.L_grain * float(sum(ps.state(
+                    w * (1.0 + 1e-6)).detached_fuel_areas_m2))
+        else:
+            return
+        from hrma.analysis.hybrid_port_layout import WEB_GONE_M
+        if duvar is None or duvar > WEB_GONE_M:
+            return
+        self.design_warnings.append(_w(
+            'warn.hybrid.wall_between_ports_gone', 'warning',
+            port_count=int(self.port_count),
+            mass_kg=round(float(kopuk()), 3)))
+
     def _resolve_contraction_ratio(self):
         """(A_c/A_t, kaynak) — daralma oranının TEK tanım noktası.
 
@@ -6896,8 +7591,8 @@ class HybridRocketEngine:
             # import eder (motor tipine bakmadan); modül seviyesinde çapraz
             # import döngüsü kurmamak için _analyze_nozzle_material'daki
             # ThroatErosionModel deseniyle aynı yol izlenir.
-            from hrma.analysis.transient_ballistics import TransientBallistics
-            tb = TransientBallistics(
+            from hrma.analysis.hybrid_port_layout import transient_solver
+            tb = transient_solver(
                 self, feed_mode='blowdown',
                 tank_temperature=t_tank,
                 liquid_fill_fraction=TANK_FILL_FRACTION_DEFAULT,
@@ -7238,6 +7933,8 @@ class HybridRocketEngine:
             # V306/HİBRİT-ÇAPRAZ: port çapı aynı adımlardan (3B yanma
             # zaman çizgisi teslim eğrisiyle aynı anda biter).
             'port_diameter_m': _pick(sol['port_diameter']),
+            **({} if self.port_grain is None else {'port_web_mm': {
+                ad: _pick(w, 1e3) for ad, w in sol['port_web_m'].items()}}),
             'thrust_N': _pick(sol['thrust']),
             'chamber_pressure_bar': _pick(sol['chamber_pressure'], 1e-5),
             'thrust_initial_N': f0,
@@ -7585,10 +8282,11 @@ class HybridRocketEngine:
         """O/F kayması eşiği aşılırsa kullanıcıya ULAŞAN uyarıyı üretir (A9-4).
 
         Eşik ``OF_SHIFT_WARN_FRACTION`` TEK yerde tanımlıdır ve uyarı
-        parametresi olarak aynen yayımlanır (kopya eşik yasak). Modellenen
-        besleme durumlarının EN KÖTÜSÜ karar verir: regüleli beslemede kayma
-        eşiğin altında kalıp blowdown'da aşılabilir, o durumda susmak
-        kullanıcıyı yanıltırdı.
+        parametresi olarak aynen yayımlanır (kopya eşik yasak). Uyarı motorun
+        TESLİM eğrisini anlatır: tank kendi basıncıyla boşalıyorsa (bağlı
+        çözüm varsa) boşalma, yoksa regüleli yürüyüş. İkisinin en kötüsü
+        seçilince boşalan tanklı motorda uyarı "regulated" deyip O/F kayması
+        ekranından, itki eğrisinden ve ortalama Isp'den başka sayı basıyordu.
 
         ``_compile_results`` birden çok kez çağrılabildiği için aynı uyarı
         iki kez eklenmez.
@@ -7607,7 +8305,11 @@ class HybridRocketEngine:
 
         en_kotu = None
         eksik_isp = []
-        for ad in ('regulated', 'blowdown'):
+        bosalma = of_shift_block.get('blowdown')
+        teslim = ('blowdown' if isinstance(bosalma, dict)
+                  and bosalma.get('of_shift_fraction') is not None
+                  else 'regulated')
+        for ad in (teslim,):
             durum = of_shift_block.get(ad)
             if not isinstance(durum, dict):
                 continue
@@ -8154,10 +8856,7 @@ class HybridRocketEngine:
         # Yanma sonunda kasaya kalan et: D_ch = k(N)·D_son + 2·t zarfının
         # tersi (aynı ``grain_port_layout_factor``; yeni geometri yok).
         try:
-            web_m = _sonlu(0.5 * (
-                float(self.D_ch)
-                - grain_port_layout_factor(self.port_count)
-                * float(self.D_port_final)))
+            web_m = _sonlu(self._wall_to_case_final_m())
         except (AttributeError, TypeError, ValueError):
             web_m = None
 
@@ -8199,7 +8898,9 @@ class HybridRocketEngine:
                     '(D_ch - k(N)*D_port_final)/2 with the grain layout '
                     'factor k(N) of the envelope rule; the grain envelope '
                     'gate rejects any design in which it would fall below '
-                    'residual_web_thickness'),
+                    'residual_web_thickness' if self.port_grain is None else
+                    'thinnest fuel left between the final ports of the '
+                    'selected layout and the case'),
                 'notes': [not_kaydi],
                 'declaration': GRAIN_PROTECTION_DECLARATION,
                 'source': GRAIN_PROTECTION_SOURCE,
@@ -8792,10 +9493,32 @@ class HybridRocketEngine:
         from hrma.analysis.slosh_analysis import silindir_dolu_yukseklik
         h_fill = silindir_dolu_yukseklik(r_tank, l_tank, fill)
 
+        # 3.1.0 A1 (CV-9): tankın başlığı — sıvı motorla AYNI kural ve AYNI
+        # meridyen eğrisi. Hacim ve çap değişmez; boy başlıklarla uzar.
+        from hrma.analysis import tank_mass_properties as _tmp
+        bas_tipi = (getattr(self, 'tank_head_type', None)
+                    or _tmp.TANK_HEAD_TYPE_DEFAULT)
+        meridyen = None
+        if bas_tipi is not None:
+            try:
+                # Cidar burada yer tutucudur (1 m): iç eğri ondan bağımsız.
+                meridyen = _tmp.tank_meridian(
+                    bas_tipi, radius_m=r_tank, equivalent_length_m=l_tank,
+                    wall_m=1.0)
+            except ValueError as exc:
+                return {'status': 'NOT_MODELLED', '_basis': basis,
+                        'reason': f'the tank geometry could not be built: '
+                                  f'{exc}',
+                        'tank_volume_m3': float(v_tank),
+                        'tank_volume_source': volume_source}
+
         try:
             from hrma.analysis.slosh_analysis import analyze_slosh
             slosh = analyze_slosh(radius=r_tank, fill_height=h_fill,
                                   g_eff=self.g0, liquid_mass=m_ox)
+            if meridyen is not None:
+                slosh = _tmp.slosh_card_with_profile(
+                    slosh, meridyen, fill, rho_liquid, self.g0)
         except Exception as exc:
             return {
                 'status': 'NOT_MODELLED',
@@ -8832,7 +9555,53 @@ class HybridRocketEngine:
         }
         if rho_kunyesi is not None:   # yalnız kullanıcı tank kipi (H1)
             blok['liquid_density_basis'] = rho_kunyesi
+        if meridyen is not None:
+            blok.update({
+                'tank_length_m': float(meridyen.inner_length_m),
+                'tank_length_basis': _tmp.TANK_LENGTH_BASIS,
+                'tank_ld_ratio_basis': (_tmp.TANK_EQUIVALENT_LD_BASIS + '. '
+                                        + OX_TANK_LD_RATIO_BASIS),
+                'head_type': bas_tipi,
+                'tank_cylinder_length_m': float(meridyen.cylinder_length_m),
+                'tank_head_depth_m': float(meridyen.head_depth_m),
+            })
+            prof = slosh.get('tank_profile') or {}
+            if prof.get('fill_height_m') is not None:
+                blok['fill_height_m'] = float(prof['fill_height_m'])
         return blok
+
+    def _oxidizer_tank_fill_check_block(self, blowdown_block=None):
+        """N₂O tankı ısınınca tamamen sıvıyla dolar mı? (karar 22 Ara 20:43)
+
+        Yalnız kendinden basınçlı N₂O tankında; dolum hâli boşalma bloğunun
+        sıcaklığı ve doluluğudur. Hesap ``tank_mass_properties.
+        nitrous_tank_full_check``. Uyarı tasarım uyarılarına da yazılır.
+        """
+        from hrma.analysis.tank_mass_properties import (
+            NITROUS_FULL_SOURCE, nitrous_tank_full_check)
+        b = blowdown_block or {}
+        bos = {'status': 'not_evaluated', 'warnings': [],
+               'source': NITROUS_FULL_SOURCE}
+        if self.uq_mode or b.get('status') != 'modelled':
+            return dict(bos, basis=(
+                'no self-pressurised N2O tank state was solved for this '
+                'design (reason in the tank_blowdown block)'))
+        try:
+            r = nitrous_tank_full_check(
+                float(b['liquid_fill_fraction']),
+                float(b['initial_temperature_K']),
+                getattr(self, 'max_tank_temperature_k', None))
+        except (KeyError, TypeError, ValueError) as exc:
+            return dict(bos, basis=f'the tank state could not be used: {exc}')
+        for w in r['warnings']:
+            self.design_warnings.append(_w(
+                'warn.hybrid.n2o_tank_liquid_full'
+                if w['code'] == 'n2o_tank.liquid_full_below_max_temperature'
+                else 'warn.hybrid.n2o_tank_max_temperature_not_given',
+                w['severity'],
+                **{k: ('-' if v is None else v)
+                   for k, v in w['params'].items()}))
+        return r
 
     # ======================================================================
     # v2.6.27 Dalga 6 — yazılı ama bağlanmamış modüllerin motor akışına
@@ -8844,6 +9613,65 @@ class HybridRocketEngine:
     # sayı İÇERMEDEN, eksik girdinin ADIYLA birlikte NOT_MODELLED döner.
     # Varsayılan/literatür değeri uydurup modülü "çalışır" göstermek yasaktır.
     # ======================================================================
+
+    def _tank_basligi(self, slosh, vessel, meop_bar, d_inner, t_design):
+        """Başlık eti, asgari imalat eti ve kabuk kütlesi (3.1.0 A1, CV-9).
+
+        Sıvı motorun kuralı: et = en büyük(basınç, asgari imalat eti); başlık
+        AYRI sacdan, kendi bağıntısıyla. Hibrit formunda tank emniyet
+        katsayısı girdisi yok: kullanıcı koşulu olarak kabın kendi kabul
+        (proof) çarpanı 1,5 kullanılır. Basınç MEOP'tur (emniyet vanası
+        modellenmiyor). Kap seçilen etlerle YENİDEN denetlenir.
+        """
+        from hrma.analysis import tank_mass_properties as _tmp
+        from hrma.analysis.pressure_vessel import (AIAA_PROOF_FACTOR,
+                                                   PressureVesselAnalyzer)
+        from hrma.data.materials_db import get_material_safe
+        tip = slosh['head_type']
+        t_p = float(vessel['wall_thickness_used_mm']) / 1000.0
+        t_g = max(t_p, OX_TANK_WALL_MIN_THICKNESS_M)
+        p = float(meop_bar) * 1e5
+        kart = _tmp.tank_card(
+            tip, diameter_m=d_inner,
+            equivalent_length_m=float(slosh['tank_volume_m3'])
+            / (np.pi * (d_inner / 2.0) ** 2),
+            wall_m=t_g, operating_pressure_pa=p, qualification_pressure_pa=p,
+            material_key=OX_TANK_MATERIAL_DEFAULT,
+            density_kg_m3=float(get_material_safe(
+                OX_TANK_MATERIAL_DEFAULT)[0]['density']),
+            safety_factor=AIAA_PROOF_FACTOR,
+            min_gauge_m=OX_TANK_WALL_MIN_THICKNESS_M,
+            head_type_source=('user input (tank head type)'
+                              if getattr(self, 'tank_head_type', None)
+                              else 'HRMA default (2:1 ellipsoidal head)'))
+        res = PressureVesselAnalyzer().analyze(
+            meop_bar=meop_bar, inner_diameter_mm=d_inner * 1000.0,
+            material=OX_TANK_MATERIAL_DEFAULT, wall_thickness_mm=t_g * 1000.0,
+            temperature_K=t_design,
+            head_thickness_mm=kart['head']['thickness_m'] * 1000.0,
+            **({} if tip == 'flat' else {'head_type': tip}))
+        if tip == 'flat':
+            g = kart['head']['candidates_mm'][
+                'flat plate (Roark 11.2 case 10a) at the relief setting']
+            res = dict(res, head_type='flat', head_thickness_selected_mm=g,
+                       head_margin=kart['head']['thickness_m'] * 1000.0 / g)
+        kart['wall_governed_by'] = (
+            'pressure sizing' if t_p > OX_TANK_WALL_MIN_THICKNESS_M
+            else 'minimum manufacturing gauge')
+        kart['wall_pressure_sized_mm'] = t_p * 1000.0
+        return kart, res
+
+    def _isinmis_tank_hali(self, blowdown):
+        """(basınç [bar], sıcaklık [K]) en yüksek tank sıcaklığında ya da None."""
+        tm = getattr(self, 'max_tank_temperature_k', None)
+        if tm is None:
+            return None
+        from hrma.analysis.tank_mass_properties import nitrous_tank_full_check
+        r = nitrous_tank_full_check(
+            float(blowdown['liquid_fill_fraction']),
+            float(blowdown['initial_temperature_K']), tm)
+        p = r['pressure_at_max_temperature_bar']
+        return None if p is None else (float(p), float(tm))
 
     def _oxidizer_tank_vessel_block(self, blowdown_block=None,
                                     slosh_block=None):
@@ -8949,6 +9777,12 @@ class HybridRocketEngine:
                 t_design = (max(t_seri) if t_seri
                             else float(blowdown['initial_temperature_K']))
             d_inner = float(slosh['tank_diameter_m'])
+            # 3.1.0 A1: kullanıcı en yüksek tank sıcaklığını verdiyse kap o
+            # hâldeki basınçta boyutlanır (doyma ya da sıkışmış sıvı).
+            isinma = (self._isinmis_tank_hali(blowdown)
+                      if kullanici is None else None)
+            if isinma is not None and isinma[0] > meop_bar:
+                meop_bar, t_design = isinma
         except (KeyError, TypeError, ValueError) as exc:
             return {
                 'status': 'NOT_MODELLED',
@@ -8965,6 +9799,10 @@ class HybridRocketEngine:
                 material=OX_TANK_MATERIAL_DEFAULT,
                 wall_thickness_mm=None,
                 temperature_K=t_design)
+            bas = None
+            if slosh.get('head_type') is not None:
+                bas, vessel = self._tank_basligi(
+                    slosh, vessel, meop_bar, d_inner, t_design)
         except Exception as exc:
             return {
                 'status': 'NOT_MODELLED',
@@ -9009,11 +9847,128 @@ class HybridRocketEngine:
                 'the burst margin. Nothing here verifies an as-built wall'),
             'pressure_vessel': vessel,
         }
+        if bas is not None:
+            blok.update({
+                'dimensions': dict(
+                    bas['dimensions'], diameter=d_inner * 1000.0,
+                    volume=float(slosh['tank_volume_m3']) * 1000.0,
+                    wall_thickness=float(vessel['wall_thickness_used_mm']),
+                    wall_thickness_governed_by=bas['wall_governed_by'],
+                    wall_thickness_pressure_sized_mm=bas[
+                        'wall_pressure_sized_mm']),
+                'shell_mass_kg': bas['shell_mass_kg'],
+                'shell_mass_breakdown_kg': bas['shell_mass_breakdown_kg'],
+                'wall_thickness_source': (
+                    'sized by the analyser for the burst margin and not less '
+                    'than the 3 mm minimum manufacturing gauge; the head is a '
+                    'separate plate sized by its own relation. The vessel is '
+                    'then checked with these thicknesses'),
+            })
         if kullanici is not None:   # yalnız kullanıcı tank kipi (H1)
             blok.update(kullanici['fields'])
+        elif isinma is not None and meop_bar == isinma[0]:
+            blok['meop_source'] = blok['design_temperature_source'] = (
+                'the highest tank temperature you gave: pressure of the '
+                'filled closed tank at that temperature '
+                '(oxidizer_tank_fill_check block)')
         return blok
 
-    def _closure_joint_block(self):
+    def set_hardware_inputs(self, **fields):
+        """Donanım girdileri (plaka, cıvata, hat, ateşleyici); hepsi isteğe
+        bağlı.
+
+        Uç (``/calculate``) kurucudan sonra, ``calculate``ten önce çağırır
+        (``pintle_geometry_inputs`` deseni). Bantlar
+        ``hybrid_hardware_bands``tan okunur. Bant dışı ya da okunamayan sayı
+        kırpılmaz: düşürülür, ``_defaults_used``a yazılır ve ilgili blok onu
+        eksik girdi olarak adıyla söyler.
+        """
+        bant = hybrid_hardware_bands()
+        self.hardware_inputs = {}
+        for ad, v in fields.items():
+            if ad not in HYBRID_HARDWARE_TEXT_FIELDS and ad not in bant:
+                raise TypeError(f'unknown hardware input: {ad}')
+            if v is None or (isinstance(v, str) and not v.strip()):
+                continue
+            if ad in HYBRID_HARDWARE_TEXT_FIELDS:
+                self.hardware_inputs[ad] = str(v).strip()
+                continue
+            try:
+                x = float(v) if not isinstance(v, bool) else np.nan
+            except (TypeError, ValueError):
+                x = np.nan
+            lo, hi = bant[ad]
+            if not np.isfinite(x):
+                self._defaults_used.append(f'{ad}(invalid:{v!r})')
+            elif not lo <= x <= hi:
+                self._defaults_used.append(f'{ad}(out_of_range:{x!r})')
+            else:
+                self.hardware_inputs[ad] = x
+
+    def _hardware(self, ad):
+        return (getattr(self, 'hardware_inputs', None) or {}).get(ad)
+
+    def _injector_plate_block(self, basic_results):
+        """Enjektör plakası (H03): çizilen plakayla tek hesap, yanıtta tek
+        kalınlık (V310, kart CV-H9b2).
+
+        Kalınlık ``part_injector_plate``ten boyutlanır: gerçek delik deseni,
+        ortadaki ateşleyici tapası, çalışma / marş / koç yük durumları, bir
+        üst standart levha. ``plate_thickness_source = 'user'`` beyanıyla
+        gelen kalınlık boyutlandırılmaz, olduğu gibi denetlenir. Beyansız
+        gelen kalınlık (eski sayfanın 3 mm'lik ön dolgusunu taşıyan proje)
+        orifis boyu olarak kalır; plakanın eti olarak kullanılmaz ve bu
+        yanıtta yazar. Malzeme: istekteki enjektör malzemesi, yoksa ön
+        kapağınki (künyeli). Plaka hesaplanamıyorsa neden yazılır.
+
+        Delikleri çizilmeyen tiplerde (pintle, swirl, koaksiyel) blok yoktur;
+        onların yüz plakası uçtaki eski denetimdedir.
+
+        ``uq_mode``da atlanır (danışma; örnek başına desen araması).
+        """
+        blok = basic_results.get('injector_design')
+        if self.uq_mode or not isinstance(blok, dict) or \
+                blok.get('status') == 'not_analyzed':
+            return
+        from hrma.analysis import part_injector_plate as pp
+        if (basic_results.get('injector_design_detail') or {}).get(
+                'injector_type') not in pp.DRILLED_TYPES:
+            return
+        istek_mm = (None if self.injector_plate_thickness is None
+                    else self.injector_plate_thickness * 1000.0)
+        beyanli = istek_mm is not None and str(
+            self._hardware('plate_thickness_source') or '').lower() == \
+            pp.PLATE_SOURCE_USER
+        gecici = dict(blok)
+        malzeme = self._hardware('injector_material')
+        if malzeme:
+            gecici['plate_material_key'] = malzeme
+        if beyanli:
+            gecici.update(plate_thickness_mm=istek_mm,
+                          plate_thickness_source=pp.PLATE_SOURCE_USER)
+        plaka = pp.published_plate(
+            dict(basic_results, injector_design=gecici), 'hybrid')
+        plaka['material_source'] = (
+            'injector_material' if malzeme else
+            'inherited_from_the_head_closure_or_chamber_material')
+        if istek_mm is not None and not beyanli:
+            plaka['request_plate_thickness_mm'] = istek_mm
+            plaka['request_plate_thickness_basis'] = (
+                'the request carried a plate thickness without '
+                "plate_thickness_source = 'user'. It is used as the ORIFICE "
+                'length (it sets L/D and the discharge coefficient); the '
+                'plate behind it is sized for strength and counterbored from '
+                "the back. Send plate_thickness_source = 'user' to check "
+                'that thickness as the plate instead')
+        blok['plate_structural'] = plaka
+        if plaka['status'] == 'analyzed':
+            blok.update(plate_thickness_mm=plaka['plate_thickness_mm'],
+                        plate_thickness_source=plaka[
+                            'plate_thickness_source'],
+                        plate_thickness_basis=plaka['plate_thickness_basis'],
+                        plate_material_key=plaka['material_key'])
+
+    def _closure_joint_block(self, basic_results=None):
         """Kapak cıvata birleşimi — hrma.analysis.bolted_joint (A4).
 
         Katı ve sıvı motordaki ``_closure_joint_analysis`` deseninin hibrit
@@ -9048,14 +10003,20 @@ class HybridRocketEngine:
                 'required_inputs': ['closure_bolt_count'],
             }
         d_seal_mm = float(self.D_ch) * 1000.0
+        # Boy ve sınıf sıvı motorun alan adlarıyla (``closure_bolt_size``,
+        # ``closure_bolt_class``) gelebilir; verilmezse beyanlı varsayılan.
+        boy = (self._hardware('closure_bolt_size')
+               or CLOSURE_JOINT_DEFAULTS['size']).upper()
+        sinif = (self._hardware('closure_bolt_class')
+                 or CLOSURE_JOINT_DEFAULTS['property_class'])
         try:
             from hrma.analysis.bolted_joint import analyze_bolted_joint
             res = analyze_bolted_joint(
                 pressure_bar=float(self.P_c),
                 seal_diameter_mm=d_seal_mm,
                 bolt_count=int(count),
-                size=CLOSURE_JOINT_DEFAULTS['size'],
-                property_class=CLOSURE_JOINT_DEFAULTS['property_class'],
+                size=boy,
+                property_class=sinif,
                 member_material=CLOSURE_JOINT_DEFAULTS['member_material'])
         except Exception as exc:
             return {
@@ -9067,14 +10028,24 @@ class HybridRocketEngine:
         sf = res.get('safety_factors') or {}
         sep = res.get('separation') or {}
         tq = res.get('torque') or {}
+        flans = (None if basic_results is None else
+                 hybrid_closure_flange_joint(
+                     basic_results, int(count), boy, sinif))
         return {
             'status': 'modelled',
             '_basis': basis,
             'bolt_count': int(count),
-            'bolt_size': CLOSURE_JOINT_DEFAULTS['size'],
-            'property_class': CLOSURE_JOINT_DEFAULTS['property_class'],
+            'bolt_size': boy,
+            'property_class': sinif,
             'member_material': CLOSURE_JOINT_DEFAULTS['member_material'],
+            **({} if flans is None else {
+                'joint_ok': flans.get('joint_ok'), 'flange_joint': flans}),
             'hardware_source': (
+                'user input: closure_bolt_count, and closure_bolt_size / '
+                'closure_bolt_class where they were given; the rest are '
+                'DECLARED DEFAULTS'
+                if (self._hardware('closure_bolt_size')
+                    or self._hardware('closure_bolt_class')) else
                 'DECLARED DEFAULTS (bolt size, property class, member '
                 'material), not computed and not user inputs: the hybrid '
                 'page carries no closure-bolt hardware fields. Only the bolt '
@@ -9098,8 +10069,11 @@ class HybridRocketEngine:
             'source': res.get('source'),
         }
 
-    def _feed_water_hammer_block(self):
+    def _feed_water_hammer_block(self, basic_results=None):
         """Oksitleyici besleme hattı su koçu (yol haritası A6).
+
+        V310: hat uzunluğu, iç çapı ve cidarı girildiyse blok hesaplanır
+        (``hybrid_line_hammer``); biri eksikse aşağıdaki beyan döner.
 
         Sıvı motordaki ``_feed_water_hammer_analysis`` deseni hibritte
         UYGULANAMIYOR ve bunun sebebi sayı uydurarak gizlenmez.
@@ -9128,6 +10102,14 @@ class HybridRocketEngine:
         iddiası (HESAPLANAN hat geometrisi yok, dolayısıyla dalga hızı /
         Joukowsky basınç sıçraması / kapanma rejimi yok) ölçümle uyumludur.
         """
+        hat = {'feed_line_length_m': self.feed_line_length_m,
+               'feed_line_inner_diameter_mm':
+                   self.feed_line_inner_diameter_mm,
+               'feed_line_wall_thickness_mm':
+                   self._hardware('feed_line_wall_thickness_mm')}
+        if basic_results is not None and all(
+                v is not None for v in hat.values()):
+            return hybrid_line_hammer(self, basic_results, hat)
         return {
             'status': 'NOT_MODELLED',
             '_basis': (
@@ -9135,9 +10117,8 @@ class HybridRocketEngine:
                 'slow closure + column-separation check '
                 '(hrma/analysis/water_hammer.py, served by /api/water-hammer '
                 'and wired to the liquid engine feed lines). It is NOT '
-                'evaluated for the hybrid oxidizer feed line because the '
-                'inputs do not exist in this solver - they are not '
-                'assumed.'),
+                'evaluated for the hybrid oxidizer feed line on this run '
+                'because the line was not given - no value is assumed.'),
             'reason': (
                 'the hybrid solver sizes no feed line at all: no line '
                 'diameter, no line velocity and no line length are computed '
@@ -9147,9 +10128,10 @@ class HybridRocketEngine:
                 'plan (injector_design_detail) and - when the user supplies '
                 'feed_line_length_m and feed_line_inner_diameter_mm - the '
                 'lumped inertance of that one line inside the chug loop '
-                '(combustion_stability.chug_loop), but water hammer '
-                'additionally needs the wall thickness and the valve closure '
-                'time, which have no input channel in this solver.'),
+                '(combustion_stability.chug_loop); water hammer also needs '
+                'its wall thickness (feed_line_wall_thickness_mm). The valve '
+                'closure time (valve_closure_time_ms) adds the pressure '
+                'history; without it the closure is taken as instantaneous.'),
             'required_inputs': [
                 'feed_line_length_m',
                 'feed_line_inner_diameter_mm',
@@ -9513,6 +10495,8 @@ class HybridRocketEngine:
         s_b = n_port_akustik * np.pi \
             * float(alanlar['port_diameter_initial']) \
             * float(alanlar['grain_length'])
+        if self.port_grain is not None:
+            s_b = self._burning_surface_m2()
         if not (a_ses > 0 and rho_c > 0 and s_c > 0 and s_b > 0):
             return {
                 'status': 'NOT_MODELLED',
@@ -9619,13 +10603,17 @@ class HybridRocketEngine:
                 'quasi-steady short-nozzle limit assumes a small mean-flow '
                 'Mach number; M_N is published so that assumption can be '
                 'checked against this motor.'),
-            'burning_surface_basis': (
+            'burning_surface_basis': ((
                 'S_b = port_count * pi * initial port diameter * grain '
                 'length, the fuel port wall at the design instant summed '
                 'over ALL ports of the grain (the same N * pi * D * L the '
                 'grain solver integrates for the instantaneous fuel mass '
                 f'flow; this run uses port_count = {int(n_port_akustik)}). '
-                'Only the FUEL mass flow is injected through it (mdot_f), '
+                if self.port_grain is None else
+                'S_b = burning perimeter of the selected port layout * grain '
+                'length at the design instant '
+                '(grain_design.port_layout.burning_area_initial_m2). ')
+                + 'Only the FUEL mass flow is injected through it (mdot_f), '
                 'so the driving gain uses mdot_f while the nozzle damping '
                 'uses the total mdot.'),
             'mode_shape_basis': (
@@ -10635,7 +11623,15 @@ class HybridRocketEngine:
         iticinin özgül ısısı ve TUTUŞMA SICAKLIĞI (hibrit yakıt tablosu
         yalnız yoğunluk, yanma sıcaklığı ve gaz sabiti taşır), torç ısı
         salımı ya da piroteknik şarj gaz özellikleri.
+
+        V310: ``ignition_window_s`` girildiyse piroteknik ateşleyici
+        serbest hacim ölçütüyle boyutlanır ve sert başlangıç penceresi
+        denetlenir (``hybrid_pyrotechnic_igniter``); enerji yine tutuşma
+        sıcaklığı ister ve onsuz boştur.
         """
+        pencere = self._hardware('ignition_window_s')
+        if pencere is not None:
+            return hybrid_pyrotechnic_igniter(self, basic_results, pencere)
         return {
             'status': 'NOT_MODELLED',
             '_basis': (
@@ -10650,10 +11646,11 @@ class HybridRocketEngine:
                 'the hybrid solver has no ignition model and no propellant '
                 'ignition data: the fuel property table carries density, '
                 'combustion temperature and gas constant only - no specific '
-                'heat and no ignition temperature - and there is no ignition-'
-                'window input on the hybrid page. Without them neither the '
-                'required ignition energy nor the hard-start window can be '
-                'formed.'),
+                'heat and no ignition temperature. No ignition window was '
+                'given either; with ignition_window_s the pyrotechnic '
+                'charge, its plug and the hard-start window are computed, '
+                'while the ignition energy still needs the ignition '
+                'temperature.'),
             'required_inputs': [
                 'ignition_window_s',
                 'propellant_specific_heat_J_kg_K',
@@ -10735,7 +11732,8 @@ class HybridRocketEngine:
                 'valve closure law, which is why water hammer stays '
                 'NOT_MODELLED (feed_water_hammer).'),
             'ignition_startup_transient': (
-                'NOT_MODELLED: there is no igniter model and no start-up '
+                'NOT_MODELLED: no igniter is sized on this run (it needs '
+                'ignition_window_s) and there is no start-up '
                 'ramp; the time-marching burn and the published thrust_curve '
                 'start at the design operating point at t=0. Ignition delay, '
                 'flame spreading over the grain and the chamber-filling '
@@ -10786,15 +11784,14 @@ class HybridRocketEngine:
             # artık oxidizer_tank_pressure_vessel bloğunda GERÇEKTEN
             # hesaplanıyor. Kalan yokluk tank KÜTLESİ ve bağlantı yapısıdır.
             'oxidizer_tank_structural_mass': (
-                'NOT_MODELLED: the oxidizer tank STRUCTURAL MASS and its '
-                'mounting hardware (domes/skirts/brackets, weld lands, '
-                'insulation and the dry-mass budget entry that would follow '
-                'from them) are not computed; neither is a tank material '
-                'selection - the pressure-vessel block sizes the wall for a '
-                'DECLARED material. The wall sizing itself IS now modelled '
-                '(oxidizer_tank_pressure_vessel, roadmap A3), slosh is '
-                'modelled in oxidizer_tank_slosh (A2) and the tank contents '
-                'state in tank_blowdown (A1).'),
+                'NOT_MODELLED: the mounting hardware of the oxidizer tank '
+                '(skirts, brackets, weld lands, insulation, valves) has no '
+                'mass here, and the tank material is not selected: the '
+                'pressure-vessel block sizes the tank for a DECLARED '
+                'material. The bare shell (cylinder and heads) IS sized and '
+                'weighed in oxidizer_tank_pressure_vessel and is part of the '
+                'dry mass; slosh is modelled in oxidizer_tank_slosh and the '
+                'tank contents in tank_blowdown.'),
             'throttle_response_restart': (
                 'NOT_MODELLED: no throttle response model and no restart '
                 'capability model; oxidizer flow-control hardware does not '
@@ -11062,6 +12059,13 @@ class HybridRocketEngine:
             'chamber_length_auto': getattr(self, 'chamber_length_auto',
                                            self.L),
             'design_safety_factor_input': self.design_safety_factor,
+            # Hesaba giren hedef ve kaynağı (kullanıcı ya da HRMA varsayılanı).
+            'design_safety_factor': structural_design_margin(
+                self.design_safety_factor)[1],
+            'design_safety_factor_source': safety_factor_source(
+                self.design_safety_factor),
+            'design_safety_factor_basis': SAFETY_FACTOR_BASIS[
+                safety_factor_source(self.design_safety_factor)],
             'nozzle_material': self.nozzle_material,
             'chamber_volume_actual': getattr(self, 'V_c_actual', self.V_c),
             'chamber_volume_actual_m3': getattr(self, 'V_c_actual', self.V_c),
@@ -11167,6 +12171,11 @@ class HybridRocketEngine:
             basic_results['eta_c_star'] = self.eta_c_star
             basic_results['c_star_theoretical'] = getattr(
                 self, 'C_star_theoretical', self.C_star)
+        # C11 — ölçülmüş verimlerin bu motorun port ve art oda ölçüsüyle verdiği
+        # band. Kullanılan η DEĞİŞMEZ; band onun nerede durduğunu söyler.
+        if not getattr(self, 'uq_mode', False):
+            basic_results['combustion_efficiency_band'] = (
+                self._combustion_efficiency_band())
 
         # --- Yayın seyreltmesi (B2-4) --------------------------------------
         # Ölçülen kusur: port 5 mm + t_b 50 s -> thrust_curve 17 317 nokta /
@@ -11268,6 +12277,11 @@ class HybridRocketEngine:
                 'time': [float(pt[i]) for i in idx],
                 'port_diameter': [float(pd[i]) for i in idx],
             }
+            if self.port_grain is not None:
+                # Kesitin animasyonu her portun kendi kalınlığından çizilir.
+                basic_results['port_history']['web_mm'] = {
+                    ad: [1e3 * w[i] for i in idx]
+                    for ad, w in self._port_web_history.items()}
 
         # --- 1. Nozzle Angles ---
         nozzle_type = self.nozzle_type
@@ -11299,7 +12313,10 @@ class HybridRocketEngine:
         chamber_diameter = self.D_ch
         basic_results['grain_design'] = {
             'grain_type': 'cylindrical_bore',
-            'web_thickness_mm': (self.D_port_final - self.D_port_initial) / 2 * 1000,
+            'web_thickness_mm': (
+                (self.D_port_final - self.D_port_initial) / 2 * 1000
+                if self.port_grain is None
+                else max(self.port_grain.webs_m.values()) * 1000),
             'port_diameter_initial_mm': self.D_port_initial * 1000,
             'port_diameter_final_mm': self.D_port_final * 1000,
             'grain_length_mm': fuel_length * 1000,
@@ -11332,6 +12349,32 @@ class HybridRocketEngine:
             'inhibitor': 'outer_surface',
             'L_over_D': fuel_length / chamber_diameter if chamber_diameter > 0 else 0,
         }
+        if self.port_layout_echo is not None:
+            # V310 G3: istenen düzen (proje ve ekran geri okur) ve — kesit tek
+            # daire değilse — çözülen kesit. Ölçüler port nesnesinindir.
+            basic_results['grain_design']['port_layout'] = (
+                self.port_grain.block() if self.port_grain is not None else
+                {'status': 'ok', 'request': dict(self.port_layout_echo),
+                 'shape': 'single_circular'})
+        if self.port_grain is not None:
+            basic_results['grain_design'].update(
+                grain_type='port_layout',
+                segmentation_basis=(
+                    'the hybrid solver models one continuous grain with the '
+                    'selected port layout; it does not size grain segments, '
+                    'so no number_of_segments / segment_length_mm is '
+                    'published.'))
+            # Sözleşme adı: boyutlandırmanın bütün bloğu (ekranda "Yakıt şekli").
+            basic_results['grain_geometry'] = dict(
+                self.port_grain.sizing.block,
+                outer_diameter_mm=self.port_grain.outer_diameter_m * 1e3)
+            basic_results['port_count_basis'] = (
+                'number of fuel ports of the selected port layout '
+                '(grain_design.port_layout).')
+            basic_results['port_diameter_basis'] = (
+                'hydraulic diameter 4 A / P of all ports of the selected '
+                'layout; the flow area and the burning perimeter are in '
+                'grain_design.port_layout')
 
         # --- 3. Injector Design ---
         # Gerçek tasarım: injector_design modülü (docs/10_Enjektor_ARGE.md).
@@ -11392,6 +12435,9 @@ class HybridRocketEngine:
             # SABİT kalıyordu (17/17 koşu). Cd doğrudan delik alanına girer
             # (A = ṁ/(Cd·√(2ρΔP))): tablonun 0,63-0,92 bandı uçtan uca
             # ~%46 alan farkı demektir. Plaka kalınlığı arayüzde ZATEN var.
+            # V310: bu sayı ORİFİS boyudur. Kalın plakada orifis arkadan
+            # havşayla bu boyda bırakılır; plakanın eti ayrıca boyutlanır
+            # (``_injector_plate_block``).
             if self.injector_plate_thickness:
                 inj_spec['orifice_length_m'] = self.injector_plate_thickness
             if self.injector_orifice_inlet:
@@ -12031,6 +13077,9 @@ class HybridRocketEngine:
         # blowdown bloğundan (tek tank, tek hacim), g_eff sabit-1g beyanıyla.
         basic_results['oxidizer_tank_slosh'] = self._oxidizer_tank_slosh_block(
             basic_results['tank_blowdown'])
+        # 3.1.0 A1: ısınan N₂O tankının tamamen sıvıyla dolması (güvenlik).
+        basic_results['oxidizer_tank_fill_check'] = \
+            self._oxidizer_tank_fill_check_block(basic_results['tank_blowdown'])
 
         # --- A9 (yol haritası): O/F kayması ve tasarım noktasıyla farkı.
         # ṁ_ox(t) blowdown bloğu modellendiyse ORADAN okunur (tek kaynak);
@@ -12056,6 +13105,12 @@ class HybridRocketEngine:
         # büyüklükleri boşalma çözümünden (tek büyüklük, tek sayı; modül
         # sonundaki ``_apply_blowdown_delivery``).
         _apply_blowdown_delivery(self, basic_results)
+        # 3.1.0 (karar K9): manşet süre sıvı beslemedir; toplam süre
+        # (``burn_time``) ve hesaba giren hiçbir sayı değişmez.
+        basic_results.update(oxidizer_feed_phases(
+            basic_results.get('tank_blowdown'),
+            basic_results.get('oxidizer_tank_slosh'),
+            basic_results.get('burn_time'), self.g0))
         # V306/HİBRİT-KÜTLE (kalem 4, HİBRİT-SAYI AÇIK KALANLAR): TEK TABANLI
         # itici toplamı — YÜKLENEN oksitleyici (N₂O tankında sıvı + buhar)
         # + YÜKLENEN yakıt tanesi (yanmayan şerit dahil). Tasarım Raporu
@@ -12400,16 +13455,24 @@ class HybridRocketEngine:
             self._oxidizer_tank_vessel_block(
                 basic_results.get('tank_blowdown'),
                 basic_results.get('oxidizer_tank_slosh'))
+        # 3.1.0 (A1 karar 2): boyutlandırılan tankın kabuğu kuru kütlede.
+        apply_oxidizer_tank_to_dry_mass(basic_results)
+        declare_main_parts_mass(basic_results)
+
+        # V310 (CV-H9b2): enjektör plakasının eti gerçek delik deseninden.
+        self._injector_plate_block(basic_results)
 
         # A4 — kapak cıvata birleşimi. Sızdırmazlık çapı ve basınç çözücünün
         # gerçek değerleri; cıvata SAYISI tasarım kararıdır ve varsayılanı
         # yoktur, verilmediyse blok kendi eksik girdisini adıyla beyan eder.
-        basic_results['closure_joint'] = self._closure_joint_block()
+        basic_results['closure_joint'] = self._closure_joint_block(
+            basic_results)
 
         # A6 — oksitleyici besleme hattı su koçu. Hibrit çözücüde besleme
         # hattı GEOMETRİSİ hiç yoktur; blok bunu sayı uydurmadan beyan eder.
         # Beyanın kendisi bir sonuçtur: kullanıcı boşluğu görebilmelidir.
-        basic_results['feed_water_hammer'] = self._feed_water_hammer_block()
+        basic_results['feed_water_hammer'] = self._feed_water_hammer_block(
+            basic_results)
 
         # Kamara akustik modları + chug marjı. Bu bağlama, A10 listesindeki
         # 'combustion_stability_acoustics' beyanını ÇÜRÜTTÜ; beyan
@@ -12459,6 +13522,8 @@ class HybridRocketEngine:
         # biçimde listeler (available_inputs / required_inputs).
         basic_results['igniter_sizing'] = self._igniter_sizing_block(
             basic_results)
+        # Hesaplanan blok "modellenmiyor" diye beyan edilmez.
+        narrow_hardware_declarations(basic_results)
 
         return basic_results
 
@@ -13137,7 +14202,298 @@ DRY_MASS_BASIS_WITH_INJECTOR = (
     'weight_analysis.end_caps_weight.')
 
 
-def apply_injector_to_dry_mass(results, injector_mass_kg, source):
+#: 3.1.0 (A1 karar 2) — enjektör ve oksitleyici tankı kabuğu dahil kuru kütle
+#: künyesi (EN; TR karşılığı i18n_common.js SUNUCU_METNI_TR'de).
+DRY_MASS_BASIS_WITH_INJECTOR_AND_TANK = (
+    'AUTHORITATIVE dry mass for the flight chain (.eng, trajectory, T/W): '
+    'structural_analysis.weight_analysis.total_weight = chamber shell (real '
+    'wall thickness x material density) + end closures + the DRAWN nozzle '
+    '(same number as cad_design.performance_summary.mass_breakdown.'
+    'nozzle_mass) + the injector plate (weight_analysis.injector_weight) + '
+    'the oxidizer tank shell, cylinder and heads '
+    '(weight_analysis.oxidizer_tank_weight, the same number as '
+    'oxidizer_tank_pressure_vessel.shell_mass_kg). Tank valves, mounts, '
+    'skirts and insulation are not included. The CAD mass breakdown total '
+    '(cad_design.performance_summary.mass_breakdown.total_dry_mass) counts '
+    'the DRAWN motor parts only, so it is smaller by '
+    'weight_analysis.end_caps_weight + weight_analysis.oxidizer_tank_weight.')
+#: Enjektörü tartılmamış koşu (Python API; uç /calculate enjektörü sonra ekler).
+DRY_MASS_BASIS_TANK_ADDED = (
+    ' The oxidizer tank shell, cylinder and heads '
+    '(weight_analysis.oxidizer_tank_weight, the same number as '
+    'oxidizer_tank_pressure_vessel.shell_mass_kg), is included as well; the '
+    'CAD total does not count it.')
+#: Tankı boyutlandırmayan koşu: künye eksik olduğunu söyler, sayı uydurulmaz.
+DRY_MASS_BASIS_TANK_MISSING = (
+    ' The oxidizer tank is NOT included: this run does not size the tank.')
+#: ``key_dimensions.oxidizer_tank_shell_mass_basis``: tank kütlede mi, neden.
+OXIDIZER_TANK_IN_DRY_MASS_BASIS = (
+    'the oxidizer tank shell (cylinder and heads) is part of the dry mass '
+    'and of the lift-off mass; tank valves, mounts, skirts and insulation are '
+    'not')
+OXIDIZER_TANK_NOT_IN_DRY_MASS_BASIS = (
+    'the oxidizer tank is NOT part of the dry mass: this run does not size '
+    'the tank (the reason is in the oxidizer tank block), and no mass is '
+    'guessed for it')
+
+
+#: 3.1.0 (B29) — çizilen bütün parçalardan kuru kütle künyesi (EN; TR
+#: karşılığı i18n_common.js SUNUCU_METNI_TR'de).
+DRY_MASS_BASIS_DRAWN_ASSEMBLY = (
+    'AUTHORITATIVE dry mass for the flight chain (.eng, trajectory, T/W): '
+    'structural_analysis.weight_analysis.total_weight = every drawn part of '
+    'the complete motor, the same parts and masses as the full CAD assembly '
+    '(case tube, flanges, retainer, bolts, nuts, washers, injector plate and '
+    'dome, nozzle housing, inserts, liners, igniter)')
+#: Aynı yanıttaki CAD özeti: tank dışında aynı sayı.
+DRY_MASS_BASIS_CAD_SAME = (
+    ' cad_design.performance_summary.mass_breakdown.total_dry_mass is the '
+    'same number without the oxidizer tank.')
+DRY_MASS_BASIS_DRAWN_WITH_TANK = (
+    DRY_MASS_BASIS_DRAWN_ASSEMBLY + ' + the oxidizer tank shell '
+    '(weight_analysis.oxidizer_tank_weight, the same number as '
+    'oxidizer_tank_pressure_vessel.shell_mass_kg). Tank valves, mounts, '
+    'skirts and insulation are not included.' + DRY_MASS_BASIS_CAD_SAME)
+DRY_MASS_BASIS_DRAWN_NO_TANK = (
+    DRY_MASS_BASIS_DRAWN_ASSEMBLY + '.' + DRY_MASS_BASIS_CAD_SAME
+    + DRY_MASS_BASIS_TANK_MISSING)
+#: Montaj kalemi -> ``weight_analysis`` alanı.
+DRAWN_WEIGHT_FIELDS = {
+    'case': 'chamber_weight', 'closure': 'end_caps_weight',
+    'injector': 'injector_weight', 'nozzle': 'nozzle_weight',
+    'joints': 'joint_weight', 'insulation': 'insulation_weight',
+    'igniter': 'igniter_weight', 'other': 'other_weight'}
+DRAWN_WEIGHT_BASIS = {
+    'chamber_weight_basis': 'the drawn case tube (part H01)',
+    'end_caps_weight_basis': (
+        'the drawn head closure: oxidizer dome and inlet port (parts H04, '
+        'H05), or the flat closure (H02) where no dome is drawn. Its flange '
+        'and bolts are in joint_weight'),
+    'injector_weight_source': 'the drawn injector plate (part H03)',
+    'nozzle_weight_basis': (
+        'every drawn nozzle part: housing, throat insert rings and their '
+        'insulator, entry and exit cone liners (parts H10, H11, H09c). '
+        'cad_design.performance_summary.mass_breakdown.nozzle_mass and '
+        'nozzle_geometry.estimated_mass are the same number'),
+    'joint_weight_basis': (
+        'case flanges, dome flange, nozzle retainer, weld beads, bolts, nuts '
+        'and washers as drawn (parts H01-fwd, H01-aft, H04-flange, H12, H14)'),
+    'insulation_weight_basis': 'chamber liners as drawn (parts H09a, H09b)',
+    'igniter_weight_basis': 'the drawn igniter (part H15)'}
+
+
+#: Çizilen montaj tartılmadan önceki döküm (EN; TR i18n_common.js'te).
+DRY_MASS_BASIS_MAIN_PARTS_ONLY = (
+    ' Flanges, bolts, the nozzle housing, liners and the igniter are NOT in '
+    'this mass: the complete motor has not been drawn in this run.')
+#: Kuru kütlede eksik kalabilen çizilmiş parçalar -> uyarı kodu. Birleşim
+#: parçalarının cıvata, somun ve kaynağı da aynı birleşimle birlikte düşer.
+DRAWN_MASS_GAPS = {
+    'H01-fwd': ('head_joint', 'warn.hybrid.head_joint_not_in_dry_mass'),
+    'H12': ('aft_joint', 'warn.motor.joint_not_in_dry_mass'),
+    'H11': ('throat_insert', 'warn.hybrid.throat_insert_not_in_dry_mass')}
+
+
+def declare_main_parts_mass(results):
+    """Motorun kendi koşusunun kuru kütlesi TAM DEĞİLDİR; adıyla yazılır.
+
+    3.1.0 (H8). ``calculate()`` kasa, kapak ve çizilen nozulu tartar; flanş,
+    cıvata ve nozul gövdesi yalnız montaj kurulunca
+    (:func:`apply_drawn_assembly_mass`) kütleye girer. İki sayı arasındaki
+    fark küçük motorda iki katı aşar; hangi sayının hangisi olduğu
+    ``weight_analysis.mass_source``ta durur."""
+    yap = results.get('structural_analysis')
+    w = yap.get('weight_analysis') if isinstance(yap, dict) else None
+    kd = (results.get('design_summary') or {}).get('key_dimensions')
+    if not isinstance(w, dict) or not isinstance(kd, dict):
+        return
+    yap['weight_analysis'] = dict(w, mass_source='main_parts_estimate')
+    kd['dry_mass_complete'] = False
+    if kd.get('dry_mass_estimate_kg') is not None:
+        kd['dry_mass_basis'] = (str(kd.get('dry_mass_basis') or '')
+                                + DRY_MASS_BASIS_MAIN_PARTS_ONLY)
+
+
+def _drawn_mass_gaps(drawn):
+    """Çizilemeyen ya da tartılamayan metal parçalar: ``[{'item', 'part',
+    'code', 'reason'}]``. O-ring kütlesi (H13) burada sayılmaz."""
+    var = {p['id'] for p in drawn['parts']}
+    neden = {n['id']: n.get('reason') for n in drawn['not_weighed']}
+    return [{'item': ad, 'part': pid, 'code': kod,
+             'reason': str(neden.get(pid) or
+                           'the part is not in the drawn motor')}
+            for pid, (ad, kod) in DRAWN_MASS_GAPS.items()
+            if pid not in var and (pid != 'H11' or pid in neden)]
+
+
+def apply_drawn_assembly_mass(results, fuel_type=None):
+    """Hibrit motorun kuru kütlesi: çizilen bütün parçalar + tank kabuğu.
+
+    3.1.0 (B29). ``weight_analysis`` kalemleri montajın parçalarından yeniden
+    yazılır (``assembly_weights.drawn_motor_mass``); toplam, uçuş zincirinin
+    okuduğu tek sayıdır. Tank kabuğu motorun montajında çizilmez, kendi
+    kaleminde kalır. Montaj kurulamazsa önceki döküm kalır ve
+    ``weight_analysis.drawn_assembly`` nedenini söyler.
+
+    ``fuel_type``: uç, yakıt kimliğini yanıta bu adımdan SONRA yazar; tanenin
+    ağırlık merkezi (uçuşun okuduğu ölçü) onsuz tartılamaz.
+    """
+    yap = results.get('structural_analysis')
+    w = yap.get('weight_analysis') if isinstance(yap, dict) else None
+    kd = (results.get('design_summary') or {}).get('key_dimensions')
+    if not (isinstance(w, dict) and isinstance(kd, dict)
+            and isinstance(w.get('total_weight'), (int, float))
+            and isinstance(kd.get('dry_mass_estimate_kg'), (int, float))):
+        return False
+    from hrma.export.assembly_weights import (drawn_motor_mass,
+                                              strength_warnings)
+    from hrma.export.nozzle_body import use_drawn_body
+    m = drawn_motor_mass(
+        dict(results, fuel_type=fuel_type) if fuel_type else results,
+        'hybrid')
+    # T27: nozulun eti ve emniyeti çizilen ve tartılan gövdeninkidir.
+    use_drawn_body(results, m.pop('nozzle_body', None))
+    w = dict(w, drawn_assembly=m)
+    yap['weight_analysis'] = w
+    if m['status'] != 'drawn':
+        w['mass_source'] = 'main_parts_estimate'
+        if isinstance(results.get('warnings'), list):
+            results['warnings'].append(_w(
+                'warn.hybrid.dry_mass_main_parts_only', 'warning',
+                reason=str(m.get('reason') or '')[:240]))
+        return False
+    onceki = float(w['total_weight'])
+    # Çizilemeyen parça 0 kg değildir: toplam alt sınırdır, eksik adıyla durur.
+    w['mass_gaps'] = bosluk = _drawn_mass_gaps(m)
+    kd['dry_mass_complete'] = not bosluk
+    w['mass_source'] = 'drawn_assembly'
+    for ad, alan in DRAWN_WEIGHT_FIELDS.items():
+        if m['items_kg'][ad] > 0.0 or alan in w:
+            w[alan] = m['items_kg'][ad]
+    w.update(DRAWN_WEIGHT_BASIS)
+    w['nozzle_weight_source'] = 'drawn_assembly'
+    if m['items_kg']['joints'] <= 0.0:
+        w['joint_weight'] = None
+    if isinstance(results.get('warnings'), list):
+        results['warnings'] += [_w(b['code'], 'warning') for b in bosluk]
+        # Hedefini tutturmayan parça yalnız maliyet sayfasında yazıyordu.
+        results['warnings'] += strength_warnings(m.get('open_strength'))
+    tank = float(w.get('oxidizer_tank_weight') or 0.0)
+    w['total_weight'] = m['dry_mass_kg'] + tank
+    w['weight_breakdown'] = _dry_mass_breakdown_percent(w)
+    fark = w['total_weight'] - onceki
+    kd['dry_mass_estimate_kg'] = w['total_weight']
+    # 3.1.0: uçan aracın çapı çizilen en geniş parçadandır (flanş dahil;
+    # ``flight_vehicle._apply_drawn_stations``). Zarf satırı kasada kalmıştı:
+    # örnek hibritte 114 mm yazıyor, araç 222 mm uçuyordu.
+    zarf, cap = kd.get('motor_envelope_diameter_mm'), m['envelope_diameter_mm']
+    if isinstance(zarf, (int, float)) and cap is not None and cap > zarf:
+        kd['motor_envelope_diameter_mm'] = cap
+        kd['motor_envelope_basis'] = (
+            f"widest part of the complete motor as drawn (part "
+            f"{m['envelope_part']}; flanges included) - the same number the "
+            'flight vehicle and the 6-DOF airframe check use (flight_vehicle '
+            'engine_od_m)')
+    if isinstance(kd.get('total_mass_kg'), (int, float)):
+        kd['total_mass_kg'] = float(kd['total_mass_kg']) + fark
+    from hrma.analysis.structural_analysis import (
+        DRY_MASS_BASIS_DRAWN_NOZZLE,
+        DRY_MASS_BASIS_DRAWN_NOZZLE_OUTSIDE_VALIDITY)
+    kd['dry_mass_basis'] = (
+        DRY_MASS_BASIS_DRAWN_WITH_TANK if tank > 0.0
+        else DRY_MASS_BASIS_DRAWN_NO_TANK) + (
+            DRY_MASS_BASIS_DRAWN_NOZZLE_OUTSIDE_VALIDITY[
+                len(DRY_MASS_BASIS_DRAWN_NOZZLE):]
+            if kd.get('dry_mass_model_validity_limit_exceeded') else '')
+    ng = results.get('nozzle_geometry')
+    if isinstance(ng, dict) and ng.get('estimated_mass') is not None:
+        ng['single_shell_mass_kg'] = ng['estimated_mass']
+        ng['single_shell_mass_basis'] = ng.get('estimated_mass_basis')
+        ng['estimated_mass'] = m['items_kg']['nozzle']
+        ng['estimated_mass_basis'] = DRAWN_WEIGHT_BASIS['nozzle_weight_basis']
+    return True
+
+
+def _dry_mass_breakdown_percent(w):
+    """Kuru kütle kalemlerinin yüzdeleri; olmayan kalem yazılmaz."""
+    adlar = (('chamber_percent', 'chamber_weight'),
+             ('nozzle_percent', 'nozzle_weight'),
+             ('end_caps_percent', 'end_caps_weight'),
+             ('injector_percent', 'injector_weight'),
+             ('joint_percent', 'joint_weight'),
+             ('insulation_percent', 'insulation_weight'),
+             ('igniter_percent', 'igniter_weight'),
+             ('other_percent', 'other_weight'),
+             ('oxidizer_tank_percent', 'oxidizer_tank_weight'))
+    return {ad: w[alan] / w['total_weight'] * 100
+            for ad, alan in adlar if w.get(alan) is not None}
+
+
+def apply_oxidizer_tank_to_dry_mass(results):
+    """Oksitleyici tankının kabuğunu motorun kuru kütlesine ekler.
+
+    3.1.0 (A1 karar 2). Tank kabuğu 3.0.x'te hiçbir kütleye girmiyordu: ne
+    motorun kuru kütlesine ne kalkış kütlesine ne uçuşa; oysa oksitleyici
+    ``total_mass_kg``de sayılıyor ve tankın içinde uçuyor. Sıvı motorda tank
+    yapısı zaten uçan kütlededir. Enjektör plakasıyla aynı yol
+    (:func:`apply_injector_to_dry_mass`): sayı yapısal kütle dökümüne ve kuru
+    kütleye birlikte yazılır, uçuş zinciri (.eng, yörünge, T/W, 6-DOF) onu tek
+    yerden okur.
+
+    Kabuk kütlesi tankı boyutlandıran bloğun kendisindendir
+    (``oxidizer_tank_pressure_vessel.shell_mass_kg``). Blok boyutlandırmadıysa
+    (basınç kaynağı verilmemiş LOX, gaz besleme, uq_mode) sayı UYDURULMAZ:
+    kütle değişmez, ``oxidizer_tank_shell_mass_basis`` eksik olduğunu söyler.
+    """
+    yap = results.get('structural_analysis')
+    w = yap.get('weight_analysis') if isinstance(yap, dict) else None
+    kd = (results.get('design_summary') or {}).get('key_dimensions')
+    if not isinstance(kd, dict):
+        return False
+    kap = results.get('oxidizer_tank_pressure_vessel')
+    m = kap.get('shell_mass_kg') if isinstance(kap, dict) else None
+    tamam = (isinstance(m, (int, float)) and np.isfinite(m) and m > 0.0
+             and isinstance(w, dict)
+             and isinstance(w.get('total_weight'), (int, float))
+             and isinstance(kd.get('dry_mass_estimate_kg'), (int, float)))
+    kd['oxidizer_tank_shell_mass_kg'] = float(m) if tamam else None
+    kd['oxidizer_tank_shell_mass_basis'] = (
+        OXIDIZER_TANK_IN_DRY_MASS_BASIS if tamam
+        else OXIDIZER_TANK_NOT_IN_DRY_MASS_BASIS)
+    if not tamam:
+        if kd.get('dry_mass_estimate_kg') is not None:
+            kd['dry_mass_basis'] = (str(kd.get('dry_mass_basis') or '')
+                                    + DRY_MASS_BASIS_TANK_MISSING)
+            # Künye yetmez: hafif kalan roketin irtifası manşette okunur
+            # (karar, 23 Ara 2026). Kütle ve irtifa DEĞİŞMEZ.
+            if isinstance(results.get('warnings'), list):
+                results['warnings'].append(_w(
+                    'warn.hybrid.tank_mass_missing_altitude', 'warning'))
+        return False
+    m = float(m)
+    w = dict(w)
+    w['oxidizer_tank_weight'] = m
+    w['total_weight'] = float(w['total_weight']) + m
+    w['weight_breakdown'] = _dry_mass_breakdown_percent(w)
+    yap['weight_analysis'] = w
+    kd['dry_mass_estimate_kg'] = float(kd['dry_mass_estimate_kg']) + m
+    if isinstance(kd.get('total_mass_kg'), (int, float)):
+        kd['total_mass_kg'] = float(kd['total_mass_kg']) + m
+    kd['dry_mass_basis'] = (str(kd.get('dry_mass_basis') or '')
+                            + DRY_MASS_BASIS_TANK_ADDED)
+    return True
+
+
+def apply_injector_to_dry_mass(results, injector_mass_kg, source,
+                               fuel_type=None):
+    """``/calculate``in kuru kütle adımı: enjektör plakası, sonra çizilen
+    motorun tamamı (:func:`apply_drawn_assembly_mass`). Uçuş aracı, yörünge,
+    ``.eng`` ve CAD bu çağrıdan SONRA okur."""
+    plaka = _add_injector_plate(results, injector_mass_kg, source)
+    return apply_drawn_assembly_mass(results, fuel_type) or plaka
+
+
+def _add_injector_plate(results, injector_mass_kg, source):
     """Enjektör plakasını motorun kuru kütlesine ekler (TEK kuru kütle).
 
     V306/HİBRİT-KÜTLE (kalem 6, S1; ÖLÇÜT gözlem 2). ÖLÇÜLDÜ (taban
@@ -13173,13 +14529,7 @@ def apply_injector_to_dry_mass(results, injector_mass_kg, source):
     w['injector_weight'] = m
     w['injector_weight_source'] = source
     w['total_weight'] = float(w['total_weight']) + m
-    _t = w['total_weight']
-    w['weight_breakdown'] = {
-        'chamber_percent': w['chamber_weight'] / _t * 100,
-        'nozzle_percent': w['nozzle_weight'] / _t * 100,
-        'end_caps_percent': w['end_caps_weight'] / _t * 100,
-        'injector_percent': m / _t * 100,
-    }
+    w['weight_breakdown'] = _dry_mass_breakdown_percent(w)
     yap['weight_analysis'] = w
     kd['dry_mass_estimate_kg'] = float(kd['dry_mass_estimate_kg']) + m
     if isinstance(kd.get('total_mass_kg'), (int, float)):
@@ -13189,7 +14539,10 @@ def apply_injector_to_dry_mass(results, injector_mass_kg, source):
     ek_tani = DRY_MASS_BASIS_DRAWN_NOZZLE_OUTSIDE_VALIDITY[
         len(DRY_MASS_BASIS_DRAWN_NOZZLE):]
     kd['dry_mass_basis'] = (
-        DRY_MASS_BASIS_WITH_INJECTOR
+        (DRY_MASS_BASIS_WITH_INJECTOR_AND_TANK
+         if 'oxidizer_tank_weight' in w else DRY_MASS_BASIS_WITH_INJECTOR
+         + (DRY_MASS_BASIS_TANK_MISSING
+            if 'oxidizer_tank_shell_mass_kg' in kd else ''))
         + (ek_tani if kd.get('dry_mass_model_validity_limit_exceeded')
            else ''))
     return True
@@ -13498,9 +14851,15 @@ def eleman_girdileriyle_tasarla(inj_spec, eleman_girdileri):
 # integrali Euler toplamından (Δt − f·Δt)·(ṁ_son − ṁ_önceki)/4 kadar
 # ayrışır (ölçüldü: d24 1000 N / 10 s, 1,0e-6 kg / 3,19 kg). Fark
 # ``oxidizer_inventory.difference_kg``de SAYIYLA yayımlanır ve Δt ile söner.
-# Başka bitişlerde (port/yakıt tükenmesi, enjektör kararsızlığı, kamara
-# basıncı ortamın altına) son adım tam uygulanmıştır, f = 1; tankın
-# envanteriyle fark varsa SAYIYLA yayımlanır (sessiz kabul yok).
+# YAKIT son adımın içinde biterse (``web_exhausted``) aynı kural yakıta
+# uygulanır: f = (yüklenen − önceki adımlarda yanan)/(ṁ_f,son·Δt). ÖLÇÜLDÜ
+# (3.1.0, yeni HTPB çifti): 10 ve 20 kN motorda yanan yakıt yüklenenden %0,36
+# ve %0,25 FAZLA yayımlanıyordu; eski çiftte yanma hep oksitleyiciyle
+# bittiği için görünmüyordu. Yüklenen yakıt çözücünün ``fuel_available_kg``
+# alanından okunur; alan yoksa f = 1 kalır.
+# Başka bitişlerde (enjektör kararsızlığı, kamara basıncı ortamın altına)
+# son adım tam uygulanmıştır, f = 1; tankın envanteriyle fark varsa SAYIYLA
+# yayımlanır (sessiz kabul yok).
 BLOWDOWN_PUBLICATION_BASIS = (
     'Published blowdown series (HRMA rule, V306): the solver is an explicit '
     'Euler march - the state of step k (tank, port, Pc, mass flows, thrust) '
@@ -13557,6 +14916,13 @@ def blowdown_published_series(sol, dt, tank_mass_initial_kg=None,
             aday = (teslim - onceki) / (mdot_ox[-1] * dt)
             if 0.0 < aday <= 1.0 + BLOWDOWN_LAST_STEP_FRACTION_REL_TOL:
                 kesir = min(aday, 1.0)
+    yakit = sol.get('fuel_available_kg')
+    if (sol.get('end_event') == 'web_exhausted' and yakit is not None
+            and n >= 1 and float(sol['mdot_fuel'][-1]) > 0.0):
+        mdot_f = [float(x) for x in sol['mdot_fuel']]
+        aday = (float(yakit) - dt * sum(mdot_f[:-1])) / (mdot_f[-1] * dt)
+        if 0.0 < aday < 1.0:
+            kesir = aday
     son_bas = (n - 1) * dt
     son_boy = kesir * dt
     zaman = [0.0]
@@ -13986,6 +15352,126 @@ def _yuklu_oksitleyici_envanteri(basic_results, tb, ox_yuklu):
     return ox_yuklu
 
 
+#: 3.1.0 (karar K9) — sıvı besleme süresinin künyesi (EN; TR karşılığı
+#: i18n_common.js SUNUCU_METNI_TR'de).
+OXIDIZER_FEED_PHASES_BASIS = (
+    'The liquid feed ends when gas is first drawn into the tank outlet: the '
+    'liquid level falls to the pull-through height H = 0.69 x [Q^2 x rho_l / '
+    '(g x (rho_l - rho_g))]^(1/5) (Lubin and Springer 1967; the full text was '
+    'not read, the coefficient was checked by derivation), with the flow, '
+    'temperature and liquid mass of the tank blowdown of this run, the tank '
+    'bottom it draws and 1 g. The rest of the burn time is the gas tail. The '
+    'correlation assumes a point outlet and a liquid at rest: on the example '
+    'hybrid the tank CFD of HRMA gives a liquid feed 1.5 to 2 percent longer '
+    'with 21 to 33 percent less liquid left, while one of two published tanks '
+    'left far more liquid than the correlation predicts. '
+    'The thrust and total impulse of this run still assume liquid flow until '
+    'the liquid is gone, so they are an upper bound in the gas tail.')
+OXIDIZER_FEED_PHASES_REASONS = {
+    'feed_not_self_pressurised': (
+        'the liquid feed time is computed only for the self-pressurised N2O '
+        'tank; this run has no tank emptying solution, so the total burn time '
+        'is shown'),
+    'tank_series_missing': (
+        'the tank emptying solution of this run publishes no liquid mass '
+        'series or tank geometry, so the liquid feed time is not computed'),
+}
+
+
+def _liquid_level_m(head_type, diameter_m, equivalent_length_m, volumes_m3):
+    """Dik tankta sıvı düzeyleri [m] (alt iç kutuptan), verilen hacimlerde.
+
+    Tankın kendi meridyeni ve hacim kökü kullanılır (``tank_mass_properties``;
+    çalkantı kartıyla aynı iç eğri). Başlık tipi yoksa düz dip.
+    """
+    from hrma.analysis import tank_mass_properties as _tmp
+    m = _tmp.tank_meridian(head_type or _tmp.HEAD_FLAT,
+                           radius_m=0.5 * diameter_m, wall_m=1.0,
+                           equivalent_length_m=equivalent_length_m)
+    profil = m.inner_profile_rz()
+    ic = _tmp.ic_hacim(profil)
+    return [0.0 if v <= 0.0 else _tmp.doluluk_yuksekligi(
+        profil, min(v / ic, 1.0 - 1e-12)) for v in volumes_m3]
+
+
+def oxidizer_feed_phases(tb, slosh, burn_time_s, g0):
+    """Sıvı besleme süresi ve gaz kuyruğu (karar K9, 22 Ara 2026).
+
+    ``burn_time`` boşalma çözümünün sıvı BİTENE kadar geçen süresidir (örnek
+    hibrit 10,41 s). Oysa dipteki sıvı azalınca çıkıştan gaz emilir (tank içi
+    sıvı CFD: aynı motor, düz dip 9,62 s, 0,72 kg sıvı kalırken); o andan sonra
+    besleme sıvı değildir. Manşet bu ana kadarki süredir; toplam ve kuyruk
+    ayrı yayımlanır:
+
+        liquid_feed_time_s + gas_tail_time_s = burn_time
+
+    Hesaba giren süre, itki ve impuls DEĞİŞMEZ. Kendinden basınçlı N₂O tankı
+    çözülmemişse alanlar ``None`` ve neden adıyla yazılır (sayı uydurulmaz).
+    """
+    def _bos(kod):
+        return {'liquid_feed_time_s': None, 'gas_tail_time_s': None,
+                'oxidizer_feed_phases': {
+                    'status': 'NOT_EVALUATED', 'reason_code': kod,
+                    'reason': OXIDIZER_FEED_PHASES_REASONS[kod]}}
+
+    if not _blowdown_delivery_applies(tb) or burn_time_s is None:
+        return _bos('feed_not_self_pressurised')
+    env = tb.get('oxidizer_inventory') or {}
+    t, m_l, rho = (env.get(k) for k in (
+        'liquid_mass_time_s', 'liquid_mass_kg', 'liquid_density_kg_m3'))
+    slosh = slosh if isinstance(slosh, dict) else {}
+    d, l_es = slosh.get('tank_diameter_m'), slosh.get('tank_length_m')
+    if (not t or not m_l or not rho or None in rho or not d or not l_es
+            or not len(t) == len(m_l) == len(rho)):
+        return _bos('tank_series_missing')
+    from hrma.analysis.nitrous_feed_coupling import gas_pull_through_height_m
+    from hrma.analysis.tank_blowdown import N2OSaturation
+    doyma = N2OSaturation()
+    try:
+        # Tankın eşdeğer boyu: V/(πR²); başlıklı tankta yayımlanan iç boy
+        # başlıkları da saydığı için hacimden geri kurulur.
+        l_es = float(slosh['tank_volume_m3']) / (np.pi * (0.5 * d) ** 2)
+        duzey = _liquid_level_m(slosh.get('head_type'), float(d), l_es,
+                                [a / b for a, b in zip(m_l, rho)])
+        T = np.interp(t, tb['time_s'], tb['tank_temperature_K'])
+        debi = np.interp(t, tb['time_s'], tb['mdot_ox_kg_s'])
+        kritik = [gas_pull_through_height_m(q / r, r, float(doyma.rho_v(x)),
+                                            g0)
+                  for q, r, x in zip(debi, rho, T)]
+    except (KeyError, TypeError, ValueError, ArithmeticError):
+        return _bos('tank_series_missing')
+    toplam = float(burn_time_s)
+    fark = [a - b for a, b in zip(duzey, kritik)]
+    i = next((k for k, x in enumerate(fark) if x <= 0.0), None)
+    if i is None:       # yanma, düzey kritik yüksekliğe inmeden bitti
+        t_sivi, w, j = toplam, 1.0, len(t) - 1
+    elif i == 0:        # ateşlemede bile düzey kritik yüksekliğin altında
+        t_sivi, w, j = 0.0, 0.0, 1
+    else:
+        j = i
+        w = fark[i - 1] / (fark[i - 1] - fark[i])
+        t_sivi = min(float(t[i - 1] + w * (t[i] - t[i - 1])), toplam)
+
+    def ara(x):
+        return float(x[j - 1] + w * (x[j] - x[j - 1])) if j else float(x[0])
+    return {
+        'liquid_feed_time_s': t_sivi,
+        'gas_tail_time_s': toplam - t_sivi,
+        'oxidizer_feed_phases': {
+            'status': 'modelled',
+            'liquid_feed_time_s': t_sivi,
+            'gas_tail_time_s': toplam - t_sivi,
+            'total_burn_time_s': toplam,
+            'gas_reaches_outlet': i is not None,
+            'pull_through_height_m': ara(kritik),
+            'liquid_level_m': ara(duzey),
+            'liquid_left_kg': ara(m_l),
+            'tank_bottom': slosh.get('head_type') or 'flat',
+            'acceleration_m_s2': float(g0),
+            'basis': OXIDIZER_FEED_PHASES_BASIS,
+        }}
+
+
 def _apply_blowdown_delivery(self, basic_results):
     """Kalem 1 kararı (ana model, 4 Kas; bağımsız danışmanla teyitli).
 
@@ -14077,6 +15563,9 @@ def _apply_blowdown_delivery(self, basic_results):
             'time': list(_zaman),
             'port_diameter': list(tb['port_diameter_m']),
         }
+        if tb.get('port_web_mm'):
+            basic_results['port_history']['web_mm'] = {
+                ad: list(w) for ad, w in tb['port_web_mm'].items()}
     # V306/HİBRİT-ÇAPRAZ-2 (kalem 1): O/F, c* ve Isp serileri de teslim
     # eğrisinin zaman ekseninde (``_blowdown_of_shift_performance`` künyesi).
     # Regüle seri sabit debili bütçede adıyla durur.
@@ -14104,6 +15593,17 @@ def _apply_blowdown_delivery(self, basic_results):
     basic_results['propellant_mass_consumed_kg'] = m_harc
     basic_results['oxidizer_mass_consumed_kg'] = m_ox_harc
     basic_results['fuel_mass_consumed_kg'] = tb.get('fuel_consumed_kg')
+    # Teslim eğrisi yakıtın tamamını yakmayabilir (sıvı N2O önce biter):
+    # kalan, yüklenen eksi yanandır; boyutlandırmanın artık etinden (tek
+    # portta 0) okunursa eksik görünür.
+    _yanan = basic_results['fuel_mass_consumed_kg']
+    _yuklu = basic_results.get('fuel_mass_loaded')
+    if _yanan is not None and _yuklu:
+        _kalan = max(0.0, float(_yuklu) - float(_yanan))
+        for _kap in (basic_results, basic_results.get('grain_design')):
+            if isinstance(_kap, dict) and 'fuel_mass_residual_kg' in _kap:
+                _kap['fuel_mass_residual_kg'] = _kalan
+                _kap['fuel_sliver_fraction'] = _kalan / float(_yuklu)
     ox_yuklu = float(basic_results.get('oxidizer_mass') or 0.0)
     # V306/HİBRİT-KÜTLE kalem 4 kuralı: tek yerde (_yuklu_oksitleyici_envanteri).
     ox_yuklu = _yuklu_oksitleyici_envanteri(basic_results, tb, ox_yuklu)
@@ -14121,7 +15621,10 @@ def _apply_blowdown_delivery(self, basic_results):
         'regulated-feed budget of the same design for comparison.')
     basic_results['burn_time_basis'] = (
         _kaynak + 'burn_time = tank_blowdown.burn_duration_s (the march ends '
-        'when the liquid N2O runs out, end_event in tank_blowdown); '
+        + ('when the fuel web has burned through'
+           if tb.get('end_event') == 'web_exhausted' else
+           'when the liquid N2O runs out')
+        + ', end_event in tank_blowdown); '
         'burn_time_requested_s is the requested design burn.')
     basic_results['isp_delivered_avg_basis'] = (
         _kaynak + 'isp_delivered_avg_s = total_impulse_delivered_Ns / '
@@ -14188,6 +15691,9 @@ def publish_blowdown_solution(sol, dt, tank_mass_initial_kg,
             out[ad] = [str(dizi[j]) for j in kaynak]
         else:
             out[ad] = np.asarray([float(dizi[j]) for j in kaynak], dtype=float)
+    if sol.get('port_web_m'):       # port düzeni: her portun yanan kalınlığı
+        out['port_web_m'] = {ad: [float(w[j]) for j in kaynak]
+                             for ad, w in sol['port_web_m'].items()}
     out['time'] = np.asarray(yayin['time_s'], dtype=float)
     impuls = float(_trapezoid(out['thrust'], out['time']))
     t_son = float(out['time'][-1])
@@ -14203,3 +15709,474 @@ def publish_blowdown_solution(sol, dt, tank_mass_initial_kg,
         else None)
     out['last_step_fraction'] = yayin['last_step_fraction']
     return out
+
+
+# ---------------------------------------------------------------------------
+# V310 / HİBRİT DONANIM (23 Ara 2026) — kapak cıvatası, oksitleyici hattı su
+# koçu, ateşleyici. Üçü de 3.0.7'de "NOT_MODELLED" beyanıydı; girdisi
+# gelince ortak modüllerle hesaplanır, gelmeyince beyan aynen kalır. Hiçbiri
+# itkiye, Isp'ye ya da geometriye geri beslenmez. Kanıt:
+# ``docs/scofield/raw/OH/V310/hibrit-plaka/``.
+# ---------------------------------------------------------------------------
+#: Metin girdileri. Cıvata adları katı ve sıvı motorunkilerdir.
+HYBRID_HARDWARE_TEXT_FIELDS = ('injector_material', 'plate_thickness_source',
+                               'closure_bolt_size', 'closure_bolt_class')
+#: Ateşleme penceresi kabul bandı [s]: yazım hatası kapısı (ms ile s
+#: karışması), tasarım sınırı değildir. Tasarım hükmü sert başlangıçtan gelir.
+IGNITION_WINDOW_RANGE_S = (1.0e-3, 10.0)
+#: Yayımlanan basınç geçmişinin en çok nokta sayısı.
+HAMMER_HISTORY_POINTS = 121
+
+
+def hybrid_hardware_bands():
+    """Sayısal donanım girdilerinin bantları (hat ve vana: sıvı motorunki)."""
+    from hrma.engines.liquid_rocket_engine import LIQUID_INPUT_BANDS as b
+    return {'feed_line_wall_thickness_mm': b['feed_line_wall_thickness'][:2],
+            'valve_closure_time_ms': b['valve_closure_time_ms'][:2],
+            'ignition_window_s': IGNITION_WINDOW_RANGE_S}
+
+
+def _module_refusal(exc, basis):
+    """Parça modülünün adlı reddi -> yanıt bloğu (sayı yok)."""
+    return {'status': 'NOT_MODELLED', '_basis': basis,
+            'reason': getattr(exc, 'reason', None) or str(exc),
+            'reason_code': getattr(exc, 'code', type(exc).__name__),
+            'required_inputs': list(getattr(exc, 'fields', ()) or ())}
+
+
+def hybrid_closure_flange_joint(results, count, size, property_class):
+    """Baş flanşının cıvata birleşimi, istenen sayıyla (``part_flange_joint``).
+
+    Yük, çizilen motordakinin aynısıdır: enjektör kubbesi flanşla kapanır ve
+    birleşimi oda değil MANİFOLD basıncı açar (conta O-ring yuvasının dışında,
+    flanş katsayısıyla). İki soruya cevap verir: beyan edilen boy ve sınıf bu
+    sayıyla yeter mi (``as_declared``), yetmiyorsa bu sayıyla yeten en küçük
+    standart cıvata hangisi (``smallest_that_passes``).
+    """
+    basis = ('head flange joint of the drawn motor '
+             '(hrma/analysis/part_flange_joint.py): NASA SP-125 sec. 9.4 '
+             'flange ring, Shigley Ch. 8 bolts, NASA-STD-5020A preload '
+             'scatter. The injector dome is closed by this joint, so the '
+             'separating pressure is the manifold pressure, acting on the '
+             'outer diameter of the O-ring groove')
+    from hrma.analysis import (part_flange_joint as pf, part_manifold as pm,
+                               part_retention as pr)
+    from hrma.data import fastener_tables as ft
+    try:
+        kubbe = pm.size_parts(results, 'hybrid')
+        b = pr.design_basis(results, 'hybrid', {'parts': kubbe['parts']})
+    except (ValueError, KeyError, TypeError, ZeroDivisionError) as exc:
+        return dict(_module_refusal(exc, basis), joint_ok=None)
+    if b['missing']:
+        return {'status': 'not_evaluated', '_basis': basis, 'joint_ok': None,
+                'reason': 'the head flange joint cannot be sized; missing: '
+                          + '; '.join(b['missing']),
+                'required_inputs': list(b['missing'])}
+    es = pf._context_mate(b, 'hybrid')
+    # Sürekli basınç da eşten: ikincil sınır onunla (``part_flange_joint``);
+    # yokken ekrandaki öneri çizilen flanştan 2 mm kalın çıkıyordu.
+    b.update(mate_shell=es.get('shell'), p_mpa=es.get('p_mpa') or b['p_mpa'],
+             p_sustained_mpa=es.get('p_sustained_mpa'))
+    kimlik = pf.JOINTS[('hybrid', 'fwd')]
+    alan = ('designation', 'target_safety_factor', 'design_pressure_bar',
+            'seal_diameter_mm', 'separating_force_n',
+            'bolt_load_with_prying_n', 'preload_n', 'tightening_torque_nm',
+            'bolt_safety_factors', 'bolt_limits', 'structural_safety_factors',
+            'bolt_circle_diameter_mm', 'flange_outer_diameter_mm', 'grip_mm',
+            'ok')
+
+    # Çizilen birleşimin (``size_full_motor``) seçenekleri: aynı kaldıraç
+    # modeli ve aynı boy seçimi; ekrandaki öneri çizilen flanştır.
+    ortak = {'context_mate': es, 'prying_model': 'ring_compatibility',
+             'selection': pf.JOINT_SELECTION['hybrid']}
+
+    def dene(boy, sinif):
+        d = pf.design_joint(b, 'fwd', es['mate'], dict(
+            ortak, count=count, size=boy, property_class=sinif))
+        if not d['feasible']:
+            return {'ok': False, 'size': boy, 'property_class': sinif,
+                    'reason': '; '.join(q['rejected'] for q in d['tried']
+                                        if q.get('rejected')) or d['reason']}
+        k = pf._check_block(b, d, kimlik)
+        out = {a: k.get(a) for a in alan}
+        out.update(pitch_mm=d['pitch_mm'], pitch_min_mm=d['pitch_min_mm'],
+                   pitch_max_mm=d['pitch_max_mm'],
+                   flange_thickness_mm=d['flange']['thickness_mm'])
+        if not k['ok']:
+            sf, lim = k['bolt_safety_factors'] or {}, k['bolt_limits'] or {}
+            neden = [f'{a} {sf[a]:.3g} < {lim[a]:.3g}' for a in sf
+                     if sf[a] is not None and sf[a] < lim[a]]
+            if not sf:
+                neden.append('no preload is left after washer bearing')
+            if not d['pitch_ok']:
+                neden.append(f"bolt pitch {d['pitch_mm']:.4g} mm outside "
+                             f"{d['pitch_min_mm']:.4g}-"
+                             f"{d['pitch_max_mm']:.4g} mm")
+            out['reason'] = '; '.join(neden) or (
+                'a structural safety factor of the joint is below target')
+        return out
+    beyan = dene(size, property_class)
+    yeten = None
+    for boy in ft.BOLT_SIZES:
+        for sinif in pf.BOLT_CLASS_LADDER:
+            k = dene(boy, sinif)
+            if k['ok']:
+                yeten = dict(k, size=boy, property_class=sinif)
+                break
+        if yeten:
+            break
+    serbest = pf.design_joint(b, 'fwd', es['mate'], ortak)
+    out = {'status': 'ok', '_basis': basis, 'mate': es['mate'],
+           'joint_ok': bool(beyan['ok']), 'as_declared': beyan,
+           'smallest_that_passes': yeten,
+           'unconstrained_design': (
+               pf._check_block(b, serbest, kimlik)['designation']
+               if serbest['feasible'] else None)}
+    if yeten is None:
+        out['reason'] = (f'no ISO metric bolt M4-M24 up to class 12.9 '
+                         f'satisfies this joint with {count} bolts')
+    return out
+
+
+def _history_points(t, p, n=HAMMER_HISTORY_POINTS):
+    """Geçmişi seyrelt; tepe ve dip noktaları her zaman kalır."""
+    i = np.unique(np.concatenate((
+        np.linspace(0, len(t) - 1, n - 2).round().astype(int),
+        [int(np.argmax(p)), int(np.argmin(p))])))
+    return i
+
+
+#: ``WaterHammerAnalyzer``in vanası tanımsız hatta kurduğu iki cümlenin başı ve
+#: hibritteki karşılıkları (vana ve enjektör düşümü motorda bilinir).
+HAMMER_FULL_RISE_ASKS = 'The closure is slower than 2L/a but the valve is not'
+HAMMER_FULL_RISE_KEPT = (
+    'The valve closes slower than 2L/a, but the full Joukowsky rise is kept as '
+    'the upper bound: the reduction for slow closure needs the injector to '
+    'follow the orifice law, which is not shown for an oxidizer that boils in '
+    'the injector. The pressure history below uses the valve and injector '
+    'drops of this motor.')
+HAMMER_NO_TIME_ASKS = 'No closure time can be recommended without the valve'
+HAMMER_NO_TIME = (
+    'No closure time is recommended, because the full Joukowsky rise is kept '
+    'as the upper bound for every closure time. Raise the pipe rating to the '
+    'full Joukowsky peak.')
+
+
+def hybrid_line_hammer(engine, results, line):
+    """Oksitleyici hattı, vana su koçu: kapalı form + karakteristikler, güvenli
+    hüküm.
+
+    * ``WaterHammerAnalyzer`` (Joukowsky / Michaud, kolon ayrılması, boru
+      basınç sınıfı) sıvı motorla aynı çağrıdır; yoğunluk ve buhar basıncı bu
+      motorun tank hâlinden gelir. Doymuş N2O'da buhar basıncı tank
+      basıncının kendisidir: aşağı salınım sıvı sütununu her zaman koparır ve
+      hüküm birleşme tepesiyle (Joukowsky'nin iki katı) verilir.
+    * Vana süresi girildiyse ``water_hammer_moc`` orifis yasalı vanayla
+      (tam açık K = ``FEED_K_MAIN_VALVE``) ve arkasındaki enjektör direnciyle
+      zaman geçmişini çözer. Michaud indirgemesi bu yasada üst sınır
+      değildir; MOC artışı onu bant dışında aşarsa hüküm ani kapanmanın
+      (tam Joukowsky) hükmüdür.
+    """
+    from hrma.analysis import water_hammer as wh, water_hammer_moc as moc
+    from hrma.engines.liquid_rocket_engine import (FEED_FLUID_PROPERTY_KEY,
+                                                   FEED_K_MAIN_VALVE)
+    basis = ('Joukowsky/Allievi water hammer with the Michaud slow-closure '
+             'reduction, column-separation check and pipe rating '
+             '(hrma/analysis/water_hammer.py), and the method-of-'
+             'characteristics history of the same line '
+             '(hrma/analysis/water_hammer_moc.py). Line geometry: user '
+             'input; flow, density and pressures: this design')
+    ad = str(engine.oxidizer_type or '').lower()
+    # Sıvı motorun ad eşlemesi N2O'yu taşımaz; tablo anahtarı adın kendisi.
+    anahtar = FEED_FLUID_PROPERTY_KEY.get(ad) or (
+        ad if ad in wh.FLUID_PROPERTIES else None)
+    enj = results.get('injector_design') or {}
+    p1, dp = enj.get('feed_pressure_bar'), \
+        enj.get('injection_pressure_drop_bar')
+    if getattr(engine, 'oxidizer_phase', None) == 'gas' or anahtar is None \
+            or p1 is None or dp is None:
+        return {'status': 'NOT_MODELLED', '_basis': basis,
+                'reason': ('the oxidizer is fed as a gas: liquid-column '
+                           'water hammer does not apply'
+                           if getattr(engine, 'oxidizer_phase', None) == 'gas'
+                           else f"oxidizer '{ad}' is not in the water-hammer "
+                           'fluid table' if anahtar is None else
+                           'the injector circuit published no feed pressure '
+                           'on this run'),
+                'required_inputs': [] if anahtar else ['oxidizer_type']}
+    kayit = wh.FLUID_PROPERTIES[anahtar]
+    rho = float(engine._inj_rho_ox)
+    d_mm, L = line['feed_line_inner_diameter_mm'], line['feed_line_length_m']
+    A = np.pi / 4.0 * (d_mm * 1e-3) ** 2
+    v = float(engine.mdot_ox) / (rho * A)
+    p_v, p_v_kaynak = kayit.get('vapor_pressure_Pa'), \
+        'fluid table of water_hammer'
+    if anahtar == 'n2o':
+        from hrma.engines.injector_design import n2o_vapor_pressure_bar
+        T = (engine.tank_temperature if engine.tank_temperature is not None
+             else TANK_TEMPERATURE_DEFAULT_K)
+        p_v = float(n2o_vapor_pressure_bar(T)) * PA_PER_BAR
+        p_v_kaynak = f'N2O saturation pressure at the tank ({float(T):g} K)'
+    ortak = dict(fluid=anahtar, line_length_m=L, line_id_mm=d_mm,
+                 wall_thickness_mm=line['feed_line_wall_thickness_mm'],
+                 working_pressure_bar=float(p1), flow_velocity_m_s=v,
+                 density_kg_m3=rho, vapor_pressure_Pa=p_v,
+                 working_pressure_reference='absolute')
+    t_ms = engine._hardware('valve_closure_time_ms')
+    try:
+        cozum = wh.WaterHammerAnalyzer()
+        ani = cozum.analyze(**ortak)
+        yavas = ani if t_ms is None else cozum.analyze(
+            valve_closure_time_ms=t_ms, **ortak)
+    except ValueError as exc:
+        return _module_refusal(exc, basis)
+    secilen, neden = yavas, (
+        'no valve closure time was given, so the closure is taken as '
+        'instantaneous (full Joukowsky rise, upper bound)'
+        if t_ms is None else 'closed-form result for the given closure time')
+    gecmis = {'status': 'not_evaluated', 'reason': 'the pressure history '
+              'needs the valve closure time',
+              'required_inputs': ['valve_closure_time_ms']}
+    if t_ms is not None:
+        dp_v = FEED_K_MAIN_VALVE * 0.5 * rho * v * v
+        try:
+            girdi = dict(
+                length_m=L, diameter_m=d_mm * 1e-3, density_kg_m3=rho,
+                wave_speed_m_s=ani['wave_speed_m_s'], friction_factor=0.0,
+                initial_velocity_m_s=v,
+                upstream_pressure_Pa=float(p1) * PA_PER_BAR,
+                valve_pressure_drop_Pa=dp_v,
+                series_pressure_drop_Pa=float(dp) * PA_PER_BAR,
+                closure_law='linear', closure_time_s=t_ms * 1e-3)
+            h = moc.solve_reservoir_pipe_valve(**girdi)
+            kaba = moc.solve_reservoir_pipe_valve(
+                reaches=h['reaches'] // 2, **girdi)
+        except ValueError as exc:
+            gecmis = {'status': 'not_evaluated', 'reason': str(exc)}
+            h = None
+        if h is not None:
+            p = h['p_valve_Pa']
+            artis = float(p.max() - p[0])
+            kapali = yavas['applied_pressure_rise_Pa']
+            oran = artis / kapali
+            i = _history_points(h['t_s'], p)
+            gecmis = {
+                'status': 'ok', 'pressure_rise_bar': artis / PA_PER_BAR,
+                'rise_over_closed_form': oran,
+                'closed_form_is_upper_bound': bool(
+                    oran <= 1.0 + moc.CLOSED_FORM_BAND),
+                'grid_change': float(abs(
+                    (kaba['p_valve_Pa'].max() - kaba['p_valve_Pa'][0])
+                    / artis - 1.0)) if artis > 0.0 else 0.0,
+                't_s': h['t_s'][i].tolist(),
+                'p_valve_bar': (p[i] / PA_PER_BAR).tolist(),
+                'valve_pressure_drop_bar': dp_v / PA_PER_BAR,
+                'closure_law': 'linear opening, orifice-law valve',
+                '_basis': (
+                    'method of characteristics, frictionless line (no '
+                    'damping: conservative), fully open valve loss K = '
+                    f'{FEED_K_MAIN_VALVE:g} and the injector pressure drop '
+                    'behind it. Liquid only: vapour cavities are not '
+                    'simulated, so the low-pressure part of the history is '
+                    'not physical below the vapour pressure')}
+            if oran > 1.0 + moc.CLOSED_FORM_BAND:
+                secilen, neden = ani, (
+                    f'the characteristics solution rises {oran:.3g} times '
+                    'the closed-form slow-closure value, so that value is '
+                    'not an upper bound for this valve; the verdict uses the '
+                    'instantaneous (full Joukowsky) result')
+    artis_bar = max(secilen['applied_pressure_rise_bar'],
+                    gecmis.get('pressure_rise_bar') or 0.0)
+    boru = secilen['pipe']
+
+    def motorun_cumlesi(metin):
+        """Çözümleyicinin "vana ve düşümü verin" sözü: bu motorda ikisi de
+        bilinir (``pressure_history`` onları kullanır); indirgeme bilerek
+        uygulanmaz. Sayı değişmez (E8 karar 3)."""
+        metin = dogru_sicaklik(metin)
+        for bas, cumle in ((HAMMER_FULL_RISE_ASKS, HAMMER_FULL_RISE_KEPT),
+                           (HAMMER_NO_TIME_ASKS, HAMMER_NO_TIME)):
+            if metin.startswith(bas):
+                return cumle + (metin.split('peak.', 1)[1]
+                                if bas == HAMMER_NO_TIME_ASKS else '')
+        return metin
+
+    def dogru_sicaklik(metin):
+        # Çözümleyici buhar basıncının yanına akışkan tablosunun sıcaklığını
+        # yazar; burada verilen basınç tank sıcaklığındadır.
+        return metin if anahtar != 'n2o' else str(metin).replace(
+            f" at {kayit.get('vapor_pressure_ref_K')} K", f' at {T:g} K')
+    hat = {
+        'status': 'ok', 'fluid': anahtar, 'verdict': secilen['status'],
+        'verdict_basis': neden,
+        'pressure_rise_bar': artis_bar,
+        'design_peak_pressure_bar': max(
+            secilen['design_peak_pressure_bar'], float(p1) + artis_bar),
+        'working_pressure_bar': float(p1),
+        'flow_velocity_m_s': v, 'wave_speed_m_s': ani['wave_speed_m_s'],
+        'critical_closure_time_ms': ani['critical_closure_time_ms'],
+        'joukowsky_pressure_rise_bar': ani['joukowsky_pressure_rise_bar'],
+        'closed_form_pressure_rise_bar': yavas['applied_pressure_rise_bar'],
+        'closed_form_verdict': yavas['status'],
+        'instantaneous_verdict': ani['status'],
+        'valve_closure_time_ms': t_ms,
+        'recommended_closure_time_ms': secilen['recommended_closure_time_ms'],
+        'column_separation': secilen['column_separation'],
+        'vapor_pressure_bar': None if p_v is None else p_v / PA_PER_BAR,
+        'vapor_pressure_source': p_v_kaynak,
+        'pipe_material': boru['material'],
+        'pipe_material_source': 'DECLARED DEFAULT (no line material input)',
+        'pipe_mawp_bar': boru['mawp_effective_bar'],
+        'pipe_yield_pressure_bar': boru['hoop_yield_pressure_bar'],
+        'density_kg_m3': rho,
+        'bulk_modulus_confidence': kayit.get('confidence'),
+        'recommendation': motorun_cumlesi(secilen['recommendation']),
+        'pressure_history': gecmis,
+        'warnings': [motorun_cumlesi(u) for u in secilen['warnings']]}
+    return {'status': 'modelled', '_basis': basis,
+            'inputs': dict(line, valve_closure_time_ms=t_ms),
+            'oxidizer_line': hat}
+
+
+def hybrid_pyrotechnic_igniter(engine, results, window_s):
+    """Piroteknik ateşleyici ve ateşleme penceresi.
+
+    Şarj, sepet ve tapa ``part_igniter``inkidir (SP-8051 serbest hacim
+    ölçütü); tapa plakanın ortasındadır ve dişi plakadaki deliktir
+    (``part_injector_plate.igniter_hole``). Pencere hükmü
+    (``igniter_sizing.safe_ignition_window_s``): gecikme boyunca biriken
+    itici sabit hacimde bir anda yanarsa ulaşılan basınç kamara basıncını
+    aşmasın; kamaradaki hava da ısınır ve paydan düşülür. Ateşleme enerjisi
+    yakıtın tutuşma sıcaklığını ister; kayıtta yoktur, alan boştur.
+    """
+    from hrma.analysis import (igniter_sizing as ign, part_igniter as pg,
+                               part_injector_plate as pp)
+    from hrma.analysis.part_manifold import (ROOM_TEMPERATURE_K, Body,
+                                             Missing)
+    basis = ('pyrotechnic igniter on the injector plate axis: charge from '
+             'the free-volume criterion (NASA SP-8051 p. 60), perforated '
+             'basket and threaded plug (SP-8051 p. 38, 74-76; '
+             'hrma/analysis/part_igniter.py); hard-start window from the '
+             'constant-volume bound (hrma/analysis/igniter_sizing.py)')
+    body = Body(results, 'hybrid')
+    t_p = body.num('injector_design.plate_thickness_mm')[0] or 0.0
+    try:
+        s = pg.charge(body)
+        delik = pp.igniter_hole(body, t_p)
+    except Missing as exc:
+        return _module_refusal(exc, basis)
+    pc = float(engine.P_c) * PA_PER_BAR
+    V = float(results['chamber_volume_actual_m3'])
+    T0 = float(engine.ambient_temperature
+               if engine.ambient_temperature is not None
+               else ROOM_TEMPERATURE_K)
+    ortak = dict(main_mass_flow_kg_s=float(results['mdot_total']),
+                 free_volume_m3=V,
+                 gas_molecular_weight_g_mol=float(
+                     results['molecular_weight']),
+                 flame_temperature_K=float(results['chamber_temperature']))
+    # Boş kamaradaki hava: tasarım ortamı (vakumda hava yoktur).
+    p_a = float(engine.P_a) * PA_PER_BAR
+    hava = {} if p_a <= 0.0 else {'chamber_initial_pressure_Pa': p_a,
+                                  'chamber_initial_temperature_K': T0}
+    pencere = {'requested_window_s': window_s,
+               'allowable_pressure_bar': pc / PA_PER_BAR,
+               'initial_chamber_pressure_bar': p_a / PA_PER_BAR,
+               'initial_chamber_temperature_K': T0,
+               'constant_volume_pressure_bar': ign.hard_start_pressure(
+                   ignition_delay_s=window_s, **ortak, **hava) / PA_PER_BAR,
+               '_basis': ign.HARD_START_SOURCE + ' The accumulated '
+               'propellant is the full oxidizer flow plus the fuel that '
+               'would burn with it (upper bound: the fuel is solid until '
+               'ignition); the air already in the chamber is counted.'}
+    uyari = []
+    try:
+        t_max = ign.safe_ignition_window_s(
+            allowable_pressure_Pa=pc
+            * ign.HARD_START_PRESSURE_FRACTION_DEFAULT, **ortak, **hava)
+        pencere.update(status='ok', max_delay_s=t_max,
+                       margin_ratio=t_max / window_s,
+                       verdict='within_window' if window_s <= t_max
+                       else 'exceeds_window')
+        if window_s > t_max:
+            uyari.append(
+                f'the requested ignition window ({window_s * 1e3:.0f} ms) '
+                f'exceeds the hard-start bound ({t_max * 1e3:.0f} ms): '
+                'shorten it, or fire the igniter before the main oxidizer '
+                'valve opens')
+    except ign.HardStartAllowanceExceeded as exc:
+        pencere.update(status='ok', max_delay_s=None, margin_ratio=None,
+                       verdict='no_safe_window', reason=str(exc))
+        uyari.append(str(exc))
+    k = delik['design']
+    tapa = {'mount': delik['mount'],
+            'hole_diameter_mm': delik['diameter_mm']}
+    if k is None:
+        tapa.update(status='not_evaluated', reason=delik['reason'],
+                    required_inputs=['igniter_flange_bolt_count'])
+    else:
+        tapa.update(
+            status='ok', thread=f"M{k['thread_mm']:g}x"
+                                f'{pg.ISO_261_PITCH_MM:g}',
+            basket_outer_diameter_mm=k['basket_od_mm'],
+            basket_length_mm=k['basket_length_mm'],
+            basket_wall_mm=k['basket_wall_mm'],
+            basket_safety_factor=k['basket_sf'],
+            head_diameter_mm=k['head_diameter_mm'],
+            head_height_mm=k['head_height_mm'],
+            plug_thickness_required_mm=k['plug_required_mm'],
+            target_safety_factor=k['sf_target'],
+            material=k['material']['key'],
+            strength_temperature_K=k['temperature_K'])
+    return {
+        'status': 'modelled', '_basis': basis,
+        'igniter_type': 'pyrotechnic',
+        'location': 'injector_plate_axis',
+        'charge': {
+            'mass_g': s['mass_g'], 'volume_cm3': s['volume_mm3'] / 1e3,
+            'ignition_pressure_bar': s['pressure_bar'],
+            'free_volume_l': s['free_volume_l'],
+            'mean_burn_rate_g_s': s['mass_g'] / window_s,
+            'basis': 'charge record of the solid engine (same igniter '
+                     'charge); mean rate = charge mass over the ignition '
+                     'window'},
+        'hardware': tapa, 'safe_window': pencere,
+        'required_energy_kJ': None,
+        'ignition_energy': {
+            'status': 'not_evaluated',
+            'reason': 'the ignition temperature of the solid fuel is not in '
+                      'the fuel record and no value is assumed; the charge '
+                      'above meets the pressurisation criterion only',
+            'required_inputs': ['propellant_ignition_temperature_K']},
+        'inputs': {'ignition_window_s': window_s},
+        'available_inputs': {
+            'chamber_free_volume_m3': V,
+            'main_mass_flow_kg_s': results.get('mdot_total'),
+            'chamber_pressure_bar': results.get('chamber_pressure'),
+            'main_flame_temperature_K': results.get('chamber_temperature'),
+            'main_gas_molecular_weight_g_mol': results.get(
+                'molecular_weight')},
+        'warnings': uyari}
+
+
+def narrow_hardware_declarations(results):
+    """Hesaplanan donanım bloklarını ``not_modelled`` beyanlarından çıkarır.
+
+    Beyan cümlesi yalnız ilgili blok bu koşuda çözüldüyse değişir."""
+    b = results.get('not_modelled')
+    if not isinstance(b, dict):
+        return
+    if (results.get('igniter_sizing') or {}).get('status') == 'modelled':
+        b['ignition_startup_transient'] = (
+            'NOT_MODELLED: the igniter itself is sized (igniter_sizing), but '
+            'there is no start-up ramp; the time-marching burn and the '
+            'published thrust_curve start at the design operating point at '
+            't=0. Ignition delay, flame spreading over the grain and the '
+            'chamber-filling pressurisation transient are absent.')
+    if (results.get('feed_water_hammer') or {}).get('status') == 'modelled' \
+            and isinstance(b.get('feed_system'), str):
+        b['feed_system'] = b['feed_system'].split(
+            ' Those two user numbers give')[0] + (
+            ' With the wall thickness and valve time that were also given, '
+            'the pressure transient of that line is evaluated in '
+            'feed_water_hammer; the line is still not routed or sized here.')

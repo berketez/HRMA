@@ -494,7 +494,13 @@ def test_uc_gecersiz_SF_icin_ADLI_422_donuyor(client):
     iyi = client.post('/calculate', json=dict(govde, safety_factor=2.0))
     assert iyi.status_code == 200
     plaka = iyi.get_json()['injector']['plate_structural']
-    assert plaka['required_safety_factor_source'] == 'user'
+    # 3.1.0: kullanıcının katsayısı sürekli yük hâllerinin hedefidir. Yöneten
+    # hâl dolum darbesiyse plaka akmaya karşı o hâlin kendi hedefiyle yazılır.
+    assert [plaka['load_cases'][h]['target_safety_factor']
+            for h in ('operating', 'startup_shutdown')] == [2.0, 2.0]
+    assert plaka['required_safety_factor_source'] == (
+        'start_ram_yield' if plaka['governing_load_case'] == 'start_ram'
+        else 'user')
 
 
 # ===========================================================================

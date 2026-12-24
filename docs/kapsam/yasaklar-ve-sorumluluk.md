@@ -11,22 +11,19 @@ kullanım senaryoları için [kullanim-alanlari.md](kullanim-alanlari.md).
 
 ## 1. Lisans — ölçülmüş durum
 
-`LICENSE` dosyası **MIT Lisansı**dır. Telif: *Copyright (c) 2026 Berke
-Tezgöçen*.
+HRMA **GNU Genel Kamu Lisansı sürüm 3 ya da sonrası** (`GPL-3.0-or-later`) ile
+dağıtılır. v3.0.5 ve önceki sürümler MIT lisansıyla yayımlanmıştır ve o lisansla
+kalır.
 
-MIT'in bu belge açısından iki kritik hükmü:
+Lisansın bu belge açısından iki hükmü:
 
-> **"THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND"** —
-> yazılım olduğu gibi, hiçbir garanti verilmeksizin sağlanır. Ticari
-> elverişlilik, belirli bir amaca uygunluk ve ihlal etmeme garantileri
-> dahil **hiçbir garanti yoktur**.
+- **Garanti reddi (GPLv3 madde 15):** program olduğu gibi sağlanır; ticari
+  elverişlilik ve belirli bir amaca uygunluk dahil hiçbir garanti yoktur.
+- **Sorumluluğun sınırlanması (GPLv3 madde 16):** telif hakkı sahibi, programın
+  kullanımından doğan zararlardan sorumlu tutulamaz.
 
-> **"IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE"** —
-> yazarlar ve telif hakkı sahipleri, yazılımın kullanımından doğan hiçbir
-> talep, zarar veya sorumluluktan **sorumlu tutulamaz**.
-
-Yani: yazılımı kullanmak, kopyalamak, değiştirmek ve dağıtmak serbesttir;
-**sonuçlarının sorumluluğu tamamen kullanıcıya aittir**. Bu bir hukuk
+Yani: yazılımı kullanmak, incelemek, değiştirmek ve aynı lisansla dağıtmak
+serbesttir; **sonuçlarının sorumluluğu tamamen kullanıcıya aittir**. Bu bir hukuk
 metni özetidir, hukuki tavsiye değildir; bağlayıcı metin `LICENSE`
 dosyasının kendisidir.
 
@@ -175,19 +172,18 @@ açılmaz.
 
 ## 5. Sorumluluk reddi
 
-HRMA bir **ön tasarım ve eğitim** aracıdır.
+HRMA bir **ön tasarım ve analiz** aracıdır.
 
 1. Yazılımın ürettiği hiçbir sayı, bir motorun güvenli, uygun veya uçuşa
    elverişli olduğunun kanıtı **değildir**.
-2. Yazılım MIT lisansı altında, **hiçbir garanti verilmeksizin** ("AS IS")
+2. Yazılım GPL-3.0-or-later altında, **hiçbir garanti verilmeksizin**
    sağlanmaktadır; yazar ve telif hakkı sahibi, yazılımın kullanımından
    doğan hiçbir zarardan sorumlu tutulamaz.
 3. Tasarım, imalat, test ve işletme kararlarının tamamı **kullanıcının
    sorumluluğundadır**.
 4. Yerel mevzuata, izin süreçlerine ve güvenlik kurallarına uymak
    kullanıcının sorumluluğundadır.
-5. Herhangi bir motoru ateşlemeden önce bağımsız bir kodla çapraz kontrol
-   (CEA / RPA / openMotor), hidrostatik kanıt testi ve ölçümlü yer
+5. Herhangi bir motoru ateşlemeden önce hidrostatik kanıt testi ve ölçümlü yer
    ateşlemesi **gereklidir**.
 
 Bu koşulları kabul etmiyorsanız yazılımı tasarım amacıyla kullanmayın.
