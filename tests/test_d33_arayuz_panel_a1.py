@@ -569,7 +569,7 @@ class TestOHD3203BuyuklukZarfi:
             'Bond sayısı için EKSİK GİRDİNİN adı ekranda yok')
         assert zarf['basis'][:40] in metin, 'beyanın dayanağı ekranda yok'
         # Bant yokken sayı UYDURULMADI.
-        assert 'NOT DECLARED' in metin or 'BEYAN EDİLMEDİ' in metin
+        assert 'NOT DECLARED' in metin or 'Beyan edilmedi' in metin
 
     @node_gerekli
     def test_yayimlanmayan_sayi_sifir_diye_basilmaz(self, slosh_yuku):

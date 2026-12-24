@@ -56,6 +56,14 @@ başlamadan 8 ile çıkar; günlükler `dist/paket_gunluk/` (ya da `PAKET_GUNLUK
 
 1. Yayın commit'i aday dalına push edilir; `tests` iş akışı o SHA'da yeşil biter.
 2. Paket ağacının üst akışı o aday dalıdır (kapı 2/10 `HEAD == @{u}` ister).
+   İmzalı manifest (3.1.0): `IMZA_ANAHTARI=zincir:hrma-yayin bash
+   packaging/publish_release.sh` manifesti üretir, imzalar ve yükler. Anahtar
+   başka makinedeyse `tools/manifest_imzala.py` `uret` → `mesaj` → `imza-ekle`
+   ile hazırlanır ve `dist/HRMA-release-manifest.json` olarak konur. Kapı 8/10
+   manifest, iki SBOM (`dist/HRMA-X.Y.Z-{macOS,Windows}.sbom.json`; derleme
+   betikleri yazar) ve kaynaktaki açık anahtar olmadan açılmaz. Gizli anahtar
+   GitHub'a (Actions secret dahil) konmaz: korunan şey hesabın ele geçmesidir.
+   Taslağı GitHub arayüzünden elle yayına çevirmek bu adımı atlar.
 3. `publish_release.sh` kapıyı koşturur, HEAD SHA'sını kapıdan önce okur ve
    `gh release create --target <SHA>` ile etiketi TAM O commit'e açar. Uzakta
    aynı adlı etiket başka bir commit'i gösteriyorsa yayın yapılmaz (gh o durumda
@@ -75,7 +83,22 @@ edildi ve kapı aynı commit'in ikinci `tests` koşusunu ~57 dk bekledi.
 - **kaleido==0.2.1 + plotly==6.0.1** çifti test edilmiş kombinasyon.
 - **rocketcea**: Windows'ta PyPI wheel var (1.2.1); macOS wheel'i YOK →
   build_mac_app.sh çalışan anaconda ortamından derlenmiş kopyayı alır
-  (arm64 + numpy 1.26.4 ABI eşleşmesi şart).
+  (arm64 + numpy 1.26.4 ABI eşleşmesi şart). O kopya Homebrew'un
+  libgfortran'ına mutlak yolla bağlıdır; `kitaplik_yerlestir.py gfortran`
+  bağlantıyı paketin içine çevirir. 3.0.7 ve öncesinde bu adım yoktu ve
+  Homebrew gcc'si olmayan Mac'te RocketCEA yüklenmiyordu (24 Ara 2026 ölçümü).
+- **gmsh==4.15.1** (3.1.0, GPL-2+): 3B gerilmenin CAD parçalarından kurulan
+  ağı. `pip install --target` paylaşılan kitaplığı hata vermeden atlar; tekerlek
+  `kitaplik_yerlestir.py gmsh` ile açılır, sağlaması betikte pinlidir. Ağsız
+  derleme: `HRMA_GMSH_TEKERLEK_MAC=<yol>`, `HRMA_GMSH_TEKERLEK_WIN=<yol>`.
+- **Paket = depo**: `paket_icerik.py` kopyalanan `app/` ağacını `git ls-files`
+  ile iki yönlü karşılaştırır. `.gitignore`daki bir dosya (önbellek, yayıncı
+  PDF'i) pakete girerse derleme durur; paketi temiz bir worktree'den derleyin.
+- **Alt süreçler**: paket dondurulmuş (PyInstaller) değildir, `sys.executable`
+  gömülü Python'dur. `paket_duman.py` ürünün açtığı her Python alt sürecini
+  (3B akış ve gerilme işi, CAD işçileri, MCP sunucusu, ölçüm) gerçekten açar;
+  `test_bundle_mac.sh` onu Homebrew ve Anaconda okunamaz hâlde koşar. Yeni bir
+  süreç açan yer `tests/test_v310_paket_icerik.py`de beyan edilir.
 - **macOS Terminal yalnız `.command` uzantılı dosyayı çalıştırır** — .app
   başlatıcısındaki runner dosyası bu yüzden .command'dir (2026-07-13 tespiti).
 - **Windows kurulumu per-user** ($LOCALAPPDATA\HRMA): yönetici istemez,
@@ -95,4 +118,6 @@ edildi ve kapı aynı commit'in ikinci `tests` koşusunu ~57 dk bekledi.
 - Paketler **imzasız**: Windows SmartScreen "Ek bilgi → Yine de çalıştır",
   macOS Gatekeeper "sağ tık → Aç" ister (OKU_BENI dosyaları ekibe verilecek).
 - macOS paketi **Apple Silicon (arm64)** içindir; Intel Mac'te çalışmaz.
-- Windows exe Mac'te derlendi; ilk gerçek Windows testi 4090 kurulunca yapılmalı.
+- Windows exe Mac'te derlenir; Mac'te açılamaz. Her sürümde Windows bilgisayarda,
+  kurulu klasörde koşulur: `python\python.exe app\paket_duman.py` (8 deneme,
+  çıkış 0) ve Başlat menüsündeki ölçüm kısayolu.

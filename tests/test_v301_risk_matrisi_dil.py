@@ -47,7 +47,7 @@ def test_en_kabul_cumleleri_ucun_cumleleriyle_ayni_tr_cevrili():
         assert en_tr[0] == cumle, bant
         assert en_tr[1] and en_tr[1] != cumle, bant
         bant_adi = _sozluk_degerleri('panel.safety.accBand.' + bant)
-        assert len(bant_adi) == 2 and bant_adi[0] == bant, bant
+        assert len(bant_adi) == 2 and bant_adi[0].upper() == bant, bant
 
 
 def test_ucun_her_eksen_adi_sozlukte_cevrili():

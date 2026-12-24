@@ -18,19 +18,21 @@ alanı, ``oxidizer_density`` 1141 ⟷ 1141.16, ``oxidizer_viscosity``; hibrit:
 ``vehicle_*`` ve aynanın gönderip sayfanın göndermediği 21 alan. API
 düğümleri kullanıcının yükünü değil başka bir yükü ölçüyordu.
 
-Hasat tarihi: 2026-11-20 · kaynak: örnek .hrma dosyaları (examples/).
+Hasat tarihi: 2026-12-24 · kaynak: örnek .hrma dosyaları (examples/).
 V306/KATI-KALAN (9 Kas): katı gövdeden ``star_fillet`` çıkarıldı — sayfa
 artık o kutuyu taşımıyor ve göndermiyor (hasadın bu alandaki karşılığı;
 başka alan değişmedi).
 """
 
-SAYFA_YUKLERI = {'hybrid': {'atmospheric_pressure': 1.01325,
+SAYFA_YUKLERI = {'hybrid': {'airframe_mass_kg': 7.2,
+            'atmospheric_pressure': 1.01325,
             'burn_time': 10,
             'calculate_trajectory': True,
             'chamber_material': 'steel_304',
             'chamber_pressure': 30,
             'combustion_type': 'infinite',
-            'design_config_fields': [{'field': 'chamber_material', 'source': 'project_file'}],
+            'design_config_fields': [{'field': 'chamber_material', 'source': 'project_file'},
+                                     {'field': 'safety_factor', 'source': 'project_file'}],
             'design_config_opened': True,
             'design_config_source': 'project_file',
             'drag_coefficient': 0.5,
@@ -61,26 +63,28 @@ SAYFA_YUKLERI = {'hybrid': {'atmospheric_pressure': 1.01325,
             'oxidizer_temp': 293.15,
             'oxidizer_type': 'n2o',
             'oxidizer_viscosity': 6.817e-05,
+            'payload_mass_kg': 5,
             'plate_thickness': 3,
             'regression_a': 6.399e-05,
             'regression_n': 0.554,
+            'safety_factor': 2.5,
             'target_velocity': 30,
             'thrust': 3000,
             'total_impulse': 30000,
             'vehicle_length': None,
-            'vehicle_mass_dry': 25,
-            'vehicle_reference_area_m2': 0.017671,
+            'vehicle_reference_area_m2': 0.037669,
             'wind_direction': 0,
             'wind_speed': 0},
  'liquid': {'chamber_material': 'cucrzr',
             'chamber_pressure': 50,
             'chamber_roughness': 3.2,
-            'chamber_wall_thickness': 1,
+            'chamber_wall_thickness': 0.8,
             'characteristic_length': 1.2,
             'combustion_efficiency': 97,
             'contraction_ratio': 4,
             'coolant_flow_percent': 100,
             'coolant_inlet_temp': 300,
+            'cooling_channel_width': 2,
             'cooling_type': 'regenerative',
             'discharge_coefficient': 0.7,
             'engine_cycle': 'gas_generator',

@@ -332,6 +332,8 @@
     function bridgeWallThicknessM(m) {
         const sa = (m && m.structural_analysis) || {};
         const adaylar = [
+            /* V310/G6: ısıl ağ nozulun çizilen cidarını taşır (köprü) */
+            (m && m.nozzle_geometry || {}).wall_thickness,
             (sa.chamber_analysis || {}).wall_thickness_used_mm,
             (sa.chamber_structure || {}).wall_thickness,
             (sa.case_analysis || {}).wall_thickness_mm,
@@ -819,7 +821,7 @@
                     'What this shows:')}</strong>
                 <span data-i18n="feaT.intro">${T('feaT.intro',
                     'A transient heat-conduction finite element run on the nozzle wall '
-                    + 'of THIS result: the gas-side film coefficient profile h(z) is '
+                    + 'of this result: the gas-side film coefficient profile h(z) is '
                     + 'computed first (Bartz, wall heat-flux profile calculation) and fed to the '
                     + 'solver as a boundary condition — the profile is not derived from a '
                     + 'single throat value. You see the temperature field on the '
@@ -864,7 +866,7 @@
                 <summary style="cursor:pointer; font-family:var(--hd-mono);
                     font-size:0.75rem; color:var(--hd-ink-dim, #7d97a5);"
                     data-i18n="feaT.basisTitle">${T('feaT.basisTitle',
-                    'Method / basis and what is NOT modelled (as declared by the solver)')}</summary>
+                    'Method / basis and what is not modelled (as declared by the solver)')}</summary>
                 <div id="fea_t_basis_text" style="font-family:var(--hd-mono);
                     font-size:0.72rem; color:var(--hd-ink-dim, #7d97a5);
                     margin:6px 0 0; white-space:pre-wrap;"></div>
@@ -1084,30 +1086,30 @@
         if (sp.verdict === 'converged') {
             return badge(TF('feaT.badgeMeshConverged',
                 { p: fmt(sp.p, 2), gci: fmt(sp.gci_pct, 3), lvl: lvl },
-                'MESH CONVERGED (3-level ladder, GCI) — p = {p}, GCI {gci}% · '
+                'Mesh converged (3-level ladder, GCI) — p = {p}, GCI {gci}% · '
                 + 'published level {lvl}'), 'ok');
         }
         if (sp.verdict === 'not_converged') {
             return badge(TF('feaT.badgeMeshNotConvergedGci',
                 { reason: esc(spatialReasonText(sp)), lvl: lvl },
-                'MESH NOT CONVERGED — {reason} · published level {lvl}; the '
+                'Mesh not converged — {reason} · published level {lvl}; the '
                 + 'peak temperature is still mesh-sensitive'), 'warn');
         }
         if (sp.verdict === 'legacy_single_refinement') {
             return badge(TF('feaT.badgeMeshLegacy',
                 { rel: isNum(sp.rel_change) ? fmt(100.0 * sp.rel_change, 3) : '—' },
-                'MESH: single 2× refinement only (pre-F-02 solver) — peak '
-                + 'change {rel}%, no GCI; the residual error is NOT bounded'),
+                'Mesh: single 2× refinement only (pre-F-02 solver) — peak '
+                + 'change {rel}%, no GCI; the residual error is not bounded'),
                 'warn');
         }
         if (sp.verdict === 'degenerate') {
             return badge(T('feaT.badgeMeshDegenerate',
-                'MESH LADDER DEGENERATE — the peak did not change between '
+                'Mesh ladder degenerate — the peak did not change between '
                 + 'levels (pinned boundary?); no GCI; see the declaration'),
                 'warn');
         }
         return badge(T('feaT.badgeMeshNotEvaluated',
-            'MESH CONVERGENCE NOT EVALUATED — fewer than three ladder '
+            'Mesh convergence not evaluated — fewer than three ladder '
             + 'levels were solved; see the declaration below'), 'warn');
     }
 
@@ -1169,19 +1171,19 @@
             return badge(TF('feaT.badgeVerdictWithheld',
                 { reasons: nedenler,
                   allow: fmt(ml.allowable_temperature_K, 0) },
-                'NO SAFETY VERDICT — {reasons}; the peak is shown against '
+                'No safety verdict — {reasons}; the peak is shown against '
                 + 'the allowable {allow} K for information only'), 'warn');
         }
         if (isNum(ml.melting_point_K)) {
             return badge(TF('feaT.badgeVerdictWithheldMelt',
                 { reasons: nedenler, melt: fmt(ml.melting_point_K, 0) },
-                'NO SAFETY VERDICT — {reasons}; no allowable temperature is '
+                'No safety verdict — {reasons}; no allowable temperature is '
                 + 'published for this material, so the peak is shown against '
                 + 'the melting point {melt} K for information only'), 'warn');
         }
         return badge(TF('feaT.badgeVerdictWithheldNoLimit',
             { reasons: nedenler },
-            'NO SAFETY VERDICT — {reasons}; no allowable temperature and no '
+            'No safety verdict — {reasons}; no allowable temperature and no '
             + 'melting point are published for this material'), 'warn');
     }
 
@@ -1203,14 +1205,14 @@
                   fe: fmt(rc.fea_peak_K, 0), t: fmt(rc.fea_time_s, 1),
                   zp: fmt(rc.fea_peak_x_mm, 1), trec: fmt(rc.fea_peak_local_recovery_K, 0),
                   gap: fmt(rc.gap_K, 0) },
-                'TWO THERMAL PATHS: throat equilibrium (t→∞, z = {zt} mm) {eq} K '
+                'Two thermal paths: throat equilibrium (t→∞, z = {zt} mm) {eq} K '
                 + 'vs transient peak {fe} K at t = {t} s, z = {zp} mm; the gas '
                 + 'recovery temperature at that station is {trec} K and bounds '
                 + 'the transient there — gap {gap} K');
             let tur = 'info';
             if (rc.fea_peak_within_local_recovery === false) {
                 metin += ' — ' + T('feaT.badgeReconciliationAboveLocal',
-                    'the transient peak is ABOVE the recovery temperature of its own station');
+                    'the transient peak is above the recovery temperature of its own station');
                 tur = 'warn';
             } else if (rc.fea_peak_K > rc.equilibrium_K) {
                 metin += ' — ' + T('feaT.badgeReconciliationHotterStation',
@@ -1223,7 +1225,7 @@
         return badge(TF('feaT.badgeReconciliation',
             { eq: fmt(rc.equilibrium_K, 0), fe: fmt(rc.fea_peak_K, 0),
               t: fmt(rc.fea_time_s, 1), gap: fmt(rc.gap_K, 0) },
-            'TWO THERMAL PATHS: equilibrium (t→∞) {eq} K vs transient peak '
+            'Two thermal paths: equilibrium (t→∞) {eq} K vs transient peak '
             + '{fe} K at t = {t} s — gap {gap} K (different questions, not '
             + 'a contradiction)'), 'info');
     }
@@ -1252,16 +1254,16 @@
             // harf kuralıyla ("HİBRİT"); tanınmayan değer AYNEN.
             const tur = String(vm.engine_layout);
             const dil = (window.I18N && window.I18N.lang === 'tr') ? 'tr' : 'en';
-            html += badge(T('feaT.badgeEngine', 'ENGINE') + ': '
+            html += badge(T('feaT.badgeEngine', 'Engine') + ': '
                 + esc(T('motor.' + tur, tur).toLocaleUpperCase(dil)), 'info');
         }
         html += badge(TF('feaT.badgeMesh',
             { elems: vm.mesh_info.n_elems, nodes: vm.mesh_info.n_nodes },
-            'MESH {elems} elements / {nodes} nodes'), 'info');
+            'Mesh {elems} elements / {nodes} nodes'), 'info');
         html += badge(TF('feaT.badgePeak',
             { v: fmt(vm.scalars.peak_wall_T_K, 0),
               t: fmt(vm.scalars.peak_time_s, 2) },
-            'PEAK WALL T {v} K at t = {t} s'), 'info');
+            'Peak wall T {v} K at t = {t} s'), 'info');
 
         // Malzeme sınırı hükmü — hüküm ve değerler SUNUCUDAN gelir
         // (material_limits); panel eşik uydurmaz, yalnız renk kodlar.
@@ -1270,30 +1272,30 @@
             if (ml.exceeds_melting === true) {
                 html += badge(TF('feaT.badgeOverMelting',
                     { melt: fmt(ml.melting_point_K, 0) },
-                    'EXCEEDS MELTING POINT ({melt} K) — the material would not '
+                    'Exceeds melting point ({melt} K) — the material would not '
                     + 'survive this burn'), 'err');
             } else if (ml.exceeds_allowable === true) {
                 html += badge(TF('feaT.badgeOverAllowable',
                     { allow: fmt(ml.allowable_temperature_K, 0),
                       melt: fmt(ml.melting_point_K, 0) },
-                    'EXCEEDS ALLOWABLE {allow} K (melting point {melt} K)'),
+                    'Exceeds allowable {allow} K (melting point {melt} K)'),
                     'warn');
             } else if (ml.verdict_withheld === true) {
                 html += withheldBadge(ml);   // 7. tur, §28-24
             } else if (ml.exceeds_allowable === false) {
                 html += badge(TF('feaT.badgeWithinLimits',
                     { allow: fmt(ml.allowable_temperature_K, 0) },
-                    'WITHIN ALLOWABLE {allow} K'), 'ok');
+                    'Within allowable {allow} K'), 'ok');
             } else {
                 // İzin sınırı kayıtta yok; yalnız erime hükmü verilebildi.
                 html += badge(TF('feaT.badgeAllowMissing',
                     { melt: fmt(ml.melting_point_K, 0) },
-                    'ALLOWABLE NOT PUBLISHED — below melting point {melt} K'),
+                    'Allowable not published — below melting point {melt} K'),
                     'dim');
             }
         } else {
             html += badge(T('feaT.badgeLimitsMissing',
-                'MATERIAL LIMITS NOT PUBLISHED (no temperature limit in the '
+                'Material limits not published (no temperature limit in the '
                 + 'material record)'), 'dim');
         }
         // V301/H-PANEL (NK-12): bu çözüm cidarın TAMAMINI (kamara + lüle)
@@ -1335,14 +1337,14 @@
         if (_lm && _ag && _ag.toLowerCase() === _lm.nozzle.toLowerCase()) {
             html += badge(TF('feaT.badgeNozzleMaterialUsed',
                 { nozzle: esc(_ad(_lm.nozzle, 'nozzle_material')) },
-                'WALL MATERIAL: {nozzle} — the motor\'s nozzle material '
+                'Wall material: {nozzle} — the motor\'s nozzle material '
                 + '(this field covers the nozzle wall only)'), 'info');
         } else if (_lm) {
             html += badge(TF('feaT.badgeNozzleMaterialNotUsed',
                 { chamber: esc(_ad(_lm.chamber, 'chamber_material')),
                   nozzle: esc(_ad(_lm.nozzle, 'nozzle_material')) },
-                'ONE MATERIAL FOR THE WHOLE WALL: {chamber} (chamber material). '
-                + 'The nozzle material you chose ({nozzle}) is NOT used here, '
+                'One material for the whole wall: {chamber} (chamber material). '
+                + 'The nozzle material you chose ({nozzle}) is not used here, '
                 + 'so the melting verdict above is for {chamber}, not for the '
                 + 'nozzle; the nozzle\'s own verdict is in Nozzle Material '
                 + 'Analysis of the main result.'), 'warn');
@@ -1356,13 +1358,13 @@
                 { n: _dy.duzeltilen,
                   pct: (_dy.sapma_yuzde !== null)
                       ? fmt(_dy.sapma_yuzde, 1) : '?' },
-                'OUTER SURFACE MODIFIED at {n} station(s) · wall {pct}% vs '
+                'Outer surface modified at {n} station(s) · wall {pct}% vs '
                 + 'requested'), 'warn');
         }
         if (vm.energy && isNum(vm.energy.residual_rel)) {
             html += badge(TF('feaT.badgeEnergy',
                 { v: fmtExp(vm.energy.residual_rel) },
-                'ENERGY RESIDUAL {v} (relative)'), 'info');
+                'Energy residual {v} (relative)'), 'info');
         }
         if (vm.time_step && 'converged' in vm.time_step) {
             // P11B3-15: rozet artık HANGİ EKSENİN yakınsadığını söyler.
@@ -1371,8 +1373,8 @@
             // kapsamı ekranda kapalıdır.
             html += badge(vm.time_step.converged
                 ? T('feaT.badgeStepOk',
-                    'TIME STEP CONVERGED (time axis only)')
-                : T('feaT.badgeStepNo', 'TIME STEP NOT CONVERGED — read the '
+                    'Time step converged (time axis only)')
+                : T('feaT.badgeStepNo', 'Time step not converged — read the '
                     + 'declaration below'),
                 vm.time_step.converged ? 'ok' : 'warn');
         }
@@ -1381,10 +1383,10 @@
         const meshRozeti = spatialBadge(vm.spatial);
         html += (meshRozeti !== null) ? meshRozeti : badge(vm.mesh_declared
             ? T('feaT.badgeMeshNotConverged',
-                'MESH CONVERGENCE NOT CHECKED — spatial discretisation was '
+                'Mesh convergence not checked — spatial discretisation was '
                 + 'not refined; see the declaration below')
             : T('feaT.badgeMeshNotDeclared',
-                'MESH CONVERGENCE NOT DECLARED — the solver published no '
+                'Mesh convergence not declared — the solver published no '
                 + 'mesh policy for this run'),
             'warn');
         html += reconciliationBadge(vm.reconciliation);
@@ -1394,16 +1396,16 @@
         if (ambientSource === 'panel_default') {
             html += badge(TF('feaT.badgeAmbientDefault',
                 { v: String(AMBIENT_PANEL_DEFAULT_K) },
-                'INITIAL T = {v} K IS THE PANEL DEFAULT (you supplied no '
+                'Initial T = {v} K is the panel default (you supplied no '
                 + 'ambient temperature)'), 'warn');
         } else if (ambientSource === 'user') {
             html += badge(TF('feaT.badgeAmbientUser',
                 { v: fmt(vm.scalars.ambient_temperature_K, 2) },
-                'INITIAL T {v} K SUPPLIED BY YOU'), 'info');
+                'Initial T {v} K supplied by you'), 'info');
         }
         if (carpetFallback) {
             html += badge(T('feaT.badgeFallback',
-                'CONTOUR UNAVAILABLE — node point map drawn instead'), 'dim');
+                'Contour unavailable — node point map drawn instead'), 'dim');
         }
         // V301/FİZİK-2 (NK-12, ekran ölçümü 27 Eki): aşım hükmü korunur
         // (sunucu: "an exceedance is kept"), ama geri çekme gerekçeleri bu
@@ -1414,7 +1416,7 @@
                 && (ml.exceeds_allowable === true || ml.exceeds_melting === true)) {
             html += badge(TF('feaT.badgeWithheldOnExceedance',
                 { reasons: esc(withheldReasonText(ml)) },
-                'ALSO NOTE: {reasons} — the exceedance above stands (only a '
+                'Also note: {reasons} — the exceedance above stands (only a '
                 + 'positive verdict is withheld)'), 'warn');
         }
         el.innerHTML = html;
@@ -1529,7 +1531,7 @@
             if (vm.spatial.richardson_reliable === false) {
                 parts.push(TF('feaT.ladderLineUnreliable', { ladder: merdiven },
                     'Spatial ladder (peak wall T; * = published level): '
-                    + '{ladder}; Richardson extrapolation NOT shown — the '
+                    + '{ladder}; Richardson extrapolation not shown — the '
                     + 'observed order is below the asymptotic minimum, so the '
                     + 'extrapolation and the residual error estimates are a '
                     + 'direction indicator only, not an error bound'));
@@ -1651,7 +1653,7 @@
         if (ambientSource === 'panel_default') {
             parts.push(TF('feaT.ambientPanelDefault',
                 { v: String(AMBIENT_PANEL_DEFAULT_K) },
-                'Initial / ambient temperature {v} K is THIS PANEL\'s default, '
+                'Initial / ambient temperature {v} K is this panel\'s default, '
                 + 'not a value you supplied: the field was pre-filled and was '
                 + 'never edited. The solver used it as the uniform initial '
                 + 'condition. Change the field to run on your own number.'));
@@ -1669,7 +1671,7 @@
             + 'metres and seconds; the panel plots them exactly as received. '
             + 'No smoothing, no resampling, no rescaling of any field is '
             + 'applied.'));
-        parts.push(T('feaT.axisNote', 'Axes of the field map are NOT equally '
+        parts.push(T('feaT.axisNote', 'Axes of the field map are not equally '
             + 'scaled: the wall is thin compared with the engine length, so '
             + 'the radial axis is stretched to make the wall visible.'));
         let html = parts.map(function (p) {
@@ -1679,7 +1681,7 @@
             html += `<p style="margin:8px 0 4px; color:${MISSING_COLOR};"
                 data-decl-count="${vm.not_modelled.length}">${esc(TF(
                 'feaT.notModelledCount', { n: vm.not_modelled.length },
-                '{n} physics items are NOT modelled in this thermal run:'))}</p>`;
+                '{n} physics items are not modelled in this thermal run:'))}</p>`;
             html += '<ul style="margin:0 0 0 18px;">'
                 + vm.not_modelled.map(function (t) {
                     return `<li style="margin:4px 0;">${esc(SRV(t))}</li>`;
@@ -1771,7 +1773,7 @@
             if (vm.mode === 'idle') {
                 els.chip.innerHTML = busy ? '' : chipHtml(
                     T('feaT.chipIdle',
-                      'NOT RUN YET — press "Run thermal analysis" to solve the '
+                      'Not run yet — press "Run thermal analysis" to solve the '
                       + 'wall of the current result'), '');
             } else if (vm.mode === 'not_modelled') {
                 const missing = vm.missing.length
@@ -1780,17 +1782,17 @@
                     : '';
                 els.chip.innerHTML = chipHtml(
                     T('feaT.chipNotModelled',
-                      'NOT MODELLED — the inputs the thermal FEA needs are not '
+                      'Not modelled — the inputs the thermal FEA needs are not '
                       + 'all available; nothing is drawn'),
                     [missing, vm.reason].filter(Boolean).join('\n'));
             } else if (vm.mode === 'error') {
                 els.chip.innerHTML = chipHtml(
-                    T('feaT.chipError', 'RUN FAILED — no field is drawn'),
+                    T('feaT.chipError', 'Run failed — no field is drawn'),
                     vm.error);
             } else {
                 els.chip.innerHTML = chipHtml(
                     T('feaT.chipInvalid',
-                      'DATA INCONSISTENT — the response carries no usable mesh '
+                      'Data inconsistent — the response carries no usable mesh '
                       + 'grid; nothing is plotted'), '');
             }
             return;
@@ -1801,7 +1803,7 @@
             els.badges.innerHTML = '';
             els.chip.innerHTML = chipHtml(
                 T('feaT.chipGridMismatch',
-                  'MESH INCONSISTENT — the node grid does not match the '
+                  'Mesh inconsistent — the node grid does not match the '
                   + 'declared node count; nothing is plotted'), '');
             return;
         }

@@ -44,23 +44,15 @@ import sabit_envanteri  # noqa: E402
 #: Bu liste bir MANDAL'dır: küçülebilir (kalem onarıldıkça), BÜYÜYEMEZ.
 #: Her satırın sonundaki kulvar, kalemi onarabilecek sahibi gösterir.
 KILITLI_ENVANTER = [
-    ('hrma/app.py', 'G_0', 9.80665, 'ikiz'),                      # app-api
-    ('hrma/data/chemical_database.py', 'R_STAR_ICAO', 8.314, 'yakin_iska'),
-    ('hrma/data/chemical_database.py', 'R_STAR_ICAO', 8.314, 'yakin_iska'),
-    ('hrma/data/chemical_database.py', 'R_STAR_ICAO', 8.314, 'yakin_iska'),
-    ('hrma/data/external_data_fetcher.py', 'R_UNIVERSAL', 8314.5, 'yakin_iska'),
-    ('hrma/data/external_data_fetcher.py', 'R_UNIVERSAL', 8314.5, 'yakin_iska'),
-    ('hrma/data/external_data_fetcher.py', 'R_UNIVERSAL', 8314.5, 'yakin_iska'),
-    ('hrma/data/external_data_fetcher.py', 'R_UNIVERSAL', 8314.5, 'yakin_iska'),
+    # V310/E1 (23 Ara 2026) — ON İKİ SATIR DÜŞTÜ (22 -> 10): app.py G_0,
+    # chemical_database ×3, external_data_fetcher ×4, hybrid_rocket_engine ×3
+    # ve feed_panel.js ×1 kaynakta artık YOK (ölçüldü: sabit_envanteri.envanter).
+    # Ödenen borç listede tutulmaz; bayat satır geri gelen ikizi affederdi.
     ('hrma/data/materials_db.py', 'G_0', 9.8, 'yakin_iska'),
     ('hrma/data/materials_db.py', 'G_0', 9.8, 'yakin_iska'),
-    ('hrma/engines/hybrid_rocket_engine.py', 'R_UNIVERSAL', 8314.462618, 'ikiz'),
-    ('hrma/engines/hybrid_rocket_engine.py', 'R_UNIVERSAL', 8314.462618, 'ikiz'),
-    ('hrma/engines/hybrid_rocket_engine.py', 'R_UNIVERSAL', 8314.462618, 'ikiz'),
     ('hrma/static/js/app.js', 'G_0', 9.81, 'yakin_iska'),
     ('hrma/static/js/app.js', 'G_0', 9.81, 'yakin_iska'),
     ('hrma/static/js/panels/cfd_panel.js', 'R_UNIVERSAL', 8314.462618, 'ikiz'),
-    ('hrma/static/js/panels/feed_panel.js', 'G_0', 9.81, 'yakin_iska'),
     ('hrma/static/js/panels/performance_panel.js', 'G_0', 9.80665, 'ikiz'),
     ('hrma/static/js/panels/performance_panel.js', 'G_0', 9.80665, 'ikiz'),
 
@@ -207,6 +199,60 @@ class TestP10B415KaynakSabitEnvanteri:
             % sorted(set(yeni)))
         assert len(simdi) <= len(kilit), (
             'envanter %d -> %d büyüdü' % (len(kilit), len(simdi)))
+
+    def test_kimya_gaz_sabiti_CEKIRDEKLE_bit_ayni(self):
+        """Muafiyetin dayanağı: okuyucu ile C++ çekirdeği TEK R kullanır.
+
+        Okuyucu Ea/R'yi çekirdek için hesaplar; ikisi ayrışırsa hız sabiti
+        exp(-Ta/T) üstünden farkı ~200 kat büyütür.
+        """
+        import re
+        from hrma.chemistry.reader import GAS_CONSTANT
+        from hrma.constants import R_MOLAR
+        metin = (KOK / 'native/cfd/src/chem_mechanism.hpp').read_text(
+            encoding='utf-8')
+        kru = re.findall(r'constexpr double kRu = ([\d.]+);', metin)
+        assert len(kru) == 1
+        assert GAS_CONSTANT == float(kru[0]) / 1000.0
+        # Merkezî yazım aynı sabittir: fark yalnız kesilen basamaklardır.
+        assert abs(GAS_CONSTANT - R_MOLAR) < 5e-10
+
+    def test_kilit_listesinde_ODENMIS_satir_yok(self, envanter):
+        """Mandalın öteki yönü: ödenen borç kilitte kalırsa geri gelen ikiz
+        sessizce affedilir."""
+        simdi = _anahtarlar(envanter['ihlaller'])
+        bayat = [k for k in KILITLI_ENVANTER
+                 if KILITLI_ENVANTER.count(k) > simdi.count(k)]
+        assert not bayat, 'kaynakta artık olmayan kilit satırı: %s' % sorted(
+            set(bayat))
+
+    def test_js_aynalari_merkezle_BIT_AYNI_ve_TEK(self, envanter):
+        """Tarayıcı kodu Python'dan ithal edemez; sabit başına TEK ayna."""
+        bulunan = [(a['dosya'], a['sabit']) for a in envanter['js_aynalari']]
+        yazili = [(a['dosya'], a['sabit']) for a in sabit_envanteri.JS_AYNALARI]
+        assert sorted(bulunan) == sorted(yazili)
+        assert len({ad for _, ad in yazili}) == len(yazili), (
+            'aynı sabitin iki JS aynası var')
+        assert sabit_envanteri.olu_ayna(envanter, KOK) == []
+
+    @pytest.mark.parametrize('kaynak, ihlal, olu', [
+        ('export const G_0 = 9.80665;\nconst n = a / G_0;\n', 0, 0),
+        ('export const G_0 = 9.81;\nconst n = a / G_0;\n', 1, 1),
+        ('export const G_0 = 9.80665;\nconst n = a / 9.80665;\n', 1, 0),
+        ('const n = a / 9.80665;\n', 1, 1),
+    ], ids=['temiz', 'deger_kaymis', 'ikinci_literal', 'tanimsiz_kullanim'])
+    def test_js_aynasi_KACAK_ACMIYOR(self, tmp_path, monkeypatch, kaynak,
+                                     ihlal, olu):
+        """Ayna muafiyet değildir: kayan değer ve ikinci literal yakalanır."""
+        (tmp_path / 'hrma').mkdir()
+        (tmp_path / 'hrma' / 'constants.py').write_text(
+            'G_0 = 9.80665\n', encoding='utf-8')
+        (tmp_path / 'hrma' / 'm.js').write_text(kaynak, encoding='utf-8')
+        monkeypatch.setattr(sabit_envanteri, 'JS_AYNALARI',
+                            ({'dosya': 'hrma/m.js', 'sabit': 'G_0'},))
+        r = sabit_envanteri.envanter(tmp_path)
+        assert len(r['ihlaller']) == ihlal
+        assert len(sabit_envanteri.olu_ayna(r, tmp_path)) == olu
 
     def test_mesru_muafiyetlerin_GEREKCESI_var(self):
         """Gerekçesiz muafiyet kör banddır — her satır ölçülmüş olmalı."""

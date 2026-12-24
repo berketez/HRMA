@@ -315,7 +315,8 @@ class TestOrnekHibrit:
         w = m['structural_analysis']['weight_analysis']
         cad = ornek_hibrit['cad_design']['performance_summary'][
             'mass_breakdown']['nozzle_mass']
-        assert w['nozzle_weight_source'] == 'drawn_solid'
+        # 3.1.0 (B29): tek kaynak tam motorun nozul parçalarıdır.
+        assert w['nozzle_weight_source'] == 'drawn_assembly'
         kutleler = {
             'weight_analysis.nozzle_weight': w['nozzle_weight'],
             'cad mass_breakdown.nozzle_mass': cad,
@@ -331,10 +332,18 @@ class TestOrnekHibrit:
         # V306/HİBRİT-KÜTLE (kalem 6): kuru kütle enjektör plakasını da
         # içerir (CAD injector_mass ile aynı sayı; motorla uçar). Toplam yine
         # dökümün kendi kalemlerinden, aynı işlem sırasıyla kurulur.
+        # 3.1.0: oksitleyici tankının kabuğu da kalemdir (enjektörden önce
+        # eklenir).
         assert w['injector_weight'] > 0.0
-        assert w['total_weight'] == (w['chamber_weight'] + w['nozzle_weight']
-                                     + w['end_caps_weight']
-                                     + w['injector_weight'])
+        assert w['oxidizer_tank_weight'] > 0.0
+        # B29: flanş, cıvata, astar ve ateşleyici de kendi kalemindedir.
+        assert w['joint_weight'] > 0.0
+        assert w['total_weight'] == pytest.approx(sum(
+            w.get(k) or 0.0 for k in (
+                'chamber_weight', 'nozzle_weight', 'end_caps_weight',
+                'oxidizer_tank_weight', 'injector_weight', 'joint_weight',
+                'insulation_weight', 'igniter_weight', 'other_weight')),
+            rel=1e-12)
         kd = ornek_hibrit['design_summary']['key_dimensions']
         assert kd['dry_mass_estimate_kg'] == w['total_weight']
 
@@ -776,7 +785,7 @@ class TestPanelRender:
     """(e) DG/DH: panel geçerlilik bloğu ve iki ΔT satırı DAVRANIŞ olarak
     (render çıktısında) ölçülür; kaynak metin çapası yetmez."""
 
-    _ROZET = 'OUTSIDE MODEL VALIDITY'
+    _ROZET = 'Outside model validity'
     _NOT = 'outside the validity limit of the current model'
 
     def test_bayrak_true_rozet_not_kod(self):
@@ -1791,7 +1800,7 @@ class TestDockPaneliGecerlilik:
             # readMotorValidity çağrısı). Ucun kendi bayrağı ekranda.
             assert d['uc']['structural_analysis']['safety_analysis'][
                 'model_validity_limit_exceeded'] is True
-            assert 'OUTSIDE MODEL VALIDITY' in d['metin']
+            assert 'Outside model validity' in d['metin']
         else:
             # V307/DİL-SON kalem 3: motor künye satırı okunur cümleyle
             # (önce 'model_validity_limit_exceeded true · motor.structural_
@@ -2361,13 +2370,23 @@ class TestHibritMotorCiktisi:
         # Yanıtın HER yapısal kopyasında (motor + openrocket motor_data)
         # onay yok.
         assert _t7_yapraklar(yeni, _UC_ONAY_DEGERLERI, yapisal=True) == []
+        # Hedefin notu: onay geri çekilir, tehlike bildirimi susturulmaz.
+        # Örneğin hedefi 3.1.0'da 4 → 2,5 oldu; merdivende 2,5 onay değildir
+        # (MARGINAL). Onayın geri çekilişi hedef 4 ile modülde sınanır
+        # (TestModulGecerlilikOnayYok, _TARGET_SF).
         dta = ys['safety_analysis']['design_target_assessment']
-        assert dta['status'] == STRUCTURAL_VERDICT_NOT_EVALUATED
-        assert dta['risk_level'] == STRUCTURAL_VERDICT_NOT_EVALUATED
+        dta_eski = eski['motor']['structural_analysis']['safety_analysis'][
+            'design_target_assessment']
+        geri = dta_eski['status'] in _UC_ONAY_DEGERLERI
+        for k in ('status', 'risk_level'):
+            assert dta[k] == (STRUCTURAL_VERDICT_NOT_EVALUATED if geri
+                              else dta_eski[k])
         assert ys['buckling_analysis']['axial_buckling_status'] == (
             STRUCTURAL_VERDICT_NOT_EVALUATED)
-        assert 'safety_analysis.design_target_assessment.status' in ys[
-            'safety_analysis']['model_validity_approvals_withheld']
+        cekilen = ys['safety_analysis']['model_validity_approvals_withheld']
+        assert cekilen
+        assert ('safety_analysis.design_target_assessment.status'
+                in cekilen) == geri
         # Başarısız hükümler aynı (F4-2: uyarı susturulmaz).
         assert _t7_yapraklar(yeni, _UC_BASARISIZ_DEGERLERI, True) == (
             _t7_yapraklar(eski, _UC_BASARISIZ_DEGERLERI, True))

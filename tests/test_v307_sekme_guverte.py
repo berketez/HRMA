@@ -306,7 +306,7 @@ def test_k1_baslik_degerlendirilen_cidarin_kimini_soyler(vakalar):
     html = v['panel']['vessel']['html']
     assert 'data-vessel-wall-basis="motor"' in html
     mm = _motor_cidari_mm('hybrid', v['motor'])
-    assert "EVALUATED WALL — the motor's wall." in v['panel']['vessel']['gorunur']
+    assert "Evaluated wall — the motor's wall." in v['panel']['vessel']['gorunur']
     assert ("The motor's wall is %.2f mm (HRMA sized it in the motor result)."
             % mm) in v['panel']['vessel']['gorunur']
     # Kullanıcı cidarı boşaltıp otomatik boyutlandırma isterse başlık

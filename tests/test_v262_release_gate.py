@@ -551,6 +551,54 @@ class TestInputGuardUcDavranisi:
         assert r.status_code == 400, r.get_data(as_text=True)[:300]
         assert 'burn_time' in json.dumps(r.get_json() or {}, ensure_ascii=False)
 
+    @pytest.mark.parametrize('alan,ham', [
+        ('ignition_ramp_s', 'true'), ('cold_temperature_k', 'NaN'),
+        ('channel_corner_radius_mm', '1e999'), ('required_cycles', 'true'),
+        ('required_cycles', '1e999'), ('required_cycles', '2.7')])
+    def test_astar_omru_girdisi_kapidan_gecer(self, client, alan, ham):
+        """3.1.0 (E11): ``/api/liner-life`` çıplak ``float``/``int`` okuyordu.
+        ``true`` 1 s sayılıyor, 2,7 ateşleme sessizce 2'ye iniyor, sonsuz
+        ateşleme sayısı 500 veriyordu."""
+        r = client.post('/api/liner-life', headers=self.BASLIKLAR,
+                        content_type='application/json',
+                        data='{"motor_data": {}, "%s": %s}' % (alan, ham))
+        assert r.status_code == 422, r.get_data(as_text=True)[:300]
+        assert r.get_json()['invalid_fields'] == [alan]
+
+    @pytest.mark.parametrize('alan,ham,neden', [
+        ('plate_thickness', 'true', 'boolean_is_not_a_number'),
+        ('mass_flux_chamber', 'NaN', 'not_finite'),
+        ('closure_bolt_count', '"cok"', 'not_a_number')])
+    def test_n2o_denetimi_calculate_ile_ayni_tip_kapisini_tasir(
+            self, client, alan, ham, neden):
+        """Uç aynı motoru yeniden çözer: ``/calculate``in reddettiği girdiyle
+        burada da motor kurulmaz."""
+        govde = json.dumps(self.YUK)[:-1] + ', "%s": %s}' % (alan, ham)
+        ret = [client.post(uc, data=govde, content_type='application/json',
+                           headers=self.BASLIKLAR)
+               for uc in ('/calculate', '/api/n2o-tank-check')]
+        assert [r.status_code for r in ret] == [422, 422]
+        ana, uc = (r.get_json()['invalid_fields'] for r in ret)
+        assert ana == uc
+        assert (uc[0]['field'], uc[0]['reason']) == (alan, neden)
+
+    @pytest.mark.parametrize('uc', ['/calculate', '/api/transient-analysis',
+                                    '/api/n2o-tank-check'])
+    @pytest.mark.parametrize('ham', ['NaN', '1e999'])
+    def test_sonsuz_girdiyle_motor_cozulmez(self, client, uc, ham):
+        """Dört alan iki uçta NaN ile çözülüp HTTP 200 yayımlanıyordu; fuzz
+        bunu N2O denetiminde 20 s'lik takılma diye buldu."""
+        for alan in ('expansion_ratio', 'gamma', 'thrust_coefficient',
+                     'safety_factor', 'contraction_ratio'):
+            govde = {k: v for k, v in self.YUK.items() if k != alan}
+            r = client.post(uc, headers=self.BASLIKLAR,
+                            content_type='application/json',
+                            data=json.dumps(govde)[:-1]
+                            + ', "%s": %s}' % (alan, ham))
+            assert r.status_code in (400, 422), (alan, r.status_code)
+            assert alan in {k['field']
+                            for k in r.get_json()['invalid_fields']}
+
 
 # ===========================================================================
 # 4c. ÖH Faz B-3 / C5 — input_guard ÇAĞRI ENVANTERİ (AST ile TÜRETİLMİŞ)
@@ -779,10 +827,17 @@ class TestInputGuardCagriEnvanteri:
     # V307/ÇALKANTI-ARAYÜZ (16 Kas, ölçüldü): 64 -> 67, app.py 50 -> 53 —
     # tank geometrisi yükleme ucu (birim choice + burun yönü text) ve
     # aktarım tablosu ucu (tank_id/bicim choice) değer kapısına bağlandı.
-    TABAN_DEGER = 67
+    # 3.1.0 (23 Ara 2026, bu sınıfın AST envanteri): 67 -> 68, app.py 53 -> 54.
+    # 3.1.0/E11 (23 Ara, aynı envanter): 68 -> 72, app.py 54 -> 58. EKLENEN
+    # DÖRT ÇAĞRI: çizim/DXF belge dili (``_drawing_language`` choice, 422),
+    # grafik PDF'inin belge dili (``export_chart_as_pdf`` choice) ve
+    # ``/api/liner-life`` çevrim girdileri (num + integer).
+    # 3.1.0 (24 Ara, aynı envanter): 72 -> 73, app.py 58 -> 59. EKLENEN ÇAĞRI:
+    # yapısal sekmenin besleme basıncı (hibrit kapak onunla boyutlanır, T18).
+    TABAN_DEGER = 73
     TABAN_DEGER_DOSYA = {'hrma/engines/hybrid_rocket_engine.py': 7,
                          'hrma/utils/common_fixes.py': 7,
-                         'hrma/app.py': 53}
+                         'hrma/app.py': 59}
     TABAN_AD = 23
     TABAN_AD_DOSYALARI = {'hrma/app.py',
                           'hrma/export/step_export.py',
@@ -1000,29 +1055,165 @@ class TestWarningContract:
         İki biçim geçerlidir:
           _w('warn.x.y', ...)
           _w('warn.x.ox' if stream == 'ox' else 'warn.x.fuel', ...)
+          _w({'a': 'warn.x.a', 'b': 'warn.x.b'}[tip], ...)
         İkincisi ox/fuel gibi ikiz kodlar için kullanılıyor ve DOĞRUDUR;
-        koşullu ifadenin İKİ dalı da kod olmak zorundadır.
+        koşullu ifadenin İKİ dalı da kod olmak zorundadır. Üçüncüsü (katıda
+        arka birleşim, fdde6a5bc) aynı şeyin tablo hâlidir: tablo satır
+        içinde yazılı olmalı ve BÜTÜN değerleri kod olmalıdır.
         """
         if isinstance(node, ast.Constant):
             return isinstance(node.value, str) and node.value.startswith('warn.')
         if isinstance(node, ast.IfExp):
             return (TestWarningContract._is_warning_code(node.body)
                     and TestWarningContract._is_warning_code(node.orelse))
+        if isinstance(node, ast.Subscript) and isinstance(node.value,
+                                                          ast.Dict):
+            return bool(node.value.values) and all(
+                TestWarningContract._is_warning_code(v)
+                for v in node.value.values)
         return False
+
+    @pytest.mark.parametrize('ifade, kod_mu', [
+        ("{'a': 'warn.x.a', 'b': 'warn.x.b'}[t]", True),
+        ("{'a': 'warn.x.a', 'b': 'Raw text'}[t]", False),
+        ("{}[t]", False), ("tablo[t]", False), ("'Raw text'", False),
+        ("'warn.x.a' if t else 'Raw text'", False)])
+    def test_uyari_kodu_taniyicisi_ham_metni_gecirmez(self, ifade, kod_mu):
+        assert self._is_warning_code(
+            ast.parse(ifade, mode='eval').body) is kod_mu
+
+    #: Kodu bir kaydın ``'code'`` alanında veren işlevler ve ürettikleri
+    #: BÜTÜN kodlar (işlev, her parçası eksik bir motorla gerçekten koşar).
+    @staticmethod
+    def _kod_uretenler():
+        from hrma.engines import hybrid_rocket_engine as h
+        eksik = {'parts': [], 'not_weighed': [
+            {'id': pid, 'reason': 'x'} for pid in h.DRAWN_MASS_GAPS]}
+        return {'_drawn_mass_gaps': [
+            b['code'] for b in h._drawn_mass_gaps(eksik)]}
+
+    @classmethod
+    def _kod_mu(cls, node, islev, uretenler):
+        """``_is_warning_code`` + iki dolaylı biçim, kaynağına kadar izlenir:
+
+        * ``kod = {...}[tur]`` ve sonra ``_warn(kod, ...)``: adın o işlevdeki
+          HER ataması kod olmalıdır;
+        * ``_w(b['code']) for b in liste`` ve ``liste = uretici(...)``:
+          üreticinin verdiği her kod ``warn.`` ile başlamalıdır.
+        Kaynağı bulunamayan ad ham metin sayılır (kapı kapalı kalır)."""
+        if cls._is_warning_code(node):
+            return True
+        if islev is None:
+            return False
+        alt = list(ast.walk(islev))
+        if isinstance(node, ast.Name):
+            baglanan = [n for n in alt if isinstance(n, ast.Name)
+                        and n.id == node.id and isinstance(n.ctx, ast.Store)]
+            atanan = [n.value for n in alt if isinstance(n, ast.Assign)
+                      for t in n.targets
+                      if isinstance(t, ast.Name) and t.id == node.id]
+            return (bool(atanan) and len(atanan) == len(baglanan)
+                    and all(cls._is_warning_code(v) for v in atanan))
+        if (isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name)
+                and isinstance(node.slice, ast.Constant)
+                and node.slice.value == 'code'):
+            listeler = [n.iter for n in alt
+                        if isinstance(n, (ast.For, ast.comprehension))
+                        and isinstance(n.target, ast.Name)
+                        and n.target.id == node.value.id]
+            for liste in listeler:
+                if not isinstance(liste, ast.Name):
+                    return False
+                for n in alt:
+                    if not (isinstance(n, ast.Assign) and any(
+                            isinstance(t, ast.Name) and t.id == liste.id
+                            for t in n.targets)):
+                        continue
+                    ad = getattr(getattr(n.value, 'func', None), 'id', None)
+                    kodlar = uretenler.get(ad) or []
+                    if not kodlar or not all(
+                            str(k).startswith('warn.') for k in kodlar):
+                        return False
+            return bool(listeler) and any(
+                isinstance(n, ast.Assign) and any(
+                    isinstance(t, ast.Name) and t.id == listeler[0].id
+                    for t in n.targets) for n in alt)
+        return False
+
+    @classmethod
+    def _ham_uyarilar(cls, kaynak, uretenler):
+        """Kaynaktaki ham metinli uyarı çağrılarının satırları."""
+        ham = []
+
+        def gez(node, islev):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                islev = node
+            if isinstance(node, ast.Call) and node.args:
+                fn = getattr(node.func, 'attr', None) or getattr(
+                    node.func, 'id', None)
+                if fn in ('_w', '_warn', '_mk_warning') and not cls._kod_mu(
+                        node.args[0], islev, uretenler):
+                    ham.append(node.lineno)
+            for alt in ast.iter_child_nodes(node):
+                gez(alt, islev)
+        gez(ast.parse(kaynak), None)
+        return ham
 
     def test_no_raw_warnings_left_in_engines(self):
         """Motor modüllerinde ham metin uyarı kalmamalı."""
-        raw = []
-        for path in (ROOT / 'hrma' / 'engines').glob('*.py'):
-            for n in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
-                if not isinstance(n, ast.Call):
-                    continue
-                fn = getattr(n.func, 'attr', None) or getattr(n.func, 'id', None)
-                if fn not in ('_w', '_warn', '_mk_warning') or not n.args:
-                    continue
-                if not self._is_warning_code(n.args[0]):
-                    raw.append(f'{path.name}:{n.lineno}')
+        uretenler = self._kod_uretenler()
+        raw = [f'{path.name}:{satir}'
+               for path in (ROOT / 'hrma' / 'engines').glob('*.py')
+               for satir in self._ham_uyarilar(
+                   path.read_text(encoding='utf-8'), uretenler)]
         assert not raw, f'ham uyarı kalmış: {raw}'
+
+    @pytest.mark.parametrize('govde, temiz', [
+        ("k = {'a': 'warn.x.a', 'b': 'warn.x.b'}[t]\n    _w(k)", True),
+        ("k = {'a': 'warn.x.a', 'b': 'Raw text'}[t]\n    _w(k)", False),
+        ("k = 'warn.x.a'\n    k = 'Raw text'\n    _w(k)", False),
+        ("for k in t:\n        _w(k)", False), ("_w(t)", False),
+        ("q = uret(t)\n    return [_w(b['code']) for b in q]", True),
+        ("q = bozuk(t)\n    return [_w(b['code']) for b in q]", False),
+        ("q = baska(t)\n    return [_w(b['code']) for b in q]", False),
+        ("return [_w(b['code']) for b in t]", False),
+        ("q = uret(t)\n    return [_w(b['reason']) for b in q]", False)])
+    def test_dolayli_kod_kaynagina_kadar_izlenir(self, govde, temiz):
+        kaynak = 'def f(t):\n    %s\n' % govde
+        ham = self._ham_uyarilar(kaynak, {
+            'uret': ['warn.x.a', 'warn.x.b'], 'bozuk': ['warn.x.a', 'Ham']})
+        assert (not ham) is temiz
+
+    def test_eksik_parca_kodlari_iki_dilde(self):
+        """Tablodan gelen kodlar da sözlüktedir (dolaylı kod çeviri
+        bekçisinin kaynak taramasında görünmez)."""
+        metin = (ROOT / 'hrma/static/js/i18n_common.js').read_text(
+            encoding='utf-8')
+        kodlar = self._kod_uretenler()['_drawn_mass_gaps']
+        assert kodlar
+        for kod in kodlar:
+            assert metin.count("'%s'" % kod) == 2, kod
+
+    def test_kosullu_kodlar_kaynagin_butun_kodlarini_karsilar(self):
+        """Hibrit motor iki danışma modülünün uyarısını kendi kodlarına
+        çevirir (``_w(A if … else B)``). Kaynak modül üçüncü bir kod
+        üretirse ikinci dal onu yanlış adla yayımlardı; o gün burası düşer."""
+        def kodlar(yol, islev):
+            agac = ast.parse((ROOT / yol).read_text(encoding='utf-8'))
+            govde = next(n for n in ast.walk(agac)
+                         if isinstance(n, ast.FunctionDef) and n.name == islev)
+            return {n.value for n in ast.walk(govde)
+                    if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                    and re.match(r'(warn\.hybrid|n2o_tank)\.\w+$', n.value)}
+        assert kodlar('hrma/analysis/hybrid_regression_models.py',
+                      'tested_flux_assessment') == {
+            'warn.hybrid.flux_above_ceiling',      # 'rejected': motor yazmaz
+            'warn.hybrid.flux_outside_tested_band',
+            'warn.hybrid.flux_outside_tested_band_htpb'}
+        assert kodlar('hrma/analysis/tank_mass_properties.py',
+                      'nitrous_tank_full_check') == {
+            'n2o_tank.max_temperature_not_given',
+            'n2o_tank.liquid_full_below_max_temperature'}
 
     def test_every_engine_code_translated(self):
         """Her motor kodunun EN+TR karşılığı olmalı — ZİNCİR BORCU hariç.

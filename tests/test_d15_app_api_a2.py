@@ -19,6 +19,8 @@ import warnings
 
 import pytest
 
+from tests.bagimlilik_kapisi import kurulu_mu
+
 from hrma.engines.solid_rocket_engine import SOLID_DEFAULT_GEOMETRY_MM
 
 warnings.filterwarnings('ignore')
@@ -258,7 +260,11 @@ class TestP7B215OrtamBasinciCakismasi:
 # ===========================================================================
 TAM_GEO = {'motor_type': 'hybrid', 'chamber_diameter': 0.1,
            'chamber_length': 0.3, 'port_diameter': 0.05,
-           'throat_diameter': 0.02, 'exit_diameter': 0.04}
+           'throat_diameter': 0.02, 'exit_diameter': 0.04,
+           # 3.1.0: oda cidarı yapısal hesaptan okunur; cidarsız gövde
+           # sağlıklı değildir (E2: paket ucu ona ham 500 veriyordu).
+           'structural_analysis': {'case_analysis': {
+               'wall_thickness_mm': 6.0, 'safety_factor': 2.4}}}
 
 #: Ölçülen parite matrisi (once.json): ``eksik_port`` satırında
 #: /api/export-stl 422 iken paket 200 + 4 STL + total_length 481,746 mm;
@@ -278,10 +284,19 @@ class TestP7B301PaketStlKapiParitesi:
     @pytest.mark.parametrize('ad', sorted(PARITE_GOVDELERI))
     def test_ayni_govde_ayni_karar(self, client, ad):
         md = PARITE_GOVDELERI[ad]
-        kod_s, _ = gonder(client, '/api/export-stl', {'motor_data': md})
+        kod_s, govde_s = gonder(client, '/api/export-stl', {'motor_data': md})
         kod_p, govde_p = gonder(
             client, '/api/generate-complete-package',
             {'motor_data': md, 'package_options': {'include_openrocket': False}})
+        if ad == 'tam_geometri' and not kurulu_mu('build123d'):
+            # Çekirdek yoksa birleşik gövde çıkmaz: tek-STL ucu bunu ADIYLA
+            # söyler ve paketi gösterir; paket yalnız ayrı parçaları verir.
+            assert kod_s == 422 and kod_p == 200, (kod_s, kod_p)
+            assert govde_s['status'] == 'combined_stl_not_available', govde_s
+            assert 'STL package' in govde_s['error'], govde_s
+            adlar = govde_p['complete_package']['cad']['stl_files']
+            assert adlar and not [a for a in adlar if 'motor_assembly' in a]
+            return
         assert (kod_s < 400) == (kod_p < 400), (
             f'{ad}: aynı gövde, aynı üreticiler, KARŞIT hüküm — '
             f'/api/export-stl HTTP {kod_s}, paket HTTP {kod_p}')

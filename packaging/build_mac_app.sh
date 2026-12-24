@@ -14,6 +14,75 @@ SRC="$(cd "$B/.." && pwd)"   # depo kökü — betiğin konumundan türetilir
 APP="$B/mac/build.noindex/HRMA.app"
 RES="$APP/Contents/Resources"
 
+# --- Yerel çekirdekler (3.1.0, A15) -----------------------------------------
+# C++ akış (native/cfd) ve tank (native/liquid) çekirdekleri bu makinede,
+# paketlenen AĞAÇTAN derlenir; libs/ altına tekerlekten kurulur. FAIL-CLOSED:
+# derleme ortamı yoksa macOS paketi ÇIKMAZ (Windows'tan farkı: orada tekerlek
+# başka makineden gelir). Bilerek çekirdeksiz paket: HRMA_CEKIRDEKSIZ=1.
+# Derleme Python'u: HRMA_NATIVE_PYTHON (varsayılan native/cfd/derle.sh'de).
+TEKERLEK_DIZINI="${HRMA_MAC_TEKERLEK_DIZINI:-$B/mac/cekirdek}"
+
+cekirdek_adimi() {   # $1 = paket libs/   $2 = BUILD_INFO.json
+    local libs="$1" bilgi="$2" yapi core rc=0
+    yapi="$(PYTHONPATH="$SRC" python3 -c 'from hrma.cfd_native import DEFAULT_BUILD; print(DEFAULT_BUILD)')"
+    if [ "${HRMA_CEKIRDEKSIZ:-0}" = 1 ]; then
+        echo "      HRMA_CEKIRDEKSIZ=1 — yerel çekirdek derlenmedi"
+        TEKERLEK_DIZINI="$TEKERLEK_DIZINI.bos"
+    else
+        for core in cfd liquid; do
+            HRMA_NATIVE_BUILD_ROOT="$TEKERLEK_DIZINI/derleme/$core" \
+                bash "$SRC/native/$core/derle.sh" "$yapi" --tekerlek "$TEKERLEK_DIZINI" || {
+                echo "HATA: native/$core derlenemedi — paket çekirdeksiz ÇIKMAZ."
+                echo "      Derleme ortamı: HRMA_NATIVE_PYTHON (pybind11 + scikit-build-core) + cmake."
+                echo "      Bilerek çekirdeksiz paket için HRMA_CEKIRDEKSIZ=1."
+                return 1
+            }
+        done
+    fi
+    python3 "$SRC/tools/cfd_native_platform_olcum.py" paketle --platform macos \
+        --dizin "$TEKERLEK_DIZINI" --libs "$libs" --build-info "$bilgi" || rc=$?
+    if [ "$rc" = 3 ] && [ "${HRMA_CEKIRDEKSIZ:-0}" = 1 ]; then return 0; fi
+    # Eklentilerin kendi (ad-hoc) imzası paketle adımında ölçülür; paket imzası
+    # onları ayrıca kaynak mührüne alır ([7/8]).
+    return "$rc"
+}
+
+case "${1:-}" in
+    "") ;;
+    --kuru)            # hiçbir şey yazmaz: girdiler ve çekirdek ortamı yerinde mi
+        eksik=0
+        # Yolun tek kaynağı aşağıdaki [3/8] satırıdır; buradan okunur.
+        anaconda="${ANACONDA_SITE:-$(sed -n 's/^ANACONDA_SITE=.*:-\(.*\)}"$/\1/p' "$B/build_mac_app.sh")}"
+        for yol in "$B/runtime/pbs-mac.tar.gz" "$SRC/native/cfd/derle.sh" "$SRC/native/liquid/derle.sh" \
+                   "$SRC/tools/cfd_native_platform_olcum.py" "$B/requirements_bundle.txt" \
+                   "$anaconda/rocketcea"; do
+            if [ -e "$yol" ]; then echo "VAR   $yol"; else echo "YOK   $yol"; eksik=1; fi
+        done
+        NPY="${HRMA_NATIVE_PYTHON:-$HOME/HRMA-calisma/venv-native/bin/python}"
+        if "$NPY" -c 'import pybind11, scikit_build_core' 2>/dev/null && command -v cmake >/dev/null; then
+            echo "VAR   çekirdek derleme ortamı ($NPY, $(cmake --version | head -1))"
+        else
+            echo "YOK   çekirdek derleme ortamı ($NPY içinde pybind11 + scikit-build-core, cmake)"; eksik=1
+        fi
+        for arac in clang codesign install_name_tool rsync; do
+            command -v "$arac" >/dev/null && echo "VAR   $arac" || { echo "YOK   $arac"; eksik=1; }
+        done
+        if [ -z "${HRMA_GMSH_TEKERLEK_MAC:-}" ]; then
+            echo "AĞ    gmsh ve pip paketleri derlemede PyPI'dan iner (gmsh için ağsız yol: HRMA_GMSH_TEKERLEK_MAC)"
+        elif [ -f "$HRMA_GMSH_TEKERLEK_MAC" ]; then echo "VAR   gmsh tekerleği $HRMA_GMSH_TEKERLEK_MAC"
+        else echo "YOK   gmsh tekerleği $HRMA_GMSH_TEKERLEK_MAC"; eksik=1; fi
+        # Paket worktree'sindeki yok sayılan artık git status'ta görünmez, pakete girerdi.
+        ARTIK="$(git -C "$SRC" ls-files --others hrma data examples | awk '!/__pycache__/ && n++ < 5')"
+        [ -z "$ARTIK" ] || { echo "ARTIK izlenmeyen dosya ürün dizininde:"; echo "$ARTIK"; eksik=1; }
+        echo "KURU  adımlar: iskelet, Python, libs, yerel kitaplıklar, kaynaklar, BUILD_INFO, yerel çekirdek, lisans, denetim, imza"
+        exit "$eksik" ;;
+    --yalniz-cekirdek) # tek adım: <libs dizini> <BUILD_INFO.json>
+        [ "$#" = 3 ] && [ -d "$2" ] && [ -f "$3" ] || {
+            echo "kullanım: $0 --yalniz-cekirdek <libs dizini> <BUILD_INFO.json>"; exit 64; }
+        cekirdek_adimi "$2" "$3"; exit $? ;;
+    *) echo "bilinmeyen seçenek: $1 (--kuru | --yalniz-cekirdek <libs> <BUILD_INFO.json>)"; exit 64 ;;
+esac
+
 # Sürüm tek kaynaktan: hrma/__init__.py
 VERSION="$(sed -n 's/^__version__ = "\(.*\)"/\1/p' "$SRC/hrma/__init__.py")"
 [ -n "$VERSION" ] || { echo "HATA: sürüm okunamadı"; exit 1; }
@@ -36,7 +105,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleExecutable</key><string>HRMA</string>
     <key>CFBundleIconFile</key><string>icon.icns</string>
-    <key>LSMinimumSystemVersion</key><string>11.0</string>
+    <key>LSMinimumSystemVersion</key><string>12.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <!-- LSUIElement KALDIRILDI (2026-07-14): pencere artık pywebview ile
          süreç içinde açılıyor; uygulama Dock'ta normal görünür. Eski
@@ -49,9 +118,11 @@ PLIST
 # Ana çalıştırılabilir GERÇEK arm64 binary olmalı: script olursa macOS
 # mimariyi belirleyemeyip "Intel için üretilmiş / Rosetta desteği bitiyor"
 # uyarısı basıyor (2026-07-13 tespiti). Stub yalnızca hrma_baslat.sh'ı çağırır.
-if [ ! -f "$B/hrma_stub" ] || [ "$B/hrma_stub.c" -nt "$B/hrma_stub" ]; then
-    clang -arch arm64 -O2 -o "$B/hrma_stub" "$B/hrma_stub.c"
-fi
+# 2026-12-24: en eski macOS VERİLMEDEN derlenen stub derleyen makinenin sürümünü
+# taşıyordu (yayımlanan 3.0.7'de ölçüldü: minos 27.2; Info.plist 11.0 diyor).
+# Değer plist'ten okunur; önbellekteki eski stub kullanılmaz, her derlemede yenilenir.
+ALT_MACOS="$(/usr/bin/plutil -extract LSMinimumSystemVersion raw "$APP/Contents/Info.plist")"
+clang -arch arm64 -O2 -mmacosx-version-min="$ALT_MACOS" -o "$B/hrma_stub" "$B/hrma_stub.c"
 cp "$B/hrma_stub" "$APP/Contents/MacOS/HRMA"
 chmod +x "$APP/Contents/MacOS/HRMA"
 
@@ -219,6 +290,10 @@ anaconda_pin_dogrula rocketcea
 cp -R "$ANACONDA_SITE/rocketcea" "$RES/libs/"
 cp -R "$ANACONDA_SITE/rocketcea-"*.dist-info "$RES/libs/"
 anaconda_kopya_dogrula rocketcea
+# 2026-12-24: bu kopya Homebrew'un libgfortran'ına mutlak yolla bağlıdır; Homebrew
+# gcc'si olmayan Mac'te RocketCEA SESSİZCE yüklenmiyordu (yayımlanan 3.0.7'de
+# ölçüldü). Kitaplık paketin içinden (numpy tekerleği) yanına konur.
+python3 "$B/kitaplik_yerlestir.py" gfortran --libs "$RES/libs"
 
 # cantera (+ ruamel.yaml bağımlılığı): denge termokimyası, ~17 MB.
 # v2.6.2'de eklendi. Bundle'da YOKTU ve eksikliği SESSİZDİ: CombustionAnalyzer
@@ -267,6 +342,11 @@ python3 -m pip install --target "$RES/libs" --no-deps --upgrade \
 python3 -m pip install --target "$RES/libs" --no-deps --only-binary=:all: \
     --upgrade build123d==0.11.1 ocp-gordon==0.2.0 --no-warn-script-location
 
+# gmsh==4.15.1 (3.1.0): 3B gerilmenin CAD parçalarından kurulan ağı. pip --target
+# paylaşılan kitaplığı sessizce atladığı için tekerlek doğrudan açılır.
+python3 "$B/kitaplik_yerlestir.py" gmsh --platform macos --libs "$RES/libs" \
+    ${HRMA_GMSH_TEKERLEK_MAC:+--tekerlek "$HRMA_GMSH_TEKERLEK_MAC"}
+
 # Doğrulama: pywebview'in JS varlıkları olmadan pencere açılışta çöker
 # (OC_PythonException: Cannot find JS directory — 2026-07-14 vakası)
 [ -d "$RES/libs/webview/js" ] || { echo "HATA: webview/js eksik!"; exit 1; }
@@ -294,6 +374,10 @@ done
 echo "[4/8] Uygulama kaynakları..."
 mkdir -p "$RES/app"
 rsync -a --exclude='__pycache__' "$SRC/hrma" "$RES/app/"
+# Kılavuz ekranı (/yeni/kilavuz) metni PDF'in kaynağından okur; docs/ pakete
+# girmediği için .tex dosyaları ve yalnız ANILAN görseller pakete kopyalanır
+# (iki dil, ~28 MB). Depoda ikinci kopya tutulmaz.
+PYTHONPATH="$SRC" python3 -c "import sys; from hrma.ui_belge import kilavuz_paketle; print('  kılavuz dosyası:', kilavuz_paketle(sys.argv[1]))" "$RES/app/hrma/static/docs/kilavuz"
 # v2.6.25: experimental_data.db pakete GİRMEZ (79 MB).
 # İçeriği SENTETİKTİR: 11 uydurma kayıt (literatürden esinlenilmiş çalışma
 # noktaları + üretilmiş sinüzoid ve tohumlanmış gürültü) ve 12 096 satır
@@ -305,6 +389,7 @@ rsync -a --exclude='__pycache__' "$SRC/hrma" "$RES/app/"
 # verisi hrma/data/validation_records/ altında, git'te izleniyor.
 rsync -a --exclude='experimental_data.db' "$SRC/data" "$RES/app/"
 cp "$B/launcher.py" "$RES/app/launcher.py"
+cp "$B/paket_duman.py" "$RES/app/paket_duman.py"   # paketin kendi duman testi
 
 # --- Örnek projeler ---------------------------------------------------------
 # 2026-08-03: examples/ HİÇBİR paketleme betiğinde geçmiyordu. Yayınlanan
@@ -327,6 +412,9 @@ if [ "$ORNEK_PAKET" != "$ORNEK_KAYNAK" ]; then
     echo "HATA: örnek proje sayısı tutmuyor (depo $ORNEK_KAYNAK, paket $ORNEK_PAKET)"; exit 1
 fi
 echo "      örnek proje: $ORNEK_PAKET adet (.hrma) + generate_examples.py"
+
+# Ağaç = depo (iki yönlü): eksik ürün dosyası da, .gitignore'daki artık da durdurur.
+python3 "$B/paket_icerik.py" --kaynak "$SRC" --app "$RES/app"
 
 # --- BUILD_INFO.json --------------------------------------------------------
 # Paketin İÇİNE gömülen köken kaydı. Neden gerekli: yayın kapısının 3/8 adımı
@@ -384,6 +472,13 @@ print('      BUILD_INFO.json: sha=%s tree_dirty=%s'
       % (kayit['sha'][:8] if kayit['sha'] else 'YOK', kayit['tree_dirty']))
 PY
 [ -f "$RES/app/BUILD_INFO.json" ] || { echo "HATA: BUILD_INFO.json yazılamadı"; exit 1; }
+# Hesap kodunun özeti (3.1.0): program ilk hesapta ~390 dosya okumasın diye
+# PAKETTEKİ hrma/ ağacından bir kez hesaplanır ve kayda yazılır. Ağaç bundan
+# sonra değişmemelidir (derlenmiş .pyc özete girmez); kapı 3/10 yeniden ölçer.
+PYTHONDONTWRITEBYTECODE=1 python3 "$SRC/hrma/utils/build_info.py" yaz --uygulama-koku "$RES/app"
+
+echo "      yerel C++ çekirdekleri (hrma_cfd_native, hrma_liquid_native)..."
+cekirdek_adimi "$RES/libs" "$RES/app/BUILD_INFO.json"
 
 # --- Lisans + üçüncü taraf bildirimleri (3.0.6, S1 lisans) ------------------
 # Ölçüldü: v3.0.5 paketinde Resources/app altında LICENSE YOKTU; paket
@@ -395,6 +490,9 @@ PY
 # DURUR (set -e). Ayrıntı: packaging/lisans_paketle.py
 python3 "$B/lisans_paketle.py" --kaynak "$SRC" --app "$RES/app" --libs "$RES/libs"
 [ -s "$RES/app/LICENSE" ] || { echo "HATA: LICENSE pakete girmedi"; exit 1; }
+if grep '^Review-Pending:' "$RES/app/licenses/THIRD_PARTY_NOTICES.txt"; then
+    echo "!! LİSANS: yukarıdaki metin YAYINDAN ÖNCE okunmalı (satır bildirimden okununca kalkar)."
+fi
 # v2.5.4 kök temizliği: icon.icns artık packaging/ altında
 # v2.6.25: iki ayrı simge varlığı — icon.icns TAM TAŞMA (Tahoe kendi karo
 # maskesini uygular), icon_runtime.png önceden yuvarlatılmış (launcher
@@ -405,6 +503,10 @@ cp "$B/icon_runtime.png" "$RES/icon_runtime.png"
 
 echo "[5/8] Temizlik..."
 rm -rf "$RES/libs/bin" 2>/dev/null || true   # --target'ın script stub'ları gereksiz (kaleido hariç — kontrol edilecek)
+rm -rf "$RES/libs/PyObjCTest"                # pyobjc'nin kendi test paketi (16 MB); hiçbir modül istemez
+
+echo "      yerel kitaplık denetimi (paket dışına bağlanan ikili kalmasın)..."
+python3 "$B/kitaplik_yerlestir.py" denetle --kok "$APP/Contents"
 
 echo "[6/8] Bytecode ön-derleme (ilk açılışı hızlandırır)..."
 # Paketin KENDİ python'u ile derle (magic number uyumu garanti).
@@ -460,6 +562,12 @@ codesign --force --no-strict -s - "$APP"
 #    geliştirici saymaz); ölçüt codesign doğrulamasıdır.
 codesign --verify --deep "$APP"
 echo "İmza doğrulandı (ad-hoc)."
+
+# Yazılım malzeme listesi (3.1.0): paketin SON hâlinden okunur; sürüm varlığıdır
+# ve imzalı manifeste girer (publish_release.sh, release_gate.sh 8/10).
+mkdir -p "$SRC/dist"
+python3 "$SRC/tools/sbom_uret.py" --libs "$RES/libs" --python-koku "$RES/python" \
+    --uygulama-koku "$RES/app" --cikti "$SRC/dist/HRMA-${VERSION}-macOS.sbom.json"
 
 echo "[8/8] Boyut:"
 du -sh "$APP"

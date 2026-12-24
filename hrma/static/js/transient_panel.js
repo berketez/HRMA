@@ -285,8 +285,10 @@
             l_star: num('l_star', 1.0),
             expansion_ratio: Math.max(0, num('expansion_ratio', 0)),
             nozzle_type: str('nozzle_type', 'conical'),
-            regression_a: num('regression_a', 3.68e-5),
-            regression_n: num('regression_n', 0.555),
+            // Boş kutu gönderilmez: sunucu yakıt + oksitleyicinin katalog
+            // çiftini kullanır (HTPB oksijende ayrı bağıntı).
+            regression_a: num('regression_a', undefined),
+            regression_n: num('regression_n', undefined),
             fuel_density: num('fuel_density', 920),
             chamber_diameter_input: num('chamber_diameter_input', 0),
             fuel_type: str('fuel_type', 'htpb'),
@@ -617,7 +619,7 @@
             && tsr.used_as === 'motor_oxidizer_inlet_state') {
             const tKul = tsr.tank_temperature_K_received;
             return badge(T('transient.badgeTankTempInletOnly',
-                           'TANK TEMPERATURE USED (regulated) · N2O inlet state only, feed not driven'),
+                           'Tank temperature used (regulated) · N2O inlet state only, feed not driven'),
                          'info',
                          TF('transient.tankTempInletOnlyTip', {
                              t: (typeof tKul === 'number' && isFinite(tKul))
@@ -646,11 +648,11 @@
         if (typeof f === 'number' && isFinite(f)) {
             return badge(TF('transient.badgeTankStateUnused',
                             { f: ekranSayisi(f, 3) },
-                            'TANK STATE NOT USED (regulated) · √(ρ(T)/ρ(T_ref)) = {f}'),
+                            'Tank state not used (regulated) · √(ρ(T)/ρ(T_ref)) = {f}'),
                          'warn', ipucu);
         }
         return badge(T('transient.badgeTankStateUnusedNoFactor',
-                       'TANK STATE NOT USED (regulated) · √ρ factor NOT MEASURED'),
+                       'Tank state not used (regulated) · √ρ factor not measured'),
                      'warn', ipucu);
     }
 
@@ -709,7 +711,7 @@
             tankSicakligiNotunuYaz();
         } catch (err) {
             durumYaz(status, null, TF('common.errorPrefix', { message: err.message },
-                                      'ERROR: {message}'));
+                                      'Error: {message}'));
         } finally {
             runBtn.disabled = false;
         }
@@ -762,17 +764,17 @@
         const badges = document.getElementById('tp_badges');
 
         const eventKind = endEventKind(tr.end_event);
-        let html = badge(T('transient.badgeEnd', 'END') + ': '
+        let html = badge(T('transient.badgeEnd', 'End') + ': '
             + endEventLabel(tr.end_event), eventKind);
         html += badge(TF('transient.badgeBurn', { s: tr.burn_duration.toFixed(2) },
-                         'BURN {s} s'), 'info');
+                         'Burn {s} s'), 'info');
         html += badge(TF('transient.badgeImpulse',
                          { v: (tr.total_impulse / 1000).toFixed(1) },
-                         'IMPULSE {v} kN·s'), 'info');
+                         'Impulse {v} kN·s'), 'info');
         if (dp.total_impulse_design) {
             const ratio = 100 * tr.total_impulse / dp.total_impulse_design;
             html += badge(TF('transient.badgeVsDesign', { pct: ratio.toFixed(0) },
-                             'vs DESIGN {pct}%'), ratio > 85 ? 'ok' : 'warn');
+                             'vs design {pct}%'), ratio > 85 ? 'ok' : 'warn');
         }
         // C_F SÖZLEŞMESİ — geçici eğrinin taşıdığı sapma çarpanı ve kayıp
         // kümesi. Uç bunu `thrust_coefficient_contract` altında yayımlıyordu
@@ -790,13 +792,13 @@
                 lamSrc: kodEtiketi(KAYNAK_ADI, cfc.divergence_efficiency_source),
                 loss: ekranSayisi(Number(ls.loss_product), 4),
                 lossSrc: kodEtiketi(KAYNAK_ADI, ls.source),
-            }, 'C_F CONTRACT λ = {lam} ({lamSrc}) · losses × {loss} ({lossSrc})'),
+            }, 'C_F contract λ = {lam} ({lamSrc}) · losses × {loss} ({lossSrc})'),
                 'info', [cfc.basis, ls.scope].filter(Boolean).join(' | '));
         } else {
             // FAIL-CLOSED: sözleşme yayımlanmadıysa uydurma çarpan basılmaz,
             // eksikliğin kendisi görünür kılınır.
             html += badge(T('transient.cfContractMissing',
-                            'C_F CONTRACT NOT PUBLISHED'), 'warn');
+                            'C_F contract not published'), 'warn');
         }
         // ÖH D26 / OH-B4-04 — TANK FAZI. Çözücü fazı adım adım kaydediyor
         // ve blowdown kipinde yanmayı tam olarak `tank.phase === 'vapor'`
@@ -811,7 +813,7 @@
             html += '<span data-tp-field="tank_phase_final">'
                 + badge(TF('adv.js.tpTankPhaseFinal',
                            { phase: kodEtiketi(TANK_FAZI, tr.tank_phase_final) },
-                           'TANK PHASE AT END: {phase}'),
+                           'Tank phase at end: {phase}'),
                         tr.tank_phase_final === 'vapor' ? 'warn' : 'info')
                 + '</span>';
         }
@@ -819,7 +821,7 @@
             html += '<span data-tp-field="vapor_onset_s">'
                 + badge(TF('adv.js.tpVaporOnset',
                            { s: ekranSayisi(tr.vapor_onset_s, 2) },
-                           'VAPOR PHASE ONSET {s} s'), 'warn')
+                           'Vapor phase onset {s} s'), 'warn')
                 + '</span>';
         }
         if (Array.isArray(tr.tank_phase) && tr.tank_phase.length) {
@@ -833,7 +835,7 @@
                         .map(function (f) {
                             return kodEtiketi(TANK_FAZI, f) + ' ' + fazSayim[f];
                         }).join(' / '),
-                }, 'TANK PHASE (solver steps per phase): {list}'), 'info')
+                }, 'Tank phase (solver steps per phase): {list}'), 'info')
                 + '</span>';
         }
         // ÖH D37 A1b panel-js · OH-D33-09 — KESMENİN BOYU VE HÜKMÜ.
@@ -855,19 +857,19 @@
             ['residual_oxidizer_kg', tr.residual_oxidizer_kg, 3,
              function (v) {
                  return TF('adv.js.tpResidualOx', { v: v },
-                           'OXIDIZER LEFT IN TANK {v} kg');
+                           'Oxidizer left in tank {v} kg');
              }],
             ['residual_impulse_at_cutoff_rate_Ns',
              tr.residual_impulse_at_cutoff_rate_Ns, 1,
              function (v) {
                  return TF('adv.js.tpResidualImpulse', { v: v },
-                           'IMPULSE CUT OFF (at the cut-off rate) {v} N·s');
+                           'Impulse cut off (at the cut-off rate) {v} N·s');
              }],
             ['residual_impulse_fraction_at_cutoff_rate',
              tr.residual_impulse_fraction_at_cutoff_rate, 4,
              function (v) {
                  return TF('adv.js.tpResidualFraction', { v: v },
-                           'CUT-OFF IMPULSE FRACTION {v}');
+                           'Cut-off impulse fraction {v}');
              }],
         ];
         kesmeSayilari.forEach(function (k) {
@@ -888,13 +890,13 @@
             ['vapor_phase_integrated', tr.vapor_phase_integrated, false,
              function (v) {
                  return TF('adv.js.tpVaporIntegrated', { v: v },
-                           'VAPOR PHASE INTEGRATED: {v}');
+                           'Vapor phase integrated: {v}');
              }],
             ['vapor_tail_off_leaves_model_envelope',
              tr.vapor_tail_off_leaves_model_envelope, true,
              function (v) {
                  return TF('adv.js.tpTailOffOutside', { v: v },
-                           'VAPOR TAIL-OFF OUTSIDE THE MODEL ENVELOPE: {v}');
+                           'Vapor tail-off outside the model envelope: {v}');
              }],
         ];
         kesmeBayraklari.forEach(function (b) {
@@ -912,18 +914,18 @@
         if (ero && typeof ero === 'object') {
             const ipucu = [ero.basis, ero.model].filter(Boolean).join(' | ');
             if (ero.enabled === false) {
-                html += badge(T('transient.badgeErosionOff', 'EROSION OFF'),
+                html += badge(T('transient.badgeErosionOff', 'Erosion off'),
                               'info', ipucu);
             } else if (ero.status === 'no_samples'
                        || !isFinite(ero.total_recession_mm)) {
                 // FAIL-CLOSED: örnek yoksa gerileme UYDURULMAZ.
                 html += badge(T('transient.badgeErosionNoSamples',
-                                'EROSION: NO SAMPLES'), 'warn', ipucu);
+                                'Erosion: no samples'), 'warn', ipucu);
             } else {
                 html += badge(TF('transient.badgeErosion', {
                     rec: Number(ero.total_recession_mm).toFixed(3),
                     d: Number(ero.final_throat_diameter_mm).toFixed(2),
-                }, 'THROAT +{rec} mm (r), d_t {d} mm'), 'warn', ipucu);
+                }, 'Throat +{rec} mm (r), d_t {d} mm'), 'warn', ipucu);
             }
         }
         // ÖH D27 · OH-B3-02 — AKIŞ AYRILMASI BLOĞU (6 çocuk, panelde 0'dı).
@@ -946,19 +948,19 @@
                 ? fsep.steps_floored : null;
             if (kirpik === null) {
                 html += badge(T('transient.badgeSeparationUnknown',
-                                'SEPARATION: steps_floored NOT REPORTED'),
+                                'Separation: steps_floored not reported'),
                               'warn', fsep.basis);
             } else {
                 html += badge(TF('transient.badgeSeparation', {
                     n: kirpik, total: fsep.steps_total,
                     crit: kodEtiketi(AYRILMA_OLCUTU, fsep.criterion),
-                }, 'SEPARATION {n}/{total} steps ({crit})'),
+                }, 'Separation {n}/{total} steps ({crit})'),
                     kirpik > 0 ? 'warn' : 'ok', fsep.basis);
             }
             if (Number(fsep.steps_zero_clamped) > 0) {
                 html += badge(TF('transient.badgeSeparationClamped',
                                  { n: fsep.steps_zero_clamped },
-                                 'C_F CLAMPED TO ZERO {n} steps'),
+                                 'C_F clamped to zero {n} steps'),
                               'err', fsep.basis);
             }
         }
@@ -1226,6 +1228,11 @@
         beslemeKipiniEsle();
         if (window.I18N && window.I18N.applyTo) window.I18N.applyTo(panel);
         ipuclariniYaz();
+        // Sözlük parçası panelden sonra yüklendiyse ipuçları İngilizce
+        // yedekle yazılmıştır; bütün betikler gelince yeniden yazılır.
+        if (document.readyState !== 'complete' && window.addEventListener) {
+            window.addEventListener('load', ipuclariniYaz);
+        }
         // Dil değişince rozetler/grafik başlıkları saklanan sonuçla yeniden basılır
         if (window.I18N && window.I18N.onChange) {
             window.I18N.onChange(function () {

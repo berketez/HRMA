@@ -439,9 +439,12 @@ HASAT_TURETILEN_ANAHTARLAR = {
     # (single_pressure); design_config_* = tasarım paneli köken künyesi;
     # vehicle_* = yörünge alanlarından (final_mass, reference_area mm² → m²);
     # total_impulse = itki × süre (thrust_time sekmesi; aynı adlı form alanı
-    # öteki sekmenin, toplam impuls tasarımının girdisidir).
+    # öteki sekmenin, toplam impuls tasarımının girdisidir);
+    # design_ambient_altitude_m = ortam sekmesinin tasarım irtifası
+    # (tek irtifada ``single_altitude``; 3.1.0).
     'hybrid': frozenset({
-        'atmospheric_pressure', 'design_config_fields', 'design_config_opened',
+        'atmospheric_pressure', 'design_ambient_altitude_m',
+        'design_config_fields', 'design_config_opened',
         'design_config_source', 'vehicle_length', 'vehicle_mass_dry',
         'vehicle_reference_area_m2', 'total_impulse'}),
     # solid.html: salt okunur ε alanı geri yüklemede ``updateExpansionRatio``
@@ -451,6 +454,11 @@ HASAT_TURETILEN_ANAHTARLAR = {
     'solid': frozenset({'expansion_ratio'}),
     'liquid': frozenset(),
 }
+
+#: Gövdede başka adla giden form alanı (gövde anahtarı → alan); DEĞERİ
+#: karşılaştırılır (3.1.0: gövde kütlesi ve faydalı yük ayrı alanlar).
+HASAT_ADLARI = {'airframe_mass_kg': 'airframe_mass',
+                'payload_mass_kg': 'payload_mass'}
 
 
 @pytest.mark.parametrize('motor_type', sorted(NAMES))
@@ -467,10 +475,11 @@ def test_hasat_ornek_dosyasindan(motor_type):
     for anahtar, deger in sorted(govde.items()):
         if anahtar in istisna:
             continue
-        if anahtar not in alanlar:
+        alan = anahtar if anahtar in alanlar else HASAT_ADLARI.get(anahtar)
+        if alan not in alanlar:
             farklar.append(f'{anahtar}: gövdede var, dosyada alan yok')
             continue
-        dosyada = alanlar[anahtar]
+        dosyada = alanlar[alan]
         if dosyada == '' and deger is None:
             continue
         if dosyada != deger:

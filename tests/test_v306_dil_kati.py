@@ -97,7 +97,6 @@ def test_sablondaki_ipucu_metni_en_sozlukle_ayni(ipuclari):
     yeniden_yazilan = {
         'solid.ui.performance_reduction_due_to_solid_particles',
         'solid.ui.axial_length_of_individual_propellant_grain',
-        'solid.ui.combined_mass_of_forward_and_aft',
         'solid.ui.mass_of_motor_casing_including_forward',
         'solid.ui.mass_of_thermal_insulation_materials_including',
         'solid.ui.c_efficiency_factor_accounts_for_incomplete',
@@ -281,7 +280,7 @@ def test_tr_ekranda_mesh_degil_ag():
     assert not kotu, kotu[:10]
     ortak = _sozluk(ORTAK_SOZLUK, 'fea.')
     sayfa = _sozluk(SAYFA_SOZLUK, 'solid.fea.')
-    assert ortak['fea.badgeMesh'][1] == sayfa['solid.fea.badge_mesh'][1] == 'AĞ {elems} eleman / {nodes} düğüm'
+    assert ortak['fea.badgeMesh'][1] == sayfa['solid.fea.badge_mesh'][1] == 'Ağ {elems} eleman / {nodes} düğüm'
 
 
 def test_termal_panel_ipuclari_ve_http_yedegi():

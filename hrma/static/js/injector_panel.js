@@ -156,7 +156,7 @@
             + 'diameter is given. 0.58 is an HRMA choice (no literature value); '
             + 'the source of the 0.3-0.74 band is not verified.'],
         inj_theta: ['inj.helpTheta',
-            'Target spray cone HALF-angle of the swirl elements, met through '
+            'Target spray cone half-angle of the swirl elements, met through '
             + 'the Giffen-Muraszew inverse (K -> X -> θ). The solvable envelope '
             + 'is 3.7-71.2 deg: a hybrid design outside it is rejected; the '
             + 'liquid panel clamps it to the envelope with a warning.'],
@@ -205,7 +205,7 @@
         inj_pin_ang: ['adv.inj.tipTangentialAngle',
             'Angle between each hole axis and the local radius (0° = radial, '
             + '90° = tangent). Geometry/CAD only: the tangential momentum and '
-            + 'the swirl it induces are NOT modelled; the reported spray angle '
+            + 'the swirl it induces are not modelled; the reported spray angle '
             + 'is the radial value (a lower bound).'],
         inj_pin_od: ['adv.inj.tipBodyOuterDiameter',
             'Outer diameter of the injector body (housing) that surrounds the '
@@ -229,7 +229,7 @@
             + 'that count; a plan off by more than 5% is rejected with the '
             + 'nearest valid plans.'],
         inj_imp_angle: ['adv.inj.totalAngleBetweenImpinging',
-            'FULL angle 2θ between the two jets of each doublet. It sets the '
+            'Full angle 2θ between the two jets of each doublet. It sets the '
             + 'jet direction (axial velocity component) and the drawn '
             + 'impingement geometry; the hole plan does not depend on it. Must '
             + 'lie strictly between 0° and 180°; outside 40-90° a band note is '
@@ -662,8 +662,8 @@
         <div class="panel" id="injectorPanel" style="width:100%; grid-column: 1 / -1;">
             <h2><span data-i18n="inj.title">${T('inj.title', 'Injector Design')}</span> — <span
                 data-i18n="${isHybrid ? 'inj.subHybrid' : 'inj.subLiquid'}">${isHybrid
-                ? T('inj.subHybrid', 'HYBRID (oxidizer circuit only)')
-                : T('inj.subLiquid', 'LIQUID (bipropellant)')}</span></h2>
+                ? T('inj.subHybrid', 'Hybrid (oxidizer circuit only)')
+                : T('inj.subLiquid', 'Liquid (bipropellant)')}</span></h2>
             <div class="chart-explanation">
                 <strong data-i18n="common.whatItDoes">${T('common.whatItDoes',
                     'What it does:')}</strong>
@@ -1035,11 +1035,11 @@
 
         const dpPct = (st.dp_pc_ratio_ox != null) ? st.dp_pc_ratio_ox * 100 : null;
         html += badge(`dP/Pc ${fmt(dpPct, 0)}%`
-            + (st.chug_ok ? '' : ' — ' + T('inj.chugRisk', 'CHUG RISK')),
+            + (st.chug_ok ? '' : ' — ' + T('inj.chugRisk', 'Chug risk')),
             st.chug_ok ? 'ok' : 'err', st.chug_rule || '');
 
         const flowModel = ox.flow_model || 'SPI';
-        html += badge(T('inj.modelBadge', 'MODEL') + ': ' + flowModel,
+        html += badge(T('inj.modelBadge', 'Model') + ': ' + flowModel,
             (dz.fluid_ox === 'n2o' && flowModel !== 'NHNE') ? 'warn' : 'info',
             flowModel === 'NHNE'
                 ? T('inj.nhneTip', 'Dyer NHNE two-phase model (AIAA 2007-5702)')
@@ -1068,11 +1068,11 @@
             const onek = d[0] ? d[0] + ' ' : '';
             const kunye = c.hydraulic_flip_risk_basis || '';
             if (c.hydraulic_flip_risk === true) {
-                html += badge(onek + T('inj.flipRisk', 'FLIP RISK'), 'err',
+                html += badge(onek + T('inj.flipRisk', 'Flip risk'), 'err',
                     kunye || T('inj.flipTip',
                         'Hydraulic flip: cavitation-driven Cd collapse (Nurick 1976)'));
             } else if (c.hydraulic_flip_risk === null) {
-                html += badge(onek + T('inj.flipUndecided', 'FLIP: NOT DECIDED'),
+                html += badge(onek + T('inj.flipUndecided', 'Flip: not decided'),
                     'warn', kunye || T('inj.flipUndecidedTip',
                         'The hydraulic-flip criterion reads L/D; no orifice '
                         + 'length or plate thickness was supplied, so no '
@@ -1082,11 +1082,11 @@
 
         if (mo && mo.momentum_ratio != null) {
             html += badge(`MR ${fmt(mo.momentum_ratio)} → `
-                + T('inj.target', 'TARGET') + ' ' + fmt(mo.target),
+                + T('inj.target', 'Target') + ' ' + fmt(mo.target),
                 mo.ok ? 'ok' : 'warn', mo.rupe_factor != null ?
                 (T('inj.rupeFactor', 'Rupe factor') + ': ' + fmt(mo.rupe_factor)) : '');
         } else if (mo && mo.tmr != null) {
-            html += badge(`TMR ${fmt(mo.tmr)} → ` + T('inj.target', 'TARGET') + ' ' + fmt(mo.target),
+            html += badge(`TMR ${fmt(mo.tmr)} → ` + T('inj.target', 'Target') + ' ' + fmt(mo.target),
                 mo.ok ? 'ok' : 'warn');
         }
 
@@ -1250,7 +1250,7 @@
                 (T('inj.pintleEquivPlanNote',
                     'Pintle: the orifice counts and diameters in this table are '
                     + 'the circuit\'s equivalent plain-orifice plan, used only to '
-                    + 'size the flow areas; it is NOT drilled. The drilled '
+                    + 'size the flow areas; it is not drilled. The drilled '
                     + 'geometry is the pintle geometry below: radial fuel tip '
                     + 'holes and the oxidizer annulus around the post.'))}</p>`;
         }
@@ -1383,7 +1383,7 @@
         btn.disabled = true;
         badges.innerHTML = '';
         results.style.display = 'none';
-        status.textContent = T('inj.designing', 'DESIGNING INJECTOR…');
+        status.textContent = T('inj.designing', 'Designing injector…');
         try {
             const resp = await fetch('/api/injector-design', {
                 method: 'POST',
@@ -1414,7 +1414,7 @@
             status.textContent = '';
         } catch (err) {
             status.textContent = TF('common.errorPrefix', { message: err.message },
-                                    'ERROR: {message}');
+                                    'Error: {message}');
         } finally {
             btn.disabled = false;
         }

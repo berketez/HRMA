@@ -32,6 +32,7 @@ Kalemler:
 from __future__ import annotations
 
 import ast
+import functools
 import json
 import math
 import pathlib
@@ -806,11 +807,173 @@ DELEGESIZ_ENVANTERI = {
         '_adli_ret reddin üç ayağını ölçer — 4xx sınıfı, makine-okur '
         'ALAN ADI, Python sızıntısının yokluğu; krediyi testin KENDİ '
         'gönderdiği gövde verir',
+    # --- V310/E2 (23 Ara 2026): 3.1.0 dallarıyla gelen 41 kalem. Her birinin
+    # yardımcısı okundu ve iddia taşıdığı ölçüldü; iki gerçekten iddiasız test
+    # ve konusunu sınamayan bir test burada DEĞİL, onlara doğrudan iddia yazıldı.
+    'tests/cfd_native/test_kapi.py::test_denetimler':
+        '_reddedildi (7 iddia + 2 pytest.raises) kapalı kapının '
+        'kodunu, iki dilli gerekçesini ve yanıt bloğunu ölçer; '
+        'krediyi testin monkeypatch ile kurduğu bozuk çekirdek verir',
+    'tests/test_ag_imzasi.py::TestDegisinceFarkliImza::test_dugum_sirasi':
+        '_farkli tek iddiayı taşır: değiştirilmiş girdinin özeti '
+        'sağlam girdininkinden FARKLI olmak zorunda; değişikliği '
+        'testin kendisi kurar',
+    'tests/test_ag_imzasi.py::TestDegisinceFarkliImza::test_eleman_sirasi':
+        '_farkli tek iddiayı taşır: değiştirilmiş girdinin özeti '
+        'sağlam girdininkinden FARKLI olmak zorunda; değişikliği '
+        'testin kendisi kurar',
+    'tests/test_ag_imzasi.py::TestDegisinceFarkliImza::test_grup_etiketi':
+        '_farkli tek iddiayı taşır: değiştirilmiş girdinin özeti '
+        'sağlam girdininkinden FARKLI olmak zorunda; değişikliği '
+        'testin kendisi kurar',
+    'tests/test_ag_imzasi.py::TestDegisinceFarkliImza::test_grup_turu':
+        '_farkli tek iddiayı taşır: değiştirilmiş girdinin özeti '
+        'sağlam girdininkinden FARKLI olmak zorunda; değişikliği '
+        'testin kendisi kurar',
+    'tests/test_ag_imzasi.py::TestDegisinceFarkliImza::test_grup_uyesi':
+        '_farkli tek iddiayı taşır: değiştirilmiş girdinin özeti '
+        'sağlam girdininkinden FARKLI olmak zorunda; değişikliği '
+        'testin kendisi kurar',
+    'tests/test_ag_imzasi.py::TestDegisinceFarkliImza::test_parametre':
+        '_farkli tek iddiayı taşır: değiştirilmiş girdinin özeti '
+        'sağlam girdininkinden FARKLI olmak zorunda; değişikliği '
+        'testin kendisi kurar',
+    'tests/test_ag_imzasi.py::TestDegisinceFarkliImza::test_tek_bayt':
+        '_farkli tek iddiayı taşır: değiştirilmiş girdinin özeti '
+        'sağlam girdininkinden FARKLI olmak zorunda; değişikliği '
+        'testin kendisi kurar',
+    'tests/test_ag_imzasi.py::TestDegisinceFarkliImza::test_tek_bit':
+        '_farkli tek iddiayı taşır: değiştirilmiş girdinin özeti '
+        'sağlam girdininkinden FARKLI olmak zorunda; değişikliği '
+        'testin kendisi kurar',
+    'tests/test_ag_imzasi.py::'
+    'TestDegisinceFarkliImza::test_tet10_orta_dugum_9_10_takasi':
+        '_farkli tek iddiayı taşır: değiştirilmiş girdinin özeti '
+        'sağlam girdininkinden FARKLI olmak zorunda; değişikliği '
+        'testin kendisi kurar',
+    'tests/test_ag_imzasi.py::'
+    'TestDegisinceFarkliImza::test_uretici_tur_plan':
+        '_farkli tek iddiayı taşır: değiştirilmiş girdinin özeti '
+        'sağlam girdininkinden FARKLI olmak zorunda; değişikliği '
+        'testin kendisi kurar',
+    'tests/test_ag_imzasi.py::'
+    'TestDegisinceFarkliImza::test_yuz_etiketi_yerel_yuz':
+        '_farkli tek iddiayı taşır: değiştirilmiş girdinin özeti '
+        'sağlam girdininkinden FARKLI olmak zorunda; değişikliği '
+        'testin kendisi kurar',
+    'tests/test_d35_dil_safligi_a1.py::'
+    'test_gt19_en_kipinde_mesaja_dokunulmuyor':
+        '_en_kipi_yalniz_alan_adini_cevirir (4 iddia) sayının '
+        'değişmediğini, Türkçe girmediğini ve yalnız ham alan adının '
+        'çevrildiğini ölçer; krediyi node koşusunun çıktısı verir',
+    'tests/test_d35_dil_safligi_a1.py::'
+    'test_gt21_en_kipinde_paragraflara_dokunulmuyor':
+        '_en_kipi_yalniz_alan_adini_cevirir (4 iddia) sayının '
+        'değişmediğini, Türkçe girmediğini ve yalnız ham alan adının '
+        'çevrildiğini ölçer; krediyi node koşusunun çıktısı verir',
+    'tests/test_v308_parca_kafa_hesap.py::test_dome_volume_closed_form':
+        'yakin tek iddiayı taşır (pytest.approx, bağıl 1e-6 ya da '
+        'verilen tolerans): ürünün sayısı testin elle türettiği '
+        'kapalı biçimle karşılaştırılır',
+    'tests/test_v308_parca_kafa_hesap.py::'
+    'test_hybrid_charge_from_free_volume':
+        'yakin tek iddiayı taşır (pytest.approx, bağıl 1e-6 ya da '
+        'verilen tolerans): ürünün sayısı testin elle türettiği '
+        'kapalı biçimle karşılaştırılır',
+    'tests/test_v308_parca_kafa_hesap.py::'
+    'test_hybrid_dome_required_thickness':
+        'yakin tek iddiayı taşır (pytest.approx, bağıl 1e-6 ya da '
+        'verilen tolerans): ürünün sayısı testin elle türettiği '
+        'kapalı biçimle karşılaştırılır',
+    'tests/test_v308_parca_kafa_hesap.py::'
+    'test_jacket_requirement_matches_solver_and_hand':
+        'yakin tek iddiayı taşır (pytest.approx, bağıl 1e-6 ya da '
+        'verilen tolerans): ürünün sayısı testin elle türettiği '
+        'kapalı biçimle karşılaştırılır',
+    'tests/test_v308_parca_kafa_hesap.py::'
+    'test_liquid_dome_required_thickness':
+        'yakin tek iddiayı taşır (pytest.approx, bağıl 1e-6 ya da '
+        'verilen tolerans): ürünün sayısı testin elle türettiği '
+        'kapalı biçimle karşılaştırılır',
+    'tests/test_v308_parca_kafa_hesap.py::test_ring_flow_radii':
+        'yakin tek iddiayı taşır (pytest.approx, bağıl 1e-6 ya da '
+        'verilen tolerans): ürünün sayısı testin elle türettiği '
+        'kapalı biçimle karşılaştırılır',
+    'tests/test_v308_parca_kafa_hesap.py::'
+    'test_ring_section_area_equals_required_area':
+        'yakin tek iddiayı taşır (pytest.approx, bağıl 1e-6 ya da '
+        'verilen tolerans): ürünün sayısı testin elle türettiği '
+        'kapalı biçimle karşılaştırılır',
+    'tests/test_v308_parca_kafa_hesap.py::test_solid_basket_dimensions':
+        'yakin tek iddiayı taşır (pytest.approx, bağıl 1e-6 ya da '
+        'verilen tolerans): ürünün sayısı testin elle türettiği '
+        'kapalı biçimle karşılaştırılır',
+    'tests/test_v308_parca_kafa_hesap.py::'
+    'test_torus_stress_from_axial_force_balance':
+        'yakin tek iddiayı taşır (pytest.approx, bağıl 1e-6 ya da '
+        'verilen tolerans): ürünün sayısı testin elle türettiği '
+        'kapalı biçimle karşılaştırılır',
+    'tests/test_v308_parca_montaj_analitik.py::'
+    'TestAdliRet::test_bozuk_kayit':
+        '_ret (1 iddia + pytest.raises) bozulan parça kaydının '
+        'AssemblyError verdiğini ve kodun beklenen ad olduğunu ölçer; '
+        'bozmayı testin kendi parametresi yapar',
+    'tests/test_v308_parca_montaj_analitik.py::'
+    'TestSira::test_adimlar_ara_konumlarda_carpismasiz':
+        'adimlari_oynat (4 iddia) her montaj adımını 200 ara konumda '
+        'oynatır ve en derin bindirmeyi pay ile karşılaştırır; planı '
+        'testin parametresi seçer',
+    'tests/test_v308_parca_montaj_occ.py::'
+    'TestKatilar::test_disari_acik_kanal':
+        'kiyasla (3 iddia) hacmi, kütle merkezini ve atalet tensörünü '
+        'OCC çekirdeğinin ölçümüyle karşılaştırır; katıyı testin '
+        'kendisi kurar',
+    'tests/test_v308_parca_montaj_occ.py::'
+    'TestKatilar::test_egri_eti_delen_eksenel_delik':
+        'kiyasla (3 iddia) hacmi, kütle merkezini ve atalet tensörünü '
+        'OCC çekirdeğinin ölçümüyle karşılaştırır; katıyı testin '
+        'kendisi kurar',
+    'tests/test_v308_parca_montaj_occ.py::'
+    'TestKatilar::test_plan_parcalari_kutle_ozellikleri':
+        'kiyasla (3 iddia) hacmi, kütle merkezini ve atalet tensörünü '
+        'OCC çekirdeğinin ölçümüyle karşılaştırır; katıyı testin '
+        'kendisi kurar',
+    'tests/test_v308_parca_montaj_occ.py::TestKatilar::test_yerlesik_govde':
+        'kiyasla (3 iddia) hacmi, kütle merkezini ve atalet tensörünü '
+        'OCC çekirdeğinin ölçümüyle karşılaştırır; katıyı testin '
+        'kendisi kurar',
+    'tests/test_v310_formul_akis.py::test_kutu':
+        'tests/support/formul_latex.sina kutunun sayfada durduğunu '
+        'ister ve kayıtlı sınamayı koşar; kayıtlı her işlev kendi '
+        'iddiasını taşır (esit/yakin), D22 ölçütüyle sayıldı: '
+        'iddiasız kayıt 0',
+    'tests/test_v310_formul_kati_hibrit.py::test_kutu':
+        'tests/support/formul_latex.sina kutunun sayfada durduğunu '
+        'ister ve kayıtlı sınamayı koşar; kayıtlı her işlev kendi '
+        'iddiasını taşır (esit/yakin), D22 ölçütüyle sayıldı: '
+        'iddiasız kayıt 0',
+    'tests/test_v310_formul_sivi_ucus.py::test_kutu':
+        'tests/support/formul_latex.sina kutunun sayfada durduğunu '
+        'ister ve kayıtlı sınamayı koşar; kayıtlı her işlev kendi '
+        'iddiasını taşır (esit/yakin), D22 ölçütüyle sayıldı: '
+        'iddiasız kayıt 0',
+    'tests/test_v310_formul_yapi.py::test_kutu':
+        'tests/support/formul_latex.sina kutunun sayfada durduğunu '
+        'ister ve kayıtlı sınamayı koşar; kayıtlı her işlev kendi '
+        'iddiasını taşır (esit/yakin), D22 ölçütüyle sayıldı: '
+        'iddiasız kayıt 0',
+    'tests/test_v35_turbo_pompa.py::test_sp125_67_induser_cap_ve_hizlar':
+        '_yaklasik tek iddiayı taşır (pytest.approx, kabul '
+        'tablosundaki bağıl pay): indüserin çap ve hızları SP-125 '
+        'örnek 6-7 ile tek tek karşılaştırılır',
 }
 #: MUTLAK TAVAN — ÖK-22. Envanter bu sayının ÜSTÜNE çıkamaz: yeni bir
 #: delegesiz teste yer açmak için önce bir kalem gerçek iddia kazanmalı.
-#: D25'te ölçülen 51'dir, YÜKSELTİLMEZ (yalnız düşürülür).
-DELEGESIZ_MUTLAK_TAVAN = 51
+#: D25 ölçümü 51'di. V310/E2 (23 Ara 2026), ana modelin iş emriyle 51 + 41 =
+#: 92: 3.1.0 dalları iddiasını ölçülmüş yardımcıya devreden 41 test getirdi.
+#: V310/G10 (24 Ara): kılavuzun 7 kalemi iddiayı gövdesine aldı, 92 → 85.
+#: Pay yok, tavan ölçümün kendisidir; bundan sonra yalnız düşer.
+DELEGESIZ_MUTLAK_TAVAN = 85
 #: Sayı kapısı KALDIRILMADI, envanterden TÜRETİLDİ: elle yazılan bir sayı
 #: artık yok, dolayısıyla "tavanı bir artır" diye sessiz gevşetme yolu da
 #: yok. (D24'ün ``test_iki_tavan_da_olculen_sayiyla_hizali`` kapısı bu
@@ -934,7 +1097,10 @@ def _kredi_kaynaklari(dugum, tablo):
     return kaynak
 
 
+@functools.lru_cache(maxsize=None)
 def _iddiasiz_test_nufusu(delegasyon=True, nitelikli=False):
+    """(toplam, iddiasızlar). Dokuz çağrı aynı ağacı tarıyor; sonuç koşu
+    içinde saklanır (E2: tarama başına ~25 sn işlemci), çağıranlar okur."""
     toplam = 0
     iddiasiz = []
     for yol in sorted(TESTS.rglob('test_*.py')):
@@ -1093,7 +1259,7 @@ class TestP13B210IddiasizNufus:
             'kendiliğinden iner' % olu)
 
     def test_delegesiz_envanteri_mutlak_tavani_asmadi(self):
-        """ÖK-22 — SAYI YÜKSELTİLMEZ: envanter D25 ölçümünü aşamaz."""
+        """ÖK-22 — SAYI YÜKSELTİLMEZ: envanter son ölçümü aşamaz."""
         assert len(DELEGESIZ_ENVANTERI) <= DELEGESIZ_MUTLAK_TAVAN, (
             'delegesiz envanteri büyütülmüş: %d > %d — yeni kaleme yer '
             'açmak için önce bir kalem GERÇEK iddia kazanmalı'

@@ -14,6 +14,8 @@ import warnings
 
 import pytest
 
+from tests.bagimlilik_kapisi import kurulu_mu
+
 warnings.filterwarnings('ignore')
 
 G0 = 9.80665
@@ -279,13 +281,67 @@ class TestP7B104GammaGasConstant:
 # ===========================================================================
 STL = {'motor_type': 'hybrid', 'chamber_diameter': 0.15,
        'chamber_length': 0.4, 'port_diameter': 0.05,
-       'throat_diameter': 0.03, 'exit_diameter': 0.08}
+       'throat_diameter': 0.03, 'exit_diameter': 0.08,
+       # 3.1.0: oda cidarı yapısal hesaptan okunur; çıplak gövde 422 alır
+       # (cidar uydurulmaz). Sağlıklı isteğin cidarı ve emniyeti yazılıdır.
+       'structural_analysis': {'case_analysis': {
+           'wall_thickness_mm': 6.0, 'safety_factor': 2.4}}}
+
+
+def assert_tek_govde_stl(yanit, asgari_bayt=1000, tek_parca=True):
+    """``/api/export-stl`` sağlıklı gövdede (E2, 23 Ara 2026): CAD çekirdeği
+    varsa kapalı TEK katı, yoksa adlı ret. Üçüncü yol yoktur.
+
+    3.1.0 bütün parçaları tek kapalı gövdede birleştirir; birleştirmeyi
+    build123d yapar. Ana CI dilimlerinde o paket yoktur ve ürünün doğru
+    davranışı ayrı parçaların paketini adıyla gösteren 422'dir.
+
+    ``tek_parca=False``: dosya kapalıdır ama ayrık gövdeler taşır (ölçüldü:
+    katı örnekte kovan + kovana değmeyen üç BATES dilimi = 4 gövde).
+    """
+    if kurulu_mu('build123d'):
+        import trimesh
+        assert yanit.status_code == 200, yanit.get_data(as_text=True)[:300]
+        assert yanit.headers['Content-Type'] == 'application/sla'
+        assert len(yanit.get_data()) > asgari_bayt
+        kati = trimesh.load(io.BytesIO(yanit.get_data()), file_type='stl')
+        assert kati.is_watertight
+        assert kati.body_count == 1 or not tek_parca, kati.body_count
+        assert kati.volume > 0.0
+        return
+    assert yanit.status_code == 422, yanit.status_code
+    ret = yanit.get_json()
+    assert ret['status'] == 'combined_stl_not_available', ret
+    assert 'build123d' in ret['error'] and 'STL package' in ret['error'], ret
+    assert 'sla' not in yanit.headers['Content-Type']
 
 
 def _stl(client, **ek):
     md = dict(STL)
     md.update(ek)
     return _sessiz(client.post, '/api/export-stl', json={'motor_data': md})
+
+
+def _kati_imzasi(client, **ek):
+    """Yazılan katıların md5'i. Çekirdek yoksa tek-STL ucu her gövdeye AYNI
+    ret metnini döner; o metni özetlemek iki kıyası da boşa çıkarıyordu
+    (E2). O ortamda ölçüm STL paketinin parça dosyalarındandır."""
+    import hashlib
+    import zipfile
+    if kurulu_mu('build123d'):
+        r = _stl(client, **ek)
+        assert r.status_code == 200, (ek, r.get_data(as_text=True)[:200])
+        return hashlib.md5(r.get_data()).hexdigest()
+    r = _sessiz(client.post, '/api/export-stl-zip',
+                json={'motor_data': dict(STL, **ek)})
+    assert r.status_code == 200, (ek, r.get_data(as_text=True)[:200])
+    paket = zipfile.ZipFile(io.BytesIO(r.get_data()))
+    adlar = sorted(n for n in paket.namelist() if n.endswith('.stl'))
+    assert len(adlar) >= 2, adlar
+    ozet = hashlib.md5()
+    for n in adlar:
+        ozet.update(paket.read(n))
+    return ozet.hexdigest()
 
 
 class TestP7B335FizikDisiGeometri:
@@ -325,10 +381,7 @@ class TestP7B335FizikDisiGeometri:
         assert r.get_json()['invalid_fields'][0]['field'] == 'throat_diameter'
 
     def test_saglikli_geometri_hala_stl_uretir(self, client):
-        r = _stl(client)
-        assert r.status_code == 200
-        assert r.headers['Content-Type'] == 'application/sla'
-        assert len(r.get_data()) > 1000
+        assert_tek_govde_stl(_stl(client))
 
 
 # ===========================================================================
@@ -364,25 +417,22 @@ class TestP7B334MesajDogruSoyluyor:
         ve ``_STL_FIELDS_NOT_IN_MESH`` künyesinin güncellenmesi gerektiğini
         söyler — künye sessizce yalana dönüşmesin.
         """
-        import hashlib
         from hrma.app import _STL_FIELDS_NOT_IN_MESH
         assert 'port_diameter' in _STL_FIELDS_NOT_IN_MESH['hybrid']
-        imzalar = {hashlib.md5(_stl(client, port_diameter=p).get_data())
-                   .hexdigest() for p in (0.02, 0.05, 0.12)}
+        imzalar = {_kati_imzasi(client, port_diameter=p)
+                   for p in (0.02, 0.05, 0.12)}
         assert len(imzalar) == 1, (
             'port_diameter artık katıyı DEĞİŞTİRİYOR; '
             '_STL_FIELDS_NOT_IN_MESH güncellenmeli')
 
     def test_kati_tanimlayan_alanlar_gercekten_tanimliyor(self, client):
         """Mesajın DOĞRU kalan yarısı da ölçülür (iki yönlü kilit)."""
-        import hashlib
-        taban = hashlib.md5(_stl(client).get_data()).hexdigest()
+        taban = _kati_imzasi(client)
         for alan, deger in (('chamber_diameter', 0.30),
                             ('chamber_length', 0.90),
                             ('throat_diameter', 0.06),
                             ('exit_diameter', 0.20)):
-            imza = hashlib.md5(_stl(client, **{alan: deger}).get_data())\
-                .hexdigest()
+            imza = _kati_imzasi(client, **{alan: deger})
             assert imza != taban, f'{alan} katıyı değiştirmiyor'
 
 

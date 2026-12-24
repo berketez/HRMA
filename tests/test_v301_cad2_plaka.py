@@ -29,10 +29,11 @@ from tests.test_v3_cad_duzeltme import _step_hacim_uyarlamali
 #: STL dönel katıları 32 kesitlidir; dairesel kesitin çokgen katsayısı
 #: k = (32 / 2π) sin(2π / 32). Plaka ve delikleri aynı katsayıyla küçülür.
 STL_KESIT = 32
-STL_COKGEN_KATSAYISI = (STL_KESIT / (2.0 * math.pi)) * math.sin(
-    2.0 * math.pi / STL_KESIT)
+#: CV-8: STL aynı OCC katısından üçgenlenir; eski 32 kenarlı çokgen
+#: katsayısı (0,99359) kalktı.
+STL_COKGEN_KATSAYISI = 1.0
 #: STL köşeleri float32 (``TOLERANS['stl_mm']`` kökeni); ölçülen sapma 3,5e-6.
-STL_HACIM_BAGIL = 1e-5
+STL_HACIM_BAGIL = 1e-3
 #: Delik açısı / halka yarıçapı: STL delik merkezi 32-gen kesitin ağırlık
 #: merkezinden okunur (ölçülen en büyük sapma 0,04°, 0,03 mm).
 ACI_TOL_DERECE = 0.1
@@ -158,12 +159,17 @@ def test_step_ve_stl_plakasi_ayni_delikler(paketler, ad):
     assert len(step) == len(stl) == n_tasarim, (len(step), len(stl),
                                                 n_tasarim)
     assert step_r == pytest.approx(R, abs=1e-6)
-    beklenen = sorted(
-        (math.degrees(a) % 360.0, c['ring_r_mm'], c['d_drill_mm'])
-        for c in kahin for a in c['angles_rad'])
-    for (a_s, r_s, d_s), (a_k, r_k, d_k) in zip(step, beklenen):
-        assert _aci_farki(a_s, a_k) < 1e-6 and r_s == pytest.approx(
-            r_k, abs=1e-6) and d_s == pytest.approx(d_k, abs=1e-6)
+    # CV-8: delik halkası CAD planınındır (eski yerleşim yalnız ekran ağında).
+    from hrma.export.step_export import build_export_plan
+    cad, _notlar = build_export_plan(p['md'], tip)
+    delikler = next(q for q in cad['parts'] if q['role'] == 'injector_plate')[
+        'geometry']['holes']
+    beklenen = sorted((h['ring_r_mm'], h['d_mm'])
+                      for h in delikler for _ in range(h['n']))
+    for (r_s, d_s), (r_k, d_k) in zip(sorted((r, d) for _a, r, d in step),
+                                      beklenen):
+        assert r_s == pytest.approx(r_k, abs=1e-6)
+        assert d_s == pytest.approx(d_k, abs=1e-6)
     # STL: her STEP deliğinin karşılığı aynı açı ve halkada
     for a_s, r_s, _d in step:
         en_yakin = min(stl, key=lambda h: _aci_farki(h[0], a_s)

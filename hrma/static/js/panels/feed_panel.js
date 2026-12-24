@@ -140,7 +140,7 @@
             (bantVar
                 ? fmtL(bant[0], 3) + ' – ' + fmtL(bant[1], 3) + ' m'
                 : T('panel.feed.szNoBand',
-                    'NOT DECLARED — this quantity has no canonical band in '
+                    'Not declared — this quantity has no canonical band in '
                     + 'the product'))
             + '  ·  ' + U.esc(String(z.radius_band_status)),
             T('panel.feed.szBandTip',
@@ -169,7 +169,7 @@
                 U.esc(String(z.missing_input_for_bond_number))]);
         }
         let html = U.sectionTitle(T('panel.feed.secSizeEnvelope',
-            'Size envelope — what the calculation could and could NOT judge'))
+            'Size envelope — what the calculation could and could not judge'))
             + U.kvTable(rows);
         if (z.basis) {
             html += sozlukluCumle(T('panel.feed.szBasis',
@@ -183,17 +183,17 @@
     function renderSlosh(data, root) {
         const s = (data && data.slosh) || {};
         const cards = '<div style="display:flex; flex-wrap:wrap; gap:10px; margin:10px 0;">'
-            + U.statCard(T('panel.feed.cardF1', 'SLOSH FREQ f1'), fmtL(s.f1_hz, 3), 'Hz', 'info',
+            + U.statCard(T('panel.feed.cardF1', 'Slosh freq f1'), fmtL(s.f1_hz, 3), 'Hz', 'info',
                 T('panel.feed.cardF1Tip', 'Fundamental lateral slosh natural frequency (Dodge 2000, Eq. (1.40))'))
-            + U.statCard(T('panel.feed.cardMassFrac', 'SLOSH MASS FRACTION'), fmtL(s.slosh_mass_ratio, 3), '', 'dim',
+            + U.statCard(T('panel.feed.cardMassFrac', 'Slosh mass fraction'), fmtL(s.slosh_mass_ratio, 3), '', 'dim',
                 T('panel.feed.cardMassFracTip',
                   'm1/m_liquid — fraction of liquid that participates in the fundamental mode'))
-            + U.statCard(T('panel.feed.cardSloshMass', 'SLOSH MASS'), fmtL(s.slosh_mass_kg, 1), 'kg',
+            + U.statCard(T('panel.feed.cardSloshMass', 'Slosh mass'), fmtL(s.slosh_mass_kg, 1), 'kg',
                 (s.slosh_mass_kg == null ? 'dim' : 'dim'),
                 T('panel.feed.cardSloshMassTip', 'Absolute fundamental slosh mass (needs density/mass)'))
-            + U.statCard(T('panel.feed.cardPendulum', 'PENDULUM LENGTH'), fmtL(s.pendulum_length, 3), 'm', 'dim',
+            + U.statCard(T('panel.feed.cardPendulum', 'Pendulum length'), fmtL(s.pendulum_length, 3), 'm', 'dim',
                 T('panel.feed.cardPendulumTip', 'Equivalent-pendulum length of the slosh mass'))
-            + U.statCard(T('panel.feed.cardFill', 'LIQUID HEIGHT / RADIUS h/R'), fmtL(s.fill_ratio, 2), '', 'dim', '')
+            + U.statCard(T('panel.feed.cardFill', 'Liquid height / radius h/R'), fmtL(s.fill_ratio, 2), '', 'dim', '')
             + '</div>';
 
         const head = document.createElement('div');
@@ -418,9 +418,9 @@
         const mode = (data && data.mode) || 'regulated';
         const head = document.createElement('div');
         let cards = '<div style="display:flex; flex-wrap:wrap; gap:8px; margin:8px 0;">'
-            + U.badge(T('panel.feed.badgeMode', 'MODE') + ': '
+            + U.badge(T('panel.feed.badgeMode', 'Mode') + ': '
                 + secimEtiketi(PRESS_MODES, mode).toUpperCase(), 'info')
-            + U.badge(T('panel.feed.badgeGas', 'GAS') + ': '
+            + U.badge(T('panel.feed.badgeGas', 'Gas') + ': '
                 + secimEtiketi(GASES, p.gas).toUpperCase(), 'dim')
             + '</div><div style="display:flex; flex-wrap:wrap; gap:10px; margin:10px 0;">';
         if (mode === 'regulated') {
@@ -436,35 +436,35 @@
             // (hrma/analysis/pressurant_sizing.py:417-423). İpucu artık
             // sayının GERÇEK dayanağını söyler; sınır kartlarının bu sayının
             // dayanağı OLMADIĞINI da söyler.
-            cards += U.statCard(T('panel.feed.cardDelivered', 'DELIVERED GAS'),
+            cards += U.statCard(T('panel.feed.cardDelivered', 'Delivered gas'),
                 fmtL(p.recommended_delivered_mass_kg, 3), 'kg', 'info',
                 T('panel.feed.cardDeliveredTip',
                   'Gas delivered into the tank, from the closed-form energy '
                   + 'balance that sizes the bottle (Sutton Ch. 6 / Huzel & '
                   + 'Huang Ch. 5). The isothermal/adiabatic cards beside it '
-                  + 'are diagnostic bounds, NOT the basis of this number.'))
-                + U.statCard(T('panel.feed.cardIso', 'ISOTHERMAL BOUND'), fmtL(iso.gas_mass_kg, 3), 'kg', 'dim',
+                  + 'are diagnostic bounds, not the basis of this number.'))
+                + U.statCard(T('panel.feed.cardIso', 'Isothermal bound'), fmtL(iso.gas_mass_kg, 3), 'kg', 'dim',
                     T('panel.feed.cardIsoTip', 'Slow (dense-gas) minimum mass'))
-                + U.statCard(T('panel.feed.cardAdia', 'ADIABATIC BOUND'), fmtL(adia.gas_mass_kg, 3), 'kg', 'dim',
+                + U.statCard(T('panel.feed.cardAdia', 'Adiabatic bound'), fmtL(adia.gas_mass_kg, 3), 'kg', 'dim',
                     T('panel.feed.cardAdiaTip', 'Fast (cold-gas) maximum mass'))
-                + U.statCard(T('panel.feed.cardBottleVol', 'BOTTLE VOLUME'),
+                + U.statCard(T('panel.feed.cardBottleVol', 'Bottle volume'),
                     fmtL(st.bottle_water_volume_m3 * 1000, 1), 'L', 'dim',
                     T('panel.feed.cardBottleVolTip', 'Required storage bottle water volume'))
-                + U.statCard(T('panel.feed.cardBottleCount', 'BOTTLE COUNT'), fmtL(st.bottle_count, 0), '×', 'info',
+                + U.statCard(T('panel.feed.cardBottleCount', 'Bottle count'), fmtL(st.bottle_count, 0), '×', 'info',
                     T('panel.feed.cardBottleCountTip', '50 L standard bottles (ceil)'))
-                + U.statCard(T('panel.feed.cardResidual', 'RESIDUAL GAS'), fmtL(st.residual_mass_kg, 3), 'kg', 'dim',
+                + U.statCard(T('panel.feed.cardResidual', 'Residual gas'), fmtL(st.residual_mass_kg, 3), 'kg', 'dim',
                     T('panel.feed.cardResidualTip', 'Unusable gas left below P_min'));
         } else {
             const bdKind = (Number.isFinite(p.blowdown_ratio) && p.blowdown_ratio > 4) ? 'warn' : 'ok';
-            cards += U.statCard(T('panel.feed.cardBdRatio', 'BLOWDOWN RATIO'), fmtL(p.blowdown_ratio, 2), '', bdKind,
+            cards += U.statCard(T('panel.feed.cardBdRatio', 'Blowdown ratio'), fmtL(p.blowdown_ratio, 2), '', bdKind,
                 T('panel.feed.cardBdRatioTip',
                   'P_initial / P_final — engine must tolerate this pressure range'))
-                + U.statCard(T('panel.feed.cardPInit', 'INITIAL PRESSURE'), fmtL(p.initial_pressure / 1e5, 1), 'bar', 'dim', '')
-                + U.statCard(T('panel.feed.cardPFinal', 'FINAL PRESSURE'), fmtL(p.final_pressure / 1e5, 1), 'bar', 'info', '')
-                + U.statCard(T('panel.feed.cardTFinal', 'FINAL TEMP'), fmtL(p.final_temperature_K, 0), 'K', 'dim',
+                + U.statCard(T('panel.feed.cardPInit', 'Initial pressure'), fmtL(p.initial_pressure / 1e5, 1), 'bar', 'dim', '')
+                + U.statCard(T('panel.feed.cardPFinal', 'Final pressure'), fmtL(p.final_pressure / 1e5, 1), 'bar', 'info', '')
+                + U.statCard(T('panel.feed.cardTFinal', 'Final temp'), fmtL(p.final_temperature_K, 0), 'K', 'dim',
                     T('panel.feed.cardTFinalTip', 'Polytropic cooling of the trapped gas'))
-                + U.statCard(T('panel.feed.cardTrapped', 'TRAPPED GAS'), fmtL(p.gas_mass_kg, 3), 'kg', 'dim', '')
-                + U.statCard(T('panel.feed.cardPolytropic', 'POLYTROPIC n'), fmtL(p.polytropic_n, 2), '', 'dim',
+                + U.statCard(T('panel.feed.cardTrapped', 'Trapped gas'), fmtL(p.gas_mass_kg, 3), 'kg', 'dim', '')
+                + U.statCard(T('panel.feed.cardPolytropic', 'Polytropic n'), fmtL(p.polytropic_n, 2), '', 'dim',
                     T('panel.feed.cardPolytropicTip', '1.0 isothermal .. gamma adiabatic'));
         }
         cards += '</div>';
@@ -500,9 +500,9 @@
         return (yedek !== undefined) ? yedek : (k || '—');
     }
     const WH_DURUM = {
-        SAFE: ['panel.feed.whStatus.SAFE', 'SAFE'],
-        MARGINAL: ['panel.feed.whStatus.MARGINAL', 'MARGINAL'],
-        UNSAFE: ['panel.feed.whStatus.UNSAFE', 'UNSAFE'],
+        SAFE: ['panel.feed.whStatus.SAFE', 'Safe'],
+        MARGINAL: ['panel.feed.whStatus.MARGINAL', 'Marginal'],
+        UNSAFE: ['panel.feed.whStatus.UNSAFE', 'Unsafe'],
     };
     function whDurumMetni(status) {
         const d = WH_DURUM[status];
@@ -532,12 +532,12 @@
         const kind = whKind(w.status);
         const head = document.createElement('div');
         let html = '<div style="display:flex; flex-wrap:wrap; gap:8px; margin:8px 0;">'
-            + U.badge(T('common.statusUpper', 'STATUS') + ': ' + whDurumMetni(w.status), kind,
-                T('panel.feed.whStatusTip', 'SAFE ≤ MAWP · MARGINAL ≤ hoop yield · UNSAFE > hoop yield'))
-            + U.badge(T('panel.feed.badgeFluid', 'FLUID') + ': '
+            + U.badge(T('common.statusUpper', 'Status') + ': ' + whDurumMetni(w.status), kind,
+                T('panel.feed.whStatusTip', 'Safe ≤ MAWP · Marginal ≤ hoop yield · Unsafe > hoop yield'))
+            + U.badge(T('panel.feed.badgeFluid', 'Fluid') + ': '
                 + (secimEtiketi(WH_FLUIDS, w.fluid, '') || String(w.fluid_name || w.fluid || '—')), 'dim',
                 (w.fluid_properties && w.fluid_properties.source) || '')
-            + U.badge(T('panel.feed.badgeClosure', 'CLOSURE') + ': '
+            + U.badge(T('panel.feed.badgeClosure', 'Closure') + ': '
                 + kapanmaMetni(w.closure_regime).toUpperCase(), 'info')
             + '</div>';
         // ÖH D15 / P11B4-20 — HÜKMÜN DAYANDIĞI SAYI EKRANDA YOKTU.
@@ -558,23 +558,23 @@
             && typeof w.peak_pressure_bar === 'number'
             && Math.abs(govPeak - w.peak_pressure_bar) > 1e-9);
         html += '<div style="display:flex; flex-wrap:wrap; gap:10px; margin:10px 0;">'
-            + U.statCard(T('panel.feed.cardPeakP', 'PEAK PRESSURE'), fmtL(w.peak_pressure_bar, 1), 'bar',
+            + U.statCard(T('panel.feed.cardPeakP', 'Peak pressure'), fmtL(w.peak_pressure_bar, 1), 'bar',
                 govDiffers ? 'dim' : kind,
                 T('panel.feed.cardPeakPTip', 'Working pressure + applied transient rise'))
             + (govPeak === null ? '' : U.statCard('design_peak_pressure_bar',
                 fmtL(govPeak, 1), 'bar', kind,
                 String(w.model_note || '')))
-            + U.statCard(T('panel.feed.cardJoukowsky', 'JOUKOWSKY RISE'), fmtL(w.joukowsky_pressure_rise_bar, 1), 'bar', 'dim',
+            + U.statCard(T('panel.feed.cardJoukowsky', 'Joukowsky rise'), fmtL(w.joukowsky_pressure_rise_bar, 1), 'bar', 'dim',
                 T('panel.feed.cardJoukowskyTip', 'Instantaneous-closure rise ρ·a·Δv (Joukowsky 1898)'))
-            + U.statCard(T('panel.feed.cardApplied', 'APPLIED RISE'), fmtL(w.applied_pressure_rise_bar, 1), 'bar', 'info',
-                T('panel.feed.cardAppliedTip', 'Rise for the actual closure time (Michaud reduction if slow)'))
-            + U.statCard(T('panel.feed.cardWave', 'WAVE SPEED'), fmtL(w.wave_speed_m_s, 0), 'm/s', 'dim',
+            + U.statCard(T('panel.feed.cardApplied', 'Applied rise'), fmtL(w.applied_pressure_rise_bar, 1), 'bar', 'info',
+                T('panel.feed.cardAppliedTip', 'Rise for the actual closure time. If the closure is slow, it follows the valve opening (orifice law)'))
+            + U.statCard(T('panel.feed.cardWave', 'Wave speed'), fmtL(w.wave_speed_m_s, 0), 'm/s', 'dim',
                 T('panel.feed.cardWaveTip', 'Elastic-pipe corrected (Wylie & Streeter Eq. 1-10)'))
-            + U.statCard(T('panel.feed.cardCritTime', 'CRITICAL TIME 2L/a'), fmtL(w.critical_closure_time_ms, 1), 'ms', 'dim',
+            + U.statCard(T('panel.feed.cardCritTime', 'Critical time 2L/a'), fmtL(w.critical_closure_time_ms, 1), 'ms', 'dim',
                 T('panel.feed.cardCritTimeTip', 'Closure faster than this → full Joukowsky pressure'))
-            + U.statCard(T('panel.feed.cardPipeMawp', 'PIPE MAWP'), fmtL(pipe.mawp_bar, 1), 'bar', 'dim',
+            + U.statCard(T('panel.feed.cardPipeMawp', 'Pipe MAWP'), fmtL(pipe.mawp_bar, 1), 'bar', 'dim',
                 (pipe.mawp_source || '') + ' · ' + (pipe.material_name || ''))
-            + U.statCard(T('panel.feed.cardRecClosure', 'RECOMMENDED CLOSURE'), fmtL(w.recommended_closure_time_ms, 1), 'ms',
+            + U.statCard(T('panel.feed.cardRecClosure', 'Recommended closure'), fmtL(w.recommended_closure_time_ms, 1), 'ms',
                 (w.recommended_closure_time_ms == null ? 'ok' : 'warn'),
                 T('panel.feed.cardRecClosureTip',
                   'Minimum valve closure time to keep the peak within the pipe MAWP'))
@@ -1140,7 +1140,7 @@
         if (!status || !result || !btn) return;
         btn.disabled = true;
         result.style.display = 'none';
-        status.textContent = T('common.running', 'RUNNING…');
+        status.textContent = T('common.running', 'Running…');
         try {
             const resp = await fetch(tab.endpoint, {
                 method: 'POST',

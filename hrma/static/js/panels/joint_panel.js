@@ -182,7 +182,7 @@
         // tüketicisi burasıdır: bu satır makine dizesine çevrilirse anahtar
         // ÖLÜR ve tests/test_i18n_common.py::test_every_dictionary_key_is_used
         // kırmızıya döner — iki değişiklik BİRLİKTE yapılmalıdır.
-        return U.badge(T('panel.joint.badgeProof', 'BOLT STRESS') + ': '
+        return U.badge(T('panel.joint.badgeProof', 'Bolt stress') + ': '
             + U.fmt(sf.proof_SF, 2), sfKind(gp.hukum, 1.2),
             'safety_factors.proof_SF — S_p·A_t / F_bolt (Shigley Eq. 8-28)'
             + (gp.yonetici != null ? ' — ' + yoneticiNot(gp) : ''));
@@ -209,11 +209,11 @@
         // ---- Rozetler (fail-closed: alanı olmayan rozet basılmaz) ----
         var badges = '';
         if (sep.separated === true) {
-            badges += U.badge(T('panel.joint.separated', 'JOINT SEPARATED'), 'err',
+            badges += U.badge(T('panel.joint.separated', 'Joint separated'), 'err',
                 T('panel.joint.separatedTip',
                   'External load exceeds the preload capacity — the joint opens'));
         } else if (sep.separated === false) {
-            badges += U.badge(T('panel.joint.closed', 'JOINT CLOSED'),
+            badges += U.badge(T('panel.joint.closed', 'Joint closed'),
                 sfKind(gN0.hukum),
                 U.tf('panel.joint.n0Tip', { n0: U.fmt(sf.separation_factor_n0, 2) },
                      'Separation factor n0 = {n0}'));
@@ -221,7 +221,7 @@
         badges += proofBadge(sf);
         badges += boltIdentityBadge(bolt);
         if (j.source) {
-            badges += U.badge(T('panel.joint.model', 'MODEL: SHIGLEY CH. 8'),
+            badges += U.badge(T('panel.joint.model', 'Model: Shigley ch. 8'),
                               'info', j.source);
         }
 

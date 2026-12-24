@@ -477,7 +477,7 @@ class TestPerdeHedefi6dof:
         assert 'HRMA default' in yok and 'No 6-DOF run' in yok
         assert 'no required damping' in gerekmez
         assert 'requires ζ_min = 0.03063' in oks and 'w/R 0.201, 10 ring' in oks
-        assert 'does NOT reach it' in oks
+        assert 'does not reach it' in oks
         assert 'no design for this tank' in yak
         assert 'not below that requirement' in yeter
         for anahtar in ('panel.calkanti.bHedef6dof', 'panel.calkanti.bHedef6dofOneri',

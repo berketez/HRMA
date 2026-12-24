@@ -985,10 +985,10 @@ class TestHukum:
         assert v['params']['scope'] == yanit['assessment']['verdict_scope'], (
             'kapsam etiketi hükümle birlikte taşınmıyor')
         serit = out['nodes']['ac_history']['html']
-        assert 'UNSTABLE — feed-coupled chug' in serit, (
+        assert 'Unstable — feed-coupled chug' in serit, (
             'geçmiş şeridindeki rozet kapsam etiketsiz')
         rz = rozetler(gorunum(out))
-        assert any('UNSTABLE — feed-coupled chug' in t for _k, t in rz), (
+        assert any('Unstable — feed-coupled chug' in t for _k, t in rz), (
             'görünümdeki hüküm rozeti kapsam etiketsiz')
 
     def test_stable_hukum_ok_ve_kapsamli(self, tmp_path, motor_sivi):
@@ -1015,9 +1015,9 @@ class TestHukum:
         assert v is not None, 'kapsamsız hüküm sessizce yutulmuş (beyan yok)'
         metin = (v.get('fallback') or '') + json.dumps(v.get('params') or {})
         assert 'UNSTABLE' not in metin and 'STABLE' not in metin.replace(
-            'SUPPRESSED', ''), (
+            'suppressed', ''), (
             f'çıplak hüküm ekrana sızmış: {v!r}')
-        assert 'SUPPRESSED' in (v.get('fallback') or ''), (
+        assert 'suppressed' in (v.get('fallback') or ''), (
             'bastırma beyanı yok — kullanıcı rozeti neden görmediğini bilemez')
 
     def test_akustik_yolda_hukum_beyan_edilmez(self, tmp_path, motor_hibrit):
@@ -1030,9 +1030,9 @@ class TestHukum:
                         runs=1)
         assert out['verdictDamping'] is None
         assert out['history'][0]['hasVerdict'] is False
-        assert 'NO VERDICT DECLARED' in out['nodes']['ac_history']['html']
+        assert 'No verdict declared' in out['nodes']['ac_history']['html']
         # Panel kendi rozet şeridinde de bunu ADIYLA söyler.
-        assert any('NO STABILITY VERDICT' in t
+        assert any('No stability verdict' in t
                    for _k, t in rozetler(gorunum(out)))
 
 
@@ -1869,7 +1869,7 @@ class TestKullanilabilirlikK3:
         assert 'data-stab-block="classical"' in dis, (
             'klasik kural SAYI tablosu katlanmış (yalnız yorumu katlanır)')
         # Hüküm rozeti katlanmamış görünümde kapsamıyla duruyor.
-        assert any('UNSTABLE — feed-coupled chug' in t
+        assert any('Unstable — feed-coupled chug' in t
                    for _k, t in rozetler(dis))
         # ÖH D27 / P11B4-28: adres ucun şekline çekildi (bkz. chug_yaniti).
         if yanit['root_locus']['skipped_points']:

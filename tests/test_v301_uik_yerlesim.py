@@ -41,7 +41,15 @@ def test_yorunge_girdileri_satir_tabaninda():
     j = SOLID.index('onclick="computeTrajectory()"', i)
     blok = SOLID[i:j]
     etiket = blok.count('<label style="display:flex; flex-direction:column; gap:4px; font-size:13px;">')
-    girdi = len(re.findall(r'<input type="number" id="(?:traj_|parachute_)\w+"[^>]*'
-                           r'style="margin-top:auto;', blok))
-    assert etiket == 8 and girdi == 8, (etiket, girdi)
+    hepsi = re.findall(r'<input type="number" id="(\w+)"', blok)
+    girdi = re.findall(r'<input type="number" id="(\w+)"[^>]*'
+                       r'style="margin-top:auto;', blok)
+    # BEKLENTİ DEĞİŞTİ (24 Ara 2026, 0cef1d497): panele gövde kütlesi ve
+    # faydalı yük girdisi eklendi (8 → 10). Kural artık sayıya değil düzene
+    # bağlı: paneldeki HER sayı girdisi satır tabanına yaslanır ve her
+    # girdinin aynı düzende bir etiketi vardır.
+    assert girdi == hepsi, sorted(set(hepsi) - set(girdi))
+    assert etiket == len(hepsi), (etiket, hepsi)
+    assert {'traj_initial_mass', 'traj_final_mass', 'airframe_mass',
+            'payload_mass', 'traj_burn_time'} <= set(hepsi) and len(hepsi) >= 8
     assert 'margin-top:4px' not in blok

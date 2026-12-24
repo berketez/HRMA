@@ -1,0 +1,28 @@
+{
+ "test": 278,
+ "model": "sa_neg",
+ "hedef_theta_m": 0.0009143999999999999,
+ "gecmis": [
+  {
+   "boru_in": 11.0,
+   "theta_m": 0.0013730097184857621,
+   "yakinsadi": true
+  },
+  {
+   "boru_in": 6.6179113118787605,
+   "theta_m": 0.0011830940512179951,
+   "yakinsadi": true
+  },
+  {
+   "boru_in": 2.8039962718250915,
+   "theta_m": 0.001016925715777506,
+   "yakinsadi": true
+  },
+  {
+   "boru_in": 1.967587510318272,
+   "theta_m": 0.0010890866411027835,
+   "yakinsadi": true
+  }
+ ],
+ "boru_in": 2.8039962718250915
+}

@@ -108,14 +108,14 @@ class TestRozetIkiNeden:
         assert 'depends on the initial disturbance' in out
         assert '[warn]SLOSH-FREE REFERENCE RUN — APOGEE 5.15 km (5153.9 m) @ 30.4 s AGL' in out, out
         # bağlaşık apoje / "zirve bulunamadı" uydurulmaz
-        assert 'APOGEE NOT REPORTED' not in out and 'null' not in out and 'NaN' not in out
+        assert 'Apogee not reported' not in out and 'null' not in out and 'NaN' not in out
 
     def test_sinir_asimi_sinirini_t_gecersiz_bas_s_den_alir(self, tmp_path):
         out = _rozet(tmp_path, dict(OZET_PENCERE),
                      _yayim('BAGLASIK_KOSU_DOGRUSAL_SINIRI_ASTI', 27.9277), 'asim')
         assert 'LINEAR VALIDITY LIMIT AT t = 27.93 s' in out, out
-        assert 'SLOSH-INDUCED' not in out
-        assert 'SLOSH-FREE REFERENCE RUN' in out
+        assert 'Slosh-induced' not in out
+        assert 'Slosh-free reference run' in out
 
     def test_sinir_bilinmiyorsa_fail_closed_ve_tire_yok(self, tmp_path):
         for neden, parca in (('BAGLASIK_KOSU_KARARSIZ_PENCERE', 'instability window'),
@@ -128,7 +128,7 @@ class TestRozetIkiNeden:
     def test_neden_yoksa_rijit_rozeti_yok(self, tmp_path):
         ozet = dict(OZET_PENCERE, apogee=3207.5647, apogee_time=21.29, stable=True)
         out = _rozet(tmp_path, ozet, _yayim(None, None), 'gecerli')
-        assert 'SLOSH-FREE REFERENCE RUN' not in out and 'COUPLED' not in out
+        assert 'Slosh-free reference run' not in out and 'COUPLED' not in out
         # M7-UCUS-14: metre çözünürlüğü aynı rozette (sürüm notu 3 207,6 m)
         assert '[info]APOGEE 3.21 km (3207.6 m) @ 21.3 s AGL' in out, out
 
@@ -136,7 +136,7 @@ class TestRozetIkiNeden:
         veri = _yayim('BAGLASIK_KOSU_KARARSIZ_PENCERE', 3.535)
         veri['calkanti']['rijit_karsilastirma'] = {'apogee': None, 'apogee_time': None}
         out = _rozet(tmp_path, OZET_PENCERE, veri, 'rijit_yok')
-        assert 'SLOSH-FREE REFERENCE RUN' not in out
+        assert 'Slosh-free reference run' not in out
 
 
 # ===========================================================================
@@ -199,13 +199,13 @@ def test_irtifa_basligi_iki_nedeni_ayirir():
 
 def test_yeni_anahtarlar_iki_dilde():
     for anahtar, tr_parca, en_parca in (
-            ('sixdof.coupledWindow', 'KARARSIZLIK PENCERESİ', 'INSTABILITY WINDOW'),
-            ('sixdof.coupledWholeInvalid', 'GEÇERLİLİK DIŞINDA', 'OUTSIDE VALIDITY'),
+            ('sixdof.coupledWindow', 'kararsızlık penceresi', 'instability window'),
+            ('sixdof.coupledWholeInvalid', 'geçerlilik dışında', 'outside validity'),
             ('sixdof.coupledReasonWindow', 'kararsızlık penceresi', 'instability window'),
             ('sixdof.coupledReasonLimit', 'doğrusal geçerlilik sınırını', 'linear validity limit'),
             ('sixdof.chartAltCoupledWindow', 'yalnız o ana kadar', 'only up to'),
             ('sixdof.chartAltCoupledNoLimit', 'çizilmedi', 'not drawn'),
-            ('sixdof.badgeRigidRefApogee', 'ÇALKANTISIZ REFERANS KOŞU', 'SLOSH-FREE REFERENCE RUN'),
+            ('sixdof.badgeRigidRefApogee', 'Çalkantısız referans koşu', 'Slosh-free reference run'),
             ('sixdof.badgeApogee', '({m} m)', '({m} m)')):
         assert tr_parca in _sozluk(anahtar, 'tr'), anahtar
         assert en_parca in _sozluk(anahtar, 'en'), anahtar
@@ -272,8 +272,8 @@ def test_marj_bandi_negatif_kararsiz_sifir_bir_sinirda():
     p = subprocess.run([NODE], input=betik, capture_output=True, text=True, timeout=30)
     assert p.returncode == 0, p.stderr
     e = json.loads(p.stdout)
-    assert e[0].startswith('UNSTABLE — centre of pressure ahead') and 'MARGINAL' not in e[0]
-    assert e[1].startswith('UNSTABLE — centre of pressure ahead')
+    assert e[0].startswith('Unstable — centre of pressure ahead') and 'MARGINAL' not in e[0]
+    assert e[1].startswith('Unstable — centre of pressure ahead')
     assert e[2] == e[3] == e[4] == 'MARGINAL (0 to 1 calibre)'
     assert e[5] == e[6] == 'STABLE'
 
@@ -379,12 +379,12 @@ def test_rozet_ray_cikisini_ve_hucum_acisi_nedenini_yazar(tmp_path):
         out = _rozet(tmp_path, dict(ozet, stable=None),
                      {'calkanti': {'yayim': {'neden_kodu': 'BAGLASIK_KOSU_KARARSIZ_PENCERE',
                                              't_gecersiz_bas_s': t_sinir}}}, 'ray_pen')
-        assert ('RAIL EXIT' in out) is var, (t_sinir, out)
+        assert ('Rail exit' in out) is var, (t_sinir, out)
 
 
 def test_ray_cikisi_anahtarlari_iki_dilde():
-    for anahtar, tr in (('sixdof.badgeRailExit', 'RAY ÇIKIŞI'),
-                        ('sixdof.badgeThrustWeight', 'İTKİ/AĞIRLIK'),
+    for anahtar, tr in (('sixdof.badgeRailExit', 'Ray çıkışı'),
+                        ('sixdof.badgeThrustWeight', 'itki/ağırlık'),
                         ('sixdof.verdictAlphaRailCause', 'statik marj yeterli'),
                         ('sixdof.verdictAlphaFlightCause', 'uçuşun kendisi')):
         assert tr in _sozluk(anahtar, 'tr'), anahtar

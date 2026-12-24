@@ -255,7 +255,7 @@ def test_hibrit_basarili_hatali_hatali_basarili_dizisi():
       console.log(JSON.stringify(out));
     """)
     assert r['hata1']['kutular'] == ['Eksik alan: İtki']
-    assert r['hata1']['bant'].startswith('OLD RESULT') and r['hata1']['bant_ilk']
+    assert r['hata1']['bant'].startswith('Old result') and r['hata1']['bant_ilk']
     assert r['hata1']['panel'] == 'block', 'sonuç gizlendi; brif: aynı şeritle işaretlenir'
     assert r['hata1']['sonuc'] is None and r['hata1']['disa'] is True
     assert r['hata2']['kutular'] == ['Eksik alan: İtki • Eksik alan: Yanma Süresi']

@@ -101,6 +101,24 @@ def _govde_istegi(arac, kuru, itici, **ek):
     return g
 
 
+@pytest.fixture(scope='module')
+def kati_ek():
+    """Örnek dosyanın araç kalemleri: gövde ve faydalı yük (kütle, istasyon).
+
+    3.1.0: motor çizilen montajıyla tartılır (baş kapak, flanş ve cıvatalar
+    dahil) ve ağırlık merkezi daha geridedir; gövdesi ve yükü olmayan çıplak
+    motor kararlı uçmaz. Araç, dosyanın söylediği araçtır.
+    """
+    from tests.test_example_projects import NAMES
+    doc = json.loads((KOK / 'examples' / (NAMES['solid'] + '.hrma'))
+                     .read_text(encoding='utf-8'))
+    y = fv.project_payload(doc)
+    k = fv.project_mass_input('solid', doc)
+    assert k['airframe_mass_kg'] > 0 and y['payload_mass_kg'] > 0
+    return {'govde_kg': k['airframe_mass_kg'], 'yuk_kg': y['payload_mass_kg'],
+            'yuk_x_m': y['payload_station_m']}
+
+
 # ===========================================================================
 # 1. Katı panel: türetilmiş gövde + bileşen ağırlık merkezi
 # ===========================================================================
@@ -157,25 +175,31 @@ def test_panel_tanksiz_govde_notu_ve_tohum_yolu():
         assert i18n.count("'" + anahtar + "'") == 2, anahtar
 
 
-def test_kati_ayni_arac_panel_ve_fs_ayni_agirlik_merkezi_marj_hukum(client, kati_arac):
+def test_kati_ayni_arac_panel_ve_fs_ayni_agirlik_merkezi_marj_hukum(
+        client, kati_arac, kati_ek):
     """Tek büyüklük: aynı katı araç iki sayfada aynı sayı ve aynı hüküm.
 
-    Panel kuru kütle alanı motorun uçan atıl kütlesiyle tohumlanır; Fırlatma
-    Sahası kuru = gövde kuru (0) + motorun uçan atıl kütlesi. Aynı kütleler
-    ve aynı uçuş koşullarıyla istekler aynı olmalı ve aynı yanıtı vermeli.
+    Kuru kütle iki sayfada da motorun uçan atıl kütlesi + gövde + faydalı
+    yüktür (örnek dosyanın aracı). Aynı kütleler ve aynı uçuş koşullarıyla
+    istekler aynı olmalı ve aynı yanıtı vermeli.
     """
     ucus = kati_arac['flight_thrust']
-    kuru = kati_arac['engine_inert_mass']
+    kuru = (kati_arac['engine_inert_mass'] + kati_ek['govde_kg']
+            + kati_ek['yuk_kg'])
     itici = ucus['propellant_consumed_kg']
-    panel = _govde_istegi(kati_arac, kuru, itici)
+    panel = _govde_istegi(kati_arac, kuru, itici,
+                          payload_mass=kati_ek['yuk_kg'],
+                          payload_station=kati_ek['yuk_x_m'])
     fs = dict(panel, t_max=400, descent_model='ballistic')
     k1, y1 = _post(client, panel)
     k2, y2 = _post(client, fs)
     assert k1 == k2 == 200, (y1, y2)
     s1, s2 = y1['summary'], y2['summary']
     assert y1['stability_basis']['x_cg_source'] == 'components'
-    cg = fv.component_cg(kati_arac['airframe_resolved']['mass_layout'],
-                         panel['body_length'], kuru, itici)
+    lay = kati_arac['airframe_resolved']['mass_layout']
+    L = panel['body_length']
+    cg = fv.component_cg(lay, L, kuru, itici, kati_ek['yuk_kg'],
+                         kati_ek['yuk_x_m'])
     assert s1['x_cg_full'] == s2['x_cg_full'] == cg['x_cg_full_m']
     assert s1['x_cg_empty'] == s2['x_cg_empty'] == cg['x_cg_empty_m']
     assert s1['static_margin_full'] == s2['static_margin_full']
@@ -183,9 +207,44 @@ def test_kati_ayni_arac_panel_ve_fs_ayni_agirlik_merkezi_marj_hukum(client, kati
     assert (y1['fin_geometry']['fields']['fin_span']['value']
             == y2['fin_geometry']['fields']['fin_span']['value'])
     assert s1['flight_verdict']['stability'] == s2['flight_verdict']['stability']
-    # Motor kıçta ve bütün kütle motorda: ağırlık merkezi gövdenin arka
-    # yarısında (sabit kesrin 0,55·L / 0,50·L'si değil).
-    assert cg['x_cg_full_m'] > 0.55 * panel['body_length']
+    # Yalnız motorun ağırlık merkezi gövdenin arka yarısındadır (sabit
+    # kesrin 0,55·L / 0,50·L'si değil); gövde ve yük onu öne çeker.
+    motor = fv.component_cg(lay, L, kati_arac['engine_inert_mass'], itici)
+    assert motor['x_cg_full_m'] > 0.55 * L
+    assert cg['x_cg_full_m'] < motor['x_cg_full_m']
+
+
+def test_kati_yalniz_motor_ucmaz_ve_yazilan_safra_onu_kararli_yapar(
+        client, kati_arac):
+    """Gövdesiz ve yüksüz katı motor en geniş kanatla da kararsızdır: uç
+    adıyla reddeder ve gereken burun safrasını yazar. İkinci yol: o safra
+    gerçekten konunca AYNI uç aracı uçurur ve marj eşiği tutar."""
+    ucus = kati_arac['flight_thrust']
+    kuru = kati_arac['engine_inert_mass']
+    itici = ucus['propellant_consumed_kg']
+    g = _govde_istegi(kati_arac, kuru, itici)
+    kod, y = _post(client, g)
+    assert kod == 422 and y['error'] == 'fin_rule_not_met', y
+    r = y['fin_rule']['remedy']
+    assert r['lowest_margin_cal'] < r['threshold_cal']
+    # Kayma: açık × gövde çapı; moment dengesi: safra·(x' − x_b) = m·kayma.
+    m, x = {'full': (kuru + itici, 'x_cg_full_m'),
+            'empty': (kuru, 'x_cg_empty_m')}[r['lowest_margin_state']]
+    cg = fv.component_cg(kati_arac['airframe_resolved']['mass_layout'],
+                         g['body_length'], kuru, itici)
+    kayma = r['cg_shift_forward_m']
+    assert kayma == pytest.approx(
+        (r['threshold_cal'] - r['lowest_margin_cal']) * g['body_diameter'],
+        abs=0.03 * g['body_diameter'])          # 0,02 kalibre emniyet payı
+    safra, x_b = r['nose_ballast_kg'], r['nose_ballast_station_m']
+    assert safra * (cg[x] - kayma - x_b) >= m * kayma * (1.0 - 1e-9)
+    kod, y = _post(client, _govde_istegi(
+        kati_arac, kuru + safra, itici, payload_mass=safra,
+        payload_station=x_b))
+    assert kod == 200, y
+    s = y['summary']
+    assert min(s['static_margin_full'], s['static_margin_empty']) \
+        >= r['threshold_cal']
 
 
 def test_kati_kanat_kurali_saglanmazsa_ayni_adli_ret(client, kati_arac):
@@ -262,10 +321,14 @@ def test_uc_faydali_yuku_yerlesimsiz_istekte_adiyla_reddeder(client, kati_arac):
     assert y['stability_basis']['x_cg_components']['payload']['mass_kg'] == 1.0
 
 
-def test_faydali_yuksuz_istek_bit_ayni(client, kati_arac):
-    """Yük alanı olmayan istek bu değişiklikten etkilenmez (aynı yanıt)."""
+def test_faydali_yuksuz_istek_bit_ayni(client, kati_arac, kati_ek):
+    """Yük alanı olmayan istek bu değişiklikten etkilenmez (aynı yanıt).
+
+    Örnek aracın yükü burada gövde kütlesine yazılır: araç aynı ağırlıkta
+    kalır, yük kalemi yoktur."""
     ucus = kati_arac['flight_thrust']
-    g = _govde_istegi(kati_arac, kati_arac['engine_inert_mass'],
+    g = _govde_istegi(kati_arac, kati_arac['engine_inert_mass']
+                      + kati_ek['govde_kg'] + kati_ek['yuk_kg'],
                       ucus['propellant_consumed_kg'])
     k1, y1 = _post(client, g)
     cg = fv.component_cg(kati_arac['airframe_resolved']['mass_layout'],

@@ -249,9 +249,14 @@ class TestHibritBeyanlariDogru:
         if model == 'thin_wall':
             # Pay, tavsiye edilen kalınlıkla minimum kalınlık arasındaki
             # oranın TA KENDİSİdir: beyan bunu iddia ediyor, ölçüyoruz.
-            assert c['recommended_thickness'] == pytest.approx(
+            # 3.1.0: çizilen cidarı imalat tabanı ya da ön flanş belirlediyse
+            # gerilme kuralının istediği et ayrı alandadır; pay ona girer.
+            kural = c.get('stress_rule_thickness_mm',
+                          c['recommended_thickness'])
+            assert kural == pytest.approx(
                 c['minimum_thickness'] * MANUFACTURING_ALLOWANCE_FACTOR,
                 rel=1e-9)
+            assert c['recommended_thickness'] >= kural
             return
         assert c['recommended_thickness'] >= (
             c['minimum_thickness'] * MANUFACTURING_ALLOWANCE_FACTOR

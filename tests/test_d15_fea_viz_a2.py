@@ -102,11 +102,14 @@ def isi_sonuc():
 
 @pytest.fixture(scope='module')
 def hibrit_motor(client):
+    # E8 (23 Ara), SAYI 1 (karar K1): gövde 120 mm oda çapı veriyordu. Yeni
+    # HTPB/N2O çiftiyle (0,417·G^0,347) 40 s sonunda port 142,4 mm; motor 120
+    # mm'yi adıyla reddeder. Oda 150 mm oldu, sınanan davranış aynı.
     r = client.post('/calculate', json={
         'motor_type': 'hybrid', 'thrust': 3000.0, 'burn_time': 40.0,
         'chamber_pressure': 20.0, 'of_ratio': 6.0, 'fuel_type': 'htpb',
         'oxidizer_type': 'n2o', 'initial_port_diameter': 0.05,
-        'chamber_diameter_input': 120.0, 'l_star': 1.0,
+        'chamber_diameter_input': 150.0, 'l_star': 1.0,
         'expansion_ratio': 4.0, 'total_impulse': 120000.0,
         'include_plots': False, 'generate_cad': False,
         'calculate_trajectory': False,

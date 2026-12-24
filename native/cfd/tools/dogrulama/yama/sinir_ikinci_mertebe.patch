@@ -1,0 +1,76 @@
+--- a/native/cfd/src/euler_residual.hpp
++++ b/native/cfd/src/euler_residual.hpp
+@@ -443,6 +443,25 @@
+         return {w.rho, w.uz, w.ur, cfg_.pb};
+     }
+ 
++    // YAMA (2B DOĞRULAMA kulvarı, 22 Ara 2026): sınırda ikinci mertebe.
++    // b sınır yüzü durumu, w iç hücre: hayalet 2b − w olunca minmod eğimi 2(w − b)'dir ve yüz
++    // değeri tam b çıkar. Hayalet pozitif kalmazsa eski (sıfırıncı mertebe) davranış.
++    static PrimState line(const PrimState& a, double ca, const PrimState& b, double cb) noexcept {
++        return {ca * a.rho + cb * b.rho, ca * a.uz + cb * b.uz, ca * a.ur + cb * b.ur,
++                ca * a.p + cb * b.p};
++    }
++    static bool usable(const PrimState& q, const PrimState& ref) noexcept {
++        return q.rho > 0.1 * ref.rho && q.p > 0.1 * ref.p;
++    }
++    void put_boundary(const Field<double>& w, std::size_t r1, std::size_t c1, std::size_t r2,
++                      std::size_t c2, const PrimState& b, const PrimState& cell) {
++        const PrimState g1 = line(b, 2.0, cell, -1.0);
++        const PrimState g2 = line(b, 4.0, cell, -3.0);
++        const bool ok = usable(g1, cell) && usable(g2, cell);
++        put(w, r1, c1, ok ? g1 : b);
++        put(w, r2, c2, ok ? g2 : b);
++    }
++
+     void fill_ghosts() {
+         const Field<double> w = prim();
+         const std::size_t last = ni_ + 1;  // hücre ni−1'in dolgulu satırı
+@@ -452,9 +471,10 @@
+         bool has_core = false;
+         for (std::size_t j = 0; j < nj_; ++j) {
+             const std::size_t c = j + 2;
+-            const PrimState in = inlet_state(get(w, 2, c), reservoir_, j);
+-            put(w, 0, c, in);
+-            put(w, 1, c, in);
++            const PrimState first = get(w, 2, c);
++            const PrimState at_in = line(first, 1.5, get(w, 3, c), -0.5);
++            const PrimState in = inlet_state(usable(at_in, first) ? at_in : first, reservoir_, j);
++            put_boundary(w, 1, c, 0, c, in, first);
+             const PrimState cell = get(w, last, c);
+             const double nz = nz_i(ni_, j);
+             const double nr = nr_i(ni_, j);
+@@ -465,9 +485,10 @@
+                 p_core = cell.p;
+                 has_core = true;
+             }
+-            const PrimState ghost = outlet_state(cell, nz, nr, p_core, has_core, j);
+-            put(w, last + 1, c, ghost);
+-            put(w, last + 2, c, ghost);
++            const PrimState at_out = line(cell, 1.5, get(w, last - 1, c), -0.5);
++            const PrimState ghost = outlet_state(usable(at_out, cell) ? at_out : cell, nz, nr,
++                                                 p_core, has_core, j);
++            put_boundary(w, last + 1, c, last + 2, c, ghost, cell);
+         }
+         const auto nz_j = faces_j_.grid(faces_j_.nz);
+         const auto nr_j = faces_j_.grid(faces_j_.nr);
+@@ -480,8 +501,17 @@
+             if (cfg_.wall_bc == WallBc::kSlip) {
+                 const double nz = nz_j(i, nj_);
+                 const double nr = nr_j(i, nj_);
+-                put(w, r, nj_ + 2, mirror_wall_slip(w1, nz, nr));
+-                put(w, r, nj_ + 3, mirror_wall_slip(w2, nz, nr));
++                // ρ, p ve teğet hız duvara doğrusal dışdeğerlenir; dik hız yansır.
++                const auto slip_ghost = [&](double a, double b, const PrimState& m) {
++                    PrimState q = line(w1, a, w2, b);
++                    const double vn = q.uz * nz + q.ur * nr;
++                    const double mn = m.uz * nz + m.ur * nr;
++                    q.uz -= (vn + mn) * nz;
++                    q.ur -= (vn + mn) * nr;
++                    return usable(q, w1) ? q : mirror_wall_slip(m, nz, nr);
++                };
++                put(w, r, nj_ + 2, slip_ghost(2.0, -1.0, w1));
++                put(w, r, nj_ + 3, slip_ghost(3.0, -2.0, w2));
+             } else {
+                 put(w, r, nj_ + 2, mirror_wall_noslip(w1));
+                 put(w, r, nj_ + 3, mirror_wall_noslip(w2));

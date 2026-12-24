@@ -230,9 +230,11 @@ def test_ohd2207_chug_ve_pompa_sayilari_beyanda(surum_notu, kilavuzlar):
                     'required_pump_discharge_bar'):
         assert anahtar in en and anahtar in tr, anahtar
     assert '283.996' in en and '283,996' in tr
-    # Kılavuz kullanıcıya dönüktür: alan adı değil, yuvarlanmış sayı.
-    assert '77,4 Hz' in kilavuzlar['tr'] and '33,6 Hz' in kilavuzlar['tr']
-    assert '77.4 Hz' in kilavuzlar['en'] and '33.6 Hz' in kilavuzlar['en']
+    # Kılavuzdaki örnek V310/H11'den beri kayıtlı örnek motordandır ve
+    # hesaba bağlıdır (tests/test_v310_kilavuz_guverte.py); burada yalnız
+    # iki kitabın da bu çevrimin iki hâlini anlattığı aranır.
+    assert 'hat ataleti yokken' in kilavuzlar['tr'].replace('\n', ' ')
+    assert 'without line inertance' in kilavuzlar['en'].replace('\n', ' ')
 
 
 # ===========================================================================

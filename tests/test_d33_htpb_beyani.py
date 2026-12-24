@@ -30,7 +30,10 @@ DİL JS'ten. Python artık nesir değil ``{code, params, severity}`` kaydı
 yayımlıyor; ``i18n_common.js`` o kodları çeviriyor ve ikili/sayı-dizisi/nesir
 parametrelerini sunum katmanında yerelleştiriyor.
 
-HİÇBİR SAYI DEĞİŞMEDİ. Bu dosyanın ikinci bölümü tam olarak bunu ölçer:
+3.1.0 (karar K1): sayılar bir kez, bilerek değişti (HTPB çifti 0,132·G^0,555
+-> 0,417·G^0,347). Beyanın yönü döndü (−%39,5 düşük -> +%6,1 fazla öngörü),
+iki havuz uzlaştı, akı kapanışı gerekçesi kendi satırıyla basılıyor. Dil ve
+kap sözleşmesi aynıdır. Bu dosyanın üçüncü bölümü tam olarak bunu ölçer:
 yayımlanan yükün her sayısı LİTERAL olarak yazılıdır (ürün sabiti İTHAL
 EDİLMEZ — P14S1-02: eşiği kendinden türeten bekçi, eşik değişince sessizce
 yeşil kalır).
@@ -61,6 +64,7 @@ node_gerekli = pytest.mark.skipif(
            'ölçülemiyor (kurulum: `brew install node`)')
 
 KOD = 'warn.hybrid.htpb_coeff_bias'
+AKI_KODU = 'warn.hybrid.htpb_bias_unreconciled_flux_closure'
 
 #: Ürünün varsayılan hibrit koşusu (kılavuz ekran karesindeki koşu).
 TEMEL = dict(of_ratio=7.5, chamber_pressure=20, atmospheric_pressure=1.0,
@@ -164,16 +168,23 @@ def kayitlar():
     assert n2o is not None, (
         '%s varsayılan hibrit koşusunda hiç ateşlenmedi; bu dosya uyarının '
         'VARLIĞINI değil METNİNİ ölçer, kapı ölmüşse önce o onarılmalı.' % KOD)
-    lox = _uyari(_kos(oxidizer_type='lox'), KOD)
-    assert lox is not None, '%s lox koşusunda ateşlenmedi' % KOD
+    # 3.1.0 (T18): LOX/HTPB kendi çiftiyle koşar ve bu bildirimi taşımaz;
+    # zarf dışındaki koşu artık H2O2'dir.
+    assert _uyari(_kos(oxidizer_type='lox'), KOD) is None
+    h2o2 = _uyari(_kos(oxidizer_type='h2o2'), KOD)
+    assert h2o2 is not None, '%s h2o2 koşusunda ateşlenmedi' % KOD
     sogutmali = _uyari(_kos(cooling_type='radial'),
                        'warn.hybrid.cooling_channels_assumed')
     # V306/HİBRİT-ÇAPRAZ-2 ek tur (DEVİR 4): akı kapanışı gerekçesi yalnız
     # TOPLAM akı kipindeki koşuda doğar (ürün varsayılanı G_ox).
-    n2o_total = _uyari(_kos(flux_mode='total'), KOD)
+    toplam = _kos(flux_mode='total')
+    n2o_total = _uyari(toplam, KOD)
     assert n2o_total is not None, '%s total kipinde ateşlenmedi' % KOD
-    return {'n2o': n2o, 'lox': lox, 'kanal': sogutmali,
-            'n2o_total': n2o_total}
+    # 3.1.0: gerekçe cümlenin içine gömülmez, kendi uyarı satırıdır.
+    aki = _uyari(toplam, AKI_KODU)
+    assert aki is not None, '%s total kipinde ateşlenmedi' % AKI_KODU
+    return {'n2o': n2o, 'h2o2': h2o2, 'kanal': sogutmali,
+            'n2o_total': n2o_total, 'aki': aki}
 
 
 @pytest.fixture(scope='module')
@@ -220,7 +231,7 @@ KUNYE_DESENI = re.compile(r'\S+\.(?:md|py|js|html|json)\b')
 
 
 @node_gerekli
-@pytest.mark.parametrize('kosu', ['n2o', 'lox', 'n2o_total'])
+@pytest.mark.parametrize('kosu', ['n2o', 'h2o2', 'n2o_total'])
 def test_turkce_cikti_tamamen_turkce(metinler, kosu):
     tr = metinler['tr'][kosu]
     kalan = [p for p in TR_DE_OLMAMASI_GEREKEN if p in tr]
@@ -231,7 +242,7 @@ def test_turkce_cikti_tamamen_turkce(metinler, kosu):
 
 
 @node_gerekli
-@pytest.mark.parametrize('kosu', ['n2o', 'lox', 'n2o_total'])
+@pytest.mark.parametrize('kosu', ['n2o', 'h2o2', 'n2o_total'])
 def test_turkce_ciktida_ham_ikili_yok(metinler, kosu):
     """``true`` / ``false`` hiçbir dilde kullanıcı metni değildir."""
     tr = metinler['tr'][kosu]
@@ -245,7 +256,7 @@ def test_turkce_ciktida_ham_ikili_yok(metinler, kosu):
 
 
 @node_gerekli
-@pytest.mark.parametrize('kosu', ['n2o', 'lox', 'n2o_total'])
+@pytest.mark.parametrize('kosu', ['n2o', 'h2o2', 'n2o_total'])
 def test_turkce_ciktida_ham_json_yok(metinler, kosu):
     tr = metinler['tr'][kosu]
     for im in ('{"', '":', 'medape_pct', 'bias_pct', 'oxidizer\u0022'):
@@ -255,7 +266,7 @@ def test_turkce_ciktida_ham_json_yok(metinler, kosu):
 
 
 @node_gerekli
-@pytest.mark.parametrize('kosu', ['n2o', 'lox', 'n2o_total'])
+@pytest.mark.parametrize('kosu', ['n2o', 'h2o2', 'n2o_total'])
 def test_turkce_ciktida_noktali_ondalik_yok(metinler, kosu):
     """TR cümlesinde ondalık ayracı VİRGÜLdür; künye dizeleri hariç."""
     tr = KUNYE_DESENI.sub(' ', metinler['tr'][kosu])
@@ -264,24 +275,38 @@ def test_turkce_ciktida_noktali_ondalik_yok(metinler, kosu):
         'Türkçe cümlede noktalı ondalık kaldı: %r — aynı cümlede iki ayraç '
         'okunuyor (ölçülen kusur: bant "%%-50.6 · -41.8" iken öteki sayılar '
         'virgüllüydü).\nTAM METİN:\n%s' % (noktali, metinler['tr'][kosu]))
-    assert '-50,6' in tr and '-41,8' in tr, (
+    # 3.1.0: bant (−50,6; −41,8) -> (5,1; 18,7), tek ateşleme aralığı eklendi.
+    for sayi in ('5,1', '18,7', '-20,4', '41,8'):
+        assert sayi in tr, (sayi, tr)
+    assert '5,1 · 18,7' in tr, (
         'Kampanya bandı Türkçe ayraçla basılmıyor:\n%s' % tr)
 
 
 @node_gerekli
 def test_turkce_ciktida_gerekceler_ve_kampanyalar_okunuyor(metinler):
-    """Onarım metni SUSTURMADI: her iki gerekçe ve üç kampanya da orada."""
+    """Üç kampanya, yön ve kaynak durumu Türkçe metinde duruyor.
+
+    3.1.0: "iki kayıt havuzu aynı küme değil" parçası kalktı (iki ölçüm
+    uzlaştı); yerine yönün sonucu ve asıl makalenin okunmadığı yazar.
+    """
     tr = metinler['tr']['n2o']
-    for parca in ('iki kayıt havuzu aynı küme değil',
+    for parca in ('biraz yüksek bir regresyon hızı',
+                  'yakıt bloğu kısa boyutlandırılır',
+                  'yüksek O/F ile çalışır',
+                  'asıl makale okunmadı',
                   'Rezaei 2018', 'Carmicino 2013', 'Heydari 2017',
                   'medyan mutlak hata bildirilmedi'):
         assert parca in tr, ('Türkçe beyandan parça düşmüş: %r\n%s'
                              % (parca, tr))
+    # Eski çiftin sayıları ve kalkan iddialar geri gelmemeli.
+    for eski in ('HTPB/ABS', 'BİLEREK yeniden ayarlanmadı', 'UZLAŞTIRILMADI',
+                 '39,5', '50,6'):
+        assert eski not in tr, (eski, tr)
     # V306/HİBRİT-ÇAPRAZ-2 ek tur (DEVİR 4): G_ox kipindeki (varsayılan)
-    # koşuda akı kapanışı iddiası YOK; toplam akı kipinde VAR.
+    # koşuda akı kapanışı iddiası YOK; toplam akı kipinde kendi satırıyla VAR.
     assert 'G_total akı kapanışı' not in tr, tr
-    assert 'G_total akı kapanışı' in metinler['tr']['n2o_total'], (
-        metinler['tr']['n2o_total'])
+    assert 'G_total akı kapanışı' in metinler['tr']['aki'], (
+        metinler['tr']['aki'])
 
 
 @node_gerekli
@@ -304,24 +329,26 @@ def test_ikili_cevirisi_bu_uyariya_ozel_degil(metinler, kayitlar):
 @node_gerekli
 def test_ingilizce_cikti_anlamini_koruyor(metinler):
     en = metinler['en']['n2o']
-    for parca in ('The built-in HTPB/ABS regression coefficients are biased',
-                  'median bias -39.5%',
-                  'median absolute error 46.6%',
-                  '46 published points',
-                  '-47.6% bias',
-                  '49.4% median absolute error',
-                  '-50.6', '-41.8',
+    for parca in ('predicts a somewhat higher regression rate',
+                  'mean error 6.1%',
+                  'median absolute error 6.2%',
+                  '45 of this project',
+                  '6.4% and 6.3% over 46 points',
+                  '5.1 · 18.7%', '-20.4 · 41.8%',
                   'Rezaei 2018', 'Carmicino 2013', 'Heydari 2017',
-                  'were NOT reconciled',
-                  'the two record pools are not the same set',
-                  'deliberately NOT retuned',
-                  'docs/arastirma/fizik/A3-hibrit-regresyon.md'):
+                  'grain is sized too short',
+                  'higher O/F than designed',
+                  'the original paper was not read',
+                  'tools/hibrit_dogruluk/RAPOR.md'):
         assert parca in en, ('İngilizce beyandan parça düşmüş: %r\n%s'
                              % (parca, en))
     # V306/HİBRİT-ÇAPRAZ-2 ek tur (DEVİR 4): akı kapanışı gerekçesi yalnız
     # toplam akı kipinde (ölçüldü: ürün yolu regression_flux_mode = 'ox').
+    for eski in ('HTPB/ABS', 'deliberately NOT retuned', 'NOT reconciled',
+                 '39.5', '50.6'):
+        assert eski not in en, (eski, en)
     assert 'G_total flux closure' not in en and '10-18%' not in en, en
-    en_total = metinler['en']['n2o_total']
+    en_total = metinler['en']['aki']
     for parca in ('G_total flux closure', '10-18%',
                   'total-flux regression mode'):
         assert parca in en_total, (parca, en_total)
@@ -335,7 +362,7 @@ def test_ingilizce_ciktida_ham_json_ve_ikili_yok(metinler):
         'İngilizce metinde ham JSON kalmış:\n%s' % en)
     assert not re.findall(r'\b(?:true|false)\b', en), (
         'İngilizce metinde ham ikili kalmış:\n%s' % en)
-    assert 'reconciled: no' in en, (
+    assert 'scope match: yes' in en, (
         'İngilizce ikili sözcüğe çevrilmemiş:\n%s' % en)
 
 
@@ -348,29 +375,35 @@ def test_ingilizce_ciktida_virgullu_ondalik_yok(metinler):
 
 
 # ---------------------------------------------------------------------------
-# 3. HİÇBİR SAYI DEĞİŞMEDİ — yük LİTERAL olarak kilitli
+# 3. YAYIMLANAN SAYILAR — yük LİTERAL olarak kilitli
 # ---------------------------------------------------------------------------
-#: Yayımlanan kampanya gövdesi (A3:187-192). Ürün sabiti BİLEREK ithal
-#: edilmez: sayı sessizce değişirse bu bekçi kırmızı verir.
+#: Yayımlanan kampanya gövdesi. Ürün sabiti BİLEREK ithal edilmez: sayı
+#: sessizce değişirse bu bekçi kırmızı verir. 3.1.0 (karar K1): aynı
+#: kayıtlar, yeni HTPB çifti (tools/hibrit_dogruluk/yasa_sinavi.py). Eski çift:
+#: −50,6/50,9 · −41,8/43,5 · −50,3.
 KAMPANYA_GOVDESI = (
-    ('Rezaei 2018', 'n2o', 29, -50.6, 50.9),
-    ('Carmicino 2013', 'n2o', 16, -41.8, 43.5),
-    ('Heydari 2017', 'n2o', 1, -50.3, None),
+    ('Rezaei 2018', 'n2o', 29, 5.1, 5.9),
+    ('Carmicino 2013', 'n2o', 16, 8.0, 9.1),
+    ('Heydari 2017', 'n2o', 1, 18.7, None),
 )
 
 
-def test_yayimlanan_sayilar_degismedi(kayitlar):
+def test_yayimlanan_sayilar_literal(kayitlar):
+    """Eski değerler (3.0.x): −39,5 · 46,6 · 43 · −47,6 · 49,4, bant
+    (−50,6; −41,8). Neden değişti: ``hybrid_rocket_engine``
+    HTPB_COEFF_DB_BIAS_PCT notu; sayılar kayıtlardan yeniden ölçülür:
+    tests/test_v310_htpb_baglama.py."""
     p = kayitlar['n2o']['params']
-    assert p['bias_pct'] == -39.5
-    assert p['medape_pct'] == 46.6
-    assert p['own_pool_points'] == 43
+    assert p['bias_pct'] == 6.1
+    assert p['medape_pct'] == 6.2
+    assert p['own_pool_points'] == 45
     assert p['independent_pool_points'] == 46
-    assert p['independent_pool_bias_pct'] == -47.6
-    assert p['independent_pool_medape_pct'] == 49.4
-    assert p['independent_campaign_bias_band_pct'] == [-50.6, -41.8]
-    assert p['reconciled'] is False
+    assert p['independent_pool_bias_pct'] == 6.4
+    assert p['independent_pool_medape_pct'] == 6.3
+    assert p['independent_campaign_bias_band_pct'] == [5.1, 18.7]
+    assert p['test_error_range_pct'] == [-20.4, 41.8]
     assert p['campaign_scope_match'] is True
-    assert p['source'] == 'docs/arastirma/fizik/A3-hibrit-regresyon.md'
+    assert p['source'] == 'tools/hibrit_dogruluk/RAPOR.md'
 
 
 def test_kampanya_satirlarinin_makine_alanlari_yerinde(kayitlar):
@@ -390,20 +423,15 @@ def test_kampanya_satirlarinin_makine_alanlari_yerinde(kayitlar):
             assert k[ad] == deger, (ad, k)
 
 
-def test_uzlasmama_gerekceleri_kayit_oldu(kayitlar):
-    """Gerekçeler nesir değil ``{code, params}`` kaydı; sayıları ADIYLA taşır."""
-    # V306/HİBRİT-ÇAPRAZ-2 ek tur (DEVİR 4): varsayılan koşu G_ox kipinde
-    # (``regression_flux_mode``); akı kapanışı gerekçesi yalnız 'total'da.
-    p = kayitlar['n2o']['params']
-    assert [g['code'] for g in p['unreconciled_reasons']] == [
-        'warn.hybrid.htpb_bias_unreconciled_pools']
-    gerekceler = kayitlar['n2o_total']['params']['unreconciled_reasons']
-    kodlar = [g['code'] for g in gerekceler]
-    assert kodlar == ['warn.hybrid.htpb_bias_unreconciled_pools',
-                      'warn.hybrid.htpb_bias_unreconciled_flux_closure'], kodlar
-    havuz, aki = gerekceler
-    assert havuz['params'] == {'own_pool_points': 43,
-                               'independent_pool_points': 46}
+def test_acik_gerekce_kayit_ve_yalniz_toplam_aki_kipinde(kayitlar):
+    """Gerekçe nesir değil ``{code, params}`` kaydı; sayıları ADIYLA taşır.
+
+    3.1.0: havuz gerekçesi ('..._unreconciled_pools', 43 ⟷ 46) kalktı, iki
+    havuz uzlaştı. Kalan tek gerekçe toplam akı kipine aittir.
+    """
+    assert _uyari(_kos(), AKI_KODU) is None
+    aki = kayitlar['aki']
+    assert aki['severity'] == 'info'
     assert aki['params']['lift_low_pct'] == 10
     assert aki['params']['lift_high_pct'] == 18
     assert aki['params']['source'] == 'propellant_database.py'
@@ -444,10 +472,12 @@ def _blok(dil):
 
 
 YENI_KODLAR = (
-    'warn.hybrid.htpb_bias_unreconciled_pools',
     'warn.hybrid.htpb_bias_unreconciled_flux_closure',
     'warn.hybrid.htpb_campaign_entry',
     'warn.hybrid.htpb_campaign_entry_no_medape',
+    'warn.hybrid.htpb_retired_pair',
+    'warn.hybrid.abs_retired_pair',
+    'warn.hybrid.regression_coeff_secondary_source',
 )
 
 

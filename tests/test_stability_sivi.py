@@ -187,7 +187,7 @@ SEMANTIK_DISI = {
         'kullanıcı override BANDI (0,2 bar - 200 bar) — birim bar, oran değil',
     ('hrma/engines/solid_rocket_engine.py', 'pressure_fraction_default'):
         'katı motorun ateşleme basıncı payı (P_ateş/P_c) — başka mekanizma',
-    ('hrma/utils/injector_design.py', 'INJECTOR_PLATE_MIN_LIGAMENT'):
+    ('hrma/engines/injector_design.py', 'INJECTOR_PLATE_MIN_LIGAMENT'):
         'plaka ligament kalınlığı alt sınırı [mm] — basınç oranı değil',
     # ÖH D27 · OH-D26-07: SICAK GAZ / ÖN YAKICI enjektör ΔP/Pc alt bandı.
     # Bu sayı chug kuralı DEĞİLDİR: chug bandı SIVI enjeksiyonun besleme
@@ -197,6 +197,14 @@ SEMANTIK_DISI = {
     # dalga ayrımı BİLEREK kurmuştur (cycle_power_balance yorumu). Bu
     # dalgada iki takma ad (gaz + ön yakıcı) TEK tanıma indirildi; muaf
     # olan o tek tanım noktasıdır, iki kopya değil.
+    # 3.1.0 (23 Ara 2026): 0,2 üstel ve uzunluk olarak geçiyor, oran değil.
+    ('hrma/analysis/liquid_channel_cht.py', 'nu'):
+        'Jackson ısı aktarımı bağıntısının (P/P_kritik)^-0,2 üsteli',
+    ('hrma/engines/liquid_rocket_engine.py', 'dump_channel_height'):
+        'dump kanalı derinliği girdisinin alt sınırı [mm]',
+    ('hrma/cfd3d/ports3d.py', 'PRESSURE_DROP_BAND'):
+        '3B port akışının basınç düşümü ile kapalı hesap arasında izin '
+        'verilen fark (±%20) — enjektör oranı değil',
     ('hrma/engines/cycle_power_balance.py',
      'INJECTOR_DP_FRAC_HOT_GAS_BAND_LOW'):
         'sıcak gaz / ön yakıcı enjektör ΔP/Pc alt bandı (H&H SP-125 Böl. 4) '

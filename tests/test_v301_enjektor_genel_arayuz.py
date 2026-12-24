@@ -104,7 +104,7 @@ def test_tip_ipucu_bes_tipi_ve_tek_akimi_anlatir():
     metin = m.group(1)
     for tip in ('Showerhead', 'Impingement', 'Pintle', 'Swirl', 'Coaxial'):
         assert tip in metin, tip
-    assert 'ONE liquid stream' in metin
+    assert 'one liquid stream' in metin
 
 
 def test_on_dolu_uydurma_sayilar_sokuldu():

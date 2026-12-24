@@ -33,6 +33,16 @@ def _STRUCT_SCF_BASIS():
 NOZZLE_FRICTION_EFFICIENCY_DEFAULT = 0.99
 
 
+class _SharedWallFloor:
+    """Hazne cidarının imalat tabanı; ikinci bir sayı yazılmaz. Motor modülü
+    bu modülü içe aktarır, bu yüzden değer okunurken alınır."""
+
+    def __get__(self, obj, owner=None):
+        from hrma.engines.hybrid_rocket_engine import (
+            WALL_THICKNESS_SIZED_MIN_M)
+        return WALL_THICKNESS_SIZED_MIN_M
+
+
 class NozzleDesigner:
     """Advanced nozzle design and analysis"""
 
@@ -70,10 +80,11 @@ class NozzleDesigner:
     # da kaynağıyla birlikte getirir (bulgu F049).
     _DEFAULT_WALL_MATERIAL = 'steel'
 
-    # Üretilebilirlik tabanı: sac/işleme pratiğinde 1 mm altı cidar lüle
-    # gövdesi için gerçekçi değildir. Basınçtan gelen kalınlık bunun altına
-    # düşerse taban uygulanır (eski kodun 3 mm tabanı kaynaksızdı).
-    _MIN_WALL_THICKNESS_M = 0.001
+    # Üretilebilirlik tabanı [m]: hazne cidarınınkiyle AYNI sabit
+    # (``hybrid_rocket_engine.WALL_THICKNESS_SIZED_MIN_M``). Basınçtan gelen
+    # kalınlık bunun altına düşerse taban uygulanır. Burada ayrı bir 1 mm
+    # duruyordu: aynı motorda hazne en az 2 mm, nozul en az 1 mm çiziliyordu.
+    _MIN_WALL_THICKNESS_M = _SharedWallFloor()
 
     def __init__(self):
         self.g0 = G_0  # m/s^2 (BIPM standart, hrma.constants'tan import)
