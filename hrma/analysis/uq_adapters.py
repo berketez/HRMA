@@ -532,6 +532,14 @@ def make_hybrid_factory(inputs, track_performance=False):
     # V306/HİBRİT-NOZUL: başlangıç akısı /calculate kuralıyla (0/boş = yok).
     if data.get('mass_flux_chamber'):
         ctor['initial_gox'] = data.get('mass_flux_chamber')
+    # V310 G3: belirsizlik, ekrandaki motorun tanesiyle örneklenir.
+    from hrma.analysis.hybrid_port_layout import from_request
+    for ad, deger in (('port_count', data.get('port_count')),
+                      ('residual_web_thickness',
+                       data.get('residual_web_thickness')),
+                      ('port_layout', from_request(data))):
+        if deger not in (None, ''):
+            ctor[ad] = deger
     # --- Kitap uyum B16, 2. tur (denetçi şartı Ş-4) · GİRİŞ DURUMU ------
     # ÖLÇÜLDÜ (p1a denetimi, 6 Eki): bu sözlükte tank sıcaklığı ve faz
     # YOKTU; varsayılan, oxidizer_temp/tank_temperature = 273,15 K ve
@@ -992,14 +1000,23 @@ def center_liquid_eta_distribution(distributions, eta_nominal):
 #: Küme ``tests/test_d27_app_api_a4.py`` AST bekçisinin ölçtüğü
 #: ``data.get`` kümesiyle aynıdır.
 FACTORY_INPUT_FIELDS = {
+    # 3.1.0: yardımcı işlevle okunanlar da burada (port düzeni
+    # ``hybrid_port_layout.from_request``, tank durumu
+    # ``inlet_request_from_payload``, yanma verimi
+    # ``hybrid_eta_c_star_nominal``); eksikken uç, hesaba giren alan için
+    # "okunmadı" diyordu.
     'hybrid': (
         'atmospheric_pressure', 'burn_time', 'chamber_diameter_input',
-        'chamber_pressure', 'chamber_temperature', 'combustion_type',
-        'expansion_ratio', 'fuel_density', 'fuel_type', 'gamma',
-        'gas_constant', 'l_star', 'mass_flux_chamber', 'motor_description',
-        'motor_name', 'nozzle_type', 'of_ratio', 'oxidizer_type',
-        'regression_a', 'regression_n', 'thrust', 'thrust_coefficient',
-        'total_impulse'),
+        'chamber_pressure', 'chamber_temperature', 'combustion_efficiency',
+        'combustion_type', 'expansion_ratio', 'fuel_density', 'fuel_type',
+        'gamma', 'gas_constant', 'grain_center_port_ratio', 'grain_count',
+        'grain_fillet_radius_mm', 'grain_points', 'grain_shape',
+        'grain_valley_ratio', 'l_star',
+        'mass_flux_chamber', 'motor_description', 'motor_name',
+        'nozzle_type', 'of_ratio', 'oxidizer_phase', 'oxidizer_temp',
+        'oxidizer_type', 'port_count', 'port_layout', 'regression_a',
+        'regression_n', 'residual_web_thickness', 'tank_temperature',
+        'thrust', 'thrust_coefficient', 'total_impulse'),
 }
 
 

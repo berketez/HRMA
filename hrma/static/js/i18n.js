@@ -92,7 +92,7 @@
             'lang.help': 'Interface language of HRMA (English or Turkish). The choice is stored in this browser and applied to every page; it changes no calculation.',
 
             'page.title': 'HRMA — Rocket Motor Analysis Suite',
-            'hero.badge': 'VERSION',
+            'hero.badge': 'Version',
             'hero.tagline': 'Hybrid, Liquid & Solid Rocket Motor Analysis & Design Suite',
             'hero.sub': 'Parametric Solvers · Thermochemical Equilibrium Model · Interactive 3D Model',
 
@@ -104,7 +104,7 @@
             'section.select': 'Select Propulsion Architecture',
 
             'card.hybrid.title': 'Hybrid Motors',
-            'card.hybrid.code': 'LIQUID OX / SOLID FUEL',
+            'card.hybrid.code': 'Liquid ox / solid fuel',
             'card.hybrid.desc': 'Design and analyze hybrid rocket motors with regression-rate coupled ballistics, injector optimization and a 3D motor model.',
             'card.hybrid.f1': 'HTPB, Paraffin, ABS fuels',
             'card.hybrid.f2': 'N2O, LOX, H2O2 oxidizers',
@@ -112,7 +112,7 @@
             'card.hybrid.f4': 'Marxman regression analysis',
 
             'card.solid.title': 'Solid Motors',
-            'card.solid.code': 'SOLID PROPELLANT',
+            'card.solid.code': 'Solid propellant',
             'card.solid.desc': 'Analyze solid propellant rocket motors with various grain geometries, burn-rate laws and thrust-curve prediction.',
             'card.solid.f1': 'BATES, Star, Wagon wheel grains',
             'card.solid.f2': 'APCP, Black powder, Sugar',
@@ -120,7 +120,7 @@
             'card.solid.f4': 'Progressive / regressive thrust',
 
             'card.liquid.title': 'Liquid Engines',
-            'card.liquid.code': 'BIPROPELLANT',
+            'card.liquid.code': 'Bipropellant',
             'card.liquid.desc': 'Design liquid bipropellant rocket engines with advanced cooling, injection systems and feed-cycle sizing.',
             'card.liquid.f1': 'LOX/RP-1, LOX/LH2, Hypergolics',
             'card.liquid.f2': 'Regenerative cooling design',
@@ -154,7 +154,7 @@
             'lang.help': 'HRMA arayüz dili (İngilizce ya da Türkçe). Seçim bu tarayıcıda saklanır ve bütün sayfalara uygulanır; hiçbir hesabı değiştirmez.',
 
             'page.title': 'HRMA — Roket Motoru Analiz Paketi',
-            'hero.badge': 'SÜRÜM',
+            'hero.badge': 'Sürüm',
             'hero.tagline': 'Hibrit, Sıvı ve Katı Roket Motoru Analiz ve Tasarım Paketi',
             'hero.sub': 'Parametrik Çözücüler · Termokimyasal Denge Modeli · Etkileşimli 3B Model',
 
@@ -166,7 +166,7 @@
             'section.select': 'İtki Mimarisini Seçin',
 
             'card.hybrid.title': 'Hibrit Motorlar',
-            'card.hybrid.code': 'SIVI OKSİTLEYİCİ / KATI YAKIT',
+            'card.hybrid.code': 'Sıvı oksitleyici / katı yakıt',
             'card.hybrid.desc': 'Regresyon hızı bağlaşık balistik, enjektör optimizasyonu ve 3B motor modeliyle hibrit roket motorları tasarlayın ve analiz edin.',
             'card.hybrid.f1': 'HTPB, parafin, ABS yakıtları',
             'card.hybrid.f2': 'N2O, LOX, H2O2 oksitleyicileri',
@@ -174,7 +174,7 @@
             'card.hybrid.f4': 'Marxman regresyon analizi',
 
             'card.solid.title': 'Katı Yakıtlı Motorlar',
-            'card.solid.code': 'KATI YAKIT',
+            'card.solid.code': 'Katı yakıt',
             'card.solid.desc': 'Farklı yakıt bloğu geometrileriyle, yanma hızı yasaları ve itki eğrisi tahmini ile katı yakıtlı roket motorlarını analiz edin.',
             'card.solid.f1': 'BATES, yıldız, vagon tekerleği yakıt blokları',
             'card.solid.f2': 'APCP, kara barut, şeker',
@@ -182,7 +182,7 @@
             'card.solid.f4': 'Artan / azalan itki',
 
             'card.liquid.title': 'Sıvı Yakıtlı Motorlar',
-            'card.liquid.code': 'ÇİFT İTİCİLİ',
+            'card.liquid.code': 'Çift iticili',
             'card.liquid.desc': 'Gelişmiş soğutma, enjeksiyon sistemleri ve besleme çevrimi boyutlandırması ile sıvı çift iticili roket motorları tasarlayın.',
             'card.liquid.f1': 'LOX/RP-1, LOX/LH2, hipergoller',
             'card.liquid.f2': 'Rejeneratif soğutma tasarımı',
@@ -792,5 +792,23 @@
         } else {
             I18N.apply();
         }
+    }
+
+    /* Bellekten açılan ya da başka pencerede açık duran sayfa (3.1.0, Skydive
+       B-01). Ayarlar'da dil değişip "Önceki ekran" ile dönülünce tarayıcı
+       sayfayı bellekten (bfcache) ESKİ diliyle getiriyordu; betikler yeniden
+       koşmadığı için saklanan dil okunmuyordu. Saklanan dil farklıysa sayfa
+       kendi dil değişim yolundan geçer: girdiler ve sonuç yerinde kalır. */
+    function saklananDileGec() {
+        var kod = stored();
+        if (kod && normalize(kod) !== I18N.lang) I18N.setLang(kod);
+    }
+    if (global.addEventListener) {
+        global.addEventListener('pageshow', function (e) {
+            if (e && e.persisted) saklananDileGec();
+        });
+        global.addEventListener('storage', function (e) {
+            if (e && e.key === STORAGE_KEY) saklananDileGec();
+        });
     }
 })(typeof window !== 'undefined' ? window : this);

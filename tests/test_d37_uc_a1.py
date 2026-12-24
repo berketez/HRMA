@@ -429,17 +429,20 @@ def cmh1():
 # ===========================================================================
 class TestCMH1PlakaKalinligiKunyesi:
 
-    def test_on_dolgu_kopyalanir_request_value_ile(self, cmh1):
+    def test_on_dolgu_plakanin_eti_olmaz_orifis_boyu_kalir(self, cmh1):
+        """V310 (CV-H9b2): beyansız istek değeri (ön dolgu / eski proje)
+        plakayı boyutlandırmaz; orifis boyu olarak kalır ve yanıtta yazar.
+        Eskiden 3 mm 'request_value' künyesiyle plakanın eti oluyordu."""
         j, _cad = cmh1['plaka_on_dolgu']
         assert j['injector']['plate_thickness_earned'] is True
+        assert j['injector']['orifice_length_mm'] == 3.0
         for blok in (j['injector_design'], j['motor']['injector_design']):
-            assert blok['plate_thickness_mm'] == 3.0
+            assert blok['plate_thickness_mm'] > 3.0
             # Sayı enjektör çözümünün KENDİ sayısıdır (ikinci kaynak yok).
             assert blok['plate_thickness_mm'] == j['injector']['plate_thickness']
-            assert blok['plate_thickness_source'] == 'request_value'
-            assert blok['plate_thickness_source'] != 'user_supplied'
+            assert blok['plate_thickness_source'] == 'sized_from_hole_pattern'
 
-    def test_basis_sablonun_on_dolgusunu_aniyor(self, cmh1):
+    def test_istek_degerinin_neden_kullanilmadigi_yazar(self, cmh1):
         """Metin ŞABLONUN gerçek ön-dolgusuyla eşlenir: A6b K6-h ön-dolguyu
         söktüğünde (ya da değer değiştiğinde) bu bekçi kırmızıya döner ve
         künye metni güncellenir — bayat beyan kalmaz.
@@ -454,33 +457,42 @@ class TestCMH1PlakaKalinligiKunyesi:
         on_dolgu = _on_dolgu('advanced.html', 'plate_thickness')
         assert on_dolgu is None, on_dolgu
         j, _cad = cmh1['plaka_on_dolgu']
-        metin = j['injector_design']['plate_thickness_basis']
-        assert 'no longer pre-fills' in metin, metin
-        assert 'value="' not in metin, metin
-        assert 'not user_supplied' in metin
+        p = j['injector_design']['plate_structural']
+        assert p['request_plate_thickness_mm'] == 3.0
+        metin = p['request_plate_thickness_basis']
+        assert "plate_thickness_source = 'user'" in metin, metin
+        assert 'ORIFICE length' in metin, metin
 
     @pytest.mark.parametrize('kosul', ['plakasiz', 'plakasiz_malzemesiz'])
-    def test_kazanilmamis_kalinlik_bloga_girmez(self, cmh1, kosul):
+    def test_modul_varsayilani_bloga_girmez(self, cmh1, kosul):
+        """Kalınlık istekte yoksa modülün 3,0 mm varsayılanı değil, gerçek
+        desenden boyutlanan et yayımlanır (V310); malzeme seçilmediyse ön
+        kapağınkiyle ve bunu yazarak."""
         j, _cad = cmh1[kosul]
-        assert j['injector']['plate_thickness_earned'] is False
         for blok in (j['injector_design'], j['motor']['injector_design']):
-            assert 'plate_thickness_mm' not in blok, blok
-            assert blok['plate_thickness_source'] == 'not_earned'
+            assert blok['plate_thickness_mm'] != 3.0
+            assert blok['plate_thickness_source'] == 'sized_from_hole_pattern'
+        p = j['injector_design']['plate_structural']
+        assert 'request_plate_thickness_mm' not in p
+        assert p['material_source'] == (
+            'injector_material' if kosul == 'plakasiz' else
+            'inherited_from_the_head_closure_or_chamber_material')
 
     def test_kazanilmis_kalinlik_cad_girdisine_gider(self, cmh1):
-        _j, cad = cmh1['plaka_on_dolgu']
-        assert cad['injector_results']['plate_thickness'] == 3.0
+        j, cad = cmh1['plaka_on_dolgu']
+        assert cad['injector_results']['plate_thickness'] == \
+            j['injector_design']['plate_thickness_mm']
 
     @pytest.mark.parametrize('kosul', ['plakasiz', 'plakasiz_malzemesiz'])
-    def test_kazanilmamis_kalinlik_cad_girdisine_KOPYALANMAZ(self, cmh1, kosul):
+    def test_cad_girdisi_boyutlanan_plakayi_alir(self, cmh1, kosul):
         j, cad = cmh1[kosul]
         assert isinstance(cad['injector_results'], dict)
-        assert 'plate_thickness' not in cad['injector_results']
-        # V301/HİBRİT-DIŞA (kalem 4, 28 Eki): kazanılmamış plaka kalınlığı
-        # artık yanıtın ``injector`` bloğunda da YAYIMLANMAZ (eskiden 3,0 =
-        # modül varsayılanı); kazanılmamışlık bayrağı ve dayanağı durur.
-        assert j['injector']['plate_thickness'] is None
-        assert j['injector']['plate_thickness_earned'] is False
+        t = j['injector_design']['plate_thickness_mm']
+        assert cad['injector_results']['plate_thickness'] == t
+        assert cad['injector_results']['plate_structural'][
+            'plate_thickness_mm'] == t
+        # L/D istekten kurulmadı: orifis boyu verilmemişti.
+        assert 'orifice_length_mm' not in j['injector']
 
     def test_malzemesiz_plakasiz_cizim_panel_kalinligi_okumuyor(self, cmh1):
         """``plate_structural`` üretilmeyen koşulda CAD'in ikinci okuma yolu
@@ -505,7 +517,10 @@ def _on_dolgu_ham(sablon, alan):
 # ===========================================================================
 # (d) B2-R4 — 6-DOF ``series_sampling`` künyesi (series'in YANINDA)
 # ===========================================================================
-SIXDOF_GOVDE = {'dry_mass': 20.0, 'propellant_mass': 10.0,
+# 3.1.0 (T9): gövdenin çapı ve boyu istekte zorunlu. Aynı iki sayı (ucun
+# eskiden sessizce koyduğu Ø0,1 m ve 2,0 m) burada istenir; uçuş aynıdır.
+SIXDOF_GOVDE = {'body_diameter': 0.1, 'body_length': 2.0,
+                'dry_mass': 20.0, 'propellant_mass': 10.0,
                 'thrust': 3000.0, 'burn_time': 5.0}
 #: ``series`` bloğunun bugünkü anahtar kümesi (D25 OH-D24-16 ``altitude_datum``
 #: dâhil). Künye bu kümeye GİRMEZ.

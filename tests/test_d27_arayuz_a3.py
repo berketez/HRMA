@@ -332,7 +332,7 @@ def test_p11b4_21_delivered_karti_kendini_adyabatik_sinir_ilan_etmez():
         'İpucu kartı hâlâ adyabatik sınır diye tanıtıyor: %r' % tip)
     assert 'closed-form energy balance' in tip, (
         'İpucu sayının gerçek dayanağını adıyla anmıyor: %r' % tip)
-    assert re.search(r'NOT the basis|not the sizing basis', tip), (
+    assert re.search(r'not the basis|not the sizing basis', tip), (
         'İpucu, sınır kartlarının bu sayının dayanağı OLMADIĞINI söylemiyor.')
 
 

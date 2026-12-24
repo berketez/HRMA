@@ -170,9 +170,15 @@ def buyuk():
 
 
 def test_eski_buyuk_nokta_kapida_adli_nedenle():
-    """K5 EK7: 2 MN / 70 bar RP-1 rejeneratif ceket marşı F-1 sınıfı model
-    sınırında; ölçek blokları SESSİZCE değil adlı nedenle bekletilir."""
-    r = _run(thrust=KAPIDAKI_ITKI_N)
+    """K5 EK7: 2 MN / 70 bar RP-1 motor, enjektör düşümü 4 bar iken ceket
+    model sınırında; ölçek blokları SESSİZCE değil adlı nedenle bekletilir.
+    SAYI 31'den beri varsayılan düşümle aynı motor çözülür. 3.1.0 (karar
+    B28-2): HRMA'nın cidar için seçtiği kanalda 4 bar ile de çözülür; kapı,
+    40 m/s hız hedefini kullanıcının verdiği motorda sınanır."""
+    assert (_run(thrust=KAPIDAKI_ITKI_N)['cooling_circuit_publication']['status']
+            == 'solved')
+    r = _run(thrust=KAPIDAKI_ITKI_N, injector_pressure_drop=4.0,
+             coolant_velocity_target=COOLANT_CHANNEL_TARGET_VELOCITY_MS)
     ccp = r['cooling_circuit_publication']
     assert ccp['status'] == 'not_solved'
     assert ccp['code'] == 'jacket_model_limit'
@@ -489,38 +495,65 @@ def test_hat_boyu_basinc_dusumune_giriyor(base):
 # 5) KUSUR 3 / BEYAN ÇÜRÜMESİ — kanal genişliği sabit, DERİNLİĞİ değil
 # ---------------------------------------------------------------------------
 
-def test_kanal_genisligi_sabit_derinligi_degil(base, buyuk):
-    """Eski tek metin ("not auto-sized") derinlik için YALANDI. Ölçülür."""
-    w0 = _leaf(base, 'cooling_system.channel_width_mm')
-    w1 = _leaf(buyuk, 'cooling_system.channel_width_mm')
-    h0 = _leaf(base, 'cooling_system.channel_height_mm')
-    h1 = _leaf(buyuk, 'cooling_system.channel_height_mm')
+def test_kanal_genisligi_sabit_derinligi_degil():
+    """Eski tek metin ("not auto-sized") derinlik için YALANDI. Ölçülür: hız
+    hedefini kullanıcı verince (3.0.7'nin kuralı) genişlik varsayılanda kalır,
+    derinlik ölçekle büyür."""
+    kucuk, dev = (_run(coolant_velocity_target=COOLANT_CHANNEL_TARGET_VELOCITY_MS,
+                       **ek) for ek in ({}, {'thrust': BUYUK_ITKI_N}))
+    w0 = _leaf(kucuk, 'cooling_system.channel_width_mm')
+    w1 = _leaf(dev, 'cooling_system.channel_width_mm')
+    h0 = _leaf(kucuk, 'cooling_system.channel_height_mm')
+    h1 = _leaf(dev, 'cooling_system.channel_height_mm')
 
     assert w0 == w1 == pytest.approx(COOLING_CHANNEL_WIDTH_DEFAULT_M * 1e3)
     assert h0 == pytest.approx(COOLING_CHANNEL_HEIGHT_DEFAULT_M * 1e3)
     assert h1 > h0 * 2, (
         f'derinlik 25 kN -> 1 MN arasında büyümedi ({h0} -> {h1} mm); '
         'beyan "otomatik boyutlanıyor" diyorsa ölçüm de öyle demeli')
-    assert _leaf(base, 'cooling_system.channel_height_auto_sized') is False
-    assert _leaf(buyuk, 'cooling_system.channel_height_auto_sized') is True
+    assert _leaf(kucuk, 'cooling_system.channel_height_auto_sized') is False
+    assert _leaf(dev, 'cooling_system.channel_height_auto_sized') is True
 
 
-def test_kanal_beyanlari_ayri_ve_sayinin_yaninda(base):
-    """Beyan sayının olduğu blokta olmalı; tek metin ikisini anlatamaz."""
-    cooling = _leaf(base, 'cooling_system')
-    assert 'channel_width_basis' in cooling
-    assert 'channel_height_basis' in cooling
-    assert cooling['channel_width_basis'] != cooling['channel_height_basis']
-    # Genişlik beyanı "auto-sized değil", derinlik beyanı "auto-sized" demeli.
-    assert 'not auto-sized' in cooling['channel_width_basis'].lower()
-    assert 'auto-sized' in cooling['channel_height_basis'].lower()
-    assert f'{COOLANT_CHANNEL_TARGET_VELOCITY_MS:.0f} m/s' in \
-        cooling['channel_height_basis']
-    # Isıl koruma bloğu da AYNI iki metni taşır (sayı bir yerde, gerekçe
-    # başka yerde kalmasın).
-    tps = _leaf(base, 'thermal_protection')
-    assert tps['channel_width_basis'] == cooling['channel_width_basis']
-    assert tps['channel_height_basis'] == cooling['channel_height_basis']
+def test_kanali_HRMA_secince_beyan_ve_girilen_genislik(base, buyuk):
+    """3.1.0: hız hedefi boşken kanalı HRMA cidar sınırları için seçer.
+    Seçilen kanal ölçekle büyür; kullanıcının yazdığı genişlik kalır ve
+    beyanı onun olduğunu söyler."""
+    for r in (base, buyuk):
+        assert _leaf(r, 'cooling_system.channel_selection.changed') is True
+        assert _leaf(r, 'cooling_system.channel_height_auto_sized') is True
+    assert _leaf(buyuk, 'cooling_system.channel_height_mm') > 2 * _leaf(
+        base, 'cooling_system.channel_height_mm')
+    r = _run(cooling_channel_width=COOLING_CHANNEL_WIDTH_DEFAULT_M * 1e3)
+    assert _leaf(r, 'cooling_system.channel_width_mm') == pytest.approx(
+        COOLING_CHANNEL_WIDTH_DEFAULT_M * 1e3)
+    assert _leaf(r, 'cooling_system.channel_width_basis').startswith(
+        'user input')
+
+
+def test_kanal_beyanlari_ayri_ve_sayinin_yaninda(base, buyuk):
+    """Beyan sayının olduğu blokta olmalı; tek metin ikisini anlatamaz. Taban
+    motorda HRMA kanalı daraltır, 1 MN motorda varsayılan genişlik kalır:
+    genişlik beyanı ikisinde de kendi sayısıyla tutar."""
+    for r, varsayilan in ((base, False), (buyuk, True)):
+        cooling = _leaf(r, 'cooling_system')
+        gen, der = (cooling['channel_width_basis'],
+                    cooling['channel_height_basis'])
+        assert gen != der
+        assert varsayilan is (abs(
+            cooling['channel_width_mm']
+            - COOLING_CHANNEL_WIDTH_DEFAULT_M * 1e3) < 1e-6)
+        assert ('fixed design default' in gen) is varsayilan
+        assert ('chosen by HRMA for the wall limits' in gen) is not varsayilan
+        # Derinlik beyanı "auto-sized" demeli ve hız hedefini anmalı.
+        assert 'auto-sized' in der.lower()
+        assert f'{COOLANT_CHANNEL_TARGET_VELOCITY_MS:.0f} m/s' in der
+        # Isıl koruma bloğu da AYNI iki metni taşır (sayı bir yerde, gerekçe
+        # başka yerde kalmasın; 3.1.0 adaylarında burada "sabit varsayılan"
+        # yazmaya devam ediyordu).
+        tps = _leaf(r, 'thermal_protection')
+        assert tps['channel_width_basis'] == gen
+        assert tps['channel_height_basis'] == der
 
 
 def test_curuyen_beyan_metni_geri_gelmedi():
@@ -578,11 +611,25 @@ def test_rezerv_ve_ullage_beyani_hesabin_kendisi(base):
 
 
 def test_ld_orani_tank_boyutlarini_gercekten_belirliyor(base):
+    """L/D beyanı AYNI HACİMLİ düz silindirin oranıdır.
+
+    E8 (23 Ara), SAYI 3 (51c826bef, A1): varsayılan başlık düz kapaktan 2:1
+    elipse geçti, çap ve hacim değişmedi. İki yarım elipsoit (derinlik D/4)
+    π·D³/12 tutar, yani silindirin D/3'lük boyunu karşılar; kutuptan kutba
+    boy L/D·D − D/3 + 2·D/4 = (L/D + 1/6)·D olur. Eski beklenti düz kapakta
+    L/D'nin kendisiydi."""
     for tank in ('oxidizer_tank', 'fuel_tank'):
         dim = _leaf(base, f'propellant_tanks.{tank}.dimensions')
         assert dim['ld_ratio'] == TANK_LD_RATIO
-        assert dim['length'] / dim['diameter'] == pytest.approx(TANK_LD_RATIO,
-                                                               rel=1e-9)
+        assert dim['head_type'] == 'ellipsoidal_2_1'
+        d_mm = dim['diameter']
+        assert dim['length'] / d_mm == pytest.approx(
+            TANK_LD_RATIO + 1.0 / 6.0, rel=1e-9)
+        # Hacim hâlâ L/D'li düz silindirin hacmidir (beyanın asıl iddiası).
+        govde = dim['length'] - 2.0 * d_mm / 4.0
+        hacim = np.pi * d_mm ** 2 / 4.0 * govde + np.pi * d_mm ** 3 / 12.0
+        assert hacim == pytest.approx(
+            np.pi / 4.0 * d_mm ** 3 * TANK_LD_RATIO, rel=1e-9)
 
 
 def test_convergent_aci_tek_tanim_noktasi(base):

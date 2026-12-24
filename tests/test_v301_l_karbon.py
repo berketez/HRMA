@@ -80,6 +80,18 @@ L_KARBON_VAKALARI = {
     'cucrzr_pc30': dict(chamber_material='cucrzr', chamber_wall_thickness=1.0,
                         chamber_pressure=30, mixture_ratio=2.3,
                         nozzle_expansion_ratio=10),
+    # 3.1.0 (karar B28-2): kanalı HRMA seçince 50 bar motorunda dökülme
+    # erimenin altında kalıyor; 70 bar'da düşüm tavanı yetmiyor ve HRMA eksik
+    # basıncı yazıyor. Uyarının kendisi, dökülmenin açıkça erittiği motorda
+    # sınanır: kullanıcı 3 mm kanal ve 40 m/s hız hedefi verir (3.0.7'nin
+    # seçtiği kanal), HRMA ona dokunmaz.
+    'cucrzr_pc50': dict(chamber_material='cucrzr', chamber_wall_thickness=1.0,
+                        chamber_pressure=50, mixture_ratio=2.3),
+    'cucrzr_pc70_genis': dict(chamber_material='cucrzr',
+                              chamber_wall_thickness=1.0,
+                              chamber_pressure=70, mixture_ratio=2.3,
+                              cooling_channel_width=3,
+                              coolant_velocity_target=40),
 }
 
 
@@ -330,7 +342,7 @@ def test_e_dokulmus_cidar_daha_sicak_ve_bant_yayimlanir():
 
 
 def test_e_urunde_dokulme_erimeyi_asarsa_kok_uyari_kritik(yanit):
-    y = yanit['cucrzr_pc70']
+    y = yanit['cucrzr_pc70_genis']
     sm = y['thermal_protection']['station_march']
     cd = sm['carbon_deposit']
     assert cd['spalled_above_melting'] is True
@@ -354,6 +366,41 @@ def test_e_urunde_dokulme_erimeyi_asarsa_kok_uyari_kritik(yanit):
                     'CRITICAL: where the carbon deposit spalls')]
 
 
+def test_e_hrma_kanali_yetmezse_eksigi_yazar(yanit):
+    """70 bar: hiçbir kanal düşüm tavanının altında dökülmeyi erimenin altına
+    indirmiyor. HRMA en yakın kanalı seçer, uyarı kalır, eksik basınç sayıyla
+    yazılıdır ve seçilen kanal hız hedefinin kanalından iyidir."""
+    y = yanit['cucrzr_pc70']
+    s = y['cooling_system']['channel_selection']
+    assert s['status'] == 'closest'
+    eksik = {q['item']: q for q in s['missing']}
+    assert set(eksik) == {'spalled_wall_K'}
+    sm = y['thermal_protection']['station_march']
+    tepe = sm['carbon_deposit']['band']['conservative']['peak_wall_hot_K']
+    assert eksik['spalled_wall_K']['value'] == pytest.approx(tepe, rel=1e-9)
+    assert eksik['spalled_wall_K']['missing'] == pytest.approx(
+        tepe - sm['material_melting_K'], abs=1e-6)
+    assert s['pressure_missing_bar'] == pytest.approx(
+        s['pressure_drop_needed_bar']
+        - s['targets']['jacket_pressure_drop_max_bar'], rel=1e-9)
+    assert s['pressure_missing_bar'] > 0.0
+    assert tepe < s['velocity_channel']['spalled_wall_K']
+    assert [w for w in y['input_warnings']
+            if w.get('code') == 'warn.liquid.deposit_spall_above_melting']
+
+
+def test_e_hrma_kanali_dokulmeyi_erimenin_altinda_tutar(yanit):
+    """Kanalı HRMA seçince 50 bar motorunda dökülme erimenin altında, bu
+    uyarı yok."""
+    y = yanit['cucrzr_pc50']
+    sm = y['thermal_protection']['station_march']
+    assert sm['carbon_deposit']['spalled_above_melting'] is False
+    assert sm['carbon_deposit']['band']['conservative']['peak_wall_hot_K'] \
+        < sm['material_melting_K']
+    assert not [w for w in y['input_warnings']
+                if w.get('code') == 'warn.liquid.deposit_spall_above_melting']
+
+
 def test_e_tr_karsiliklari_var():
     js = (KOK / 'hrma' / 'static' / 'js' / 'i18n_charts.js').read_text(
         encoding='utf-8')
@@ -361,4 +408,4 @@ def test_e_tr_karsiliklari_var():
                   r'/^CRITICAL: where the carbon deposit spalls',
                   r'/^CARBON DEPOSIT: carbon deposit not modelled'):
         assert desen in js, desen
-    assert 'KARBON BİRİKİMİ' in js
+    assert 'Karbon birikimi: LOX/RP-1 gaz tarafı' in js

@@ -39,7 +39,7 @@ import time
 #: tests/test_faz4_export_geometri.py).
 HRMA_TEMP_PREFIXES = (
     'hrma_step_', 'hrma_tank_step_', 'hrma_dxf_', 'hrma_drawings_',
-    'hrma_stl_', 'hrma_cad_', 'tank_cad_',
+    'hrma_stl_', 'hrma_cad_', 'tank_cad_', 'hrma_assembly_',
 )
 
 #: Çökme sonrası kalan dizinlerin silinmeden önce bekletildiği süre (saniye).

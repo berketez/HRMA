@@ -153,7 +153,8 @@ def test_plaka_yoksa_motor_ve_cad_tartmaz(ornek):
         'controls_avionics']
     assert _cad(ornek)['injector_mass'] == 0.0
     parca = sum(cm[k] for k in ('combustion_chamber', 'nozzle_assembly',
-                                'turbopump_assembly', 'feed_system'))
+                                'turbopump_assembly', 'feed_system',
+                                'gimbal_assembly'))
     assert cm['total_dry_mass'] == pytest.approx(parca, rel=1e-12)
     assert ornek['engine_mass_estimate'] == cm['total_dry_mass']
 
@@ -168,15 +169,15 @@ def test_plaka_boyutlaninca_motor_cad_ve_plaka_ayni_sayi(ornek_plaka):
                                                     rel=1e-6)
     assert _cad(ornek_plaka)['injector_mass'] == pytest.approx(
         ps['plate_mass_kg'], rel=1e-12)
-    # Bağımsız: ρ·(π·a² − n·π·(d/2)²)·t.
+    # V310: net hacim (havşa, ateşleyici ağzı, galeri) plakanın kaydında;
+    # OCC katısıyla kıyaslandı (V310/hibrit-plaka/occ.txt, fark 5e-15).
     from hrma.data.materials_db import get_material
     rho = get_material(ps['material_key'])['density']
-    a = ps['plate_diameter_mm'] / 2000.0
-    n = ps['n_holes']
-    dh = ps['hole_diameter_mm'] / 1000.0
-    t = ps['plate_thickness_mm'] / 1000.0
-    beklenen = rho * (math.pi * a * a - n * math.pi * (dh / 2) ** 2) * t
-    assert cm['injector_assembly'] == pytest.approx(beklenen, rel=1e-9)
+    a = ps['plate_diameter_mm'] / 2.0
+    dolu = math.pi * a * a * ps['plate_thickness_mm']
+    assert 0.5 * dolu < ps['plate_volume_mm3'] < dolu
+    assert cm['injector_assembly'] == pytest.approx(
+        rho * ps['plate_volume_mm3'] * 1e-9, rel=1e-9)
     assert ornek_plaka['component_sizing']['not_weighed'] == []
     g0 = 9.80665
     assert ornek_plaka['thrust_to_weight'] == pytest.approx(
@@ -194,7 +195,9 @@ def test_isinimsal_cidar_cozulur(radyatif):
     cool = radyatif['cooling_system']
     rad = radyatif['thermal_protection']['passive_thermal_protection'][
         'radiation_equilibrium']
-    assert cool['wall_temperature_solved_K'] == rad['T_wall_eq_K']
+    # v3.1.0 A33: hüküm en sıcak istasyonla (boğaz) verilir.
+    assert cool['wall_temperature_solved_K'] == \
+        cool['radiative_throat']['wall_temperature_k'] > rad['T_wall_eq_K']
     assert cool['wall_temperature_solved_status'] == 'SOLVED'
     assert 'radiation equilibrium' in cool['wall_temperature_solved_source']
     # Hedef 800 K, denge ~2745 K: limit hükmü çözülen sayıyla.
@@ -211,13 +214,15 @@ def test_isinimsal_cidar_cozulur(radyatif):
 def test_ablatif_hedefsiz_gecerlilik_etiketi(ablatif_hedefsiz):
     cool = ablatif_hedefsiz['cooling_system']
     v = cool['wall_temperature_validity']
-    assert v['status'] == 'ASSUMED_NOT_SOLVED'
-    assert v['temperature_source'] == 'cooling_type_default'
-    assert v['temperature_K'] == LRE.WALL_TEMP_DEFAULT_K['ablative']
+    # v3.1.0 A33: kabuğun kaynaksız varsayılan sıcaklığı hükme girmez.
+    assert v['status'] == LRE.WALL_LIMIT_NOT_EVALUATED
+    assert v['temperature_source'] is None and v['temperature_K'] is None
     assert cool['wall_temperature_solved_K'] is None
+    assert ablatif_hedefsiz['structural_analysis']['chamber_structure'][
+        'hoop_safety_factor'] is None
     kodlar = [w.get('code') for w in ablatif_hedefsiz.get('input_warnings')
               or [] if isinstance(w, dict)]
-    assert kodlar.count('warn.liquid.wall_temperature_assumed_default') == 1
+    assert 'warn.liquid.wall_temperature_assumed_default' not in kodlar
 
 
 def test_rejeneratifte_etiket_ve_uyari_yok(ornek):
@@ -246,9 +251,18 @@ import subprocess  # noqa: E402
 NODE = shutil.which('node')
 
 
+#: Dökülme yerinde erimenin AŞILDIĞI motor. 4c9f12313'ten beri HRMA boş
+#: bırakılan kanalı bu hükmü de tutacak biçimde seçiyor (örnek O/F 2,1'de
+#: uyarı kalmadı, doğrusu bu); sınanan şey uyarının bir kez yazılması olduğu
+#: için kanal kullanıcınındır: 3 mm genişlik ve 40 m/s hız hedefi (3.0.7'nin
+#: kanalı). O/F 2,3: dökülme 1441 K ölçüldü, CuCrZr 1349 K'de erir.
+DOKULEN_MOTOR = {'mixture_ratio': 2.3, 'cooling_channel_width': 3.0,
+                 'coolant_velocity_target': 40.0}
+
+
 @pytest.fixture(scope='module')
 def of21(client):
-    return _sivi(client, mixture_ratio=2.1)
+    return _sivi(client, **DOKULEN_MOTOR)
 
 
 def _js_blok(kaynak, bas):
@@ -284,6 +298,8 @@ def _derin(results):
 
 
 def test_dokulme_olgusu_kodlu_tek_uyari(of21):
+    secim = of21['cooling_system']['channel_selection']
+    assert secim['status'] == 'velocity_target_is_yours'
     kodlu = [w for w in of21['input_warnings'] if isinstance(w, dict)
              and w.get('code') == 'warn.liquid.deposit_spall_above_melting']
     assert len(kodlu) == 1
@@ -293,6 +309,23 @@ def test_dokulme_olgusu_kodlu_tek_uyari(of21):
     assert len(yk) == 1
     assert yk[0]['params'] == kodlu[0]['params']
     assert yk[0]['text'] in march['warnings']   # kart kaydı korunur
+    # Hüküm marşın sayısından: dökülen cidar erimenin üstünde.
+    p = {k: float(v) for k, v in kodlu[0]['params'].items()
+         if k in ('melting_K', 'spall_K')}
+    assert p['spall_K'] > p['melting_K']
+
+
+def test_bos_kanalda_dokulme_siniri_tutulur(client):
+    """Aynı motorda kanal boşsa HRMA dökülme hükmünü de tutar: uyarı ve
+    yükseltilmiş hüküm yoktur, sebebi seçimin kaydındadır."""
+    s = _sivi(client, mixture_ratio=2.3, cooling_channel_width=None)
+    secim = s['cooling_system']['channel_selection']
+    kodlar = {w.get('code') for w in s['input_warnings']
+              if isinstance(w, dict)}
+    assert secim['status'] == 'meets_targets'
+    assert 'warn.liquid.deposit_spall_above_melting' not in kodlar
+    dok = secim['result']['spalled_wall_K']
+    assert dok <= secim['targets']['spalled_wall_K'] == 1349.0
 
 
 @pytest.mark.skipif(NODE is None, reason='node yok')

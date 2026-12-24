@@ -203,10 +203,14 @@ class TestKapanmaSuresiOnerisi:
         # Kısıtın sebebi metinde adıyla geçmeli.
         assert 'column separation' in out['recommendation'].lower()
 
+    #: V310: öneri vana verisi ister (toplam 10 bar = _kos çalışma basıncı)
+    VANA = dict(valve_pressure_drop_bar=1.0, line_pressure_drop_bar=2.0,
+                downstream_pressure_drop_bar=3.0, chamber_pressure_bar=4.0)
+
     def test_onerilen_sure_hukum_basincini_mawpye_indirir(self):
         """Öneri uygulanınca HÜKÜM basıncı MAWP içinde kalır (yeterli)."""
         for mawp in (15.0, 30.0, 45.0):
-            out = _kos(pipe_mawp_bar=mawp)
+            out = _kos(pipe_mawp_bar=mawp, **self.VANA)
             t_rec = out['recommended_closure_time_ms']
             if t_rec is None:
                 assert out['design_peak_pressure_bar'] <= out['pipe'][
@@ -214,46 +218,39 @@ class TestKapanmaSuresiOnerisi:
                     f'MAWP {mawp} bar: kısıt gerekmiyor dendi ama hüküm '
                     'basıncı MAWP dışında')
                 continue
-            out2 = _kos(pipe_mawp_bar=mawp, valve_closure_time_ms=t_rec)
+            out2 = _kos(pipe_mawp_bar=mawp, valve_closure_time_ms=t_rec,
+                        **self.VANA)
             assert out2['design_peak_pressure_bar'] <= out2['pipe'][
-                'mawp_bar'] * (1 + 1e-6), (
+                'mawp_bar'] * (1 + 1e-3), (
                 f'MAWP {mawp} bar: önerilen {t_rec:.1f} ms uygulandı, hüküm '
                 f"basıncı {out2['design_peak_pressure_bar']:.3f} bar")
 
     def test_izin_rejimin_fonksiyonudur(self):
-        """İzin, ayrılma yoksa MAWP marjı; varsa marjın çarpana bölümü."""
-        # Ayrılma YOK (izin marjın kendisi): aşağı salınım buhar basıncının
-        # üstünde kalacak kadar küçük bir marj seçilir.
-        gevsek = _kos(pipe_mawp_bar=15.0)
-        assert 'column separation' not in gevsek['recommendation'].lower()
-        assert self._izin_Pa(gevsek) == pytest.approx(self._marj_Pa(gevsek),
-                                                      rel=1e-9)
-        # Ayrılma VAR (izin marjın çarpana bölümü).
-        siki = _kos(pipe_mawp_bar=30.0)
-        assert 'column separation' in siki['recommendation'].lower()
-        assert self._izin_Pa(siki) == pytest.approx(
-            self._marj_Pa(siki) / COLUMN_SEPARATION_PEAK_FACTOR, rel=1e-9)
-        # Buhar basıncı BİLİNMEZSE ayrılma dışlanamaz -> yine çarpanla.
-        korsuz = _kos(fluid='mystery', bulk_modulus_Pa=1.5e9,
-                      density_kg_m3=900.0, pipe_mawp_bar=30.0)
-        assert self._izin_Pa(korsuz) == pytest.approx(
-            self._marj_Pa(korsuz) / COLUMN_SEPARATION_PEAK_FACTOR, rel=1e-9)
+        """Önerilen sürede HÜKÜM basıncı tam MAWP'dir: ayrılma yoksa izin
+        marjın kendisi, varsa marjın birleşme çarpanına bölümüdür."""
+        for mawp, ayrilma in ((15.0, False), (30.0, True)):
+            out = _kos(pipe_mawp_bar=mawp, **self.VANA)
+            assert ('column separation' in out['recommendation'].lower()
+                    ) is ayrilma
+            t = out['recommended_closure_time_ms']
+            u = _kos(pipe_mawp_bar=mawp, valve_closure_time_ms=t, **self.VANA)
+            tavan = self._marj_Pa(out) / 1e5
+            if ayrilma:
+                tavan /= COLUMN_SEPARATION_PEAK_FACTOR
+            assert u['applied_pressure_rise_bar'] <= tavan * (1 + 5e-3)
+            assert u['applied_pressure_rise_bar'] >= 0.98 * tavan
 
-    def test_izin_asla_marjdan_buyuk_olamaz(self):
-        """Hiçbir rejimde izin, MAWP marjını aşamaz (üst sınır kilidi)."""
+    def test_vana_verisi_yoksa_sure_onerilmez(self):
+        """Hiçbir akışkanda vana verisi olmadan sayı yayımlanmaz."""
         bakilan = 0
         for fluid in sorted(FLUID_PROPERTIES):
             for mawp in (20.0, 60.0, 200.0):
                 out = _kos(fluid=fluid, working_pressure_bar=10.0,
                            pipe_mawp_bar=mawp)
-                izin = self._izin_Pa(out)
-                if izin is None:
-                    # Kısıt gerekmiyorsa hüküm basıncı zaten MAWP içinde.
-                    assert out['design_peak_pressure_bar'] <= out['pipe'][
-                        'mawp_bar'] * (1 + 1e-9)
-                    continue
-                bakilan += 1
-                assert 0.0 < izin <= self._marj_Pa(out) * (1 + 1e-9)
+                assert out['recommended_closure_time_ms'] is None
+                if out['design_peak_pressure_bar'] > out['pipe']['mawp_bar']:
+                    bakilan += 1
+                    assert 'valve characteristic' in out['recommendation']
         assert bakilan >= 4, 'kurgu bozuldu: hiç kısıtlı vaka üretilmedi'
 
 

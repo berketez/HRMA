@@ -236,7 +236,7 @@ class TestP6B2_01KopruKapisi:
         cikti = extract_thermal_inputs(motor, axial_profile=kirli)
         assert cikti['status'] == BRIDGE_STATUS_NOT_MODELLED, (
             'çözünmemiş duvardan gelen h_g termal FEA sınır koşulu oldu')
-        assert 'ÇÖZÜNMEMİŞ' in cikti['reason']
+        assert 'UNRESOLVED' in cikti['reason']
         assert '268' in cikti['reason'], (
             'gerekçe ÖLÇÜLEN y⁺ değerini taşımıyor')
 

@@ -81,6 +81,11 @@ NODE = shutil.which('node')
 MOTOR_ITICI_KG = 5.463085263479914
 MOTOR_ISP_S = 185.5938491979431
 MOTOR_ODA_CAPI_M = 0.0798694395392226
+# 3.1.0 (G1): araç kütlesi dört kalemin toplamı. Kural sunucuda
+# (flight_vehicle.vehicle_mass_budget); burada sayfanın aynı toplamı kurduğu
+# sınanır. Kütleler sınama girdisidir, ölçüm değildir.
+MOTOR_KURU_KG, TANK_KG, GOVDE_KG, YUK_KG = 13.0, 4.0, 8.0, 3.0
+ARAC_KURU_KG = MOTOR_KURU_KG + GOVDE_KG + YUK_KG
 
 pytestmark = pytest.mark.skipif(NODE is None, reason='node kurulu değil')
 
@@ -103,6 +108,7 @@ const [repoRoot, senaryo, dil, tplOverride] = process.argv.slice(2);
 const TPL = tplOverride || path.join(repoRoot, 'hrma', 'templates', 'advanced.html');
 const I18N_JS = path.join(repoRoot, 'hrma', 'static', 'js', 'i18n.js');
 const I18N_ADV_JS = path.join(repoRoot, 'hrma', 'static', 'js', 'i18n_advanced.js');
+const I18N_ORTAK_JS = path.join(repoRoot, 'hrma', 'static', 'js', 'i18n_common.js');
 
 function El(tag) {
     this.tagName = String(tag || 'div').toUpperCase();
@@ -235,6 +241,8 @@ if (dil === 'tr') { store['hrma_lang'] = 'tr'; }
 vm.runInContext(fs.readFileSync(I18N_JS, 'utf8'), sandbox, { filename: 'i18n.js' });
 vm.runInContext(fs.readFileSync(I18N_ADV_JS, 'utf8'), sandbox,
                 { filename: 'i18n_advanced.js' });
+vm.runInContext(fs.readFileSync(I18N_ORTAK_JS, 'utf8'), sandbox,
+                { filename: 'i18n_common.js' });
 
 // app.js bu iki global'i sağlar. Sarmalayıcıların özgün işlevi YUTMADIĞINI
 // ölçebilmek için önceden tanımlanır ve çağrıları sayılır.
@@ -282,7 +290,13 @@ if (typeof sandbox.updateCalculatedImpulse !== 'function') {
 // Motor sonucu: /calculate'ten ÖLÇÜLEN gerçek değerler.
 const MOTOR = { propellant_mass_total: 5.463085263479914, thrust: 1000,
                 burn_time: 10, isp: 185.5938491979431,
-                chamber_diameter: 0.0798694395392226 };
+                chamber_diameter: 0.0798694395392226,
+                design_summary: { key_dimensions: {
+                    dry_mass_estimate_kg: 13.0,
+                    oxidizer_tank_shell_mass_kg: 4.0 } } };
+const yazGirdi = function (id, v) {
+    getEl(id).value = v; getEl(id).dispatchEvent({ type: 'input' });
+};
 
 // (a) Motor sonucu YOKKEN alana dokunulmamalı.
 cikti.motorsuz = { initial_mass: getEl('initial_mass').value,
@@ -292,10 +306,15 @@ cikti.motorsuz = { initial_mass: getEl('initial_mass').value,
 
 if (senaryo !== 'motorsuz') {
     // (b) Hesap sonucu geldi: app.js:176 displayCalculationResults'ı çağırır.
+    //     Gövdesiz hâl önce ölçülür, sonra gövde ve yük yazılır.
     sandbox.currentResults = { motor: MOTOR };
     sandbox.window.currentResults = sandbox.currentResults;
     try { sandbox.displayCalculationResults({ motor: MOTOR }); }
     catch (e) { hatalar.push('display: ' + String(e && e.message).slice(0, 200)); }
+    cikti.govdesiz = { final_mass: getEl('final_mass').value,
+                       not: getEl('final_mass_note').textContent,
+                       renk: getEl('final_mass_note').style.color };
+    yazGirdi('airframe_mass', '8'); yazGirdi('payload_mass', '3');
 
     const mi = parseFloat(getEl('initial_mass').value);
     const mf = parseFloat(getEl('final_mass').value);
@@ -304,6 +323,9 @@ if (senaryo !== 'motorsuz') {
         initial_mass: getEl('initial_mass').value,
         final_mass: getEl('final_mass').value,
         readOnly: getEl('initial_mass').readOnly,
+        kuru_readOnly: getEl('final_mass').readOnly,
+        kuru_not: getEl('final_mass_note').textContent,
+        kuru_renk: getEl('final_mass_note').style.color,
         not: getEl('initial_mass_note').textContent,
         reference_area: getEl('reference_area').value,
         ref_not: getEl('reference_area_note').textContent,
@@ -313,12 +335,17 @@ if (senaryo !== 'motorsuz') {
         ozgun_display_cagri: ozgunCagri.display
     };
 
-    // (c) Kuru kütle değişince kalkış kütlesi yeniden türetilmeli.
-    getEl('final_mass').value = '12';
-    getEl('final_mass').dispatchEvent({ type: 'input' });
-    cikti.kuru12_initial = getEl('initial_mass').value;
-    getEl('final_mass').value = tplValue('final_mass') || '25';
-    getEl('final_mass').dispatchEvent({ type: 'input' });
+    // (c) Gövde kütlesi değişince toplam ve kalkış kütlesi yeniden türetilmeli.
+    yazGirdi('airframe_mass', '5');
+    cikti.govde5 = { final_mass: getEl('final_mass').value,
+                     initial_mass: getEl('initial_mass').value };
+    yazGirdi('airframe_mass', '8');
+
+    // (c2) 6-DOF tohumu: yükün kendi alanı doluysa aynı yük iki kez uçmaz.
+    cikti.tohum = { yuk_burada: sandbox.HRMAVehicleSpec.read() };
+    getEl('sd_payload_m').value = '3';
+    cikti.tohum.yuk_panelde = sandbox.HRMAVehicleSpec.read();
+    getEl('sd_payload_m').value = '';
 
     // (d) Referans alan tutarlılık eşikleri.
     const refOlc = function (v) {
@@ -330,7 +357,7 @@ if (senaryo !== 'motorsuz') {
     };
     cikti.ref_100000 = refOlc('100000');
     cikti.ref_3000 = refOlc('3000');
-    cikti.ref_varsayilan = refOlc(tplValue('reference_area') || '17671');
+    cikti.ref_17671 = refOlc('17671');
 
     // (e) Yörünge düğmesi: istek gitmeden ÖNCE eşitleme. Alan kirletilir,
     //     sarmalayıcının onu motora göre düzeltmesi beklenir.
@@ -338,6 +365,27 @@ if (senaryo !== 'motorsuz') {
     cikti.traj_donus = sandbox.calculateTrajectory();
     cikti.traj_ozgun_cagri = ozgunCagri.traj;
     cikti.traj_sonrasi_initial = getEl('initial_mass').value;
+
+    // (f) 3.1.0 öncesi proje: kayıtlı toplam korunur; motorun altındaysa söylenir.
+    const ac = function (alanlar) {
+        ['airframe_mass', 'payload_mass'].forEach(function (id) {
+            getEl(id).value = alanlar[id] || '';
+        });
+        getEl('final_mass').value = alanlar.final_mass;
+        (domReady['hrma:project-applied'] || []).forEach(function (fn) {
+            fn({ detail: { fields: alanlar } });
+        });
+        return { final_mass: getEl('final_mass').value,
+                 initial_mass: getEl('initial_mass').value,
+                 readOnly: getEl('final_mass').readOnly,
+                 not: getEl('final_mass_note').textContent,
+                 renk: getEl('final_mass_note').style.color };
+    };
+    cikti.eski25 = ac({ final_mass: '25' });
+    cikti.eski12 = ac({ final_mass: '12' });
+    yazGirdi('airframe_mass', '8');
+    cikti.eskiden_yeniye = { final_mass: getEl('final_mass').value,
+                             readOnly: getEl('final_mass').readOnly };
 }
 
 console.log(JSON.stringify(cikti));
@@ -449,9 +497,11 @@ def test_t09_yardimci_i18n_number_uzerinden_gecer():
 
 def test_t12_kalkis_kutlesi_motorun_iticisinden_turetilir(olcum):
     """Ölçüldü — önce: initial_mass Calculate sonrası da 50 kg kalıyordu
-    (yörünge itici 25 kg, motorunki 5,463085 kg). Sonra: 30,463 kg."""
+    (yörünge itici 25 kg, motorunki 5,463085 kg). 3.1.0: kuru kütle de girdi
+    değil toplamdır (motor + gövde + yük; tank motorun kütlesinde)."""
     e = olcum['esitlenmis']
-    beklenen = float(e['final_mass']) + MOTOR_ITICI_KG
+    assert float(e['final_mass']) == pytest.approx(ARAC_KURU_KG, abs=1e-9)
+    beklenen = ARAC_KURU_KG + MOTOR_ITICI_KG
     assert abs(float(e['initial_mass']) - beklenen) < 1e-3, (
         'kalkış kütlesi kuru + motor itici değil: %r (beklenen %.3f)'
         % (e['initial_mass'], beklenen))
@@ -482,28 +532,71 @@ def test_t12_kalkis_kutlesi_elle_ezilemez(olcum):
     """Kalkış kütlesi bağımlı büyüklüktür; serbest girdi olarak bırakılırsa
     kusur geri gelir. Motor sonucu geldikten sonra alan salt-okunur olmalı."""
     assert olcum['esitlenmis']['readOnly'] is True
+    assert olcum['esitlenmis']['kuru_readOnly'] is True
 
 
-def test_t12_kuru_kutle_degisince_yeniden_turetilir(olcum):
-    """Kullanıcı kuru kütleyi 25 -> 12 kg yapınca kalkış kütlesi 17,463 olmalı;
-    aksi hâlde ilişki bir kez kurulup sonra kopar."""
-    beklenen = 12.0 + MOTOR_ITICI_KG
-    assert abs(float(olcum['kuru12_initial']) - beklenen) < 1e-3, (
-        'kuru kütle değişince kalkış kütlesi güncellenmedi: %r'
-        % olcum['kuru12_initial'])
+def test_t12_govde_kutlesi_degisince_yeniden_turetilir(olcum):
+    """Kullanıcı gövdeyi 8 -> 5 kg yapınca kuru ve kalkış kütlesi birlikte
+    değişmeli; aksi hâlde ilişki bir kez kurulup sonra kopar."""
+    kuru = MOTOR_KURU_KG + 5.0 + YUK_KG
+    g = olcum['govde5']
+    assert float(g['final_mass']) == pytest.approx(kuru, abs=1e-9)
+    assert abs(float(g['initial_mass']) - (kuru + MOTOR_ITICI_KG)) < 1e-3, g
+
+
+def test_t12_dokum_dort_kalemi_ve_govdesiz_ucusu_soyler(olcum):
+    """Toplamın altında dört kalem yazar; tank motorun kütlesinden ayrılır.
+    Gövde girilmemişse motorun tek başına uçtuğu söylenir (renkli)."""
+    e, g = olcum['esitlenmis'], olcum['govdesiz']
+    assert e['kuru_not'] == ('engine 9.00 + tank 4.00 + airframe 8.00 '
+                             '+ payload 3.00 = 24.00 kg')
+    assert not e['kuru_renk']
+    assert float(g['final_mass']) == pytest.approx(MOTOR_KURU_KG, abs=1e-9)
+    assert 'airframe (not entered)' in g['not']
+    assert 'The engine flies alone' in g['not'] and g['renk']
+
+
+def test_t12_eski_projenin_toplami_korunur(olcum):
+    """3.1.0 öncesi proje kuru kütleyi toplam olarak taşır: gövde yazılana
+    kadar o sayı kalır; motorun altındaysa en az kaç kg gerektiği yazılır."""
+    e = olcum['eski25']
+    assert (e['final_mass'], e['readOnly']) == ('25', False)
+    assert abs(float(e['initial_mass']) - (25.0 + MOTOR_ITICI_KG)) < 1e-3
+    assert 'Saved as a total, engine included' in e['not'] and not e['renk']
+    a = olcum['eski12']
+    assert a['final_mass'] == '12' and a['renk']
+    assert '12.00 kg' in a['not'] and 'at least 13.00 kg' in a['not']
+    y = olcum['eskiden_yeniye']
+    assert float(y['final_mass']) == pytest.approx(MOTOR_KURU_KG + 8.0, abs=1e-9)
+    assert y['readOnly'] is True
+
+
+def test_t12_alti_serbestlik_tohumu_yuku_iki_kez_saymaz(olcum):
+    """6-DOF panelinin kendi yük alanı doluysa kuru kütle tohumu yükü taşımaz."""
+    t = olcum['tohum']
+    assert t['yuk_burada']['dry_mass_kg'] == pytest.approx(ARAC_KURU_KG, abs=1e-9)
+    assert t['yuk_panelde']['dry_mass_kg'] == pytest.approx(
+        ARAC_KURU_KG - YUK_KG, abs=1e-9)
+    for k in t.values():
+        assert k['propellant_mass_kg'] == pytest.approx(MOTOR_ITICI_KG, abs=1e-3)
 
 
 def test_t12_motor_sonucu_yokken_uydurma_kutle_yazilmaz(tmp_path):
     """Hesaplanamayan alana uydurma sayı KONMAZ ve hiçbir künye iddiası
-    yazılmaz. Motor sonucu yokken alan şablondaki değerinde, düzenlenebilir
-    kalır; not boştur."""
+    yazılmaz. Motor sonucu yokken alanlar boş, not boştur (3.1.0 öncesi
+    kaynaksız 50 kg, 25 kg ve Ø150 mm duruyordu)."""
     m = _kos(tmp_path, senaryo='motorsuz', locale_env='tr_TR.UTF-8')
-    assert m['motorsuz']['initial_mass'] == '50', (
-        'motor sonucu yokken alan değiştirilmiş: %r' % m['motorsuz']['initial_mass'])
+    assert m['motorsuz']['initial_mass'] == '', (
+        'motor sonucu yokken alanda sayı var: %r' % m['motorsuz']['initial_mass'])
     assert m['motorsuz']['readOnly'] is False
     assert m['motorsuz']['not'] == '', (
         'motor yokken kaynaksız künye yazılmış: %r' % m['motorsuz']['not'])
-    assert m['motorsuz']['reference_area'] == '17671'
+    assert m['motorsuz']['reference_area'] == ''
+    # Şablonda da kaynaksız varsayılan yok.
+    for ad in ('airframe_mass', 'payload_mass', 'final_mass', 'initial_mass',
+               'reference_area'):
+        girdi = re.search(r'<input[^>]*id="%s"[^>]*>' % ad, _oku()).group(0)
+        assert 'value=""' in girdi, girdi
 
 
 def test_t12_hesap_sarmalayicisi_ozgun_islevi_yutmaz(olcum):
@@ -520,7 +613,7 @@ def test_t12_yorunge_dugmesi_istekten_once_esitler(olcum):
     sarmalayıcının motora göre düzeltmesi beklenir."""
     assert olcum['traj_ozgun_cagri'] == 1, 'özgün calculateTrajectory çağrılmadı'
     assert olcum['traj_donus'] == 'ozgun', 'sarmalayıcı dönüş değerini yuttu'
-    beklenen = 25.0 + MOTOR_ITICI_KG
+    beklenen = ARAC_KURU_KG + MOTOR_ITICI_KG
     assert abs(float(olcum['traj_sonrasi_initial']) - beklenen) < 1e-3, (
         'yörünge isteğinden önce eşitleme yapılmadı: %r'
         % olcum['traj_sonrasi_initial'])
@@ -530,39 +623,18 @@ def test_t12_yorunge_dugmesi_istekten_once_esitler(olcum):
 # T12 — referans alan: otomatik DOLDURULMAZ, yalnız ölçülüp bildirilir
 # ---------------------------------------------------------------------------
 
-def test_t12_referans_alan_otomatik_doldurulmaz(olcum):
-    """Aracın alın kesiti motor verisinden hesaplanamaz. Eşitleme bu alana
-    değer YAZMAMALI — yazarsa uydurma bir gövde ilan edilmiş olur."""
-    sablon_varsayilani = re.search(
-        r'<input[^>]*id="reference_area"[^>]*value="(\d+)"', _oku()).group(1)
-    assert olcum['esitlenmis']['reference_area'] == sablon_varsayilani, (
-        'eşitleme referans alanı değiştirdi (%r -> %r) — uydurma gövde'
-        % (sablon_varsayilani, olcum['esitlenmis']['reference_area']))
-
-
-def test_t12_referans_alan_varsayilani_oda_capiyla_makul():
-    """Ölçüldü — önce: 100000 mm² = Ø356,8 mm gövde, motorun oda çapı
-    Ø79,87 mm (4,47 kat). Sürükleme alanla doğru orantılı olduğundan apoje
-    tahminini doğrudan bozuyordu. Varsayılan, alanın kendi yardım metnindeki
-    örneğe çekildi: 17671 mm² = Ø150 mm (1,88 kat)."""
-    metin = _oku()
-    deger = int(re.search(
-        r'<input[^>]*id="reference_area"[^>]*value="(\d+)"', metin).group(1))
-    govde_capi_mm = 2 * (deger / 3.141592653589793) ** 0.5
-    oda_capi_mm = MOTOR_ODA_CAPI_M * 1000
-    oran = govde_capi_mm / oda_capi_mm
-    assert 1.0 <= oran <= 3.0, (
-        'referans alan varsayılanı Ø%.1f mm gövde demek; motorun oda çapı '
-        'Ø%.1f mm (%.2f kat) — bu oran fiziksel olarak savunulamaz'
-        % (govde_capi_mm, oda_capi_mm, oran))
-    # Yardım metni hâlâ aynı örneği belgeliyor mu?
-    assert '17671' in metin and '150 mm' in metin
+def test_t12_referans_alan_motordan_uydurulmaz(olcum):
+    """Kesit, motoru ve tankını taşıyan türetilmiş gövdeden dolar (araç
+    şeması, /api/flight-vehicle). Şema yokken (bu düzenekte yok) alan boş
+    kalır: eşitleme oda çapından bir gövde uydurmaz."""
+    assert olcum['esitlenmis']['reference_area'] == ''
+    assert olcum['esitlenmis']['ref_not'] == ''
 
 
 @pytest.mark.parametrize('anahtar,uyarilmali', [
     ('ref_100000', True),    # Ø356,8 mm -> odanın 4,47 katı
     ('ref_3000', True),      # Ø61,8 mm  -> odadan KÜÇÜK (0,77) — imkânsız
-    ('ref_varsayilan', False),  # Ø150 mm -> 1,88 kat
+    ('ref_17671', False),    # Ø150 mm -> 1,88 kat
 ])
 def test_t12_referans_alan_tutarsizsa_uyarilir(olcum, anahtar, uyarilmali):
     """Not, ima edilen gövde çapını ve oda çapına oranını ÖLÇÜP yazar;
@@ -580,17 +652,18 @@ def test_t12_notlar_dile_bagli_olmayan_parcalardan_kurulur(tmp_path):
     çevrilmemiş cümle sokmaz. Notlar sayılardan, SI birim simgelerinden ve
     ZATEN çevrilmiş mevcut anahtarlardan kurulur.
 
-    Ölçüldü (tarayıcı, TR modu): kalkış künyesi "25,000 + 5,463 = 30,463 kg
-    · Isp 186,7 s", referans alan künyesi "Ø 150 mm · Oda Çapı (mm) 79,9
+    Kalkış künyesi "24,000 + 5,463 = 29,463 kg · Isp 186,7 s", referans alan künyesi "Ø 150 mm · Oda Çapı (mm) 79,9
     · 1,88×" — İngilizce sözcük yok, ondalık ayırıcı Türkçe.
     """
     tr = _kos(tmp_path, dil='tr', locale_env='tr_TR.UTF-8')
     kalkis = tr['esitlenmis']['not']
-    ref = tr['esitlenmis']['ref_not']
+    ref = tr['ref_17671']['not']
+    dokum = tr['esitlenmis']['kuru_not']
     assert 'Oda Çapı' in ref, 'oda çapı etiketi çevrilmemiş: %r' % ref
     # TR ondalık ayırıcı virgüldür (i18n.js:299); nokta kalmışsa sayı biçimi
     # dilden kopmuş demektir.
-    assert '30,463 kg' in kalkis, 'TR sayı biçimi uygulanmamış: %r' % kalkis
+    assert '29,463 kg' in kalkis, 'TR sayı biçimi uygulanmamış: %r' % kalkis
+    assert dokum == 'motor 9,00 + tank 4,00 + gövde 8,00 + yük 3,00 = 24,00 kg'
     for ing in ('Derived', 'dry mass', 'diameter body', 'Chamber Diameter',
                 'Run Calculate', 'not known'):
         assert ing not in kalkis and ing not in ref, (
@@ -600,18 +673,21 @@ def test_t12_notlar_dile_bagli_olmayan_parcalardan_kurulur(tmp_path):
 def test_t12_sablona_sozlukte_olmayan_anahtar_eklenmedi():
     """Depo sözleşmesi: şablonda geçen her ``adv.*`` anahtarının
     ``i18n_advanced.js``'te karşılığı olmalı (test_i18n_advanced.py).
-    Bu blok yalnız MEVCUT anahtarları kullanır; yenisini eklemek sözlük
-    dosyasını da düzenlemeyi gerektirirdi."""
+    3.1.0'ın araç kütlesi metinleri (``arac.*``) üç motor sayfasının ortak
+    sözlüğündedir (i18n_common.js)."""
     dict_js = (REPO_ROOT / 'hrma' / 'static' / 'js' / 'i18n_advanced.js'
                ).read_text(encoding='utf-8')
+    ortak = (REPO_ROOT / 'hrma' / 'static' / 'js' / 'i18n_common.js'
+             ).read_text(encoding='utf-8')
     metin = _oku()
     bas = metin.index('// ===== Yörünge aracı ile motorun eşitlenmesi')
     son = metin.index('async function generate3DCAD()')
     blok = metin[bas:son]
     kullanilan = set(re.findall(r"i18n(?:Text|Fmt)\('([^']+)'", blok))
     assert kullanilan, 'blok hiç çeviri anahtarı kullanmıyor'
-    eksik = sorted(k for k in kullanilan if ("'%s'" % k) not in dict_js)
-    assert not eksik, 'i18n_advanced.js sözlüğünde bulunmayan anahtarlar: %s' % eksik
+    eksik = sorted(k for k in kullanilan if ("'%s'" % k) not in (
+        ortak if k.startswith('arac.') else dict_js))
+    assert not eksik, 'sözlükte bulunmayan anahtarlar: %s' % eksik
     assert 'I18N.register' not in blok, (
         'şablon kendi sözlüğünü kaydediyor — çeviriler i18n_advanced.js\'te durur')
 

@@ -395,13 +395,17 @@ class TestVeriKaynaklari:
         assert g['catalogue_independent_fit'] is True
         assert 'source of the pair THIS run used' in g['citation_basis']
         # Katalog çifti kullanıldığında künye o çiftin kaynağıdır.
-        motor_ns = SimpleNamespace(fuel_type='htpb', rho_f=920.0, a=3.68e-5,
-                                   n=0.555, oxidizer_type='n2o',
+        # 3.1.0 (karar K1): 3,68e-5 / 0,555 -> 1,876e-4 / 0,347.
+        motor_ns = SimpleNamespace(fuel_type='htpb', rho_f=920.0, a=1.876e-4,
+                                   n=0.347, oxidizer_type='n2o',
                                    combustion_analyzer=None)
         kat = ck.build_hybrid_data_sources({}, motor_ns, yanit['motor'],
                                            {})['fuel']['regression']
         assert kat['equals_catalogue'] is True
         assert kat['citation'].startswith('Doran')
+        # Sayının okunduğu yer de künyede: asıl makale okunmadı.
+        assert 'Rezaei' in kat['citation'] and 'Fig. 11' in kat['citation']
+        assert 'original paper was not read' in kat['basis']
         assert kat['citation'] == kat['catalogue_citation']
         assert kat['independent_fit'] is True
         t = ds['thermochemistry']
@@ -426,8 +430,9 @@ class TestVeriKaynaklari:
         assert ds['fuel']['regression']['equals_catalogue'] is False
 
     def test_istek_alani_sayi_degilse_kaynak_iddia_edilmez(self, yanit):
-        motor_ns = SimpleNamespace(fuel_type='htpb', rho_f=920.0, a=3.68e-5,
-                                   n=0.555, oxidizer_type='n2o',
+        # 3.1.0 (karar K1): 3,68e-5 / 0,555 -> 1,876e-4 / 0,347.
+        motor_ns = SimpleNamespace(fuel_type='htpb', rho_f=920.0, a=1.876e-4,
+                                   n=0.347, oxidizer_type='n2o',
                                    combustion_analyzer=None)
         ds = ck.build_hybrid_data_sources(
             {'fuel_density': 'NaN', 'regression_a': True,

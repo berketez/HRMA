@@ -213,7 +213,10 @@ class TestP7B117SifirIticidenImpulsUretilmez:
 
     def test_iticili_kosum_bit_ayni_kalir(self, istemci):
         y = istemci.post('/api/six-dof-analysis',
-                         json=dict(self.TEMEL_SD, propellant_mass=10.0))
+                         json=dict(self.TEMEL_SD, propellant_mass=10.0,
+                                   # 3.1.0 (T9): gövde boyu varsayılmaz,
+                                   # gönderilmezse istek adıyla reddedilir.
+                                   body_length=2.0))
         assert y.status_code == 200, 'meşru koşum reddedilmemeli'
 
     def test_itki_alani_yoksa_kapi_sessiz(self, istemci):

@@ -119,7 +119,13 @@ class TestOhB105OksitleyiciZarfi:
         assert p['campaign_scope_match'] is True
         assert p['campaign_scope_reason'] is None
 
-    @pytest.mark.parametrize('oxidizer', ['lox', 'h2o2'])
+    def test_lox_htpb_n2o_bandini_yayimlamaz(self):
+        """3.1.0 (T18): LOX/HTPB kendi çiftiyle koşar; N₂O bandı onun değil."""
+        _, sonuc = _kos(oxidizer_type='lox')
+        assert _uyari(sonuc, 'warn.hybrid.htpb_coeff_bias') is None
+        assert _uyari(sonuc, 'warn.hybrid.htpb_oxygen_pair') is not None
+
+    @pytest.mark.parametrize('oxidizer', ['h2o2'])
     def test_zarf_disi_kosuda_eslesme_yalani_yok(self, oxidizer):
         """ÖLÇÜLEN KUSUR (once.json C): lox ve h2o2 koşularında N₂O bandı,
         zarfı söylenmeden yayımlanıyordu."""
@@ -132,7 +138,7 @@ class TestOhB105OksitleyiciZarfi:
         assert 'n2o' in gerekce
         assert oxidizer in gerekce
 
-    @pytest.mark.parametrize('oxidizer', ['n2o', 'lox', 'h2o2'])
+    @pytest.mark.parametrize('oxidizer', ['n2o', 'h2o2'])
     def test_zarf_alanlari_her_kosuda_var(self, oxidizer):
         """Alanlar YALNIZ eşleşmeyen koşuda değil, HER koşuda bulunur:
         tüketici alanın yokluğunu 'eşleşiyor' diye okuyamamalı."""
@@ -143,17 +149,17 @@ class TestOhB105OksitleyiciZarfi:
         assert tuple(p['campaign_oxidizer_scope']) == (
             HTPB_INDEPENDENT_CAMPAIGN_OXIDIZERS)
 
-    @pytest.mark.parametrize('oxidizer', ['n2o', 'lox', 'h2o2'])
-    def test_katsayi_ve_bant_DEGISMEDI(self, oxidizer):
-        """Onarım bir BEYAN onarımıdır: hiçbir sayı değişmez, bant susmaz.
+    @pytest.mark.parametrize('oxidizer', ['n2o', 'h2o2'])
+    def test_bant_oksitleyiciyle_DEGISMEZ(self, oxidizer):
+        """Bant her oksitleyicide aynı sayıyla yayımlanır ve susmaz.
 
-        Ölçülen (once.json ⟷ sonra.json C): eski alanların hepsi bit-aynı.
+        3.1.0 (karar K1): sayılar yeni HTPB çiftinindir; eskileri −39,5 ve
+        (−50,6; −41,8).
         """
         p = _bias_params(oxidizer)
-        assert p['bias_pct'] == HTPB_COEFF_DB_BIAS_PCT == -39.5
+        assert p['bias_pct'] == HTPB_COEFF_DB_BIAS_PCT == 6.1
         assert tuple(p['independent_campaign_bias_band_pct']) == (
-            HTPB_INDEPENDENT_CAMPAIGN_BIAS_BAND_PCT) == (-50.6, -41.8)
-        assert p['reconciled'] is False
+            HTPB_INDEPENDENT_CAMPAIGN_BIAS_BAND_PCT) == (5.1, 18.7)
         # Bant zarf dışında da YAYIMLANIR (susturmak, yürürlükteki katsayının
         # ölçülmüş yanlılığını gizlemek olurdu) — yalnız 'bu koşuya ait'
         # diye okunamaz.

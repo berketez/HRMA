@@ -150,7 +150,9 @@ def test_ON01_plaka_denetimi_DENETLEDIGI_plakayi_ADIYLA_yayimliyor(h1):
 
 
 def test_ON01_plaka_SF_yayimlanan_dP_ile_CAPRAZ_tutuyor(h1):
-    """Roark Tablo 11.2 durum 10b: σ = 0,75·q·a²/(t²·η), SF = σ_akma/σ.
+    """σ = k·q·a²/(t²·η), SF = σ_akma/σ; k deliksiz plakada 0,75 (Roark Tablo
+    11.2 durum 10b), ortasında ateşleyici tapası varken halka plakanınki
+    (V310; ``plate_coefficient``, sonlu farkla ``tests/test_cv_h9b2.py``).
 
     Sayı testin içinde SABİTLENMEZ; yanıtın KENDİ yapraklarından yeniden
     kurulur. ΔP yanlış plakadan gelirse bu özdeşlik kırılır.
@@ -160,7 +162,8 @@ def test_ON01_plaka_SF_yayimlanan_dP_ile_CAPRAZ_tutuyor(h1):
     a = (plaka['plate_diameter_mm'] / 1000.0) / 2.0       # m
     t = plaka['plate_thickness_mm'] / 1000.0              # m
     eta = plaka['ligament_efficiency']
-    sigma = 0.75 * q * a ** 2 / (t ** 2 * eta)            # Pa
+    k = plaka['plate_coefficient']
+    sigma = k * q * a ** 2 / (t ** 2 * eta)               # Pa
     assert plaka['bending_stress_MPa'] == pytest.approx(sigma / 1e6, rel=2e-3)
     sf = (plaka['yield_strength_MPa'] * 1e6) / sigma
     assert plaka['safety_factor'] == pytest.approx(sf, rel=2e-3)
@@ -174,7 +177,7 @@ def test_ON01_plaka_SF_yayimlanan_dP_ile_CAPRAZ_tutuyor(h1):
     # küçültülmüş hâlidir; 4 bar'lık hüküm geri gelirse ikisi eşitlenir.
     # Ölçüldü (21 Eki): ΔP 30,54 bar, SF 1,192, 4 bar SF 9,105 (oran 0,131);
     # 0,5 payı "çözülen ΔP istekteki 4 bar'ın en az iki katı" demektir.
-    sigma_4bar = (0.75 * (ORNEK_H1['pressure_drop'] * 1e5) * a ** 2
+    sigma_4bar = (k * (ORNEK_H1['pressure_drop'] * 1e5) * a ** 2
                   / (t ** 2 * eta))
     sf_4bar = (plaka['yield_strength_MPa'] * 1e6) / sigma_4bar
     assert plaka['safety_factor'] == pytest.approx(

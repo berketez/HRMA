@@ -20,7 +20,7 @@ users, or anyone who prefers running the code directly).
 - **Storage**: ~1 GB free (packages included)
 - **Internet**: required only for the initial package installation
 
-Supported platforms: Windows 10/11, macOS 11+ (Apple Silicon and Intel),
+Supported platforms: Windows 10/11, macOS 12+ (Apple Silicon and Intel),
 Linux (Ubuntu 20.04+, Debian 11+, Fedora, etc.).
 
 ## Quick Start
@@ -90,6 +90,24 @@ where the upgrade removed `np.trapz` and failed 194 tests. So:
 
 Migrating HRMA itself to NumPy 2 (16 `np.trapz` call sites) is planned as a
 separate task; it would remove this split.
+
+### Native C++ solvers (source installs)
+
+The installers already contain the C++ flow and tank solvers. When you run HRMA
+from source (Linux, developers), build them once. You need Python 3.12, CMake 3.18+
+and a C++17 compiler (GCC, Clang or, on Windows, Visual Studio Build Tools with
+Git Bash):
+
+```bash
+pip install -r native/cfd/requirements-build.txt
+export HRMA_NATIVE_PYTHON="$(command -v python)"   # the Python that runs HRMA
+bash native/cfd/derle.sh ref
+bash native/liquid/derle.sh ref
+python -c "from hrma.cfd_native.vakalar import smoke; print(smoke())"
+```
+
+HRMA finds the result by itself. Without it HRMA still runs; the calculations that
+need the C++ solvers say why they are unavailable instead of returning a number.
 
 ## File Structure
 

@@ -446,29 +446,8 @@ class TestOHD1903UydurmaOlcuVarsayilani:
                 {'chamber_diameter': 0.1, 'chamber_length': 0.3})
         assert 'throat_diameter_not_available' in str(hata.value)
 
-    def test_detayli_cad_bos_govdeyle_motor_uydurmaz(self):
-        from hrma.export.cad_visualization import DetailedCADGenerator
-        with pytest.raises(ValueError) as hata:
-            _sessiz(DetailedCADGenerator().generate_liquid_motor_cad, {})
-        assert str(hata.value)  # fix-19: ret gerekçeli (ÖK-22 iddiasız nüfus tavanı)
 
-    def test_uc_adli_ret_veriyor(self, istemci):
-        """Eksik ölçü 500 değil, alan adıyla 422 olur."""
-        r = _sessiz(istemci.post, '/api/detailed-cad/liquid',
-                    json={'chamber_diameter': 100.0, 'chamber_length': 200.0,
-                          'throat_diameter': 50.0, 'exit_diameter': 80.0})
-        assert r.status_code == 422
-        j = r.get_json()
-        assert j['error'] == 'missing_export_geometry'
-        assert j['invalid_fields'][0]['field'] == 'nozzle_length'
 
-    def test_tam_govde_hala_ciziliyor(self, istemci):
-        r = _sessiz(istemci.post, '/api/detailed-cad/liquid',
-                    json={'chamber_diameter': 100.0, 'chamber_length': 200.0,
-                          'throat_diameter': 50.0, 'exit_diameter': 80.0,
-                          'nozzle_length': 150.0})
-        assert r.status_code == 200
-        assert r.get_json()['status'] == 'success'
 
     def test_kaynakta_uydurma_varsayilan_kalmadi(self):
         """Beş yardımcıda ölçü varsayılanı kalıbı yok."""

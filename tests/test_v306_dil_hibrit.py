@@ -143,24 +143,24 @@ class TestZamanCozumluRozetleri:
         kalan = [ad for ad in HAM_ADLAR if ad in metin]
         assert not kalan, ('TR rozet metninde makine adı: %s\n%s'
                            % (kalan, metin))
-        for beklenen in ('SON TANK FAZI: buhar', 'BUHAR FAZI BAŞLANGICI 10,41 s',
+        for beklenen in ('Son tank fazı: buhar', 'Buhar fazı başlangıcı 10,41 s',
                          # V307/DİL-EKRAN (NK3-H-8): sayının ne olduğu başlıkta
-                         'TANK FAZI (faz başına çözücü adımı): iki fazlı 210 / buhar 1',
-                         'TANKTA KALAN OKSİTLEYİCİ 1,618 kg',
-                         'BUHAR FAZI İNTEGRE EDİLDİ: hayır',
-                         'BUHAR KUYRUĞU MODEL ZARFININ DIŞINDA: evet',
+                         'Tank fazı (faz başına çözücü adımı): iki fazlı 210 / buhar 1',
+                         'Tankta kalan oksitleyici 1,618 kg',
+                         'Buhar fazı integre edildi: hayır',
+                         'Buhar kuyruğu model zarfının dışında: evet',
                          'motorun nozul konturu', 'Summerfield ölçütü'):
             assert beklenen in metin, (beklenen, metin)
         # (Düzenekte I18N.tf ondalık yerelleştirmez; kanal bu rozetin
         # kendi ekranSayisi çağrısıdır.)
-        assert 'BAŞLANGICI 10.41' not in metin, 'TR ekranda noktalı ondalık'
+        assert 'başlangıcı 10.41' not in metin, 'TR ekranda noktalı ondalık'
 
     def test_en_rozetler_ingilizce_etiketle(self):
         o = _rozetler('en', TRANSIENT)
         metin = _gorunur(o['html'])
         assert not [ad for ad in HAM_ADLAR if ad in metin], metin
-        for beklenen in ('TANK PHASE AT END: vapor', 'VAPOR PHASE ONSET 10.41 s',
-                         'OXIDIZER LEFT IN TANK 1.618 kg',
+        for beklenen in ('Tank phase at end: vapor', 'Vapor phase onset 10.41 s',
+                         'Oxidizer left in tank 1.618 kg',
                          'Summerfield criterion'):
             assert beklenen in metin, (beklenen, metin)
 
@@ -320,10 +320,10 @@ def test_blowdown_teknik_rozetleri_kullanici_dilinde():
     kalan = [ad for ad in HAM_ADLAR + ('vapor_model_valid', 'true', 'false')
              if ad in metin]
     assert not kalan, (kalan, metin)
-    for beklenen in ('SON TANK FAZI: buhar', 'BUHAR FAZI BAŞLANGICI 10,41 s',
-                     'BUHAR FAZI İNTEGRE EDİLDİ: hayır',
-                     'BUHAR MODELİ GEÇERLİ: evet',
-                     'TANKTA KALAN OKSİTLEYİCİ 1,618 kg',
+    for beklenen in ('Son tank fazı: buhar', 'Buhar fazı başlangıcı 10,41 s',
+                     'Buhar fazı integre edildi: hayır',
+                     'Buhar modeli geçerli: evet',
+                     'Tankta kalan oksitleyici 1,618 kg',
                      'Tank fazı ve kesme ayrıntısı'):
         assert beklenen in metin, (beklenen, metin)
     for ad in ('tank_phase_final', 'vapor_phase_integrated',

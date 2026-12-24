@@ -134,7 +134,7 @@ SEPARATION_CRITERIA = (CRITERION_SUMMERFIELD, CRITERION_SCHMUCKER,
 _SEARCH_DOMAIN_BASIS = (
     'Ölçüt yalnız ıraksak bölgede (boğaz index\'inin BİR sonrasından çıkışa) '
     'arandı: Summerfield bağıntısı aşırı genleşmiş ses-üstü duvar sınır '
-    'tabakası için türetilmiştir; ses-altı yakınsak bölge ve kamara arama '
+    'tabakası için türetilmiştir; ses-altı yakınsak bölge ve oda arama '
     'dışıdır (orada p_w >> P_ortam olduğundan hüküm anlamsız, yanlış pozitif '
     'kapısı). Boğaz istasyonunun kendisi de dışarıda (kesit M ≈ 1).')
 

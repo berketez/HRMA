@@ -1,0 +1,8 @@
+/* Çevrim şeması (analiz/cevrim_sema.js) ve yayımlanmış veri kümesi düğmesi (sivi_form.js) */
+.cs-kap{overflow-x:auto;margin-top:12px}
+.cs-svg{display:block;margin:0 auto;font:400 12.5px/1.2 var(--metin);font-variant-numeric:tabular-nums}
+.cs-svg .cs-k{fill:#14171a;stroke-width:1.4}.cs-svg .cs-a{font:600 13px/1.2 var(--metin);fill:#fff}
+.cs-svg .cs-v{fill:#e3e7ea}.cs-svg .cs-l{fill:#a9b4bb}
+.cs-svg .cs-e{font:500 12.5px/1.2 var(--metin);paint-order:stroke;stroke:#0c0e10;stroke-width:4px;stroke-linejoin:round}
+.cs-anahtar{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:13px;color:var(--kul)}.cs-anahtar span{display:inline-flex;align-items:center;gap:7px}.cs-anahtar i{width:18px;height:3px;border-radius:2px}
+.al.hazir{display:grid;gap:6px}.al.hazir small{font-size:12.5px;line-height:1.4;color:var(--kul)}.al.hazir button{justify-self:start}

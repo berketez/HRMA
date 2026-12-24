@@ -777,9 +777,8 @@ K5_TR_TAM = {
         'quantities that depend on it were not evaluated. Supply burn_time '
         '[s] to get them.',
         'yanma süresi verilmedi: motor_data burn_time taşımıyor ve süre '
-        'varsayılmıyor (önceki kod sessizce 10 s kullanıyordu); bu yüzden ona '
-        'bağlı büyüklükler değerlendirilmedi. Bunları almak için burn_time '
-        '[s] verin.'),
+        'varsayılmıyor; bu yüzden ona bağlı büyüklükler değerlendirilmedi. '
+        'Bunları almak için burn_time [s] verin.'),
     'sivi_sure': (
         'the burn time was not supplied (max_burn_duration is empty) and no '
         'default is assumed, so nothing that depends on it was computed: '
@@ -798,10 +797,10 @@ K5_TR_TAM = {
         'duration is assumed, so the sea-level thrust (total impulse / burn '
         'time) and the altitude table built on it were not computed. The '
         'previous code silently used 10 s here.',
-        'yanma süresi verilmedi (motor_data pozitif bir burn_time taşımıyor) '
-        've süre varsayılmıyor; bu yüzden deniz seviyesi itkisi (toplam itki '
-        '/ yanma süresi) ve onun üzerine kurulan irtifa tablosu hesaplanmadı. '
-        'Önceki kod burada sessizce 10 s kullanıyordu.'),
+        'yanma süresi verilmedi (motor_data pozitif bir burn_time '
+        'taşımıyor) ve süre varsayılmıyor; bu yüzden deniz seviyesi itkisi '
+        '(toplam impuls / yanma süresi) ve onun üzerine kurulan irtifa '
+        'tablosu hesaplanmadı.'),
 }
 
 
@@ -821,18 +820,11 @@ def beyan_cumleleri(istemci=None):
     with contextlib.redirect_stdout(io.StringIO()):
         import plotly.graph_objects as go  # noqa: F401
         from plotly.subplots import make_subplots
-        from hrma.export.cad_visualization import (DetailedCADGenerator,
-                                                   MotorCADDesigner)
+        from hrma.export.cad_visualization import MotorCADDesigner
         from hrma.engines.liquid_rocket_engine import (
             BURN_TIME_NOT_SUPPLIED_REASON as SIVI_GEREKCE)
         from hrma.engines.combustion_analysis import CombustionAnalyzer
-    G = DetailedCADGenerator
-    out = {
-        'cad_sivi': G._not_drawn_block(G.LIQUID_NOT_DRAWN_PARTS,
-                                       G.LIQUID_NOT_DRAWN_REASON)['declaration'],
-        'cad_kati': G._not_drawn_block(G.SOLID_NOT_DRAWN_PARTS,
-                                       G.SOLID_NOT_DRAWN_REASON)['declaration'],
-    }
+    out = {}
     for ad, md in (('perf_suresiz', {'thrust': 1000.0}),
                    ('perf_itkisiz', {'burn_time': 5.0})):
         fig = make_subplots(rows=1, cols=1)
@@ -906,11 +898,15 @@ def _tr_en(server=(), chart=(), tmpdir=None, ad='ceviri'):
     return r
 
 
+def _ekran_en(cumle):
+    """Sunucunun İngilizce cümlesinin ekrandaki hâli: ham alan adı sözcükle."""
+    return cumle.replace('burn_time', 'burn time')
+
+
 class TestK5BeyanCumleleri:
     def test_uretici_cumleleri_var(self, beyan):
         for ad, c in beyan.items():
             assert isinstance(c, str) and len(c) > 30, (ad, c)
-        assert beyan['cad_sivi'].startswith('Parts not drawn: ')
         assert beyan['perf_itkisiz'].startswith('Performance chart not drawn: thrust')
 
     @node_gerek
@@ -918,12 +914,7 @@ class TestK5BeyanCumleleri:
         """Denetçi 3. tur Ş2: yedi cümlenin HER BİRİ bekçinin kendi tam cümle
         tablosuna BİREBİR eşit (K5 b/c: ``K5_TR_TAM``; K5 a: ``cad_beklenen_tr``).
         Kara liste yalnız ek kemer."""
-        with contextlib.redirect_stdout(io.StringIO()):
-            from hrma.export.cad_visualization import DetailedCADGenerator as G
-        beklenen = {
-            'cad_sivi': cad_beklenen_tr(G.LIQUID_NOT_DRAWN_PARTS, G.LIQUID_NOT_DRAWN_REASON),
-            'cad_kati': cad_beklenen_tr(G.SOLID_NOT_DRAWN_PARTS, G.SOLID_NOT_DRAWN_REASON),
-        }
+        beklenen = {}
         for ad, (en, tr) in K5_TR_TAM.items():
             assert beyan[ad] == en, ('üretici K5 cümlesi bekçinin tablosundakinden '
                                      'farklı', ad, beyan[ad])
@@ -933,7 +924,9 @@ class TestK5BeyanCumleleri:
         server = [beyan[a] for a in adlar if K5_KANAL[a] == 'server']
         chart = [beyan[a] for a in adlar if K5_KANAL[a] == 'chart']
         r = _tr_en(server, chart, tmp_path, 'k5')
-        assert r['en']['server'] == server and r['en']['chart'] == chart
+        # Ekranın İngilizcesi ham alan adını sözcükle yazar (3.1.0): başka fark yok.
+        assert r['en']['server'] == [_ekran_en(c) for c in server]
+        assert r['en']['chart'] == chart
         tr_cikti = dict(zip([a for a in adlar if K5_KANAL[a] == 'server']
                             + [a for a in adlar if K5_KANAL[a] == 'chart'],
                             r['tr']['server'] + r['tr']['chart']))
@@ -945,43 +938,8 @@ class TestK5BeyanCumleleri:
                 assert ing not in tr, (ing, tr)
             assert re.search('[çğıİöşü]', tr), tr
 
-    @node_gerek
-    def test_cad_beyani_parca_adlari_ve_neden(self, beyan, tmp_path):
-        r = _tr_en(chart=[beyan['cad_sivi'], beyan['cad_kati']], tmpdir=tmp_path, ad='cad')
-        sivi, kati = r['tr']['chart']
-        assert sivi.startswith('Çizilmeyen parçalar: enjektör kafası, ') and sivi.endswith(')'), sivi
-        assert kati.startswith('Çizilmeyen parçalar: yakıt bloğu deseni, '), kati
 
-    @node_gerek
-    def test_cad_alt_grafik_basliklari_TR(self, tmp_path):
-        """Beyanla aynı figürün alt grafik başlıkları — ÜRETİCİDEN (gerçek
-        DetailedCADGenerator figürü, sıvı + katı)."""
-        with contextlib.redirect_stdout(io.StringIO()):
-            from hrma.export.cad_visualization import DetailedCADGenerator
-        g = DetailedCADGenerator()
-        # mm girdili gövde (tests/test_d16_kati_a1.py IYI ölçüleri)
-        govde = dict(chamber_diameter=100.0, chamber_length=500.0,
-                     throat_diameter=25.0, exit_diameter=60.0, nozzle_length=150.0)
-        basliklar = []
-        for ureten in (g.generate_liquid_motor_cad, g.generate_solid_motor_cad):
-            fig = json.loads(_sessiz(ureten, dict(govde))['plot_json'])
-            basliklar += [a['text'] for a in fig['layout'].get('annotations') or []
-                          if a.get('name') != 'not_drawn_declaration']
-        assert 'External View' in basliklar and 'Grain Cross-Section' in basliklar, basliklar
-        r = _tr_en(chart=basliklar, tmpdir=tmp_path, ad='cadbas')
-        assert r['en']['chart'] == basliklar
-        tr = dict(zip(basliklar, r['tr']['chart']))
-        assert tr['External View'] == 'Dış Görünüm' and tr['Grain Cross-Section'] == 'Yakıt Bloğu Kesiti'
-        assert tr['Cross-Section View'] == 'Kesit Görünümü'
 
-    @node_gerek
-    def test_cad_beyani_bilinmeyen_parca_AYNEN(self, beyan, tmp_path):
-        """Fail-closed: tanınmayan parça adı ya da neden → cümle İngilizce AYNEN
-        (yarı Türkçe cümle üretilmez)."""
-        bozuk = [beyan['cad_sivi'].replace('sensors', 'warp coils'),
-                 beyan['cad_kati'].replace('is not modelled', 'is on holiday')]
-        r = _tr_en(chart=bozuk, server=bozuk, tmpdir=tmp_path, ad='cadb')
-        assert r['tr']['chart'] == bozuk and r['tr']['server'] == bozuk
 
     @node_gerek
     def test_guvenlik_paneli_cip_ipucu_TR(self, istemci, beyan, tmp_path):
@@ -1003,32 +961,11 @@ class TestK5BeyanCumleleri:
                 tmp_path, 'gp_' + dil)
             assert not ciz.get('error'), ciz.get('error')
             out[dil] = _html.unescape(ciz['html'])
-        assert out['en'].count(beyan['guvenlik_sure']) >= 1, 'EN panelde gerekçe yok'
-        assert beyan['guvenlik_sure'] not in out['tr']
+        en_cumle = _ekran_en(beyan['guvenlik_sure'])
+        assert out['en'].count(en_cumle) >= 1, 'EN panelde gerekçe yok'
+        assert beyan['guvenlik_sure'] not in out['tr'] and en_cumle not in out['tr']
         assert out['tr'].count(tr_cumle) >= 1, 'TR panelde çevrilmiş gerekçe yok'
 
-    @node_gerek
-    def test_cad_beyani_tam_cumle(self, tmp_path):
-        """Denetçi Ş2: TR cümle, üreticinin demetlerinden (LIQUID/SOLID_
-        NOT_DRAWN_PARTS + *_REASON) bekçinin kendi TR tablosuyla kurulan
-        beklenen cümleye BİREBİR eşit; demetlerdeki hiçbir İngilizce parça
-        adı ya da neden TR çıktıda kalmaz (ortadaki/sondaki parça dahil)."""
-        with contextlib.redirect_stdout(io.StringIO()):
-            from hrma.export.cad_visualization import DetailedCADGenerator as G
-        vakalar = ((G.LIQUID_NOT_DRAWN_PARTS, G.LIQUID_NOT_DRAWN_REASON),
-                   (G.SOLID_NOT_DRAWN_PARTS, G.SOLID_NOT_DRAWN_REASON))
-        en, beklenen = [], []
-        for parcalar, neden in vakalar:
-            en.append(G._not_drawn_block(parcalar, neden)['declaration'])
-            beklenen.append(cad_beklenen_tr(parcalar, neden))
-        r = _tr_en(chart=en, server=en, tmpdir=tmp_path, ad='cadtam')
-        assert r['en']['chart'] == en and r['en']['server'] == en
-        assert r['tr']['chart'] == beklenen, (r['tr']['chart'], beklenen)
-        assert r['tr']['server'] == beklenen, (r['tr']['server'], beklenen)
-        for (parcalar, neden), tr in zip(vakalar, r['tr']['chart']):
-            for _anahtar, etiket in parcalar:
-                assert etiket not in tr, (etiket, tr)
-            assert neden not in tr, (neden, tr)
 
     @node_gerek
     def test_g2_ipucu_ve_not_TR(self, tmp_path):
@@ -1333,7 +1270,7 @@ class TestEkDortDesen:
         r = _tr_en(server=[ek['l_star_note']], tmpdir=tmp_path, ad='lstar2')
         tr = r['tr']['server'][0]
         assert r['en']['server'][0] == ek['l_star_note']
-        assert tr.startswith('İstenen L* = ') and 'UYGULANMADI' in tr, tr
+        assert tr.startswith('İstenen L* = ') and 'uygulanmadı' in tr, tr
         assert 'kelepçelenir' in tr and not re.search(r'\d\.\d', tr), tr
 
     @node_gerek
@@ -1341,11 +1278,11 @@ class TestEkDortDesen:
         r = _tr_en(chart=[ek['pano_notu']], tmpdir=tmp_path, ad='pano')
         assert r['en']['chart'][0] == ek['pano_notu']
         satirlar = r['tr']['chart'][0].split('<br>')
-        disari = [s for s in satirlar if 'DIŞINDA' in s]
-        uc = [s for s in satirlar if 'UCUNDA' in s]
+        disari = [s for s in satirlar if 'bandının dışında' in s]
+        uc = [s for s in satirlar if 'ucunda' in s]
         assert len(disari) == 1 and len(uc) == 1, satirlar
         assert re.fullmatch(r'- Bu koşumun O/F değeri \d+,\d\d, taranan \d+,\d\d-\d+,\d\d '
-                            r'bandının DIŞINDA; eğri çalışma noktasını kapsamıyor\.', disari[0]), disari
+                            r'bandının dışında; eğri çalışma noktasını kapsamıyor\.', disari[0]), disari
         assert re.search(r'\(O/F \d+,\d\d\)', uc[0]) and 'Sweep' not in uc[0], uc
         # panel-js OH-D37-G2 birleşince koşu noktası notu da ÜRETİCİDEN gelir:
         # varsa İngilizce kalmamalı (yoksa bu satır boş kümedir).

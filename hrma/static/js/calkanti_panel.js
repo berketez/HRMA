@@ -262,9 +262,9 @@
         return a ? T(a[0], a[1]) : String(tid);
     }
     const DURUM = {
-        GECERLI: ['panel.calkanti.durum.GECERLI', 'VALID'],
-        BEYANLI: ['panel.calkanti.durum.BEYANLI', 'DECLARED'],
-        RET: ['panel.calkanti.durum.RET', 'REJECTED'],
+        GECERLI: ['panel.calkanti.durum.GECERLI', 'Valid'],
+        BEYANLI: ['panel.calkanti.durum.BEYANLI', 'Declared'],
+        RET: ['panel.calkanti.durum.RET', 'Rejected'],
     };
     function durumMetni(d) {
         const a = DURUM[d];
@@ -577,14 +577,14 @@
             return;
         }
         const govde = istekGovdesi();
-        st.textContent = T('common.running', 'RUNNING…');
+        st.textContent = T('common.running', 'Running…');
         try {
             const r = await fetch(UC, { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                         body: JSON.stringify({ tank_modeli: govde }) });
             let j = null;
             try { j = await r.json(); } catch (e) { j = null; }
             if (!r.ok || !j || j.status !== 'success') {
-                st.textContent = TF('common.errorPrefix', { message: retMetni(j, r.status, govde) }, 'ERROR: {message}')
+                st.textContent = TF('common.errorPrefix', { message: retMetni(j, r.status, govde) }, 'Error: {message}')
                     + oncekiSonucuTemizle();
                 return;
             }
@@ -593,7 +593,7 @@
             st.textContent = '';
             ciz();
         } catch (e) {
-            st.textContent = TF('common.errorPrefix', { message: String(e && e.message || e) }, 'ERROR: {message}')
+            st.textContent = TF('common.errorPrefix', { message: String(e && e.message || e) }, 'Error: {message}')
                 + oncekiSonucuTemizle();
         }
     }
@@ -610,7 +610,7 @@
             if (!r.ok) {
                 let j = null;
                 try { j = await r.json(); } catch (e) { j = null; }
-                if (st) st.textContent = TF('common.errorPrefix', { message: retMetni(j, r.status) }, 'ERROR: {message}');
+                if (st) st.textContent = TF('common.errorPrefix', { message: retMetni(j, r.status) }, 'Error: {message}');
                 return;
             }
             const cd = r.headers.get('Content-Disposition') || '';
@@ -623,7 +623,7 @@
             document.body.appendChild(a); a.click(); a.remove();
             setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
         } catch (e) {
-            if (st) st.textContent = TF('common.errorPrefix', { message: String(e && e.message || e) }, 'ERROR: {message}');
+            if (st) st.textContent = TF('common.errorPrefix', { message: String(e && e.message || e) }, 'Error: {message}');
         }
     }
 
@@ -704,22 +704,22 @@
             ], 'warn');
         }
         html += '<div style="display:flex; flex-wrap:wrap; gap:10px; margin:8px 0;">'
-            + u.statCard(esc(T('panel.calkanti.cYuklenen', 'LOADED LIQUID')), n(t.yuklenen_sivi_kg, 3), 'kg', 'dim',
+            + u.statCard(esc(T('panel.calkanti.cYuklenen', 'Loaded liquid')), n(t.yuklenen_sivi_kg, 3), 'kg', 'dim',
                 esc(T('panel.calkanti.cYuklenenTip', 'Liquid mass the motor loads into this tank (motor result).')))
-            + u.statCard(esc(T('panel.calkanti.cYogunluk', 'LIQUID DENSITY')), n(t.rho_kg_m3, 2), 'kg/m³', 'dim',
+            + u.statCard(esc(T('panel.calkanti.cYogunluk', 'Liquid density')), n(t.rho_kg_m3, 2), 'kg/m³', 'dim',
                 esc(T('panel.calkanti.cYogunlukTip', 'Liquid density used for the fill fraction, from the motor result; held constant during the burn (declared).')))
             // M7-CALK-9: 10⁻⁴'ün altındaki doluluk 4 ondalıkta "0,0000" olur;
             // sıfır olmayan sayı anlamlı basamakla yazılır (sayı değişmez).
-            + u.statCard(esc(T('panel.calkanti.cDoluluk', 'LOADED FILL')),
+            + u.statCard(esc(T('panel.calkanti.cDoluluk', 'Loaded fill')),
                 (sayi(t.yuklu_doluluk) && t.yuklu_doluluk > 0 && t.yuklu_doluluk < 1e-4) ? ns(t.yuklu_doluluk, 3) : n(t.yuklu_doluluk, 4), '', 'dim',
                 esc(T('panel.calkanti.cDolulukTip', 'Liquid volume / tank inner volume at ignition.')))
-            + u.statCard(esc(T('panel.calkanti.cF1', 'f1 AT 1 g, LOADED')),
+            + u.statCard(esc(T('panel.calkanti.cF1', 'f1 at 1 g, loaded')),
                 (f1Ayni || !sayi(f1.motor) || geoDosya) ? n(f1.tablo, 4) : (n(f1.tablo, 4) + ' / ' + n(f1.motor, 4)), 'Hz', 'info',
                 esc(T('panel.calkanti.cF1Tip', 'Fundamental slosh frequency at 1 g and the loaded fill, from the equivalent-model table; the same number as the tank slosh frequency of the motor card.')))
-            + u.statCard(esc(T('panel.calkanti.cM1', 'SLOSH MASS m1, LOADED')),
+            + u.statCard(esc(T('panel.calkanti.cM1', 'Slosh mass m1, loaded')),
                 yuklu && sayi(yuklu.m1_oran) ? n(yuklu.m1_oran * t.yuklenen_sivi_kg, 3) : '—', 'kg', 'dim',
                 esc(T('panel.calkanti.cM1Tip', 'Mass taking part in the first slosh mode at the loaded fill (m1/m from the table × loaded liquid).')))
-            + u.statCard(esc(T('panel.calkanti.cL1', 'PENDULUM LENGTH L1, LOADED')),
+            + u.statCard(esc(T('panel.calkanti.cL1', 'Pendulum length L1, loaded')),
                 yuklu ? n(yuklu.L1_m, 4) : '—', 'm', 'dim',
                 esc(T('panel.calkanti.cL1Tip', 'Equivalent pendulum length L1 = 1/κ1 at the loaded fill; independent of the effective axial acceleration.')))
             + '</div>';
@@ -796,7 +796,7 @@
                 + ns(t.geometri.V_ic_m3, 5) + ' m³ — '
                 + esc(gd ? TF('panel.calkanti.kGeoDosya', { file: gd.dosya_adi || '—', sha: (gd.sha256 || '—').slice(0, 12) },
                               'from the uploaded file {file} (sha256 {sha}…)')
-                         : T('panel.calkanti.kGeoMotor', 'motor design: flat-capped upright cylinder, V = π/4·D²·L'))]);
+                         : T('panel.calkanti.kGeoMotor', 'motor design: barrel and heads as sized, the same shape as the CAD tank'))]);
         }
         // ONARIM2-ÇALK-GEO (M7-CALK-11): yüklenen tankta bu satır motorun
         // kendi silindirinin sayısıdır (f1 notuyla aynı dil); bu tanka ait
@@ -900,7 +900,7 @@
         if (!d || !d.toplam || d.gecerli === d.toplam) return '';
         return '<div class="clk-harita-durum" style="font-size:0.8rem; margin:4px 0; border-left:3px solid var(--hd-amber, #ffbe46); padding-left:8px;">'
             + esc(TF('panel.calkanti.haritaDurum', { n: String(d.toplam - d.gecerli), toplam: String(d.toplam) },
-                'Frequency map: {n} of {toplam} cells are not VALID (declared or rejected); rejected cells carry no frequency. Reasons:'))
+                'Frequency map: {n} of {toplam} cells are not valid (declared or rejected); rejected cells carry no frequency. Reasons:'))
             + ' ' + esc(d.kodlar.map(kodMetni).join(' ')) + '</div>';
     }
 
@@ -1131,7 +1131,7 @@
                 'The 6-DOF recommendation has no design for this tank (the reason is in the Stability — slosh subsection).'));
         if (sayi(hedef)) {
             metin += ' ' + (hedef < b.zeta_hedef
-                ? T('panel.calkanti.bHedef6dofYetmez', 'The single baffle above (HRMA default target) does NOT reach it and does not close the window.')
+                ? T('panel.calkanti.bHedef6dofYetmez', 'The single baffle above (HRMA default target) does not reach it and does not close the window.')
                 : T('panel.calkanti.bHedef6dofYeter', 'The HRMA default target above is not below that requirement.'));
         }
         return metin;
@@ -1415,11 +1415,11 @@
     // ==================================================================
     const HK = {
         hukum: {
-            UYGULANMAZ: ['panel.calkanti.hk.hukum.UYGULANMAZ', 'DOES NOT APPLY', 'dim'],
-            HUKUM_YOK: ['panel.calkanti.hk.hukum.HUKUM_YOK', 'NO VERDICT', 'dim'],
-            RIJIT_GOVDE_KARARSIZ: ['panel.calkanti.hk.hukum.RIJIT_GOVDE_KARARSIZ', 'RIGID BODY UNSTABLE', 'err'],
-            CALKANTI_KAYNAKLI_KARARSIZLIK: ['panel.calkanti.hk.hukum.CALKANTI_KAYNAKLI_KARARSIZLIK', 'SLOSH-INDUCED INSTABILITY', 'err'],
-            KARARLI: ['panel.calkanti.hk.hukum.KARARLI', 'STABLE', 'ok'],
+            UYGULANMAZ: ['panel.calkanti.hk.hukum.UYGULANMAZ', 'Does not apply', 'dim'],
+            HUKUM_YOK: ['panel.calkanti.hk.hukum.HUKUM_YOK', 'No verdict', 'dim'],
+            RIJIT_GOVDE_KARARSIZ: ['panel.calkanti.hk.hukum.RIJIT_GOVDE_KARARSIZ', 'Rigid body unstable', 'err'],
+            CALKANTI_KAYNAKLI_KARARSIZLIK: ['panel.calkanti.hk.hukum.CALKANTI_KAYNAKLI_KARARSIZLIK', 'Slosh-induced instability', 'err'],
+            KARARLI: ['panel.calkanti.hk.hukum.KARARLI', 'Stable', 'ok'],
         },
         gerekce: {
             YANMA_ICI_CALKANTI_KARARSIZLIK_PENCERESI: ['panel.calkanti.hk.gerekce.YANMA_ICI_CALKANTI_KARARSIZLIK_PENCERESI',
@@ -1437,13 +1437,13 @@
             COZUM_YAKINSAMADI: ['panel.calkanti.hk.gerekce.COZUM_YAKINSAMADI',
                 'The 6-DOF solution did not converge; no verdict is given.'],
             UCUS_APOJEYE_VARMADI: ['panel.calkanti.hk.gerekce.UCUS_APOJEYE_VARMADI',
-                'The scan found no instability window, but the flight did not reach apogee: a STABLE verdict is not given for a flight that did not reach apogee.'],
+                'The scan found no instability window, but the flight did not reach apogee: a stable verdict is not given for a flight that did not reach apogee.'],
             TANK_YOK: ['panel.calkanti.hk.gerekce.TANK_YOK',
                 'There is no liquid propellant in a solid motor; slosh does not apply.'],
             TANK_BAGLANMADI: ['panel.calkanti.hk.gerekce.TANK_BAGLANMADI',
                 'No tank could be coupled to the 6-DOF.'],
             BAGLANMAYAN_TANK_VAR: ['panel.calkanti.hk.gerekce.BAGLANMAYAN_TANK_VAR',
-                'The scan of the coupled tanks found no instability window, but at least one tank is not coupled to the 6-DOF: its slosh mode is not in the model, so a STABLE verdict is not given.'],
+                'The scan of the coupled tanks found no instability window, but at least one tank is not coupled to the 6-DOF: its slosh mode is not in the model, so a stable verdict is not given.'],
         },
         sebep: {
             RAYDA: ['panel.calkanti.hk.sebep.RAYDA', 'on the rail'],
@@ -1545,7 +1545,7 @@
         const yd = yayimDurumu(yayim, h);
         const hd = HK.hukum[h.genel_hukum];
         html += '<div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0;">'
-            + u.badge(esc(T('panel.calkanti.hk.rozet', 'SLOSH STABILITY')) + ': ' + esc(hk('hukum', h.genel_hukum)),
+            + u.badge(esc(T('panel.calkanti.hk.rozet', 'Slosh stability')) + ': ' + esc(hk('hukum', h.genel_hukum)),
                       hd ? hd[2] : 'dim')
             + '<span style="font-size:0.84rem;">' + esc(hk('gerekce', h.gerekce_kodu)) + '</span></div>';
         if (Array.isArray(h.sebep) && h.sebep.length) {
@@ -2074,7 +2074,7 @@
         if (c.kutle_denetimi && typeof c.kutle_denetimi.tutarli === 'boolean') {
             html += '<div style="font-size:0.8rem; margin:4px 0;">' + esc(c.kutle_denetimi.tutarli
                 ? T('panel.calkanti.sd.kutleTutarli', 'Tank masses close with the flight mass budget (loaded, consumed, remaining).')
-                : T('panel.calkanti.sd.kutleTutarsiz', 'Tank masses do NOT close with the flight mass budget; the tanks are not coupled.')) + '</div>';
+                : T('panel.calkanti.sd.kutleTutarsiz', 'Tank masses do not close with the flight mass budget; the tanks are not coupled.')) + '</div>';
         }
         const rk = c.rijit_karsilastirma;
         const s = data.summary || {};

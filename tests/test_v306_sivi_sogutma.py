@@ -234,18 +234,16 @@ def test_rl10_l4_ayrilan_lule_reddi_ve_ayrilmayan_lulede_ceket(client):
 
 
 # ---------------------------------------------------------------------------
-# M-SIVI-22 — film soğutma marşa girmez: konumla beyan
+# M-SIVI-22 — v3.1.0 A33 ÇEVİRİSİ: film marşa düzeltilmiş T_aw ile girer
 # ---------------------------------------------------------------------------
-def test_film_marsa_girmedigi_konumla_beyan(client):
+def test_film_marsa_duzeltilmis_taw_ile_girer(client):
     js = hesap(client, 'l4_film5')
     fb = js['thermal_protection']['station_march']['film_cooling']
-    assert fb['applied_to_station_march'] is False
-    tepe = fb['peak_hot_wall_from_injector_face_mm']
-    kaplanan = fb['film_covered_length_from_injector_face_mm']
-    assert fb['peak_inside_film_covered_length'] is (tepe <= kaplanan)
-    beklenen = ('warn.liquid.film_not_in_station_march_peak_covered'
-                if tepe <= kaplanan else 'warn.liquid.film_not_in_station_march')
-    assert beklenen in kodlar(js)
+    assert fb['applied_to_station_march'] is True
+    alt, ust = fb['peak_hot_wall_band_K']
+    assert alt < fb['peak_hot_wall_K'] < ust < fb[
+        'peak_hot_wall_without_film_K']
+    assert not any('film_not_in_station_march' in k for k in kodlar(js))
 
 
 # ---------------------------------------------------------------------------

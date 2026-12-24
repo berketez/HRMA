@@ -282,7 +282,7 @@ class TestP11B107SahneDili:
         assert "T('viz3d.chip.sprayAngle'" in viz
         assert "T('viz3d.cad.orthoTip'" in viz
         # CAD presetleri anahtar+yedek çiftiyle tabloda durur ve T()'den geçer
-        assert "'viz3d.cad.front', 'FRONT'" in viz
+        assert "'viz3d.cad.front', 'Front'" in viz
         assert "'viz3d.cad.iso', 'ISO'" in viz
         assert 'T(pr[1], pr[2])' in viz
 
@@ -300,7 +300,7 @@ class TestP11B107SahneDili:
         # Şart korundu: anahtarın İngilizceden farklı bir Türkçe
         # karşılığı olmalı.
         import re as _re
-        assert "'ÖN'" in ortak
+        assert "'viz3d.cad.front': 'Ön'" in ortak
         _iso = _re.findall(r"'viz3d\.cad\.iso':\s*'([^']*)'", ortak)
         assert len(_iso) == 2 and 'ISO' in _iso, _iso
         assert [d for d in _iso if d != 'ISO'], _iso

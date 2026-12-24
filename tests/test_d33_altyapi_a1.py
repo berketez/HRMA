@@ -416,7 +416,7 @@ def test_surucu_attribute_contains_secicisini_taniyor():
 # ---------------------------------------------------------------------------
 # 2. Ürün sözleşmesi — pencere arayüz diliyle AYNI dilde açılıyor mu?
 # ---------------------------------------------------------------------------
-BASLIK = {'tr': 'GÜNCELLEME MEVCUT', 'en': 'UPDATE AVAILABLE'}
+BASLIK = {'tr': 'Güncelleme mevcut', 'en': 'Update available'}
 
 
 @node_gerekli

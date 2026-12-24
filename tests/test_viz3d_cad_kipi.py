@@ -559,11 +559,15 @@ class TestKablolama:
         # Geçerli şart değişmedi: dört anahtarın da Türkçe karşılığı
         # olmalı ve İngilizcesinden farklı olmalı. Tek Türkçe karşılık
         # şartı tests/test_d34_metin_i18n_a1.py'de ölçülür.
+        # 24 Ara 2026: beklenen İngilizce etiket elle yazılmaz, düğmenin
+        # koddaki yedeğinden okunur. Sözlük 'Front' derken yedek 'FRONT'
+        # kalmıştı; yedek ile sözlük aynı olmak zorunda.
         import re as _re
-        for _anahtar, _en in (('viz3d.cad.front', 'FRONT'),
-                              ('viz3d.cad.top', 'TOP'),
-                              ('viz3d.cad.side', 'SIDE'),
-                              ('viz3d.cad.iso', 'ISO')):
+        _yedekler = dict(_re.findall(
+            r"\['\w+', '(viz3d\.cad\.\w+)', '([^']+)'\]", src))
+        assert set(_yedekler) == {'viz3d.cad.front', 'viz3d.cad.top',
+                                  'viz3d.cad.side', 'viz3d.cad.iso'}, _yedekler
+        for _anahtar, _en in _yedekler.items():
             _degerler = _re.findall(
                 r"'%s':\s*'([^']*)'" % _re.escape(_anahtar), _sozluk)
             assert len(_degerler) == 2, (_anahtar, _degerler)

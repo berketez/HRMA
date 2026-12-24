@@ -1,0 +1,213 @@
+{
+ "degerler": {
+  "hibrit.cfd_debi": 1.313,
+  "hibrit.cfd_mach": 2.7,
+  "hibrit.cfd_oran": 2.39,
+  "hibrit.fea_sf": 3.24,
+  "hibrit.isil_T": 3225.0,
+  "hibrit.tar_isp": 210.1,
+  "hibrit.tar_of": 6.33,
+  "kati.cfd_debi": 1.143,
+  "kati.cfd_mach": 2.8,
+  "kati.cfd_oran": 2.31,
+  "kati.fea_sf": 3.21,
+  "kati.isil_T": 1482.0,
+  "kati.mach": 0.58,
+  "kati.marj0": 1.5,
+  "kati.marj1": 1.61,
+  "kati.tepe": 1.55,
+  "sivi.cfd_debi": 9.604,
+  "sivi.cfd_mach": 3.45,
+  "sivi.cfd_oran": 2.03,
+  "sivi.fea_sf": 3.84
+ },
+ "ekran": {
+  "hibrit.cfd": {
+   "alt": [
+    "çıkış basıncı 1,057 bar; motorda 2,73, tek boyutlu hesap",
+    "ayrılma eşiği 0,405 bar (Summerfield, k = 0,40)",
+    "motorda 1,459 kg/s; o, yanma verimini ve boşaltma katsayısını da sayar; giriş-çıkış farkı 4,5·10⁻¹²",
+    "Ağdan ±%0,02 · motor hesabı 0,98 kullanır",
+    "Ağdan ±%0,05"
+   ],
+   "hukum": "Akış ayrılmıyor: en düşük cidar basıncı ayrılma eşiğinin 2,39 katı, çıkışta Mach 2,70",
+   "sayi": [
+    "2,70",
+    "0,968 bar",
+    "1,313 kg/s",
+    "200",
+    "0,9944",
+    "0,9876"
+   ]
+  },
+  "hibrit.isil": {
+   "alt": [
+    "10,4 s’de, z = 60 mm; motor hesabı boğazda 3257 K; o, dış yüzden ısı atılan kararlı rejimdir",
+    "erime noktası 3900 K",
+    "bütün yanma boyunca",
+    "Grafit (izostatik, nozul eki sınıfı); hesap nozulu 7,50 mm kalınlıkta tek parça sayar; çizilen motorda 16,66 mm boğaz eki ile 7,50 mm metal gövde ayrı parçalardır"
+   ],
+   "hukum": "Cidar en çok 3225 K’e çıkıyor, izin verilen 3300 K’in altında",
+   "sayi": [
+    "3225 K",
+    "3300 K",
+    "690 kJ",
+    "7,50 mm"
+   ]
+  },
+  "hibrit.tarama": {
+   "alt": [
+    "O/F 6,33",
+    "c* 1425 m/s",
+    "ε 5,10",
+    "en yüksek Isp’de"
+   ],
+   "hukum": "Isp, O/F 6,33 iken en yüksek: 210,1 s",
+   "sayi": [
+    "210,1 s",
+    "1,446",
+    "30,0 mm",
+    "14,97 kg"
+   ]
+  },
+  "hibrit.yapisal": {
+   "alt": [
+    "motor hesabı, aynı cidar 3,00 (oda çevresel gerilmesi); motorun en düşüğü 2,50, uç kapak",
+    "hüküm bu satırdan, sınır 1; akma / (1,5 × zar gerilmesi)",
+    "von Mises, tek düğüm; hüküm bundan değil",
+    "Paslanmaz çelik 304 (tavlanmış)",
+    "iç basınç 30,0 bar; nozul gövdesi 7,50 mm, CAD'de çizilen (H10); gerilme en az 4,26 mm ister; motorun emniyet katsayısı 4,41 (hedef 2,50)"
+   ],
+   "hukum": "ASME gerilme sınırının içinde: katsayı 2,16, sınır 1; zar gerilmesine göre emniyet 3,24",
+   "sayi": [
+    "3,24",
+    "2,16",
+    "69 MPa",
+    "215 MPa",
+    "2,16 mm"
+   ]
+  },
+  "kati.cfd": {
+   "alt": [
+    "çıkış basıncı 1,059 bar; motorda 2,99; o, genleşirken değişen gaz bileşimini de sayar (CEA)",
+    "ayrılma eşiği 0,405 bar (Summerfield, k = 0,40)",
+    "motorun yanma verimi ve nozul kayıpları sayılmadan; giriş-çıkış farkı 7,2·10⁻¹³",
+    "Ağdan ±%0,05 · motor hesabı 0,98 kullanır",
+    "Ağdan ±%0,06"
+   ],
+   "hukum": "Akış ayrılmıyor: en düşük cidar basıncı ayrılma eşiğinin 2,31 katı, çıkışta Mach 2,80",
+   "sayi": [
+    "2,80",
+    "0,936 bar",
+    "1,143 kg/s",
+    "200",
+    "0,9866",
+    "0,9856"
+   ]
+  },
+  "kati.isil": {
+   "alt": [
+    "2,3 s’de, z = 33 mm; motor ekranındaki 1692 K boğaz cidarı, gazın onu çıkarabileceği üst sınırdır",
+    "erime noktası 3900 K",
+    "bütün yanma boyunca",
+    "Grafit (izostatik, nozul eki sınıfı); hesap nozulu 7,50 mm kalınlıkta tek parça sayar; çizilen motorda 9,47 mm boğaz eki ile 7,50 mm metal gövde ayrı parçalardır"
+   ],
+   "hukum": "Cidar en çok 1482 K’e çıkıyor, izin verilen 3300 K’in altında",
+   "sayi": [
+    "1482 K",
+    "3300 K",
+    "87 kJ",
+    "7,50 mm"
+   ]
+  },
+  "kati.ucus": {
+   "alt": [
+    "Statik marj dolu 1,50, boş 1,61 kalibre. En büyük hücum açısı 1,8°. İniş hızı için paraşüt alanı gerekir.",
+    "Paraşütü gir",
+    "Dünya üstünde uçur"
+   ],
+   "hukum": "Kararlı, tepe 1,55 km",
+   "mach": "0,58",
+   "sayi": []
+  },
+  "kati.yapisal": {
+   "alt": [
+    "motor hesabı, aynı cidar 2,94",
+    "hüküm bu satırdan, sınır 1; akma / (1,5 × zar gerilmesi)",
+    "von Mises, tek düğüm; hüküm bundan değil",
+    "Karbon çeliği (genel, A36 sınıfı)",
+    "iç basınç 40,0 bar; nozul gövdesi 7,50 mm, CAD'de çizilen (S09); gerilme en az 5,46 mm ister; motorun emniyet katsayısı 3,43 (hedef 2,50)"
+   ],
+   "hukum": "ASME gerilme sınırının içinde: katsayı 2,14, sınır 1; zar gerilmesine göre emniyet 3,21",
+   "sayi": [
+    "3,21",
+    "2,14",
+    "81 MPa",
+    "250 MPa",
+    "2,00 mm"
+   ]
+  },
+  "sivi.cfd": {
+   "alt": [
+    "çıkış basıncı 0,494 bar; motorda 3,45, tek boyutlu hesap",
+    "ayrılma eşiği 0,405 bar (Summerfield, k = 0,40)",
+    "motorun boğazında 9,796 kg/s; o, yanma verimini ve boşaltma katsayısını da sayar, türbin debisi boğazdan geçmez; giriş-çıkış farkı 1,7·10⁻¹⁴",
+    "Ağdan ±%0,08 · motor hesabı 0,98 kullanır",
+    "Ağdan ±%0,06"
+   ],
+   "hukum": "Akış ayrılmıyor: en düşük cidar basıncı ayrılma eşiğinin 2,03 katı, çıkışta Mach 3,45",
+   "sayi": [
+    "3,45",
+    "0,824 bar",
+    "9,604 kg/s",
+    "200",
+    "0,9839",
+    "0,9902"
+   ]
+  },
+  "sivi.yapisal": {
+   "alt": [
+    "motor hesabı, aynı katman 2,64 (astar); motor, astarın kanallar üstündeki yerel eğilmesini de sayar; bu model onu çözmez",
+    "hüküm bu satırdan, sınır 1; akma / (1,5 × zar gerilmesi)",
+    "basınç ve sıcaklık birlikte; katsayı yalnız basınç içindir",
+    "CuCrZr (C18150, yaşlandırılmış)",
+    "iç basınç 50,0 bar"
+   ],
+   "hukum": "Basınca dayanım astar katmanında hedefi tutuyor: emniyet katsayısı 2,62, hedef 2,50 (motor hesabı 2,64, FEA 2,62); astar katmanında basınç ve ısıl gerilme birlikte akma dayanımının iki katını aşıyor",
+   "sayi": [
+    "3,84",
+    "2,62",
+    "740 MPa",
+    "266 MPa",
+    "5,80 mm"
+   ]
+  }
+ },
+ "motor": {
+  "hibrit": [
+   0.029986588511227343,
+   0.06728953467954998,
+   0.10323023351893838,
+   1423.4660813865244,
+   10.414278830711584,
+   2.160632794582431
+  ],
+  "kati": [
+   18.404533333401833,
+   47.81772109380214,
+   868.7501711118585,
+   2.2770836298925667,
+   84.99999999999999,
+   2.0,
+   6.631218389226054
+  ],
+  "sivi": [
+   0.06652035276066463,
+   230.43326143775158,
+   1738.3017951696318,
+   406.8959818542222,
+   0.8,
+   3.0
+  ]
+ }
+}

@@ -48,6 +48,7 @@ ENGINE_PREFIXES = (
     'warn.hybrid.',
     'warn.injector.',
     'warn.liquid.',
+    'warn.motor.',
     'warn.nozzle.',
     'warn.solid.',
 )
@@ -108,7 +109,11 @@ WARN_HELPERS = ('_w', '_warn', '_mk_warning')
 # ``I18N.tf`` yer tutucuları YEDEK METİNDE de yerine koyar (i18n.js:282),
 # yani kullanıcı ham anahtar değil sayılı İngilizce cümle görür. Borç,
 # arayuz-i18n kulvarı EN+TR anahtarını eklediğinde kapanır.
-ZINCIR_BORCU = set()  # fix-35e (15 Eyl): warn.solid.two_phase_correction_unverified ödendi; fix-36a (15 Eyl 23:2x, ana model): warn.liquid.vacuum_isp_improvement_out_of_band (D33 motorlar a1 · OH-UC-05) EN+TR sözlüğe girdi, borç ödendi ve listeden çıktı — küme BOŞ
+# E6 (23 Ara 2026): basınçlandırma gazı uyarılarının iki kodu. Sözlük yaması
+# hazır: ``docs/scofield/raw/OH/V310/uc-kusur/yamalar/i18n_gaz_uyarilari.patch``;
+# uygulandığı commit'te bu iki kod buradan çıkar.
+ZINCIR_BORCU = set()
+# Önceki borçlar: fix-35e (15 Eyl): warn.solid.two_phase_correction_unverified ödendi; fix-36a (15 Eyl 23:2x, ana model): warn.liquid.vacuum_isp_improvement_out_of_band (D33 motorlar a1 · OH-UC-05) EN+TR sözlüğe girdi, borç ödendi ve listeden çıktı — küme BOŞ
 
 CODE_RE = re.compile(r"['\"](warn\.[a-z0-9_.]+)['\"]")
 KEY_RE = re.compile(r"'(warn\.[a-z0-9_.]+)'\s*:\s*'((?:[^'\\]|\\.)*)'")
@@ -149,8 +154,53 @@ def _all_backend_codes():
     return codes
 
 
-def _declared_params():
+def _aktarilan_params():
+    """{kod: parametre adları} — ``_w(kod, **u['params'])`` biçimindekiler.
+
+    Bu çağrıda adlar motorda yazılı değildir; kaydı üreten işlev koşulur ve
+    gerçekten döndürdüğü adlar okunur (V310/G10). Üç kod böyle taşınıyordu ve
+    bekçi onları "parametresiz" sanıp metindeki yer tutucuları suçluyordu.
+    """
+    from hrma.analysis.hybrid_regression_models import tested_flux_assessment
+    from hrma.analysis.tank_mass_properties import nitrous_tank_full_check
+    adlar = {}
+    for yakit in ('htpb', 'paraffin'):
+        for w in tested_flux_assessment(yakit, 480.0, 5.0)['warnings']:
+            adlar[w['code']] = set(w['params'])
+    for tavan, kod in ((None, 'warn.hybrid.n2o_tank_max_temperature_not_given'),
+                       (320.0, 'warn.hybrid.n2o_tank_liquid_full')):
+        (w,) = nitrous_tank_full_check(0.85, 293.15, tavan)['warnings']
+        adlar[kod] = set(w['params'])
+    return adlar
+
+
+def _yerel_sozlukler(tree):
+    """{(çağrı düğümü, ad): anahtarlar} — çağrının bulunduğu işlevde yalnız
+    BİR kez ve yazılı anahtarlı sözlükle atanmış yerel adlar."""
+    out = {}
+    for fn in ast.walk(tree):
+        if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        atama = {}
+        for n in ast.walk(fn):
+            if isinstance(n, ast.Assign) and len(n.targets) == 1 \
+                    and isinstance(n.targets[0], ast.Name):
+                atama.setdefault(n.targets[0].id, []).append(n.value)
+        sabit = {ad: {k.value for k in v[0].keys} for ad, v in atama.items()
+                 if len(v) == 1 and isinstance(v[0], ast.Dict) and all(
+                     isinstance(k, ast.Constant) for k in v[0].keys)}
+        for n in ast.walk(fn):
+            if isinstance(n, ast.Call):
+                for ad, anahtar in sabit.items():
+                    out[n, ad] = anahtar
+    return out
+
+
+def _declared_params(yalniz_yazili=False):
     """{kod: {parametre adları}} — _w()/_warn() çağrılarından AST ile.
+
+    ``yalniz_yazili``: sözlükten açılan (``**``) kodlar dışarıda kalır; o
+    sözlük birkaç kodun ortağıdır ve her adı her cümlede geçmez.
 
     Regex yerine AST: metin içinde geçen matematiksel değişken adlarını
     (K_c, r_s ...) yanlışlıkla "parametre" saymamak için. Koşullu ilk argüman
@@ -165,9 +215,10 @@ def _declared_params():
             return codes_of(node.body) + codes_of(node.orelse)
         return []
 
-    calls = {}
+    calls, aktarilan = {}, _aktarilan_params()
     for path in _engine_files():
         tree = ast.parse(path.read_text(encoding='utf-8'))
+        yerel = _yerel_sozlukler(tree)
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call) or not node.args:
                 continue
@@ -176,8 +227,22 @@ def _declared_params():
             if name not in WARN_HELPERS:
                 continue
             kw = {k.arg for k in node.keywords if k.arg}
+            # ``**olcu``: aynı işlevde anahtarları yazılı bir sözlükse adlar
+            # kaynaktan okunur; değilse üreten işlev koşulur (aşağıda).
+            acik = [yerel.get((node, getattr(k.value, 'id', None)))
+                    for k in node.keywords if k.arg is None]
+            acilan = any(a is None for a in acik)
+            for a in acik:
+                kw |= a or set()
             for code in codes_of(node.args[0]):
-                calls.setdefault(code, set()).update(kw)
+                if acilan and yalniz_yazili:
+                    continue
+                if acilan:
+                    assert code in aktarilan, (
+                        f'{code}: parametreler sözlükten açılıyor (**); üreten '
+                        'işlevi _aktarilan_params içine ekleyin')
+                calls.setdefault(code, set()).update(
+                    kw | aktarilan[code] if acilan else kw)
     return calls
 
 
@@ -380,7 +445,7 @@ def test_declared_params_are_used_in_text():
     """
     en, tr = _dicts()
     problems = []
-    for code, params in sorted(_declared_params().items()):
+    for code, params in sorted(_declared_params(yalniz_yazili=True).items()):
         if not params:
             continue
         for lang, table in (('EN', en), ('TR', tr)):

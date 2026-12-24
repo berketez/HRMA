@@ -632,13 +632,15 @@ OLCULMEMIS_HAZIR_KIRACILAR: Tuple[str, ...] = tuple(sorted(
 STATIK_SAYFALAR: Dict[str, Sayfa] = {
     'index': Sayfa(
         ad='index',
-        yol='/',
+        # 3.1.0: '/' artık yeni açılıştır ('yeni-acilis' aynı işlevi '/yeni'
+        # yolundan gezer); index.html '/eski' yolunda durur.
+        yol='/eski',
         hesapla_secici='',
         sonuc_kosulu='',
         hesap_var=False,
-        notlar=('index.html — giriş/karşılama sayfası; motor seçim kartları '
-                've iddia metinleri burada (P10B4-02 iddia envanterinin '
-                'taşıyıcılarından biri).'),
+        notlar=('index.html — 3.0.x giriş/karşılama sayfası; motor seçim '
+                'kartları ve iddia metinleri burada (P10B4-02 iddia '
+                'envanterinin taşıyıcılarından biri).'),
     ),
     'formulas': Sayfa(
         ad='formulas',
@@ -673,6 +675,65 @@ STATIK_SAYFALAR: Dict[str, Sayfa] = {
                 'turun hiç açmadığı sayfa). Harita katmanları sürekli '
                 'istek attığı için ağ sessizliği beklenmeyebilir; tur bunu '
                 'zaten hüküm değil NOT olarak kaydeder.'),
+    ),
+    'yeni-acilis': Sayfa(
+        ad='yeni-acilis',
+        yol='/yeni',
+        hesapla_secici='',
+        sonuc_kosulu='',
+        hesap_var=False,
+        notlar=('3.1.0 açılışı: Hibrit / Katı / Sıvı seçimi. Tur yalnız yüzeyi '
+                'ölçer; akışı tests/ui/ sınar.'),
+    ),
+    'yeni-hibrit': Sayfa(
+        ad='yeni-hibrit',
+        yol='/yeni/hibrit',
+        hesapla_secici='',
+        sonuc_kosulu='',
+        hesap_var=False,
+        notlar=('3.1.0 hibrit ekranı, hesaptan önceki hâli. Form ve sonuç akışı '
+                'tests/ui/ altında gerçek tarayıcıyla sınanır.'),
+    ),
+    'yeni-kati': Sayfa(
+        ad='yeni-kati',
+        yol='/yeni/kati',
+        hesapla_secici='',
+        sonuc_kosulu='',
+        hesap_var=False,
+        notlar=('3.1.0 katı ekranı, hesaptan önceki hâli (akış: tests/ui/).'),
+    ),
+    'yeni-sivi': Sayfa(
+        ad='yeni-sivi',
+        yol='/yeni/sivi',
+        hesapla_secici='',
+        sonuc_kosulu='',
+        hesap_var=False,
+        notlar=('3.1.0 sıvı ekranı, hesaptan önceki hâli (akış: tests/ui/).'),
+    ),
+    'yeni-analiz': Sayfa(
+        ad='yeni-analiz',
+        yol='/yeni/analiz',
+        hesapla_secici='',
+        sonuc_kosulu='',
+        hesap_var=False,
+        notlar=('3.1.0 analiz ekranı, motor yokken (akış: tests/ui/).'),
+    ),
+    'yeni-ucus': Sayfa(
+        ad='yeni-ucus',
+        yol='/yeni/ucus',
+        hesapla_secici='',
+        sonuc_kosulu='',
+        hesap_var=False,
+        notlar=('3.1.0 uçuş ekranı, motor yokken (akış: tests/ui/test_ui_ucus_*).'),
+    ),
+    'yeni-tasarim': Sayfa(
+        ad='yeni-tasarim',
+        yol='/yeni/tasarim',
+        hesapla_secici='',
+        sonuc_kosulu='',
+        hesap_var=False,
+        notlar=('3.1.0 tasarım uzayı ekranı, arama yokken (akış: '
+                'tests/ui/test_ui_tasarim.py).'),
     ),
 }
 
