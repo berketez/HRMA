@@ -660,10 +660,13 @@ class TestProjeYuklemeUyarisi:
         """Kâhin: değişiklik ÖNCESİ load_project'ın f-string biçimi (dal
         tabanı 1b4bbff7, projects.py:546-551) — geriye uyum."""
         from hrma import __version__ as surum
-        assert proje_yaniti['warnings'] == [
+        assert proje_yaniti['warnings'][:2] == [
             'Project was saved with app version 2.6.26; '
             'current version is %s' % surum,
             "Project file is missing the 'created_at' stamp"]
+        # 3.1.0 (H4): eski projede hangi sayıların değiştiği de söylenir
+        (degisen,) = proje_yaniti['warnings'][2:]
+        assert '2.6.26' in degisen and '3.1.0' in degisen
 
     def test_kayitlar_kod_parametre_birebir(self, proje_yaniti):
         from hrma import __version__ as surum
@@ -671,7 +674,10 @@ class TestProjeYuklemeUyarisi:
             {'code': 'warn.project.app_version_mismatch', 'severity': 'warning',
              'params': {'saved_version': '2.6.26', 'current_version': surum}},
             {'code': 'warn.project.missing_stamp', 'severity': 'warning',
-             'params': {'stamp': 'created_at'}}]
+             'params': {'stamp': 'created_at'}},
+            {'code': 'warn.project.results_changed_liquid',
+             'severity': 'info',
+             'params': {'saved_version': '2.6.26', 'changed_in': '3.1.0'}}]
 
     def test_i18n_en_sunucu_metniyle_ayni_tr_turkce(self, proje_yaniti):
         metin = _I18N_COMMON.read_text(encoding='utf-8')
@@ -698,7 +704,8 @@ class TestProjeYuklemeUyarisi:
             'Proje 2.6.26 uygulama sürümüyle kaydedilmiş; geçerli sürüm %s'
             % surum,
             "Proje dosyasında 'created_at' damgası yok"], tr
-        assert en[:2] == proje_yaniti['warnings'], en
+        assert en[:3] == proje_yaniti['warnings'], en
+        assert '3.1.0 sürümünden beri' in tr[2], tr
 
     @needs_node
     @pytest.mark.parametrize('bozma', ['eksik_kayit', 'bilinmeyen_kod',
@@ -716,7 +723,7 @@ class TestProjeYuklemeUyarisi:
         o = _node_json(_PROJE_KOSUCU, {'yanit': y})
         tr = [m for m, k in o['tr'] if k == 'warn']
         if bozma == 'eksik_kayit' or bozma == 'kayit_yok':
-            assert tr[:2] == proje_yaniti['warnings'], tr
+            assert tr[:3] == proje_yaniti['warnings'], tr
         else:
             assert tr[0] == proje_yaniti['warnings'][0], tr
             assert tr[1] == "Proje dosyasında 'created_at' damgası yok", tr
@@ -968,7 +975,7 @@ def fea_ornek_kati(client, ornek_motorlar):
 _YUK_MODELI = {
     'distribution': 'isentropic_1d', 'p_c_pa': 4.0e6, 'gamma': 1.1338,
     'end_force': {'force_n': 12345.0, 'r0_m': 0.03},
-    'scope': ('YALNIZ BASINÇ YÜKLEMESİ: iç yüzey basıncı + kapalı uç eşdeğer '
+    'scope': ('PRESSURE LOAD ONLY: internal surface pressure + the equivalent '
               'eksenel kuvveti.'),
     'force_balance': {'measured': True, 'holds': True, 'rel_error': 2.5e-5,
                       'tol': 1.0e-3},

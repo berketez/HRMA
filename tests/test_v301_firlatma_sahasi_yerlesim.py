@@ -23,14 +23,19 @@ SAYFA = (KOK / 'hrma' / 'templates' / 'launch_site.html').read_text(encoding='ut
 DIL = (KOK / 'hrma' / 'static' / 'js' / 'i18n_launch_site.js').read_text(encoding='utf-8')
 
 
-def test_durum_satiri_uc_dugmesinin_altinda_sag_panelde():
-    sag = SAYFA.index('id="ls-right"')
-    sol = SAYFA.index('id="ls-left"')
-    durum = SAYFA.index('id="ls-status"')
-    assert SAYFA.count('id="ls-status"') == 1
-    assert durum > sag > sol
-    assert durum > SAYFA.index('id="ls-fly"')
-    assert durum < SAYFA.index('id="ls-playpause"')
+def test_durum_satiri_uc_dugmesinin_altinda_hep_gorunur_cubukta():
+    """NK-48 (3.0.1): durum satırı kaydırılan panelin en altındaydı ve
+    görünmüyordu; sağ panele, düğmenin altına taşınmıştı. 3.1.0'da (22 Ara
+    2026, Berke: "bazı kısımlar kullanışsız") düğme girdilerin yanına, sol
+    panelin YAPIŞKAN çubuğuna geldi. Korunan niyet aynı: durum satırı uçur
+    düğmesinin hemen altında ve panel kaysa da ekranda."""
+    assert SAYFA.count('id="ls-status"') == 1 and SAYFA.count('id="ls-fly"') == 1
+    cubuk = SAYFA[SAYFA.index('id="ls-ucur-cubuk"'):]
+    cubuk = cubuk[:cubuk.index('        <div id="ls-harita-dug"')]
+    assert cubuk.index('id="ls-fly"') < cubuk.index('id="ls-status"')
+    assert SAYFA.index('id="ls-left"') < SAYFA.index('id="ls-ucur-cubuk"') < SAYFA.index('id="ls-right"')
+    kural = SAYFA[SAYFA.index('#ls-shell .ls-ucur-cubuk {'):]
+    assert 'position: sticky' in kural[:kural.index('}')]
 
 
 def test_kararsiz_arac_iletisi_silinmez():

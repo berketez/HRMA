@@ -11,11 +11,14 @@ kapaklı toplam.
 import contextlib
 import copy
 import io
+import math
 
+import numpy as np
 import pytest
 
 from hrma.analysis import flight_vehicle as FV
 from hrma.engines.nozzle_design import sample_nozzle_inner_contour
+from hrma.export import cad_jacket as CJ
 from hrma.export import cad_visualization as CV
 from hrma.export.motor_geometry import normalise_export_geometry
 from tests.support import kabul
@@ -53,10 +56,40 @@ def _motor(mt, s):
     return s['motor'] if mt == 'hybrid' else s
 
 
-def _cizilen_lule_dis_cap_mm(motor):
+def _lule_profili(motor):
     md, _ = normalise_export_geometry(copy.deepcopy(motor))
-    prof = CV.nozzle_wall_profile(md, unit='mm', require_solved_length=True)
-    return 2.0 * max(r for _z, r in prof['outer'])
+    return CV.nozzle_wall_profile(md, unit='mm', require_solved_length=True)
+
+
+def _cizilen_lule_dis_cap_mm(motor):
+    """Çizilen lülenin en büyük dış çapı.
+
+    E8 (23 Ara), SAYI 12 (f0985d92f): kanallı ceketli motorda tam montaj
+    ceketi gaz yüzüne DİK kalınlıkla çizer; çap CAD'in ceket profilinden
+    (``cad_jacket.regen_wall_profiles``, STEP bu eğriyi döndürür) okunur."""
+    prof = _lule_profili(motor)
+    en_buyuk = max(r for _z, r in prof['outer'])
+    try:
+        olcu = CJ.read_regen_wall(motor)
+    except CJ.RegenGeometryError:
+        return 2.0 * en_buyuk                 # kanallı ceket çizilmiyor
+    gaz = [[float(z), float(r)] for z, r in prof['inner']]
+    ceket = CJ.regen_wall_profiles(gaz[0][0], gaz, olcu)['jacket']
+    return 2.0 * max(en_buyuk, max(
+        float(p[1]) for kenar in ceket for p in kenar['points']))
+
+
+def _cikista_dik_ceket_capi_mm(motor):
+    """Bağımsız: çıkışta cidara dik t, çıkış düzleminde t/cos θ olur.
+
+    θ gaz konturunun çıkış eğimidir (son üç noktanın ikinci mertebe tek
+    yanlı farkı); t = sıcak cidar + kanal derinliği + dış kabuk."""
+    ic = _lule_profili(motor)['inner'][-3:]
+    e1 = (ic[1][1] - ic[0][1]) / (ic[1][0] - ic[0][0])
+    e2 = (ic[2][1] - ic[1][1]) / (ic[2][0] - ic[1][0])
+    egim = e2 + 0.5 * (e2 - e1)
+    t = CJ.read_regen_wall(motor)['stack'][0]
+    return 2.0 * (ic[2][1] + t * math.hypot(1.0, egim))
 
 
 def _arac(client, mt, s):
@@ -72,7 +105,11 @@ def test_kati_boy_cizilen_lule_ve_kapak(sonuclar):
     kd = s['design_summary']['key_dimensions']
     md, _ = normalise_export_geometry(copy.deepcopy(s))
     _pts, meta = sample_nozzle_inner_contour(md)
-    kapak = CV._front_cap_design(md)['thickness_mm']
+    # Karar K5 (3.1.0): örnek katıda çizilen kapak bombelidir; motora kattığı
+    # boy kalınlığı değil iç derinliği (2:1 elips, D/4) + kalınlığıdır.
+    cap = CV._front_cap_design(md)
+    assert cap['type'] == 'dished'
+    kapak = md['chamber_diameter'] * 1000.0 / 4.0 + cap['thickness_mm']
     assert kd['nozzle_drawn_length_mm'] == pytest.approx(meta['z_exit'],
                                                          rel=1e-12)
     assert kd['total_length_mm'] == pytest.approx(
@@ -82,31 +119,102 @@ def test_kati_boy_cizilen_lule_ve_kapak(sonuclar):
         kd['total_length_mm'] + kapak, rel=1e-12)
 
 
-@pytest.mark.parametrize('mt', ['solid', 'liquid', 'hybrid'])
-def test_arac_zarfi_cizilen_dis_zarf(client, sonuclar, mt):
-    s = sonuclar[mt]
-    v = _arac(client, mt, s)
-    lule = _cizilen_lule_dis_cap_mm(_motor(mt, s))
-    assert v['engine_od_m'] * 1000.0 >= lule * (1.0 - 1e-12)
+def kasa_dis_cap_mm(mt, s):
+    """Kasanın dış çapı, yanıtın kendi alanlarından."""
+    if mt == 'solid':
+        return s['cad_design']['case_design']['outer_diameter']
     if mt == 'hybrid':
-        # V306/HİBRİT-MODEL (M-HIBRIT-22, 3 Kas) — ÖNCÜL DEĞİŞTİ. Örnek
-        # hibritte en geniş çizilen parça grafit lüleydi, çünkü grafit
-        # basınç kabuğu gibi 21,6 mm boyutlanıp kamara çapına dışa
-        # ekleniyordu (zarf 116,7 mm ⟷ kasa 81,3 mm). Lüle artık grafit ek
-        # (erozyon) + yapısal gövde (kamara malzemesi) olarak boyutlanıyor
-        # ve kasanın dışına taşmıyor: zarf = kasa dış çapı (iddia aynı —
-        # araç zarfı en geniş çizilen parçadır).
-        m = _motor(mt, s)
-        ca = m['structural_analysis']['chamber_analysis']
-        kasa = ca['diameter'] + 2.0 * ca['wall_thickness_used_mm']
-        assert v['engine_od_m'] * 1000.0 == pytest.approx(
-            max(kasa, lule), rel=1e-12)
-        return
-    # Bu iki örnekte en geniş çizilen parça lüledir (STEP ölçümü:
-    # k6_olcu_sonra.json) — araç zarfı onun çapıdır.
-    assert v['engine_od_m'] * 1000.0 == pytest.approx(lule, rel=1e-12)
-    assert v['engine_od_unit_source'].startswith(
-        FV.DRAWN_NOZZLE_ENVELOPE_SOURCE)
+        ca = _motor(mt, s)['structural_analysis']['chamber_analysis']
+        return ca['diameter'] + 2.0 * ca['wall_thickness_used_mm']
+    return 0.0                 # sıvıda ceket profili odayı da sarar
+
+
+def ana_parca_capi_mm(mt, s):
+    """Ana parçaların (kasa ve nozul; flanş, manifold ve cıvatasız) çapı:
+    ana parça STEP'inin ve STL'in çizdiği en geniş yer."""
+    return max(kasa_dis_cap_mm(mt, s),
+               _cizilen_lule_dis_cap_mm(_motor(mt, s)))
+
+
+@pytest.fixture(scope='module')
+def tam_motor(sonuclar):
+    """Çizilen tam motorun parçaları (hesap planı; OCC gerekmez)."""
+    from hrma.export.assembly_full import size_full_motor
+    return {mt: {p['id']: p for p in size_full_motor(
+        _motor(mt, copy.deepcopy(s)), mt)['parts']}
+        for mt, s in sonuclar.items()}
+
+
+def _elle_en_genis_mm(mt, p):
+    """En geniş parçanın çapı, onu boyutlandıran kuraldan (elle)."""
+    d = {i: {k: v['value'] for k, v in q['dims'].items()}
+         for i, q in p.items()}
+    if mt == 'solid':
+        # Uç halkası: segman yuvasının dibi (DIN 472 d2) + iki et.
+        return d['S01-aft-groove']['groove_diameter_mm'] \
+            + 2.0 * d['S01-aft']['wall_thickness_mm']
+    if mt == 'hybrid':
+        # Flanş: cıvata dairesi + iki kenar payı (1,5 cıvata çapı).
+        return d['H01-aft']['bolt_circle_diameter_mm'] \
+            + 2.0 * 1.5 * d['H14-aft']['nominal_diameter_mm']
+    # Yakıt girişinin ağzı: ekseni eğik ya da dik borunun en uzak noktası.
+    g = p['L04-fuel-1']['geometry']
+    yer = g['placement'][0]
+    e = np.array(yer['axis'], float)
+    o = np.array(yer['origin_mm'], float)
+    e /= np.linalg.norm(e)
+    en = 0.0
+    for x, r in g['profile_rz_mm']:
+        c = o + x * e
+        # Çemberin eksenden en uzak noktası (y-z düzleminde): sık tarama.
+        u = np.cross(e, [1.0, 0.0, 0.0])
+        u /= np.linalg.norm(u)
+        w = np.cross(e, u)
+        t = np.linspace(0.0, 2.0 * math.pi, 7201)
+        n = c[:, None] + r * (np.outer(u, np.cos(t)) + np.outer(w, np.sin(t)))
+        en = max(en, float(np.hypot(n[1], n[2]).max()))
+    return 2.0 * en
+
+
+@pytest.mark.parametrize('mt', ['solid', 'liquid', 'hybrid'])
+def test_arac_zarfi_cizilen_dis_zarf(client, sonuclar, tam_motor, mt):
+    """3.1.0 (59e7fca9d, SAYI) — ÖNCÜL DEĞİŞTİ. Araç zarfı kasanın ya da
+    nozulun çapıydı; flanş, uç halkası ve yakıt girişi gövdenin içine
+    sığmak zorunda olduğu hâlde sayılmıyordu (örnek hibrit kasası 114, flanşı
+    222 mm). İddia aynı kaldı, eksiksiz oldu: zarf, çizilen EN GENİŞ
+    parçadır; o parçanın çapı onu boyutlandıran kuraldan elle bulunur."""
+    s, p = sonuclar[mt], tam_motor[mt]
+    v = _arac(client, mt, s)
+    od = v['engine_od_m'] * 1000.0
+    assert od == pytest.approx(_elle_en_genis_mm(mt, p), rel=1e-6)
+    ana = ana_parca_capi_mm(mt, s)
+    assert od > ana
+    kaynak = v['engine_od_unit_source']
+    parca = {'solid': 'S01-aft', 'hybrid': 'H01-aft', 'liquid': 'L04-fuel-1'}
+    assert f'(part {parca[mt]};' in kaynak, kaynak
+    # Dönel hiçbir parça zarfın dışında değildir.
+    for q in p.values():
+        if q['class'] != 'propellant' and q['geometry']['kind'] in (
+                'revolve', 'revolve_curve'):
+            assert 2.0 * q['bbox_mm']['r_mm'][1] <= od * (1.0 + 1e-9), q['id']
+    if mt == 'liquid':
+        # Ana parçaların en genişi soğutma ceketinin çıkışıdır. Eğim ayrık
+        # kontur noktalarından çıkarılır (ölçülen fark 0,13 µm).
+        assert ana == pytest.approx(_cikista_dik_ceket_capi_mm(s), abs=5e-3)
+        # Yarıçap yönünde eklenen kalınlık bunun altında kalırdı (eski kural).
+        assert ana > 2.0 * max(r for _z, r in _lule_profili(s)['outer'])
+
+
+def test_hibrit_zarf_satiri_ucan_capla_ayni(client, sonuclar):
+    """Ekrandaki "Motor Zarf Çapı" ile uçan aracın çapı tek sayıdır.
+
+    ÖLÇÜLEN KUSUR (24 Ara): satır kasa çapını yazıyor (114 mm), dayanağı "6-DOF
+    gövde denetimiyle aynı sayı" diyordu; araç 222 mm uçuyordu."""
+    s = sonuclar['hybrid']
+    kd = _motor('hybrid', s)['design_summary']['key_dimensions']
+    assert kd['motor_envelope_diameter_mm'] == pytest.approx(
+        _arac(client, 'hybrid', s)['engine_od_m'] * 1000.0, rel=1e-12)
+    assert 'flanges included' in kd['motor_envelope_basis']
 
 
 @pytest.mark.parametrize('mt, alan', [

@@ -90,10 +90,10 @@ class TestOHD1502OnayTuru:
         m = ref.meta
         assert m['onay_ardisik_tur_gerekli'] == REFINE_ONAY_ARDISIK_TUR
         assert m['onay_ardisik_tur_sayaci'] >= REFINE_ONAY_ARDISIK_TUR
-        assert 'ARDIŞIK' in m['onay_kurali']
+        assert 'CONSECUTIVE' in m['onay_kurali']
         assert 'Roache' in m['onay_kurali'], (
             'ölçütün literatür dayanağı beyandan düşmüş')
-        assert 'ARDIŞIK' in m['beyan']
+        assert 'CONSECUTIVE' in m['beyan']
 
     def test_yerel_cukur_yakinsama_sayilmaz(self):
         """OH-D15-02'nin ÖLÇÜLEN kusuru: çukura düşen dizi kabul EDİLMEZ.
@@ -171,8 +171,8 @@ class TestOHD1502OnayTuru:
             f'oysa aranan hâl "tol altında ama onaysız": '
             f'{kisa.final_rel_change}')
         assert kisa.meta['onay_ardisik_tur_sayaci'] == 1
-        assert 'ONAY TURU EKSİK' in kisa.meta['beyan'], kisa.meta['beyan']
-        assert 'YAKINSAMADI' in kisa.meta['beyan']
+        assert 'CONFIRMATION ROUND MISSING' in kisa.meta['beyan'], kisa.meta['beyan']
+        assert 'DID NOT CONVERGE' in kisa.meta['beyan']
 
     def test_olcut_gevsemedi_tolerans_yerinde(self, ref):
         """ÖK-22: sıkılaştırma tolerans gevşetilerek satın alınmadı."""
@@ -240,7 +240,18 @@ class TestOHD1502KapiIkiBuyukluk:
             from hrma.fea import bridge
         app.config['TESTING'] = True
         c = app.test_client()
+        # E8 (23 Ara), SAYI 1 (karar K1): ham ⟷ süzülmüş tepenin AYRIŞTIĞI bu
+        # vaka 0,132·G^0,555 çiftinin geometrisinde (oda 120 mm, port 50 mm)
+        # ölçüldü. Yeni çiftle port 40 s sonunda 142,4 mm olur ve motor bu
+        # odayı reddeder. Bekçinin konusu yakınsama kapısıdır; gövde aynı
+        # kalsın diye eski çift açık girdi olarak verilir. Doğru yük
+        # modelinden (14 Eki) beri bu gövdede yayımlanan kip birincille
+        # aynıydı, kapı kurulmuyor ve bekçi SESSİZCE ATLANIYORDU; katı ikizi
+        # gibi ayrışan kip aracıyla kurulur ve artık gerçekten koşar.
+        from tests.fea.yuk_modeli_araci import ARAC_BIRINCIL_KIP
+        from tests.support.sayi_kahinleri import eski_htpb_cifti
         r = _sessiz(c.post, '/calculate', json={
+            **eski_htpb_cifti(),
             'thrust': 3000.0, 'burn_time': 40.0, 'chamber_pressure': 20.0,
             'of_ratio': 6.0, 'fuel_type': 'htpb', 'oxidizer_type': 'n2o',
             'initial_port_diameter': 0.05, 'chamber_diameter_input': 120.0,
@@ -258,8 +269,13 @@ class TestOHD1502KapiIkiBuyukluk:
         # ham %8,639 ⟷ süzülmüş %0,137). Varsayılan mesh ayarında ise
         # inceltme daha ileri gittiği için iki alan sayıca eşitleniyor
         # ve vaka ayırt edici olmuyor.
-        return _sessiz(bridge.run_structural_from_motor, j.get('motor', j),
-                       max_rounds=2, n_axial0=8, n_radial0=3)
+        s = _sessiz(bridge.run_structural_from_motor, j.get('motor', j),
+                    max_rounds=2, n_axial0=8, n_radial0=3,
+                    axial_fix=ARAC_BIRINCIL_KIP)
+        kd = s['meta']['kisit_duyarliligi']
+        assert kd['yayimlanan_kip'] != kd['birincil_kip'], (
+            'araç önkoşulu: yayımlanan kip birincille aynı — kapı kurulmuyor')
+        return s
 
     def test_kapi_kurulabildi(self, kati_fea):
         kd = kati_fea['meta']['kisit_duyarliligi']
@@ -323,9 +339,7 @@ class TestOHD1502KapiIkiBuyukluk:
         """
         kd = hibrit_fea['meta']['kisit_duyarliligi']
         yy = kd.get('yayimlanan_kip_yakinsamasi') or {}
-        if not yy.get('olculdu'):
-            pytest.skip('bu koşumda kapı kurulmuyor (yayımlanan kip = '
-                        'birincil kip); ayrıştırıcı vaka yok')
+        assert yy.get('olculdu') is True, 'ayrıştırıcı vaka kurulmadı'
         alanlar = yy['olculen_alanlar']
         assert len(alanlar) >= 2
         ham = alanlar['max_von_mises_nodal']
@@ -394,4 +408,4 @@ class TestOHD1502KapiIkiBuyukluk:
             f'{h["geri_cekme_gerekceleri"]}')
         # Sayı SİLİNMEZ (P17B1-02 sözleşmesi).
         assert h['min_safety_factor'] is not None
-        assert 'GERİ ÇEKİLDİ' in h['beyan']
+        assert 'WITHHELD' in h['beyan']

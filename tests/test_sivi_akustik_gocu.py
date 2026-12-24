@@ -409,23 +409,47 @@ K5_ENJEKTOR_ELEMAN_SAYISI = {'ch4_lox_coaxial': (108, 107)}
 #   τ   ch4 18,33315003329112 · rp1 3,164468830994622
 # ===========================================================================
 
-#: D18 fizik-a2 + V306/SIVI-DEFTER K5 + SIVI-CEKET EK4 SONRASI (bugünkü)
-#: çapalar — ürün kodunun çıktısından alındı.
+# ===========================================================================
+# ONUNCU SINIF (24 Ara 2026, 3.1.0 SAYI 31-32) — SOĞUTMA MARŞI ÇİZİLEN ÇANDA.
+#
+# Aynı zincir (dokuzuncu sınıf): ceket ΔP'si -> pompa gücü -> türbin debisi
+# -> ana oda debisi -> boğaz. Marş 15 derecelik uzun koni yerine çizilen
+# nozulda koşunca ceket ΔP'si değişti. ATIF ÖLÇÜLDÜ (beş kaynak ağacı, aynı
+# kurucu, bu dosyanın üç motoru):
+#   dcae4179a (öncesi)      eski çapalarla BİT-ÖZDEŞ
+#   ef088a122 (SAYI 31)     yalnız rp1: ceket 1,63630 -> 1,52179 bar,
+#                           d_t 28,236199746 -> 28,236237068 mm
+#   1150a658a (SAYI 32)     yalnız ch4: ceket 3,27541 -> 0,32800 bar
+#                           (hazne marşa girdi; basınç kritiğin altına
+#                           düşmesin diye kanal derinleşti),
+#                           d_t 59,915743408 -> 59,919908363 mm
+#   6c158a547 (SAYI 33) ve bugünkü ağaç: aşağıdakilerle BİT-ÖZDEŞ
+# Ses hızı a, γ, T_c ve c* beş ağaçta aynı; kayan tek yukarı akış büyüklüğü
+# ana oda debisidir. Eski (dokuzuncu sınıf) çapalar, tarihsel:
+#   1L  ch4 2312,176769343345 · rp1 3266,6046213656446
+#   1T  ch4 6145,744249505407 · rp1 10881,847766406603
+#   τ   ch4 18,33312308892145 · rp1 3,1644637809990432
+# ===========================================================================
+
+#: ONUNCU SINIF çapaları (D18 fizik-a2 + V306/SIVI-DEFTER K5 + SIVI-CEKET
+#: EK4 + 3.1.0 SAYI 31-32): o günün ağacında ölçüldü, artık TARİHSEL.
+#: Bugünün beklentisi değildirler; ON BİRİNCİ SINIF'ın elle zinciri önce
+#: bunları yeniden üretmek zorundadır (aşağıda).
 YENI_1L = {
-    'ch4_lox_coaxial': 2312.176769343345,
-    'rp1_lox_impinging': 3266.6046213656446,
+    'ch4_lox_coaxial': 2312.115856327006,
+    'rp1_lox_impinging': 3266.602714411466,
     'rp1_lox_pintle': 3045.9761731310505,
 }
 
 #: 1T ve tepki süresinin D18 + K5 + EK4 sonrası çapaları (aynı koşum).
 YENI_1T = {
-    'ch4_lox_coaxial': 6145.744249505407,
-    'rp1_lox_impinging': 10881.847766406603,
+    'ch4_lox_coaxial': 6145.404994537017,
+    'rp1_lox_impinging': 10881.836724892417,
     'rp1_lox_pintle': 9607.267228563604,
 }
 YENI_TAU = {
-    'ch4_lox_coaxial': 18.33312308892145,
-    'rp1_lox_impinging': 3.1644637809990432,
+    'ch4_lox_coaxial': 18.334397489262034,
+    'rp1_lox_impinging': 3.164467963645576,
     'rp1_lox_pintle': (9.250394780734892
                        * (3.188261967061101 / 3.191689424252705)),
 }
@@ -475,6 +499,129 @@ YENI_TAU_LC = {
     # V306/SIVI-DEFTER K5 (sekizinci sınıf): 3,191689424252705 -> ölçülen
     'rp1_lox_pintle': 3.188261967061101,
 }
+
+# ===========================================================================
+# ON BİRİNCİ SINIF (24 Ara 2026, 3.1.0'ın son sayı değişiklikleri).
+#
+# ATIF ÖLÇÜLDÜ (dört kaynak ağacı, aynı kurucu):
+#   7667701b7^            ONUNCU SINIF çapalarıyla BİT-ÖZDEŞ
+#   7667701b7             oksitleyici pompasının NPSH'si uçmuş pompaların
+#                         ortancasından: tank (pompa girişi) basıncı arttı,
+#                         pompanın basma yüksekliği ve türbin debisi azaldı.
+#                         Üç motorda da, yalnız bu adımla açıklanıyor.
+#   4c9f12313 (943a4fb3a) soğutma kanalı cidar sınırına göre: ceket düşümü
+#                         rp1 1,52 -> 36,31 bar, ch4 0,33 -> 24,65 bar.
+#   f0859ebdb             metan/LOX C_D 0,95 -> 0,98: yalnız ch4.
+# Ses hızı a, T_c, R ve c* dört ağaçta aynı.
+#
+# Bu sınıfta çapa SAYI değil, ELLE ZİNCİRDİR. Bugünkü çıktı kopyalanmadı:
+# ``_elle_zincir`` ürün işlevi çağırmadan pompa gücünden türbin debisine,
+# ana oda debisine, boğaza, hazneye ve kiplere iner. Zincir önce eski
+# girdilerle (``ONUNCU_GIRDI``) eski çapaları üretir; bu, zincirin kendi
+# sınavıdır. Sonra bugünün girdileriyle bugünün beklentisini verir. "Sebepsiz
+# sayı değişmesin" kuralı girdilerde yaşar: üç adlı bacak dışındaki her girdi
+# donuktur, adlı üç bacak da kaynağından elle kurulur
+# (test_on_birinci_sinif_yalniz_uc_adli_bacak).
+# ===========================================================================
+
+#: 7667701b7^ ağacının zincir girdileri (ölçüldü; YENI_1L/1T/TAU ile aynı
+#: koşum). ``d_pintle_mm`` yalnız pintle'da.
+ONUNCU_GIRDI = {
+    'rp1_lox_impinging': {
+        'giris_bar': 2.4360264963138953, 'cikis_ox_bar': 123.51915722472906,
+        'cikis_yakit_bar': 123.90798617933002, 'ceket_bar': 1.5217881994714708,
+        'gg_of': 0.11587050002852178, 'gg_cp': 3148.4110108852847,
+        'gg_gamma': 1.2630949941619012, 'isp_ana': 298.36337262118155,
+        'isp_egzoz': 123.43946694124833, 'c_star': 1808.8846647878113,
+        'c_d': 0.98, 'd_pintle_mm': None},
+    'ch4_lox_coaxial': {
+        'giris_bar': 3.674295918503836, 'cikis_ox_bar': 73.64012973849623,
+        'cikis_yakit_bar': 71.94568244275924, 'ceket_bar': 0.3280036064016647,
+        'gg_of': 0.4056745000315332, 'gg_cp': 3615.400457339044,
+        'gg_gamma': 1.2063685190832703, 'isp_ana': 292.3033138613168,
+        'isp_egzoz': 108.17303522215268, 'c_star': 1851.8838543611128,
+        'c_d': 0.95, 'd_pintle_mm': None},
+    'rp1_lox_pintle': {
+        'giris_bar': 1.4321283826589695, 'cikis_ox_bar': 46.44782533125922,
+        'cikis_yakit_bar': 46.12687391275521, 'ceket_bar': None,
+        'gg_of': 0.14535249997643432, 'gg_cp': 3113.5095640750637,
+        'gg_gamma': 1.2851411713040732, 'isp_ana': 269.3457745327334,
+        'isp_egzoz': 90.93315925887244, 'c_star': 1801.1222593690734,
+        'c_d': 0.98, 'd_pintle_mm': 16.627413676103373},
+}
+
+#: Boğaz akış katsayısı: iyi tasarlanmış daralan-genişleyen boğazda
+#: 0,98-1,0 (Sutton & Biblarz 9. baskı Böl. 3); HRMA alt ucu kullanır.
+C_D_BUGUN = 0.98
+#: Göç öncesi ve B3-07 tabanındaki C_D (ch4 o gün 0,95 idi).
+C_D_B307 = {'ch4_lox_coaxial': 0.95, 'rp1_lox_impinging': 0.98,
+            'rp1_lox_pintle': 0.98}
+#: NASA SP-8107 (1974) Tablo II, uçmuş LOX pompalarının NPSH ortancası [ft]
+#: (tablodan elle okundu; döküm test_d21_sivi_a1.SP8107_ORTANCA_FT'de).
+SP8107_LOX_NPSH_FT = 33.0
+#: Yayımlanan en büyük ceket düşümü / oda basıncı: A-2, 325/800 psi (NASA
+#: SP-125, 1967, Tablo 3-3 s. 69). HRMA'nın kendi seçtiği kanal bunu aşamaz.
+CEKET_DUSUM_TAVANI = 325.0 / 800.0
+#: Çevrimin donuk katsayıları: pompa verimi, türbin verimi, türbin giriş
+#: sıcaklığı [K], açık çevrim basınç oranı.
+ETA_POMPA, ETA_TURBIN, TIT_K, TURBIN_PR = 0.75, 0.65, 1000.0, 16.0
+#: Oksitleyici eleman sayıları (jet çapı buradan).
+N_OX = {'rp1_lox_impinging': 9, 'ch4_lox_coaxial': 107, 'rp1_lox_pintle': 10}
+#: Yoğunluklar [kg/m3] (LOX 90,2 K, RP-1 288 K, CH4 111,7 K).
+RHO_OX = 1141.7
+RHO_YAKIT = {'rp1': 815.0, 'methane': 422.8}
+#: J'_1'in ilk sıfırı (Abramowitz & Stegun Tablo 9.5: 1,84118).
+JP11 = 1.8411837813406593
+
+
+def _elle_zincir(ad, g):
+    """Pompa gücü -> türbin debisi -> boğaz -> hazne -> kipler, ürün işlevi
+    olmadan (yalnız ``math``). ``g``: ``ONUNCU_GIRDI`` anahtarlı girdiler.
+
+    Türbin: b·w = sum k_i·(x_i·(m - b) + y_i·b), k = dp/(rho·eta); x ana
+    odanın, y gaz jeneratörünün kütle payı. Kökü kapalı biçimde.
+    Toplam debi: F = g0·(Isp_ana·(m - b) + Isp_egzoz·b).
+    Hazne: L*·A_t = V_koni(30 derece) + A_c·L; eps_c = 8·d_t[cm]^-0,6 + 1,25.
+    """
+    k = ESKI_YEREL[ad]['kurucu']
+    a, l_star = D18_ARA[ad]['sound_speed'], D18_ARA[ad]['l_star']
+    mr, r = k['mixture_ratio'], g['gg_of']
+    pay = ((g['cikis_ox_bar'], RHO_OX, mr / (1 + mr), r / (1 + r)),
+           (g['cikis_yakit_bar'], RHO_YAKIT[k['fuel_type']],
+            1 / (1 + mr), 1 / (1 + r)))
+    us = (g['gg_gamma'] - 1.0) / g['gg_gamma']
+    w = ETA_TURBIN * g['gg_cp'] * TIT_K * (1.0 - TURBIN_PR ** -us)
+    is_ = [((p - g['giris_bar']) * 1e5 / (rho * ETA_POMPA), x, y)
+           for p, rho, x, y in pay]
+    beta = (sum(q * x for q, x, _y in is_)
+            / (w - sum(q * (y - x) for q, x, y in is_)))
+    toplam = k['thrust'] / (9.80665 * (g['isp_ana'] * (1.0 - beta)
+                                       + g['isp_egzoz'] * beta))
+    ana = toplam * (1.0 - beta)
+    a_t = ana * g['c_star'] / (k['chamber_pressure'] * 1e5 * g['c_d'])
+    d_t = math.sqrt(4.0 * a_t / math.pi)
+    d_c = d_t * math.sqrt(min(max(8.0 * (d_t * 100.0) ** -0.6 + 1.25, 1.3),
+                              6.0))
+    boy_koni = (d_c - d_t) / (2.0 * math.tan(math.radians(30.0)))
+    v_koni = math.pi * boy_koni / 12.0 * (d_c ** 2 + d_c * d_t + d_t ** 2)
+    boy = (l_star * a_t - v_koni) / (math.pi * d_c ** 2 / 4.0)
+    # Tepki süresi [ms] (s mm, v m/s): tau = 5·s/v·sqrt(rho_l/rho_gaz)
+    # (Pilch & Erdman 1987). s: deliğin çapı; pintle'da
+    # aynı alanı taşıyan halkanın açıklığı, pi·t·(d_pintle + t) = A.
+    v_jet = ONCEKI_B307[ad]['jet_velocity_m_s']
+    rho_gaz = (ONCEKI_B307[ad]['gas_density']
+               * (1.0 + PSI_BACAGI[ad]['gas_density']))
+    alan = ana * mr / (1 + mr) / (RHO_OX * v_jet) * 1e6          # mm2
+    if g['d_pintle_mm']:
+        olcek = (math.sqrt(g['d_pintle_mm'] ** 2 + 4.0 * alan / math.pi)
+                 - g['d_pintle_mm']) / 2.0
+    else:
+        olcek = math.sqrt(4.0 * alan / (math.pi * N_OX[ad]))
+    return {'beta': beta, 'toplam': toplam, 'ana': ana, 'd_t': d_t,
+            'd_c': d_c, 'L': boy, '1L': a / (2.0 * boy),
+            '1T': JP11 * a / (math.pi * d_c),
+            'tau': 5.0 * olcek / v_jet * math.sqrt(RHO_OX / rho_gaz)}
+
 
 #: Yaprakları üreten ara büyüklükler (aynı koşum, türetme için).
 D18_ARA = {
@@ -611,6 +758,50 @@ def ara_buyuklukler(kosular):
     return cikti
 
 
+#: Elle zincirin toleransı: ürünün debi defteri 1e-12'ye yinelenir; zincir
+#: ise kapalı biçimdir. Aradaki en büyük fark 2,4e-13 ölçüldü.
+ZINCIR_REL = 1e-11
+
+
+@pytest.fixture(scope='module')
+def bugunun_girdisi(kosular):
+    """Vaka -> elle zincirin bugünkü girdileri (yanıttan okunur)."""
+    cikti = {}
+    for ad, (eng, res) in kosular.items():
+        cyc = res['detailed_feed_system']['engine_cycle_solution']
+        mil = cyc['shafts'][0]
+        gaz = mil['turbine']['gas']
+        pompa = {p['propellant']: p for p in mil['pumps']}
+        assert len(cyc['shafts']) == 1
+        assert (pompa['oxidizer']['inlet_pressure_bar']
+                == pompa['fuel']['inlet_pressure_bar'])
+        assert (pompa['oxidizer']['efficiency'],
+                pompa['fuel']['efficiency'], mil['turbine']['efficiency'],
+                mil['turbine']['inlet_temp_K'],
+                mil['turbine']['pressure_ratio']) == (
+            ETA_POMPA, ETA_POMPA, ETA_TURBIN, TIT_K, TURBIN_PR)
+        pintle = (eng._injector_detail() or {}).get('pintle_geometry') or {}
+        cikti[ad] = {
+            'giris_bar': pompa['fuel']['inlet_pressure_bar'],
+            'cikis_ox_bar': cyc['pump_discharge_ox_bar'],
+            'cikis_yakit_bar': cyc['pump_discharge_fuel_bar'],
+            'ceket_bar': res['feed_system']['pressure_drops'][
+                'fuel_line'].get('regen_jacket'),
+            'gg_of': cyc['preburners'][0]['of_ratio'],
+            'gg_cp': gaz['cp_J_kgK'], 'gg_gamma': gaz['gamma'],
+            'isp_ana': cyc['isp_main_sl_s'],
+            'isp_egzoz': cyc['secondary_exhaust_isp_s'],
+            'c_star': float(eng.c_star), 'c_d': float(eng.CD_throat),
+            'd_pintle_mm': pintle.get('d_pintle_mm')}
+    return cikti
+
+
+@pytest.fixture(scope='module')
+def elle(bugunun_girdisi):
+    """Vaka -> bugünün elle beklentisi (``_elle_zincir``)."""
+    return {ad: _elle_zincir(ad, g) for ad, g in bugunun_girdisi.items()}
+
+
 def manifest_satiri(ad, anahtar, eski, yeni):
     """old_local -> new_central -> Δabs -> Δrel (raporlanabilir tek satır)."""
     if isinstance(eski, (int, float)) and isinstance(yeni, (int, float)):
@@ -664,17 +855,17 @@ def test_chug_rating_gocte_degismedi(yeni_merkez, ad):
 # ===========================================================================
 @pytest.mark.parametrize('ad', sorted(ESKI_YEREL))
 @pytest.mark.parametrize('anahtar', sorted(GEOMETRI_KAYMASI))
-def test_1l_yapragi_olculen_yeni_degerde_donduruldu(yeni_merkez, ad, anahtar):
-    """1L (ve takma adı) YENİ çapaya bit-özdeş kalmalı.
+def test_1l_yapragi_olculen_yeni_degerde_donduruldu(yeni_merkez, elle, ad,
+                                                    anahtar):
+    """1L (ve takma adı) elle zincirin verdiği sayı olmalı.
 
-    Bu bekçi eski çapayı gevşetmez, YENİSİNİ dondurur: P3B2-02 VE D16/B3-07
-    sonrasındaki değer ölçüldü (iki bağımsız koşum bit-aynı) ve aynı platform
-    gürültü tabanıyla kilitlendi. Sayının NEDEN o sayı olduğu bir sonraki
-    testte İKİ BACAKLI olarak TÜRETİLİR — çapa fiat değil.
+    ÇEVRİLDİ (ON BİRİNCİ SINIF): beklenti artık üründen alınmış bir sayı
+    değil, pompa gücünden haznenin boyuna elle inilen a/(2L)'dir. Zincirin
+    kendisi eski çapalarla sınanır (test_elle_zincir_tarihsel_...).
     """
     yeni = float(yeni_merkez[ad][anahtar])
-    beklenen = YENI_1L[ad]
-    assert yeni == pytest.approx(beklenen, rel=PLATFORM_GURULTU_TABANI_REL), (
+    beklenen = elle[ad]['1L']
+    assert yeni == pytest.approx(beklenen, rel=ZINCIR_REL), (
         'GÖÇ MANİFESTOSU İHLALİ (yeni çapadan sapma)\n'
         + manifest_satiri(ad, anahtar, beklenen, yeni)
         + f'\nkayıtlı sebep: {GEOMETRI_KAYMASI[anahtar]}')
@@ -684,7 +875,7 @@ def test_1l_yapragi_olculen_yeni_degerde_donduruldu(yeni_merkez, ad, anahtar):
 
 
 @pytest.mark.parametrize('ad', sorted(ESKI_YEREL))
-def test_d18_1l_1t_ayni_kosumun_geometrisinden(kosular, yeni_merkez,
+def test_d18_1l_1t_ayni_kosumun_geometrisinden(kosular, yeni_merkez, elle,
                                                ara_buyuklukler, ad):
     """ÖH D18 fizik-a2 ÇEVİRİSİ — türetme oran zincirinden ÖZDEŞLİĞE taşındı.
 
@@ -728,11 +919,81 @@ def test_d18_1l_1t_ayni_kosumun_geometrisinden(kosular, yeni_merkez,
         + "\n1T yayımlanan geometriyle tutarlı değil: f = j'_1·a/(pi·D) "
         f'(a={a!r}, D={d_c!r}).')
 
-    # Dondurulmuş D18 çapasıyla da örtüşmeli (sessiz kayma yasak).
-    assert float(blok['first_longitudinal_hz']) == pytest.approx(
-        YENI_1L[ad], rel=PLATFORM_GURULTU_TABANI_REL)
-    assert float(blok['first_tangential_hz']) == pytest.approx(
-        YENI_1T[ad], rel=PLATFORM_GURULTU_TABANI_REL)
+    # Geometrinin kendisi de elle zincirden çıkmalı (sessiz kayma yasak):
+    # a donuk, d_t/D/L debiden elle.
+    assert a == pytest.approx(D18_ARA[ad]['sound_speed'],
+                              rel=PLATFORM_GURULTU_TABANI_REL)
+    for deger, anahtar in ((ara['throat_diameter'], 'd_t'), (d_c, 'd_c'),
+                           (l_c, 'L'), (blok['first_longitudinal_hz'], '1L'),
+                           (blok['first_tangential_hz'], '1T')):
+        assert float(deger) == pytest.approx(
+            elle[ad][anahtar], rel=ZINCIR_REL), (ad, anahtar)
+
+
+@pytest.mark.parametrize('ad', sorted(ESKI_YEREL))
+def test_elle_zincir_tarihsel_capalari_uretir(ad):
+    """Zincirin kendi sınavı: 7667701b7 öncesinin girdileriyle o günün
+    ölçülmüş 1L, 1T ve tepki süresi geri gelmeli. Bugünün çıktısı bu testte
+    hiç kullanılmaz."""
+    z = _elle_zincir(ad, ONUNCU_GIRDI[ad])
+    tau = YENI_TAU_LC.get(ad, YENI_TAU[ad])
+    for anahtar, capa in (('1L', YENI_1L[ad]), ('1T', YENI_1T[ad]),
+                          ('tau', tau)):
+        assert z[anahtar] == pytest.approx(capa, rel=ZINCIR_REL), (
+            ad, anahtar)
+
+
+@pytest.mark.parametrize('ad', sorted(ESKI_YEREL))
+def test_on_birinci_sinif_yalniz_uc_adli_bacak(kosular, bugunun_girdisi, ad):
+    """Eski sayıdan bugünküne yalnız üç adlı bacak: tank basıncı (NPSH),
+    ceket düşümü (kanal seçimi), metanın C_D'si. Üçü de elle kurulur; öteki
+    girdiler donuktur ya da onlardan türer."""
+    eng, res = kosular[ad]
+    k, eski, g = ESKI_YEREL[ad]['kurucu'], ONUNCU_GIRDI[ad], \
+        bugunun_girdisi[ad]
+    dusum = res['feed_system']['pressure_drops']
+    # Bacak 1: tank basıncı = p_buhar (LOX normal kaynama noktası) + rho·g·33 ft
+    # + emme kaybı. RP-1/CH4 pompası daha azını ister.
+    ox = eng._npsh_tank_sizing_report()['per_pump']['oxidizer_pump']
+    hat = dusum['oxidizer_line']
+    q = 0.5 * RHO_OX * hat['line_velocity_m_s'] ** 2 / 1e5
+    assert (hat['tank_outlet'] + hat['filters'] < ox['suction_loss_bar']
+            < hat['tank_outlet'] + hat['filters'] + hat['feed_lines'])
+    assert 2.3 * q * 1e5 / (RHO_OX * 9.80665) < SP8107_LOX_NPSH_FT * 0.3048
+    elle_tank = (1.01325 + RHO_OX * 9.80665 * SP8107_LOX_NPSH_FT * 0.3048 / 1e5
+                 + ox['suction_loss_bar'])
+    assert g['giris_bar'] == pytest.approx(elle_tank, rel=1e-9)
+    assert g['giris_bar'] > eski['giris_bar']
+    # Bacak 2: ceket. Ablatifte yok; HRMA'nın seçtiği kanalda SP-125 tavanı.
+    if k['cooling_type'] != 'regenerative':
+        assert g['ceket_bar'] is None and eski['ceket_bar'] is None
+    else:
+        assert eski['ceket_bar'] < g['ceket_bar'] <= (
+            CEKET_DUSUM_TAVANI * k['chamber_pressure'] * 1.02)
+    # Bacak 3: C_D yalnız metanda oynadı.
+    assert g['c_d'] == C_D_BUGUN
+    assert (eski['c_d'] != C_D_BUGUN) == (k['fuel_type'] == 'methane')
+    # Pompa çıkışı = oda + hat + enjektör (+ ceket), kalem kalem.
+    for anahtar, hat_adi, ek in (
+            ('cikis_ox_bar', 'oxidizer_line', 0.0),
+            ('cikis_yakit_bar', 'fuel_line', g['ceket_bar'] or 0.0)):
+        h = dusum[hat_adi]
+        assert g[anahtar] == pytest.approx(
+            k['chamber_pressure'] + ek + sum(h[q_] for q_ in (
+                'tank_outlet', 'main_valve', 'filters', 'feed_lines',
+                'injector')), rel=1e-9), anahtar
+    # Donuk girdi: c*. Isp yalnız C_D bacağında oynayabilir; o bacakta da
+    # deniz seviyesi Isp'si elle: Isp_vakum - P_a·eps·c*/(P_c·C_D·g0).
+    assert g['c_star'] == pytest.approx(eski['c_star'],
+                                        rel=PLATFORM_GURULTU_TABANI_REL)
+    if k['fuel_type'] != 'methane':
+        assert g['isp_ana'] == pytest.approx(
+            eski['isp_ana'], rel=PLATFORM_GURULTU_TABANI_REL)
+    cyc = res['detailed_feed_system']['engine_cycle_solution']
+    eps = (float(eng.d_e) / float(eng.d_t)) ** 2
+    assert g['isp_ana'] == pytest.approx(
+        cyc['isp_main_vac_s'] - 1.01325 * eps * g['c_star']
+        / (k['chamber_pressure'] * g['c_d'] * 9.80665), rel=1e-9)
 
 
 @pytest.mark.parametrize('ad', sorted(ESKI_YEREL))
@@ -827,10 +1088,12 @@ def test_b307_kaymasinin_tek_yukari_akis_buyuklugu_gamma(ara_buyuklukler, ad):
     # yüzden orandan düşer. Tolerans büyütülmedi, kimlik genişletildi.
     assert (ara['throat_diameter'] / onceki['throat_diameter']) == \
         pytest.approx(math.sqrt((ara['mdot_total'] * ara['c_star'])
-                                / (onceki['mdot_total'] * onceki['c_star'])),
+                                / (onceki['mdot_total'] * onceki['c_star'])
+                                * C_D_B307[ad] / C_D_BUGUN),
                       rel=PLATFORM_GURULTU_TABANI_REL), (
-        'boğaz çapı oranı sqrt(ṁ·c* oranı) değil — A_t = ṁ·c*/P_c kimliği '
-        'bozuldu (P_c iki tarafta da kurucunun kendi girdisi)')
+        'boğaz çapı oranı sqrt(ṁ·c*/C_D oranı) değil — A_t = ṁ·c*/(P_c·C_D) '
+        'kimliği bozuldu (P_c iki tarafta da kurucunun kendi girdisi; C_D '
+        'yalnız metanda değişti, ON BİRİNCİ SINIF)')
 
     import hrma.engines.liquid_rocket_engine as _LRE
     cr_simdi = (ara['chamber_diameter'] / ara['throat_diameter']) ** 2
@@ -855,8 +1118,8 @@ def test_b307_kaymasinin_tek_yukari_akis_buyuklugu_gamma(ara_buyuklukler, ad):
 @pytest.mark.parametrize('ad', sorted(ESKI_YEREL))
 @pytest.mark.parametrize('anahtar', sorted(CEA_EPS_KAYMASI))
 def test_cea_eps_kaymasi_yapraklari_donduruldu(yeni_merkez, ara_buyuklukler,
-                                               ad, anahtar):
-    """Tepki süresi YENİ çapada donduruldu VE türediği ara büyüklük gösterildi.
+                                               elle, ad, anahtar):
+    """Tepki süresi elle zincirden VE türediği ara büyüklük gösterildi.
 
     "Geometri değişti" demek yetmez: τ = T*·d_jet/v_jet·sqrt(ρ_l/ρ_gaz)
     çarpanlarından HANGİSİNİN oynadığı ölçülür. Ölçüldü ki yalnız ``d_jet``
@@ -866,11 +1129,11 @@ def test_cea_eps_kaymasi_yapraklari_donduruldu(yeni_merkez, ara_buyuklukler,
     yeni = float(yeni_merkez[ad][anahtar])
     ara, onceki = ara_buyuklukler[ad], ONCEKI_B307[ad]
     if ad in LC_PINTLE_VAKALARI:
-        # YEDİNCİ SINIF (L-C SV-07): çapa L-C sonrası değerde dondurulur...
-        assert yeni == pytest.approx(YENI_TAU_LC[ad],
-                                     rel=PLATFORM_GURULTU_TABANI_REL), (
+        # YEDİNCİ SINIF (L-C SV-07): beklenti halkanın açıklığından elle...
+        assert yeni == pytest.approx(elle[ad]['tau'],
+                                     rel=ZINCIR_REL), (
             'GÖÇ MANİFESTOSU İHLALİ (yeni çapadan sapma)\n'
-            + manifest_satiri(ad, anahtar, YENI_TAU_LC[ad], yeni)
+            + manifest_satiri(ad, anahtar, elle[ad]['tau'], yeni)
             + f'\nkayıtlı sebep: {LC_PINTLE_OLCEK_KAYMASI[anahtar]}')
         # ...ve D18 çapasından farkı TEK çarpana iner: uzunluk ölçeği
         # orifis planı d -> anülüs tabakası t. v_jet, ρ_gaz, ρ_ox, d_t
@@ -883,10 +1146,10 @@ def test_cea_eps_kaymasi_yapraklari_donduruldu(yeni_merkez, ara_buyuklukler,
         assert ara['atomisation_scale_mm'] < ara['jet_diameter_mm'], (
             'pintle ölçeği hâlâ orifis planı çapı gibi görünüyor')
     else:
-        assert yeni == pytest.approx(YENI_TAU[ad],
-                                     rel=PLATFORM_GURULTU_TABANI_REL), (
+        assert yeni == pytest.approx(elle[ad]['tau'],
+                                     rel=ZINCIR_REL), (
             'GÖÇ MANİFESTOSU İHLALİ (yeni çapadan sapma)\n'
-            + manifest_satiri(ad, anahtar, YENI_TAU[ad], yeni)
+            + manifest_satiri(ad, anahtar, elle[ad]['tau'], yeni)
             + f'\nkayıtlı sebep: {CEA_EPS_KAYMASI[anahtar]}')
 
     tau_orani = yeni / onceki[anahtar]
@@ -912,8 +1175,10 @@ def test_cea_eps_kaymasi_yapraklari_donduruldu(yeni_merkez, ara_buyuklukler,
         f'türeyen {beklenen_tau_orani!r} ile tutmuyor — süre artık '
         'atomizasyon çözümünün bu üç çarpanından gelmiyor')
     n_once, n_simdi = K5_ENJEKTOR_ELEMAN_SAYISI.get(ad, (1, 1))
+    # Delik alanı debiyle, boğaz alanı debi/C_D ile gider (ON BİRİNCİ SINIF).
     assert jet_orani == pytest.approx(
-        bogaz_orani * math.sqrt(n_once / n_simdi), rel=1e-9), (
+        bogaz_orani * math.sqrt(C_D_BUGUN / C_D_B307[ad] * n_once / n_simdi),
+        rel=1e-9), (
         f'jet çapı oranı {jet_orani!r}, boğaz çapı oranı {bogaz_orani!r} ile '
         'tutmuyor — enjektör jet çapı artık d_t ile orantılı değil, yani '
         'zincir B3-07\'den başka bir sebep de taşıyor')
@@ -926,7 +1191,8 @@ def test_cea_eps_kaymasi_yapraklari_donduruldu(yeni_merkez, ara_buyuklukler,
 # 2) 1T: BEKLENEN fark — adı konmuş, motordan bağımsız
 # ===========================================================================
 @pytest.mark.parametrize('ad', sorted(ESKI_YEREL))
-def test_1t_farki_yalnizca_bessel_kokunden(yeni_merkez, ara_buyuklukler, ad):
+def test_1t_farki_yalnizca_bessel_kokunden(yeni_merkez, ara_buyuklukler,
+                                           elle, ad):
     r"""1T'nin farkı İKİ bacağa ayrılmalı; GÖÇ bacağı TAM OLARAK kök farkı.
 
     Bu, "yakın çıktı, geçer" testi değildir. Ayrışım:
@@ -949,11 +1215,10 @@ def test_1t_farki_yalnizca_bessel_kokunden(yeni_merkez, ara_buyuklukler, ad):
     onceki = ONCEKI_B307[ad]
     ara = ara_buyuklukler[ad]
 
-    # (a) Çapa: bugünkü 1T ölçülen yeni değerde donduruldu.
-    assert yeni == pytest.approx(YENI_1T[ad],
-                                 rel=PLATFORM_GURULTU_TABANI_REL), (
-        'GÖÇ MANİFESTOSU İHLALİ (1T yeni çapadan sapıyor)\n'
-        + manifest_satiri(ad, 'first_tangential_hz', YENI_1T[ad], yeni))
+    # (a) Bugünkü 1T elle zincirin j'·a/(pi·D)'sidir (ON BİRİNCİ SINIF).
+    assert yeni == pytest.approx(elle[ad]['1T'], rel=ZINCIR_REL), (
+        'GÖÇ MANİFESTOSU İHLALİ (1T elle zincirden sapıyor)\n'
+        + manifest_satiri(ad, 'first_tangential_hz', elle[ad]['1T'], yeni))
 
     # (b) GÖÇ bacağı: B3-07 öncesi tabana karşı fark TAM OLARAK kök farkı.
     d_rel_goc = (onceki['first_tangential_hz'] - eski) / eski

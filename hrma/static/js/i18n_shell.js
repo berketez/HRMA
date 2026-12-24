@@ -45,7 +45,7 @@
 
             'shell.settings.title': 'SETTINGS',
             'shell.settings.language': 'Language',
-            'shell.settings.languageDesc': 'Interface language. The selector on the home page stays in sync.',
+            'shell.settings.languageDesc': 'Applies to every screen at once.',
             'shell.settings.updates': 'Updates',
             'shell.settings.autoCheck': 'Check for updates at startup',
             'shell.settings.autoCheckDesc': 'When off, HRMA does not contact the update server at startup.',
@@ -265,7 +265,7 @@
 
             'shell.settings.title': 'AYARLAR',
             'shell.settings.language': 'Dil',
-            'shell.settings.languageDesc': 'Arayüz dili. Ana sayfadaki seçici ile eşzamanlı kalır.',
+            'shell.settings.languageDesc': 'Bütün ekranlarda hemen geçerli olur.',
             'shell.settings.updates': 'Güncellemeler',
             'shell.settings.autoCheck': 'Açılışta güncelleme denetle',
             'shell.settings.autoCheckDesc': 'Kapalıyken HRMA açılışta güncelleme sunucusuna bağlanmaz.',

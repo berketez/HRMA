@@ -923,8 +923,14 @@ class RegressionAnalyzer:
         # düşüyordu. ``mdot_ox`` BU KAPIYA ALINMADI: onun sözleşmesi D15 /
         # P5B4-03'e aittir (:class:`NonPhysicalOxidizerFlux`, akı üzerinden)
         # ve o bekçi ayaktadır — aynı alan için iki ret sınıfı doğmasın.
-        burn_time = _require_positive_finite(motor_data['burn_time'],
-                                             'burn_time')  # s
+        #
+        # V310/H4: bu koşu SABİT oksitleyici debisiyledir ve yakıt bloğu o
+        # debiyle İSTENEN süreye göre boyutlandı. Tankı boşalan motorda
+        # ``burn_time`` gaz kuyruğunu da sayar; onunla koşulunca port blok dış
+        # çapını aşıyordu (ölçüldü: 62,3 mm ⟷ 61,8 mm).
+        burn_time = _require_positive_finite(
+            motor_data.get('burn_time_requested_s') or motor_data['burn_time'],
+            'burn_time')  # s
         # ÖH D26 / P5B4-04 (Fable-D20 ŞART): üst uç da kapanır. Bant HTTP
         # katmanının okuduğu AYNI kanonik tablodan gelir; kopya yoktur.
         burn_time = _require_within_canonical_max(burn_time, 'burn_time')
@@ -932,6 +938,17 @@ class RegressionAnalyzer:
         port_initial = _require_positive_finite(
             motor_data['port_diameter_initial'],
             'port_diameter_initial')  # m
+        # V310/H4: seri TEK portu yürütür. Çok portlu motorda bütün debi tek
+        # porttan geçiriliyordu (ölçüldü, 6 + 1 port: 2,67 mm/s ⟷ motorun
+        # 1,36 mm/s'si). Porta düşen debi, akı motorunkiyle aynı olacak
+        # biçimde alınır: G = ṁ_ox / A_toplam.
+        duzen = (motor_data.get('grain_design') or {}).get('port_layout') or {}
+        n_port = float(motor_data.get('port_count') or 1)
+        tek_alan = np.pi / 4.0 * port_initial ** 2
+        toplam_alan = float(duzen.get('flow_area_initial_m2')
+                            or n_port * tek_alan)
+        port_payi = tek_alan / toplam_alan
+        mdot_ox *= port_payi
         # --- ÖH D23 / P5B4-11: GÖNDERİLEN SON ÇAP OKUNUYOR AMA YOK -------
         # Eski kod ``port_final = float(...)`` diyor, sonra bu değişkeni
         # HİÇBİR YERDE kullanmıyordu; alan verilmediğinde de 0,05 m
@@ -1097,7 +1114,7 @@ class RegressionAnalyzer:
             #   fuel_mass_flow  : grain'in toplam yakıt debisi [kg/s]
             fuel_flux.append(reg['G_fuel'])
             fuel_flux_exit.append(reg['G_fuel_exit'])
-            fuel_mass_flow.append(reg['mdot_f'])
+            fuel_mass_flow.append(reg['mdot_f'] / port_payi)   # bütün portlar
 
             # --- Port yarıçapını ilerlet ---------------------------------
             # v2.6.2 FİZİK DENETİMİ (F158): eski koşul `t < burn_time - dt`
@@ -1192,7 +1209,10 @@ class RegressionAnalyzer:
             # ÖH D15 / P5B4-01: eğriyi yöneten sayılar yanıtta DENETLENEBİLİR.
             'inputs_used': {
                 'burn_time_s': burn_time,
-                'mdot_ox_kg_s': mdot_ox,
+                'mdot_ox_kg_s': mdot_ox / port_payi,
+                # tek portta yanıt eskisiyle aynı kalır
+                **({'port_share_of_flow': port_payi}
+                   if port_payi < 1.0 else {}),
                 'port_diameter_initial_m': port_initial,
                 'grain_length_m': grain_length,
             },

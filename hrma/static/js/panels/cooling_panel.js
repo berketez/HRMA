@@ -444,6 +444,21 @@
                 'Engine solution band not available: run the main liquid calculation first.')
                 + '</p>';
         }
+        // V310/UZAY-ONARIM (kalem 1): ölçüm aralığı dışında gösterilen
+        // (tahmin) ve hükme giren (birikimsiz) cidar yan yana.
+        const gost = motor && motor.display, hukum = motor && motor.verdict;
+        if (gost && hukum && gost.label === 'estimate') {
+            const kelvin = function (v) {
+                return (typeof v === 'number' && Number.isFinite(v))
+                    ? U.num(v, 0) + ' K' : '—';
+            };
+            html += U.kvTable([
+                [T('panel.regen.cdShownEst', 'Shown wall (estimate: deposit held at the edge of its measured range)'),
+                 kelvin(gost.peak_wall_hot_K)],
+                [T('panel.regen.cdVerdictWall', 'Wall used for the safety verdict (no deposit outside the measured range)'),
+                 kelvin(hukum.peak_wall_hot_K)],
+            ]);
+        }
         kutu.innerHTML = html;
         root.appendChild(kutu);
         return kutu;

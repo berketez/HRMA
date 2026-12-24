@@ -810,9 +810,9 @@ class TransientBallistics:
             dP0 = P_tank0 - Pc0
             if dP0 <= 0:
                 raise ValueError(
-                    f"Tank basıncı ({P_tank0/1e5:.1f} bar) tasarım kamara "
+                    f"Tank basıncı ({P_tank0/1e5:.1f} bar) tasarım oda "
                     f"basıncının ({engine.P_c:.1f} bar) altında — blowdown "
-                    f"beslemesi mümkün değil. Kamara basıncını düşürün ya da "
+                    f"beslemesi mümkün değil. Oda basıncını düşürün ya da "
                     f"tankı ısıtın.")
             rho0 = self.tank.props.rho_l(tank_temperature)
             # Etkin C_d·A: t=0'da tasarım debisini gerçek ΔP'de verir
@@ -1068,6 +1068,11 @@ class TransientBallistics:
 
     # ---------------- ana çözüm ----------------
 
+    def _port_state(self, D_port, N_port):
+        """``(akış alanı, hidrolik çap, yakıt çevresi / (π·D_h))``; N eş
+        dairesel portta eski ifadelerin kendisi (bit-aynı)."""
+        return N_port * np.pi * (D_port / 2.0) ** 2, D_port, N_port
+
     def _blowdown_kapanisi(self, D_port, A_port, N_port, At, Pc_tahmin):
         """Blowdown adımında Pc ↔ ṁ_ox yarı-kararlı kapanışının KÖKÜ.
 
@@ -1228,7 +1233,9 @@ class TransientBallistics:
         fuel_burned = 0.0
 
         while t < self.t_max:
-            A_port = N_port * np.pi * (D_port / 2.0) ** 2
+            # V310 G3: port düzeni olan motorda alan, hidrolik çap ve yakıt
+            # çevresi düzenin kesitindendir (hybrid_port_layout).
+            A_port, D_hid, N_cevre = self._port_state(D_port, N_port)
 
             # --- besleme + kamara yarı-kararlı kapanışı ---
             # V301/H-PANEL (NK-9/NK-50): blowdown'da Pc ↔ ṁ_ox kapanışı
@@ -1250,12 +1257,12 @@ class TransientBallistics:
             for _ in range(6 if self.feed_mode != 'blowdown' else 0):
                 G_ox = mdot_ox / A_port
                 reg = RegressionAnalyzer.regression_rate(
-                    e.a, e.n, G_ox, rho_f=e.rho_f, port_diameter=D_port,
+                    e.a, e.n, G_ox, rho_f=e.rho_f, port_diameter=D_hid,
                     grain_length=e.L_grain, flux_mode=e.flux_mode)
                 r_dot = reg['r_dot']
                 mdot_f = fuel_mass_flow_kg_s(
-                    e.rho_f, D_port, e.L_grain, r_dot,
-                    port_count=N_port)
+                    e.rho_f, D_hid, e.L_grain, r_dot,
+                    port_count=N_cevre)
                 of_inst = mdot_ox / max(mdot_f, 1e-9)
                 cstar_inst, _ = e._instantaneous_performance(of_inst)
                 Pc_new = ((mdot_ox + mdot_f) * cstar_inst
@@ -1571,6 +1578,9 @@ class TransientBallistics:
                     'thrust because neither was carried.'),
             },
             'end_event': event,
+            # Yüklenen yakıt: son adım yakıtın bittiği anda kesilsin diye
+            # yayımlama kuralı (``blowdown_published_series``) buradan okur.
+            'fuel_available_kg': float(fuel_available),
             'burn_duration': float(t_arr[-1]) if len(t_arr) else 0.0,
             'total_impulse': total_impulse,
             'average_thrust': (total_impulse / float(t_arr[-1])

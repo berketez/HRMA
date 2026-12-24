@@ -287,6 +287,25 @@
         return fields;
     }
 
+    // 3.1.0 (H9) — ALANIN KÖKENİ DE KAYDEDİLİR. Sayfa bir değerin kimden
+    // geldiğini alanın damgasında tutar (data-hrma-source: user |
+    // project_file) ve hesap ucuna bununla beyan eder: kullanıcının yazdığı
+    // plaka kalınlığı plakanın etidir (doğrulama), beyansız kalınlık yalnız
+    // orifis boyudur. Kayıt damgayı taşımıyordu; proje yeniden açılınca beyan
+    // düşüyor ve plaka başka kalınlıkla boyutlanıyordu. Şema:
+    // ``inputs.dynamic.field_sources`` {alan kimliği: köken}. Eski sürüm bu
+    // ağacı okumadan geçer; kaydı olmayan eski proje eski kuralla açılır.
+    function serializeFieldSources(fields) {
+        var out = {};
+        Object.keys(fields || {}).forEach(function (id) {
+            var el = document.getElementById(id);
+            var k = el && el.dataset ? el.dataset.hrmaSource : null;
+            if (fields[id] === '') return;     // boş alan gönderilmez, kökeni de yok
+            if (k === 'user' || k === 'project_file') out[id] = k;
+        });
+        return Object.keys(out).length ? out : null;
+    }
+
     // Hibrit özel yakıt bileşimi satırları (class tabanlı, id'siz)
     function serializeCompositionRows() {
         var rows = document.querySelectorAll('#composition_rows .composition-row');
@@ -506,6 +525,11 @@
         var inputs = { fields: serializeFields() };
         var rows = serializeCompositionRows();
         if (rows) inputs.dynamic = { composition_rows: rows };
+        var kokenler = serializeFieldSources(inputs.fields);
+        if (kokenler) {
+            inputs.dynamic = inputs.dynamic || {};
+            inputs.dynamic.field_sources = kokenler;
+        }
         var ucus = null;
         try { ucus = serializeFlightSetup(); } catch (e) { ucus = null; }
         if (ucus) {
@@ -607,6 +631,24 @@
         return n;
     }
 
+    // 3.1.0 (H9): kayıtta OLMAYAN köken kapılı girdi (ör. önceki projede elle
+    // yazılan cidar kalınlığı) sayfa varsayılanına döner ve damgasını bırakır;
+    // yoksa açılan projeye önceki projenin değeri kullanıcı beyanı diye girerdi.
+    function resetUnsavedSourcedInputs(fields) {
+        var kayit = fields || {};
+        var nodes = document.querySelectorAll('input[id][data-hrma-source-gate="1"]');
+        for (var i = 0; i < nodes.length; i++) {
+            var el = nodes[i];
+            if (Object.prototype.hasOwnProperty.call(kayit, el.id)
+                || !el.dataset.hrmaSource) continue;
+            if ((el.getAttribute('type') || '').toLowerCase() === 'checkbox') {
+                el.checked = el.defaultChecked;
+            } else { el.value = el.defaultValue; }
+            dispatchFieldEvents(el);
+            delete el.dataset.hrmaSource;
+        }
+    }
+
     // V301/HİBRİT-DIŞA (28 Eki, S1 veri kaybı) — GERİ YÜKLEME SIRADAN
     // BAĞIMSIZ. ÖLÇÜLDÜ (docs/scofield/raw/OH/V301/hibrit-disa/olcum/
     // gidis_donus_*_once.json): /api/projects/load yanıtı Flask jsonify ile
@@ -625,8 +667,13 @@
     // değerine konur — kaydedilen değer kullanıcının kendi değeridir.
     // Hiçbir turda öğesi bulunamayan alan "atlandı" sayılır (yapı kuran bir
     // seçicinin sonradan yarattığı alan artık atlanmaz).
-    function restoreFields(fields) {
+    // ``sources``: kayıttaki kökenler (serializeFieldSources). Sayfanın damga
+    // dinleyicileri alanı yazan olay sırasında ``state.fieldSources``tan okur;
+    // kaydı olmayan alan 'project_file' damgası alır (3.1.0 öncesi kural).
+    function restoreFields(fields, sources) {
+        state.fieldSources = (sources && typeof sources === 'object') ? sources : {};
         try { resetUnsavedSelects(fields); } catch (e) { /* DOM yoksa */ }
+        try { resetUnsavedSourcedInputs(fields); } catch (e) { /* DOM yoksa */ }
         var kayit = fields || {};
         var ids = Object.keys(kayit);
         function oge(id) {
@@ -754,7 +801,8 @@
             var descEl0 = document.getElementById('motor_description');
             if (descEl0) descEl0.value = state.description;
             restoreUiState(inputs.ui_state);
-            var skipped = restoreFields(inputs.fields);
+            var skipped = restoreFields(inputs.fields,
+                inputs.dynamic && inputs.dynamic.field_sources);
             if (inputs.dynamic && inputs.dynamic.composition_rows) {
                 restoreCompositionRows(inputs.dynamic.composition_rows);
             }

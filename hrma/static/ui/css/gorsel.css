@@ -1,0 +1,57 @@
+/* Son görsel tur: bütün ekranlarda ortak düzeltmeler. Öbür biçem dosyalarından
+   SONRA yüklenir (her şablonun son bağlantısı); ekranın kendi düzeni oradadır. */
+
+/* üst çubuk dar pencerede: sekmeler ve bağlantılar kesilmeden tek satıra sığar */
+@media (max-width:560px){
+ .ust,.e-belge .ust,.e-tasarim .ust,.e-ucus .ust,.e-analiz .ust{padding:8px 12px;gap:7px 8px}
+ .ust .gor{order:3;width:100%;margin:0;justify-content:space-between}.ust .gor a{padding:0 5px;font-size:12.5px}
+ #ekran.e-belge:not([hidden]){grid-template:auto auto minmax(0,1fr)/minmax(0,1fr)}.e-belge .ust{height:auto;flex-wrap:wrap;padding:8px 12px}
+ .ust .sag,.e-belge .ust .sag{order:4;width:100%;margin:0;gap:0;justify-content:space-between}.ust .sag a{padding:0 5px;font-size:12.5px}
+}
+/* sayı kutusu: değer ekranın diliyle kabın üstünde yazılır (js/sayi_kutusu.js) */
+.sayi-k{position:relative}
+.sayi-k[data-sy]:has(>input[data-sy]):not(:focus-within)::before{content:attr(data-sy);position:absolute;z-index:1;top:0;bottom:0;left:var(--syl);display:flex;align-items:center;pointer-events:none;white-space:pre;font:var(--syw) var(--sys)/1 var(--sya);font-variant-numeric:tabular-nums;color:var(--syc)}
+.sayi-k[data-sy]:not(:focus-within)>input[data-sy]{-webkit-text-fill-color:transparent!important}
+.sayi-k[data-sy]:has(>input:is(:disabled,[readonly]))::before{color:var(--kul)}
+.uc-form .sayi-k:has(.ucus-tasarim-notu)::before{bottom:auto;height:26px}
+.sayi-w{display:flex;min-width:0;width:100%}
+
+/* ---------- her genişlik ---------- */
+/* açılır menü satırı iki satıra inmez (sabit yükseklikli satırlar üst üste biniyordu) */
+.acilir{width:max-content;max-width:calc(100vw - 24px)}.acilir button,.acilir a{white-space:nowrap}
+/* "Sonuçlar eski girdiye ait": sonuç bölümünün başlığını ve girdilerini örtmesin, altta dursun */
+.bayat[data-gor=sonuc] .gbayat{top:auto;bottom:16px}
+/* analiz girdisi: etiket kutudan uzunsa kutu da genişler, birim sağ uçta kalır */
+.an-al input{width:100%;min-width:118px;flex:1 1 118px}.an-al{grid-template-columns:auto}
+.an .kenar button.yok[aria-current]{color:#b4bdc3}
+/* belge: seçili satırın numarası ve "kurulu" sözü okunur; üst ve alt simge 12 px'in altına inmez */
+.bliste a[aria-current] :is(.no,em){color:#c3cad0}.e-belge :is(sub,sup){font-size:max(.75em,12px)}
+/* hibrit ek hesap formu: sayı kutusu birimiyle, seçici tam metniyle sığar */
+.ea{grid-template-columns:minmax(0,1fr) 136px}
+.ea:has(select){grid-template-columns:minmax(0,1fr)}
+
+@media (min-width:1500px){.eg .ea:has(#ti_basis){grid-column:span 2}}
+/* uzun basamaklı katsayı (0.00006399): kutu tam satır alır, etiket harf harf bölünmez */
+.e-hibrit #form .al:has(>.k>#regression_a){grid-template-columns:1fr;gap:3px}
+/* bayat şeridi: hangi girdinin değiştiği kesilmeden okunur */
+.e-hibrit .bayatlik>span{white-space:normal}
+/* proje adı üst çubukta en az tanınacak kadar görünür */
+.ust .menu:first-of-type{flex:0 1 auto;min-width:104px}
+@media (min-width:1101px) and (max-width:1330px){.ust:has(.aipb) .sag a{padding:0 5px}.ust:has(.aipb) .gor a{padding:0 7px}.ust .aipb,.ust .menu summary{padding:0 7px}}
+
+/* ---------- dar pencere ---------- */
+@media (max-width:760px){
+ /* CAD araç satırları üst üste binmez: ikisi de akışta, sahnenin üstünde */
+ .cad .gor3>.ab,.cad .gor3>.ab2{position:relative;top:0;left:0;right:0;margin:10px 12px 0}.cad .ab2{flex-wrap:wrap;gap:7px 12px}.cad .ab .son{margin-left:0}
+}
+@media (max-width:560px){
+ .altg #alth2{flex:1 1 100%;flex-wrap:wrap}.altg #alth2 .hap{margin-left:0}.sn,#alth2 .kul{white-space:normal}
+ .altc .oku,#oku5{position:static;text-align:right}
+ .tkip{top:215px}
+ .sbol .ceat{display:block;overflow-x:auto;scrollbar-width:thin}
+ .an .kenar{min-height:0}
+}
+
+/* 3B model ve Ateşleme: hesap yok, plan hazırlanıyor ya da kurulamadı (js/plan_durumu.js) */
+.pdur{position:absolute;inset:0;z-index:4;display:grid;align-content:center;justify-items:center;gap:8px;padding:24px;text-align:center;font-size:14.5px;line-height:1.55;color:var(--kul);pointer-events:none}.pdur b{font:600 18px/1.3 var(--bas);color:var(--ay)}.pdur span{max-width:52ch;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#gAtes>.pdur{background:#000}

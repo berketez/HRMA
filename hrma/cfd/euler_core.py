@@ -278,12 +278,26 @@ def minmod(a, b):
                                                         np.abs(b))
 
 
-def limited_slopes(w_ext):
+#: Eğim sınırlayıcıları. 'minmod' varsayılan (ürün). 'mc' monoton merkezi:
+#: pürüzsüz bölgede merkezi fark, 2·min(|a|,|b|) ile kırpık (C++ mc_slope).
+LIMITERS = ('minmod', 'mc')
+
+
+def mc_slope(a, b):
+    """Monoton merkezi eğim: a·b > 0 ise ±min(|a+b|/2, 2|a|, 2|b|), değilse 0."""
+    m = np.minimum(0.5 * np.abs(a + b), 2.0 * np.minimum(np.abs(a), np.abs(b)))
+    return np.where((a > 0.0) & (b > 0.0), m,
+                    np.where((a < 0.0) & (b < 0.0), -m, 0.0))
+
+
+def limited_slopes(w_ext, limiter='minmod'):
     """2 hayalet katmanlı dizide minmod eğimleri (0. eksen boyunca).
 
     w_ext: (n+4, ..., nvar) → eğimler (n+2, ..., nvar) (ext hücre 1..n+2).
     """
     d = w_ext[1:] - w_ext[:-1]
+    if limiter == 'mc':
+        return mc_slope(d[:-1], d[1:])
     return minmod(d[:-1], d[1:])
 
 
@@ -375,7 +389,89 @@ INLET_BC_BASIS = (
 #: (bekçi: tests/cfd/test_giris_bc.py::test_riemann_bandi_etkin_degil).
 
 
-def inlet_state_from_stagnation(w_int, gamma, R, P0, T0):
+#: Sınır kapanışının mertebesi (``boundary_order``; C++ boundary.hpp ile aynı).
+#: 1: hayalet komşu hücrenin kopyası, sınır yüzü O(h). 2: sınır yüzü iki iç
+#: hücreden doğrusal dışdeğer (1,5w₁ − 0,5w₂), hayalet 2b − w₁; girişte
+#: dışdeğerlenen, GİDEN DEĞİŞMEZ J⁻'dir; kayma duvarında ρ, p, teğet hız
+#: dışdeğerlenir, dik hız yansır. Giriş HÜCRESİNİN eksenel eğimi sınırlanmaz (iki
+#: farkın ortalaması): 2(w₁ − b) ile w₂ − w₁ pürüzsüz akışta O(h²)'ye kadar
+#: eşittir, minmod aralarında zıplar ve ayrık denklemin sahte ikinci çözümüne
+#: götürür (ölçüldü). Çıkış ve duvar hücresinin eğimi yalnız içeriden alınır, core_pressure
+#: çapası SES NOKTASININ basıncıdır, viskoz katmanın çıkış yüzü basınç
+#: dayatılmamış dışdeğerdir: M_n = 1 geçişinde sıçrama kalmaz ya da basınç
+#: farkıyla küçülür (gerekçe boundary.hpp).
+#: Şok sensörü çarpanı yine uygulanır. Türetim Taylor açılımıdır, katsayı yoktur.
+#: Ölçüm: native/cfd/tools/dogrulama (KABUL_C1_SINIR.md).
+BOUNDARY_ORDERS = (1, 2)
+
+
+def _check_boundary_order(order):
+    if isinstance(order, bool) or order not in BOUNDARY_ORDERS:
+        raise ValueError(
+            f'boundary_order {BOUNDARY_ORDERS} içinden olmalı; gelen {order!r}.')
+    return int(order)
+
+
+def extrapolate_face_states(w1, w2):
+    """Sınır yüzü durumu: w1 sınıra komşu, w2 ondan içerideki hücre (..., 4).
+
+    ρ ve p yarı değerin altına inmez (hayalet ≥ 0); w2 ≤ 2·w1 iken dokunmaz.
+    """
+    b = 1.5 * w1 - 0.5 * w2
+    for k in (0, 3):
+        b[..., k] = np.maximum(b[..., k], 0.5 * w1[..., k])
+    return b
+
+
+def _extrapolate_wall_ghost(w1, w2, n_hat, wall_bc):
+    """İkinci mertebe duvar hayaleti (w1 duvar komşusu, w2 ondan içerideki)."""
+    q = 2.0 * w1 - w2
+    out = np.empty_like(q)
+    out[..., 0] = np.maximum(q[..., 0], 0.0)
+    out[..., 3] = np.maximum(q[..., 3], 0.0)
+    if wall_bc == WALL_BC_NOSLIP:
+        out[..., 1] = -w1[..., 1]
+        out[..., 2] = -w1[..., 2]
+        return out
+    nz, nr = n_hat[..., 0], n_hat[..., 1]
+    vn = (q[..., 1] * nz + q[..., 2] * nr) + (w1[..., 1] * nz + w1[..., 2] * nr)
+    out[..., 1] = q[..., 1] - vn * nz
+    out[..., 2] = q[..., 2] - vn * nr
+    return out
+
+
+def viscous_face_states(w, gamma, R, P0, T0, Pb, n_out_hat,
+                        subsonic_anchor=OUTLET_ANCHOR_EXTRAPOLATE,
+                        boundary_order=1):
+    """Viskoz katmanın giriş/çıkış yüzü ilkelleri. boundary_order = 1'de Euler
+    kalıntısınınkiyle aynı; 2'de çıkış basınç dayatılmamış dışdeğer durumdur."""
+    w_in, w_out = boundary_face_states(w, gamma, R, P0, T0, Pb, n_out_hat,
+                                       subsonic_anchor, boundary_order)
+    if boundary_order == 2:
+        w_out = extrapolate_face_states(w[-1], w[-2])
+    return w_in, w_out
+
+
+def boundary_face_states(w, gamma, R, P0, T0, Pb, n_out_hat,
+                         subsonic_anchor=OUTLET_ANCHOR_EXTRAPOLATE,
+                         boundary_order=1):
+    """Giriş ve çıkış YÜZÜ ilkelleri ((nj, 4), (nj, 4)); w: (ni, nj, 4).
+
+    Euler kalıntısı sınır durumunu BURADAN alır (viskoz: viscous_face_states).
+    """
+    if _check_boundary_order(boundary_order) == 1:
+        return (inlet_state_from_stagnation(w[0], gamma, R, P0, T0),
+                _outlet_state(w[-1], n_out_hat, gamma, Pb,
+                              subsonic_anchor=subsonic_anchor))
+    if w.shape[0] < 2:
+        raise ValueError('boundary_order=2 en az iki eksenel hücre ister.')
+    return (inlet_state_from_stagnation(w[0], gamma, R, P0, T0, w_next=w[1]),
+            _outlet_state(extrapolate_face_states(w[-1], w[-2]), n_out_hat,
+                          gamma, Pb, subsonic_anchor=subsonic_anchor,
+                          sonic_anchor=True))
+
+
+def inlet_state_from_stagnation(w_int, gamma, R, P0, T0, w_next=None):
     """Rezervuar giriş hayalet durumu — karakteristik biçim (INLET_BC_BASIS).
 
     Ses-altı girişte tek giden karakteristik C⁻'dir; onun değişmezi
@@ -395,6 +491,8 @@ def inlet_state_from_stagnation(w_int, gamma, R, P0, T0):
         w_int: iç ilk hücre primitifleri (nj, 4) = [ρ, u_z, u_r, p].
         gamma, R: kalorik mükemmel gaz sabitleri.
         P0, T0: rezervuar durma basıncı [Pa] ve sıcaklığı [K].
+        w_next: ikinci iç hücre (nj, 4) ya da None. Verilirse J⁻ yüze doğrusal
+            dışdeğerlenir (1,5J⁻₁ − 0,5J⁻₂; boundary_order = 2).
 
     Returns:
         (nj, 4) hayalet primitif — eksenel akış, (P0, T0) izantropu üstünde.
@@ -410,6 +508,10 @@ def inlet_state_from_stagnation(w_int, gamma, R, P0, T0):
     k = 2.0 / (g - 1.0)
     a_int = np.sqrt(g * w_int[..., 3] / w_int[..., 0])
     j_minus = w_int[..., 1] - k * a_int             # giden C⁻ değişmezi
+    if w_next is not None:
+        j_next = w_next[..., 1] - k * np.sqrt(
+            g * w_next[..., 3] / w_next[..., 0])
+        j_minus = 1.5 * j_minus - 0.5 * j_next
     j_min = -k * a0                                 # durgun rezervuar ucu
     j_max = a0 * np.sqrt(2.0 / (g - 1.0))           # vakuma genleşme ucu
     j_minus = np.clip(j_minus, j_min, j_max)
@@ -444,7 +546,8 @@ def outlet_subsonic_count(w_int, n_hat, gamma):
 
 
 def _outlet_state(w_int, n_hat, gamma, Pb,
-                  subsonic_anchor=OUTLET_ANCHOR_EXTRAPOLATE):
+                  subsonic_anchor=OUTLET_ANCHOR_EXTRAPOLATE,
+                  sonic_anchor=False):
     """Çıkış hayaleti: normal Mach >= 1 → dışdeğerleme; ses-altı ve Pb
     verildiyse statik basınç Pb (gerisi dışdeğer).
 
@@ -453,7 +556,8 @@ def _outlet_state(w_int, n_hat, gamma, Pb,
     hücrenin basıncına bağlanır (radyal basınç dengesi; gerekçe ve künye
     OUTLET_ANCHOR_BASIS). Kolonda hiç süpersonik hücre yoksa çapa
     UYGULANMAZ (uydurma değer yerine bugünkü dışdeğerleme sürer; sürücü
-    bunu beyan eder).
+    bunu beyan eder). ``sonic_anchor``: çapa son süpersonik hücrenin değil ses
+    noktasının basıncıdır (M_n'e göre doğrusal; boundary_order = 2).
     """
     if subsonic_anchor not in OUTLET_ANCHOR_MODES:
         raise ValueError(
@@ -478,6 +582,12 @@ def _outlet_state(w_int, n_hat, gamma, Pb,
         uygula = subsonic & (son_sup >= 0)
         p_kenar = np.take_along_axis(
             w_int[..., 3], np.maximum(son_sup, 0), axis=-1)
+        if sonic_anchor:
+            k0 = np.maximum(son_sup, 0)
+            k1 = np.minimum(k0 + 1, idx[-1])
+            m0, m1 = mach_n[k0], mach_n[k1]
+            fark = np.where(uygula, m0 - m1, 1.0)
+            p_kenar = p_kenar + (m0 - 1.0) / fark * (w_int[k1, 3] - p_kenar)
         # KARAKTERİSTİK-TUTARLI ses-altı çıkış (Blazek, "Computational
         # Fluid Dynamics: Principles and Applications", 2. baskı, §8.4):
         # basınç imlenirken ρ ve u SERBEST BIRAKILMAZ, giden dalgaların
@@ -724,7 +834,8 @@ def _directional_flux_numpy(w_l, w_r, n_hat, area, gamma):
 def residual_axisym(U, grid, gamma, R, P0, T0, Pb=None, second_order=True,
                     slopes=None, return_slopes=False, geom=None,
                     wall_bc=WALL_BC_SLIP,
-                    outlet_subsonic_anchor=OUTLET_ANCHOR_EXTRAPOLATE):
+                    outlet_subsonic_anchor=OUTLET_ANCHOR_EXTRAPOLATE,
+                    boundary_order=1, limiter='minmod'):
     """dU/dt kalıntısı ve akı bütçesi.
 
     Args:
@@ -756,6 +867,10 @@ def residual_axisym(U, grid, gamma, R, P0, T0, Pb=None, second_order=True,
             alt tabakayı çekirdek basıncına bağlar; künye
             OUTLET_ANCHOR_BASIS, ölçüm tests/cfd/test_giris_bc.py ve
             tests/cfd/test_viskoz_entegrasyon.py).
+        boundary_order: 1 (bit-özdeş) ya da 2 — sınır kapanışının mertebesi
+            (BOUNDARY_ORDERS). 2'de giriş/çıkış yüzü durumu akıya DOĞRUDAN
+            girer (donmuş eğim onu değiştirmez).
+        limiter: 'minmod' (varsayılan, ürün) ya da 'mc' (LIMITERS).
 
     Returns:
         (dUdt, aux[, slopes]): dUdt (ni, nj, 4) [birim/s]; aux sözlüğü
@@ -774,6 +889,8 @@ def residual_axisym(U, grid, gamma, R, P0, T0, Pb=None, second_order=True,
         raise ValueError(
             f'wall_bc {wall_bc!r} tanımsız — geçerli kipler {WALL_BC_MODES}. '
             'Varsayılan "slip" Euler yolunun bit-özdeş dalıdır.')
+    if limiter not in LIMITERS:
+        raise ValueError(f'limiter {LIMITERS} içinden olmalı; gelen {limiter!r}.')
     g = float(gamma)
     w = cons_to_prim_axisym(U, g)
     s_i_given, s_j_given = slopes if slopes is not None else (None, None)
@@ -781,16 +898,20 @@ def residual_axisym(U, grid, gamma, R, P0, T0, Pb=None, second_order=True,
         geom = precompute_geometry(grid)
 
     # ---- hayalet katmanlar (i: giriş/çıkış; j: eksen/duvar aynaları) ----
-    w_in = inlet_state_from_stagnation(w[0], g, R, P0, T0)      # (nj, 4)
-    n_out_hat = geom['n_out_hat']                               # (nj, 2)
-    w_out = _outlet_state(w[-1], n_out_hat, g, Pb,
-                          subsonic_anchor=outlet_subsonic_anchor)
-    w_ext_i = np.concatenate([w_in[None], w_in[None], w,
-                              w_out[None], w_out[None]], axis=0)
+    w_in, w_out = boundary_face_states(
+        w, g, R, P0, T0, Pb, geom['n_out_hat'],
+        subsonic_anchor=outlet_subsonic_anchor,
+        boundary_order=boundary_order)                          # (nj, 4) × 2
+    linear = boundary_order == 2
+    g_in = 2.0 * w_in - w[0] if linear else w_in
+    g_out = 2.0 * w_out - w[-1] if linear else w_out
+    w_ext_i = np.concatenate([g_in[None], g_in[None], w,
+                              g_out[None], g_out[None]], axis=0)
     wall_n_hat = geom['wall_n_hat']                             # (ni, 2)
     w_axis1 = _mirror_axis(w[:, 0])
     w_axis2 = _mirror_axis(w[:, 1])
-    w_wall1 = _mirror_wall(w[:, -1], wall_n_hat, wall_bc)
+    w_wall1 = (_extrapolate_wall_ghost(w[:, -1], w[:, -2], wall_n_hat, wall_bc)
+               if linear else _mirror_wall(w[:, -1], wall_n_hat, wall_bc))
     w_wall2 = _mirror_wall(w[:, -2], wall_n_hat, wall_bc)
     w_ext_j = np.moveaxis(np.concatenate(
         [w_axis2[:, None], w_axis1[:, None], w,
@@ -836,10 +957,20 @@ def residual_axisym(U, grid, gamma, R, P0, T0, Pb=None, second_order=True,
     if s_i_given is not None:
         s_i = s_i_given
     else:
-        s_i = limited_slopes(w_ext_i) if second_order else None
+        s_i = limited_slopes(w_ext_i, limiter) if second_order else None
+        if s_i is not None and linear:
+            s_i[1] = 0.5 * ((w_ext_i[2] - w_ext_i[1])
+                            + (w_ext_i[3] - w_ext_i[2]))    # giriş hücresi
+            n = w.shape[0]                                  # çıkış hücresi
+            s_i[n] = w[-1] - w[-2]
+            for k in (0, 3):
+                s_i[n, :, k] = np.maximum(s_i[n, :, k], -w[-1, :, k])
         if s_i is not None and shock_w is not None:
             s_i[1:-1] *= shock_w[..., None]      # hücre (i,j) → s_i[i+1, j]
     w_l, w_r = _edge_states(w_ext_i, s_i)
+    if linear:
+        w_l, w_r = w_l.copy(), w_r.copy()
+        w_l[0], w_r[-1] = w_in, w_out
     n_hat_i, area_i = geom['n_hat_i'], geom['area_i']
     flux_i = _directional_flux(w_l, w_r, n_hat_i, area_i, g)    # (ni+1,nj,4)
 
@@ -847,7 +978,12 @@ def residual_axisym(U, grid, gamma, R, P0, T0, Pb=None, second_order=True,
     if s_j_given is not None:
         s_j = s_j_given
     else:
-        s_j = limited_slopes(w_ext_j) if second_order else None
+        s_j = limited_slopes(w_ext_j, limiter) if second_order else None
+        if s_j is not None and linear:
+            n = w.shape[1]                                  # duvar hücresi
+            s_j[n] = w[:, -1] - w[:, -2]
+            for k in (0, 3):
+                s_j[n, :, k] = np.maximum(s_j[n, :, k], -w[:, -1, k])
         if s_j is not None and shock_w is not None:
             s_j[1:-1] *= shock_w.T[..., None]    # s_j ekseni (j+1, i)
     w_l_j, w_r_j = _edge_states(w_ext_j, s_j)

@@ -100,11 +100,13 @@ jobs:
 
       # RocketCEA kaynaktan derleniyor (paketlenmiş NASA CEA Fortran kodu),
       # bu yüzden gfortran gerekiyor. Grafik/PDF üreten testler için de
-      # başsız (headless) çalışma ortamı hazırlanır.
+      # başsız (headless) çalışma ortamı hazırlanır. libGL/libGLU ve X
+      # kitaplıkları gmsh tekerleğinin yükleyicisi içindir (ekran açılmaz).
       - name: Sistem bağımlılıkları
         run: |
           sudo apt-get update
-          sudo apt-get install -y gfortran
+          sudo apt-get install -y gfortran libgl1 libglu1-mesa \
+            libxrender1 libxcursor1 libxft2 libxinerama1
 
       # Node.js — ATLANAMAZ. Depodaki test dosyalarının büyük bir kısmı ön
       # yüz sözleşmelerini (i18n sözlükleri, plume fiziği, viz3d, panel
@@ -130,6 +132,7 @@ jobs:
           node-version: '20'
 
       - name: Python bağımlılıkları
+        id: bagimliliklar
         run: |
           python -m pip install --upgrade pip
           # requirements-dev.txt zaten requirements.txt'i içeriyor (-r ile).
@@ -141,6 +144,9 @@ jobs:
           # ama denge kimyası testlerinin gerçekten koşması için kuruluyor.
           pip install cantera \
             -c packaging/requirements_bundle.txt -c packaging/ci_ek_kisitlar.txt
+          # gmsh (3.1.0): tests/fea3d'nin üç dosyası modül düzeyinde atlanıyordu.
+          # Bağımlılığı yoktur, numpy'ye dokunmaz; sürüm geliştirme makinesinin.
+          pip install "gmsh==4.15.1"
 
       # build123d (STEP export) bu işte BİLEREK kurulmuyor: 0.11.x numpy>=2
       # istiyor ve kurulduğunda numpy'yi 1.26'dan 2.5'e yükseltip tüm paketi
@@ -267,6 +273,10 @@ jobs:
       # atlansa da koşar.
       # ``-m 'skipped'`` kullanılsaydı 66 atlama bütçeyi patlatırdı.
       - name: Test paketi
+        # Metin denetimlerinden biri (iddia dili, node sayımı) düşse de testler
+        # koşar; iş yine KIRMIZIDIR. 23 Ara 2026, koşu 51329531153: 16 dilimin
+        # 16'sı iddia dili adımında kaldı, ana takımdan hiçbir test sonucu çıkmadı.
+        if: ${{ !cancelled() && steps.bagimliliklar.outcome == 'success' }}
         env:
           MPLBACKEND: Agg
           PYTHONPATH: .
@@ -288,7 +298,12 @@ jobs:
           # Dilimleme (yukarıdaki iş notu). Komut metni değişmez; eklenti
           # PYTEST_ADDOPTS ile yüklenir, HRMA_CI_DILIM (iş ortamı) yoksa
           # hiçbir şey yapmaz.
-          PYTEST_ADDOPTS: "-p tools.ci_dilim"
+          # İkinci eklenti (3.1.0, A15): yerel C++ derlemesi isteyen test
+          # dosyaları burada TOPLANMAZ (atlama değil); aynı küme aşağıdaki
+          # cfd-native-linux / cfd-native-windows işlerinde koşar. Küme
+          # kaynaktan türetilir, bu işe derleme süresi eklenmez.
+          PYTEST_ADDOPTS: "-p tools.ci_dilim -p tools.cfd_native_platform_olcum"
+          HRMA_NATIVE_TESTLERI: haric
           # Kapsam verisi dilim başına ayrı dosyaya yazılır; eşik
           # (.coveragerc fail_under) TAM kümeye aittir ve `pytest-birlesik`
           # işinde birleşik veriye uygulanır.
@@ -355,7 +370,7 @@ jobs:
       #       gerekçeli atlanır
       #   Pay eklenmedi: tek bir yeni atlama kapıyı kapatır.
       #
-      # 18 KASIM 2026 (3.0.7) — ÖLÇÜLDÜ, BUTCE 136: 3.0.7 erken aday CI'ı
+      # 18 KASIM 2026 (3.0.7) — ÖLÇÜLDÜ, o günkü bütçe 136: 3.0.7 erken aday CI'ı
       # (koşu 44290629774, aday/v3.0.7-rc.1 13b307593) 134 atlama verdi; aynı
       # işin ATLANDI dökümü 3.0.6 rc.8 CI'ınınkiyle (koşu 42789100405, 96)
       # düğüm adıyla farklandı — yeni 38, kaybolan 0. Yeni 38'in TAMAMI:
@@ -390,6 +405,13 @@ jobs:
       # kırıldığında bekçiyi kırmızı vermeden yok ederler. Sayı ÖLÇÜLDÜ ve
       # sıfıra indirildi (3 kalan site düz ithale çevrildi); aşağıdaki statik
       # tarama sıfırda tutar.
+      #
+      # 23 ARALIK 2026 (3.1.0) — BUTCE 192 + tarayıcı 628 (ayrı bütçe): aday 7'nin
+      # birleşik raporu (koşu 51379412929) ile o adaydan sonra değişen
+      # dosyaların CI paket kümesiyle yerel koşusu. Kalan 192'nin dökümü:
+      # yalnız macOS 49, C++ çekirdeği 48 (cfd-native işlerinde koşar),
+      # CalculiX 24, pdftotext 8, öteki 63. Düğüm listesi:
+      # docs/scofield/raw/OH/V310/kirmizi-kapi/olcum/atlama_dokumu.json.
       #
       # ROCKETCEA NOTU: P13 §6.5 "rocketcea çökerse atlama 26 -> 57'ye çıkar
       # ve bütçe KIRMIZI verir" diyordu. ÖH FAZ A / A1'den (commit 01f59c4)
@@ -549,7 +571,7 @@ jobs:
           # komutunda geçiyorsa bütçeye sayılmaz. İş akışı okunamazsa küme
           # boştur (hiçbir atlama devredilmiş sayılmaz).
           _STEP_DESEN = re.compile(_esik('STEP_DEVIR_DESENI'))
-          def _step_dosyalari():
+          def _step_dosyalari(desen):
               try:
                   _m = pathlib.Path(_esik('STEP_IS_AKISI')).read_text(
                       encoding='utf-8')
@@ -564,21 +586,41 @@ jobs:
                        else _m[_b.end():])
               _sat = [x for x in _blok.splitlines()
                       if not x.lstrip().startswith('#')]
-              return frozenset(re.findall(r'tests/[\w/]+\.py', '\n'.join(_sat)))
-          STEP_DOSYALARI = _step_dosyalari()
+              return frozenset(re.findall(desen, '\n'.join(_sat)))
+          STEP_DOSYALARI = _step_dosyalari(r'tests/[\w/]+\.py')
+          # Modül düzeyi atlama ancak dosyanın BÜTÜNÜ STEP işinde koşuyorsa
+          # devredilir (3.1.0; gerekçe tools/atlama_kapisi.py'de).
+          STEP_BUTUN = _step_dosyalari(r'tests/[\w/]+\.py(?!::)')
           def _step_devri_mi(tc, mesaj, tip):
-              if tip != 'pytest.skip' or not _STEP_DESEN.search(mesaj):
+              if (tip not in ('pytest.skip', None)
+                      or not _STEP_DESEN.search(mesaj)):
                   return False
+              if tip is None:
+                  return (tc.get('name') or '').replace('.', '/') + '.py' \
+                      in STEP_BUTUN
               _p = (tc.get('classname') or '').split('.')
               return any('/'.join(_p[:k]) + '.py' in STEP_DOSYALARI
                          for k in range(len(_p), 0, -1))
+          # Tarayıcı isteyen testler AYRI bütçede (3.1.0; gerekçe araçta).
+          TARAYICI_BUTCE = _esik('TARAYICI_BUTCESI')
+          _TARAYICI = re.compile(_esik('TARAYICI_DESENI'))
+          tarayici = [k for k in atlanan if k[2] == 'pytest.skip'
+                      and _TARAYICI.search(k[1])]
+          atlanan = [k for k in atlanan if k not in tarayici]
           devredilen = [k for k in atlanan if _step_devri_mi(*k)]
           atlanan = [k for k in atlanan if not _step_devri_mi(*k)]
+          toplama_duzeyi = [k for k in toplama_duzeyi
+                            if not _step_devri_mi(*k)]
 
           print(f'toplanan={toplam} atlanan={len(atlanan)} '
                 f'(toplama_duzeyi={len(toplama_duzeyi)}) butce={BUTCE}')
           print(f'step_devri={len(devredilen)} (step-export isinde koşan '
                 f'{len(STEP_DOSYALARI)} dosyadan; butceye sayilmaz)')
+          for tc, mesaj, tip in devredilen:
+              if tip is None:
+                  print(f"  DEVREDILEN MODUL ::{tc.get('name')}")
+          print(f'tarayici={len(tarayici)} (hicbir CI isinde kosmaz) '
+                f'butce={TARAYICI_BUTCE}')
           for tc, mesaj, tip in atlanan:
               etiket = 'MODUL DUSTU' if tip is None else 'ATLANDI'
               print(f"  {etiket} {tc.get('classname')}::{tc.get('name')} "
@@ -627,6 +669,10 @@ jobs:
               hata.append(f'{len(atlanan)} test atlandi, butce {BUTCE} '
                           '(yukaridaki listeye bakin: yeni bir bagimlilik '
                           'sessizce dusmus olabilir)')
+          if len(tarayici) > TARAYICI_BUTCE:
+              hata.append(f'{len(tarayici)} tarayici testi atlandi, butce '
+                          f'{TARAYICI_BUTCE}: yeni tarayici testi eklendiyse '
+                          'sayi olculerek guncellenir')
           if toplama_duzeyi:
               hata.append(f'{len(toplama_duzeyi)} MODUL toplama duzeyinde '
                           'atlandi — tek satir gorunur ama dosyanin BUTUN '
@@ -815,9 +861,15 @@ jobs:
   # bağlayıcı değil; numpy 2 başlıklarıyla derlenen ikili modüller numpy 1.x
   # ile çalışma zamanında uyumludur).
   step-export:
-    name: STEP/CAD export (build123d)
+    # 24 Ara 2026: liste 75 öğeye çıktı ve tek iş 45 dakikaya sığmadı (aday 13
+    # süre sınırında kesildi). Üç dilim; bekçi listeyi yine tek yerden okur.
+    name: STEP/CAD export (build123d, ${{ matrix.parca }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        parca: [1, 2, 3]
 
     steps:
       - uses: actions/checkout@v4
@@ -831,7 +883,8 @@ jobs:
       - name: Sistem bağımlılıkları
         run: |
           sudo apt-get update
-          sudo apt-get install -y gfortran libgl1 libglu1-mesa
+          sudo apt-get install -y gfortran libgl1 libglu1-mesa \
+            libxrender1 libxcursor1 libxft2 libxinerama1
 
       - name: Python bağımlılıkları
         run: |
@@ -850,6 +903,10 @@ jobs:
           pip install build123d==0.11.1
           pip install "numpy>=1.24,<2" "scipy==1.13.1"
           pip install --no-deps "ocp-gordon==0.2.0"
+          # gmsh (3.1.0): 3B gerilmenin katı ağı. Sürüm geliştirme makinesiyle
+          # aynı (4.15.1). Kurulmazsa isteyen dosyalar atlanır, aşağıdaki
+          # sıfır atlama bütçesi işi düşürür.
+          pip install "gmsh==4.15.1"
 
       # FAIL-CLOSED: ikisinden biri sağlanmazsa iş burada kırmızı olur.
       # Aksi hâlde testler yine sessizce atlanır ve hiçbir şey sınanmamış
@@ -872,6 +929,8 @@ jobs:
 
       - name: STEP/CAD test dosyaları
         env:
+          PARCA: ${{ matrix.parca }}
+          PARCA_SAYISI: 3
           MPLBACKEND: Agg
           PYTHONPATH: .
         run: |
@@ -889,49 +948,93 @@ jobs:
           # KAPILI DOSYA KÜMESİ — tests/test_ci_kapsam_kapisi.py bu listeyi
           # kaynaktan TÜRETİP karşılaştırır; yeni bir build123d-kapılı dosya
           # buraya yazılmazsa o bekçi kırmızıya döner (liste çürüyemez).
-          pytest tests/test_step_import.py \
-                 tests/test_tank_step_units.py \
-                 tests/test_tank_geometry_import.py \
-                 tests/test_v307_onarim2_calk_geo.py \
-                 tests/test_faz4_export_geometri.py \
-                 tests/test_faz4_app_export.py \
-                 tests/test_export_generators.py \
-                 tests/test_step_durustluk_kapisi.py \
-                 tests/test_faz5_cizim_birim.py \
-                 tests/test_faz6_sivi.py \
-                 tests/test_z5s_imalat_step_dxf.py \
-                 tests/test_d32_ihracat_a1.py \
-                 tests/test_d15_ihracat_a2.py \
-                 tests/test_d21_ihracat_a1.py \
-                 tests/test_v3_cad_duzeltme.py \
-                 tests/test_cad_montaj_a1.py \
-                 tests/step_d37_sivi_a1.py \
-                 tests/test_d17_ihracat_a1.py \
-                 tests/test_d18_ihracat_a1.py \
-                 tests/test_d23_ihracat_a2.py \
-                 tests/test_d24_bekci_cevirisi_a1.py \
-                 tests/test_d24_ihracat_a1.py \
-                 tests/test_d25_app_api_a4.py \
-                 tests/test_d25_ihracat_a1.py \
-                 tests/test_d30_ihracat_a1.py::TestOHD2909StepAlaniAdiylaVerir \
-                 'tests/test_d30_ihracat_a1.py::TestOHD2909ReddinYoluIZLENEBILIR::test_reddin_adlandirdigi_yolu_dolduran_govde_200_alir[/api/export-step]' \
-                 tests/test_d35_onemli_kati_cad_a1.py \
-                 tests/test_d37_pdf_a1.py \
-                 tests/test_v301_cad_lule.py \
-                 tests/test_v301_cad_pintle.py \
-                 tests/test_v301_cad2_iki_katman.py \
-                 tests/test_v301_cad2_pintle_sahne.py \
-                 tests/test_v301_cad2_plaka.py \
-                 tests/test_v301_cad2_toplam_boy.py \
-                 'tests/test_v301_kabul.py::test_k3_cad_olculeri_yanitla_ayni' \
-                 'tests/test_v301_kabul.py::test_k4_disa_aktarim_200_bos_degil' \
-                 'tests/test_v301_cad2_lule_sf.py::test_ornek_hibrit_bes_disa_aktarim_200' \
-                 'tests/test_v301_l_kabuk.py::TestGecerliOrnekNoktasi' \
-                 'tests/test_d23_altyapi_a1.py::TestTabanYuklerCanli::test_taban_yuk_200_veriyor[/api/export-step]' \
-                 tests/test_z5guard_urun_tur.py::TestP17S1_01EngStepCapEsitligi::test_iki_dosya_ayni_kasa_capini_yaziyor \
-                 tests/test_z5guard_urun_tur.py::TestP17S1_01EngStepCapEsitligi::test_capin_kaynagi_uydurma_degil \
-                 'tests/test_z5guard_urun_tur.py::TestP17S1_01EngStepCapEsitligi::test_cidar_kunyesi_iki_dosyada_da_ayni[hybrid]' \
-                 'tests/test_z5guard_urun_tur.py::TestP17S1_01EngStepCapEsitligi::test_cidar_kunyesi_iki_dosyada_da_ayni[liquid]' \
+          DOSYALAR=(
+            tests/test_step_import.py
+            tests/test_tank_step_units.py
+            tests/test_cv9_tank.py
+            tests/test_step_karne.py
+            tests/test_cad_kabul_denetim.py
+            tests/test_v310_api_gerilme.py
+            tests/test_v310_api_aktarim.py
+            tests/fea3d/test_kubbe_vaka.py
+            tests/fea3d/test_v310_kubbe_dip.py
+            tests/test_tank_geometry_import.py
+            tests/test_cad_solids.py
+            tests/test_v308_parca_montaj_occ.py
+            tests/test_v308_tam_motor_2_montaj.py
+            tests/test_cad_port_sections.py
+            tests/test_cad_jacket.py
+            tests/test_cv8_disa_aktarim.py
+            tests/test_v310_api_cad.py
+            tests/test_v310_cad_besleme.py
+            tests/test_v310_cad_ayrinti.py
+            tests/test_v310_montaj_suresi.py
+            tests/test_v310_ortak_kati.py
+            tests/test_cv9_tank_baglama.py
+            tests/test_v310_api_turbopompa.py
+            tests/test_v310_sayi_kati_kapak.py
+            tests/test_cv7_glb.py
+            tests/test_cad_injector_head.py
+            tests/test_v308_parca_isil_butunluk.py
+            tests/test_v308_parca_kafa_kati.py
+            tests/test_v307_onarim2_calk_geo.py
+            tests/test_v31_hibrit_tane_cad.py
+            tests/test_v310_hibrit_tane_step.py
+            tests/test_v35_turbocad_kati.py
+            tests/test_v35_beslemecad_hat.py
+            tests/test_v35_beslemecad_gimbal.py
+            tests/test_faz4_export_geometri.py
+            tests/test_faz4_app_export.py
+            tests/test_export_generators.py
+            tests/test_step_durustluk_kapisi.py
+            tests/test_faz5_cizim_birim.py
+            tests/test_faz6_sivi.py
+            tests/test_z5s_imalat_step_dxf.py
+            tests/test_d32_ihracat_a1.py
+            tests/test_d15_ihracat_a2.py
+            tests/test_d21_ihracat_a1.py
+            tests/test_v3_cad_duzeltme.py
+            tests/test_cad_montaj_a1.py
+            tests/step_d37_sivi_a1.py
+            tests/test_d17_ihracat_a1.py
+            tests/test_d18_ihracat_a1.py
+            tests/test_d23_ihracat_a2.py
+            tests/test_d24_bekci_cevirisi_a1.py
+            tests/test_d24_ihracat_a1.py
+            tests/test_d25_app_api_a4.py
+            tests/test_d25_ihracat_a1.py
+            tests/test_d30_ihracat_a1.py::TestOHD2909StepAlaniAdiylaVerir
+            'tests/test_d30_ihracat_a1.py::TestOHD2909ReddinYoluIZLENEBILIR::test_reddin_adlandirdigi_yolu_dolduran_govde_200_alir[/api/export-step]'
+            'tests/test_d30_ihracat_a1.py::TestOHD2909ReddinYoluIZLENEBILIR::test_reddin_adlandirdigi_yolu_dolduran_govde_200_alir[/api/export-stl]'
+            tests/test_export_isolation_v2626.py
+            tests/test_d35_onemli_kati_cad_a1.py
+            tests/test_d37_pdf_a1.py
+            tests/test_v301_cad_lule.py
+            tests/test_v301_cad_pintle.py
+            tests/test_v301_cad2_iki_katman.py
+            tests/test_v301_cad2_pintle_sahne.py
+            tests/test_v301_cad2_plaka.py
+            tests/test_v301_cad2_toplam_boy.py
+            'tests/test_v301_kabul.py::test_k3_cad_olculeri_yanitla_ayni'
+            'tests/test_v301_kabul.py::test_k4_disa_aktarim_200_bos_degil'
+            'tests/test_v301_cad2_lule_sf.py::test_ornek_hibrit_bes_disa_aktarim_200'
+            'tests/test_v301_l_kabuk.py::TestGecerliOrnekNoktasi'
+            'tests/test_d23_altyapi_a1.py::TestTabanYuklerCanli::test_taban_yuk_200_veriyor[/api/export-step]'
+            tests/test_z5guard_urun_tur.py::TestP17S1_01EngStepCapEsitligi::test_iki_dosya_ayni_kasa_capini_yaziyor
+            tests/test_z5guard_urun_tur.py::TestP17S1_01EngStepCapEsitligi::test_capin_kaynagi_uydurma_degil
+            'tests/test_z5guard_urun_tur.py::TestP17S1_01EngStepCapEsitligi::test_cidar_kunyesi_iki_dosyada_da_ayni[hybrid]'
+            'tests/test_z5guard_urun_tur.py::TestP17S1_01EngStepCapEsitligi::test_cidar_kunyesi_iki_dosyada_da_ayni[liquid]'
+          )
+          # Dilim: listenin her PARCA_SAYISI'ncı öğesi. Liste tektir, dilimler
+          # birlikte bütün listeyi koşar; yeni dosya eklemek dilim yazdırmaz.
+          SECILEN=()
+          for i in "${!DOSYALAR[@]}"; do
+            if (( i % PARCA_SAYISI == PARCA - 1 )); then
+              SECILEN+=("${DOSYALAR[$i]}")
+            fi
+          done
+          printf '%s\n' "${SECILEN[@]}"
+          pytest "${SECILEN[@]}" \
                  -q -rs --junitxml=step-report.xml
 
       # ATLAMA BÜTÇESİ = 0. xfail atlama sayılmaz (junit XML xfail'i de
@@ -981,8 +1084,8 @@ jobs:
                           pass
               return sabit
 
-          _kaynak = _sabitler(pathlib.Path('tools/atlama_kapisi.py')).get(
-              'KANIT_KAYNAGI')
+          _kapi = _sabitler(pathlib.Path('tools/atlama_kapisi.py'))
+          _kaynak = _kapi.get('KANIT_KAYNAGI')
           if not isinstance(_kaynak, str) or not _kaynak.strip():
               sys.exit('STEP kapisi: KANIT_KAYNAGI okunamadi — kanit '
                        'sinifi ayrilamaz')
@@ -1036,12 +1139,21 @@ jobs:
                   toplama_duzeyi.append(kayit)
           # TERS KAPI imzasi: "build123d kurulu" (ama "kurulu degil" DEGIL).
           ters = re.compile(r'build123d kurulu(?!\s*de[gğ]il)')
-          ters_kapi, gercek = [], []
+          # EKRANSIZ (3.1.0): Linux koşucusunda ekran kartı yok. Küme düğüm
+          # adıyla tools/atlama_kapisi.py'dedir; ad okunamazsa küme boştur.
+          _ekransiz = _kapi.get('EKRANSIZ_DUGUMLER') or ()
+          _ekran_nedeni = _kapi.get('EKRANSIZ_GEREKCE') or None
+          ters_kapi, ekransiz, gercek = [], [], []
           for tc, mesaj, tip in atlanan:
               # Toplama düzeyi atlaması HİÇBİR ZAMAN ters kapı olamaz: ters
               # kapı tek bir testi atlar, bu ise dosyanın tamamını düşürür.
               if tip is not None and ters.search(mesaj):
                   ters_kapi.append((tc, mesaj))
+              elif (tip is not None and _ekran_nedeni
+                    and _ekran_nedeni in mesaj
+                    and f"{tc.get('classname')}::{tc.get('name')}"
+                    in _ekransiz):
+                  ekransiz.append((tc, mesaj))
               else:
                   gercek.append((tc, mesaj))
           print(f'toplanan={toplam} atlanan={len(atlanan)} '
@@ -1053,6 +1165,9 @@ jobs:
           for tc, mesaj in ters_kapi:
               print(f"  TERS KAPI (ana iste kosar) {tc.get('classname')}::"
                     f"{tc.get('name')} -> {mesaj[:160]}")
+          for tc, mesaj in ekransiz:
+              print(f"  EKRANSIZ (hicbir CI isinde kosmaz) "
+                    f"{tc.get('classname')}::{tc.get('name')}")
           for tc, mesaj in gercek:
               print(f"  ATLANDI {tc.get('classname')}::{tc.get('name')} "
                     f"-> {mesaj[:160]}")
@@ -1075,9 +1190,10 @@ jobs:
           # Onceki 5 dosyalik kume 145 idi; alt sinir ayni oranda (~%96,5)
           # tasindi. Alt sinir, toplama coktugunde "0 test, 0 atlama" ile
           # yesil kalmayi engeller.
-          if toplam < 240:
-              hata.append(f'yalnizca {toplam} test toplandi; 17 Agustos 2026 '
-                          'olcumu 248 idi — toplama kirilmis olabilir')
+          # 24 Aralik 2026: is uc dilim; sinir dilim basina (240 / 3).
+          if toplam < 80:
+              hata.append(f'yalnizca {toplam} test toplandi; dilim basina '
+                          'alt sinir 80 — toplama kirilmis olabilir')
           if hata:
               sys.exit('STEP kapisi: ' + '; '.join(hata))
           print('STEP kapisi: TAMAM')
@@ -1087,6 +1203,197 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: step-report
+          name: step-report-${{ matrix.parca }}
           path: step-report.xml
+          if-no-files-found: ignore
+
+  # ==========================================================================
+  # YEREL C++ ÇEKİRDEKLERİ (3.1.0, A15): native/cfd + native/liquid
+  #
+  # Ana iş C++ derlemez. Bu iki iş her platformda: derler (uyarı = hata), üç kısa
+  # vakayı ref ve fast yapıyla ölçer (platform_olcum.json), cp312 tekerleğini
+  # yapıt olarak yükler ve yerel derleme isteyen test dosyalarını parçalara
+  # bölerek HRMA_NATIVE_ZORUNLU=1 ile koşar. Dosya kümesi ve bölme:
+  # tools/cfd_native_platform_olcum.py (kaynaktan türetilir, elle liste yok).
+  #
+  # EŞZAMANLILIK: 16 dilim + step-export 3 = 19 iş; genel depo sınırı 20. Linux 3 iş
+  # ekler (22; ikisi birkaç dakika kuyrukta bekler), Windows Linux bitince başlar.
+  # SÜRE BÜTÇESİ: 52 dosya yerelde 1164 s (M4 Max, nice 15, makine paylaşımlı;
+  # 23 Ara 2026), parça başına ~390 s. Bu dosyanın dilim notu CFD dosyaları için
+  # CI/yerel oranını ~4 ölçtü: 390 × 4 = 26 dk + kurulum ve derleme → 60 dk sınır.
+  # Windows için ölçüm YOK; 75 dk, ilk koşudan sonra ölçülen süreye çekilir.
+  # ==========================================================================
+  cfd-native-linux:
+    name: C++ çekirdek Linux (parça ${{ matrix.parca }}/${{ strategy.job-total }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        parca: [1, 2, 3]
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      NUMBA_NUM_THREADS: "2"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Sistem bağımlılıkları
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran
+
+      - name: Python bağımlılıkları (ürün + derleme)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt \
+            -c packaging/requirements_bundle.txt -c packaging/ci_ek_kisitlar.txt
+          pip install -r native/cfd/requirements-build.txt
+          python -c "import numpy; assert numpy.__version__.startswith('1.'), numpy.__version__"
+          echo "HRMA_NATIVE_PYTHON=$(python -c 'import sys; print(sys.executable)')" >> "$GITHUB_ENV"
+          echo "HRMA_NATIVE_JOBS=4" >> "$GITHUB_ENV"
+          # Derleme hatasında ninja durmasın: bütün hatalar tek koşuda görünür.
+          echo "SKBUILD_BUILD_TOOL_ARGS=-k0" >> "$GITHUB_ENV"
+          c++ --version; cmake --version
+
+      - name: Derleme, tekerlek ve platform ölçümü
+        if: matrix.parca == 1
+        run: python tools/cfd_native_platform_olcum.py olc --out cekirdek_olcum
+
+      - name: Ölçüm JSON'u + tekerlek (ref)
+        if: always() && matrix.parca == 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: hrma-cekirdek-linux
+          path: |
+            cekirdek_olcum/platform_olcum.json
+            cekirdek_olcum/tekerlek/*.whl
+          if-no-files-found: warn
+
+      # Oda içi akış (A14, B19): bu dosyalar `derle` kullanmadığı için yukarıdaki
+      # tarayıcıya girmez, ana işte de çekirdek olmadığından atlanır. Ölçüm
+      # adımının ref derlemesi yola eklenir; çekirdek yüklenmezse adım kırmızıdır.
+      - name: Oda içi akış testleri (çekirdek kurulu)
+        if: matrix.parca == 1
+        env:
+          MPLBACKEND: Agg
+          PYTHONPATH: .:cekirdek_olcum/derleme/cfd/ref/site
+        run: |
+          python -c "from hrma.cfd_native import available, reason; assert available('cfd'), reason('cfd')"
+          python -m pytest tests/cfd/test_chamber_cekirdek.py \
+            tests/cfd/test_chamber_karisim.py tests/cfd/test_chamber_dogrulama.py \
+            tests/test_v310_api_oda.py -q -rs --durations=15
+
+      - name: Yerel çekirdek testleri
+        env:
+          MPLBACKEND: Agg
+          PYTHONPATH: .
+        run: |
+          python tools/cfd_native_platform_olcum.py testler \
+            --parca "${{ matrix.parca }}/${{ strategy.job-total }}" \
+            -- --durations=25 --junitxml=cekirdek-report.xml
+
+      - name: Test raporu
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cekirdek-linux-rapor-${{ matrix.parca }}
+          path: cekirdek-report.xml
+          if-no-files-found: ignore
+
+  # MSVC. Tekerlek yapıtı paket betiğinin girdisidir (Mac'te Windows eklentisi
+  # derlenemez):
+  #   gh run download <koşu> -n hrma-cekirdek-windows -D packaging/win/cekirdek
+  # `olc` adımı tekerleğin yalnız Windows'un ve gömülü Python'un taşıdığı
+  # DLL'lere bağlı olduğunu da ölçer (paketle adımıyla aynı kural).
+  cfd-native-windows:
+    name: C++ çekirdek Windows (parça ${{ matrix.parca }}/${{ strategy.job-total }})
+    needs: cfd-native-linux
+    if: ${{ !cancelled() }}         # Linux kırmızıyken de koşar (iki platform ayrı bulgu)
+    runs-on: windows-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        parca: [1, 2, 3]
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+      CMAKE_GENERATOR: Ninja        # compile_commands.json (VS üreteci yazmaz)
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      NUMBA_NUM_THREADS: "2"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      # vcvars64: cl.exe, INCLUDE, LIB sonraki adımlara taşınır (dış eylem yok).
+      - name: MSVC ortamı
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "MSVC (VC.Tools.x86.x64) bulunamadı" }
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^(PATH|INCLUDE|LIB|LIBPATH|VCINSTALLDIR|VCToolsInstallDir|VCToolsVersion|VSCMD_ARG_TGT_ARCH|WindowsSdkDir|WindowsSDKVersion|UCRTVersion|UniversalCRTSdkDir)=(.*)$') {
+              "$($Matches[1])=$($Matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            }
+          }
+
+      - name: Python bağımlılıkları (ürün + derleme)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt \
+            -c packaging/requirements_bundle.txt -c packaging/ci_ek_kisitlar.txt
+          pip install -r native/cfd/requirements-build.txt
+          python -c "import numpy; assert numpy.__version__.startswith('1.'), numpy.__version__"
+          echo "HRMA_NATIVE_PYTHON=$(python -c 'import pathlib, sys; print(pathlib.Path(sys.executable).as_posix())' | tr -d '\r')" >> "$GITHUB_ENV"
+          echo "HRMA_NATIVE_JOBS=4" >> "$GITHUB_ENV"
+          # Derleme hatasında ninja durmasın: bütün hatalar tek koşuda görünür.
+          echo "SKBUILD_BUILD_TOOL_ARGS=-k0" >> "$GITHUB_ENV"
+          command -v cl; cmake --version; ninja --version   # derleyici sürümü ölçüm JSON'unda
+
+      - name: Derleme, tekerlek ve platform ölçümü
+        if: matrix.parca == 1
+        run: python tools/cfd_native_platform_olcum.py olc --out cekirdek_olcum
+
+      - name: Ölçüm JSON'u + tekerlek (ref)
+        if: always() && matrix.parca == 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: hrma-cekirdek-windows
+          path: |
+            cekirdek_olcum/platform_olcum.json
+            cekirdek_olcum/tekerlek/*.whl
+          if-no-files-found: warn
+
+      - name: Yerel çekirdek testleri
+        env:
+          MPLBACKEND: Agg
+          PYTHONPATH: .
+        run: |
+          python tools/cfd_native_platform_olcum.py testler \
+            --parca "${{ matrix.parca }}/${{ strategy.job-total }}" \
+            -- --durations=25 --junitxml=cekirdek-report.xml
+
+      - name: Test raporu
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cekirdek-windows-rapor-${{ matrix.parca }}
+          path: cekirdek-report.xml
           if-no-files-found: ignore

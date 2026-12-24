@@ -94,7 +94,8 @@ class TestTankModeliSivi:
         assert [t['tank_id'] for t in g['tanklar']] == ['oksitleyici', 'yakit']
         for t in g['tanklar']:
             st.dogrula(t['tablo'])          # sözleşme doğrulayıcısı
-            assert t['tablo_yolu'] == 'silindir_kapali_bicim'
+            # 3.1.0 A1 (CV-9): motorun tankı 2:1 elips başlıklıdır.
+            assert t['tablo_yolu'] == 'profil_sayisal_se'
             assert len(t['tablo']['satirlar']) == len(st.DOLULUK_IZGARASI)
 
     def test_g_eff_verilmezse_g0_beyanli(self, client, sivi):
@@ -763,7 +764,14 @@ class TestAltiSdCalkanti:
             g['body_length'] - g['engine_length_m'] - bas_yakit)
 
     def test_dar_govdede_adli_sebep_uydurma_konum_yok(self, client, sivi):
-        g = _6dof_govde(sivi, body_diameter=0.242, body_length=2.0,
+        # Gövde motoru taşır ama tankı taşımaz: genişlik motorun en geniş
+        # parçasından kurulur. Sabit 0,242 m motorun kendisinden dar kalmıştı
+        # (örnek motorun kabuğu 3,2 → 3,5 mm: 243,2 mm) ve uç haklı olarak
+        # "bu gövde bu motoru taşıyamaz" diyordu.
+        arac = fv.normalize('liquid', sivi, assembly=True)
+        dar = math.ceil(arac['engine_od_m'] * 1000.0) / 1000.0
+        assert dar < min(t['diameter_m'] for t in arac['propellant_tanks'])
+        g = _6dof_govde(sivi, body_diameter=dar, body_length=2.0,
                         calkanti={'motor_type': 'liquid', 'motor_sonucu': sivi,
                                   'arac_duzeni': {'ardisik': {
                                       'sira': ['yakit', 'oksitleyici']}}})

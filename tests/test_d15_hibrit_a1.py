@@ -38,6 +38,8 @@ P1B2-02 — yayımlanan ıraksak lüle boyu ÇİZİLEN/İHRAÇ EDİLEN konturdan
     açı"dan (sabit 11,0°) boy türetmekti.
 """
 
+import math
+
 import numpy as np
 import pytest
 
@@ -45,6 +47,7 @@ from hrma.analysis.tank_blowdown import N2OSaturation
 from hrma.data.materials_db import MATERIALS
 from hrma.engines.hybrid_rocket_engine import HybridRocketEngine
 from tests.bagimlilik_kapisi import kapi
+from tests.support.sayi_kahinleri import n2o_deligi_akisi
 
 
 def _motor(**kw):
@@ -676,11 +679,38 @@ class TestP1B401EnjeksiyonHiziSureklilikten:
         KORUYAN bir bekçiydi. Kalemin ASIL iddiası (SMD süreklilik hızından
         gelir, iyimser SPI hızından değil) DEĞİŞMEDİ ve aşağıdaki alt sınır
         testiyle korunuyor.
+
+        E8 (23 Ara) — SAYI 6 (72964a5a4; kökü SAYI 15'te düzeltildi):
+        boğulmuş N2O'da SPI payı arka basınçta değil boğulma basıncında
+        alınır; akı ve sıvı hızı %11 düşer, damla 37,79 → 42,88 µm büyür.
+        Donmuş sayı kalktı; beklenti bağımsız zincirden kurulur: akı CoolProp
+        + Dyer/HEM kapalı formülü, hız v = Cd·G/ρ, yüzey gerilimi CoolProp,
+        damla D₃₂ = 2,6·d·We^(−1/3) (çarpışan jet, Ingebo NACA TN 3265
+        eğilimi). Delik çapı yanıtın geometrisinden okunur ve alan kapanışıyla
+        denetlenir. Mutlak pay (0,5 µm) DEĞİŞMEDİ.
         """
+        import CoolProp.CoolProp as CP
         m, r = enj_n2o_pintle
         det, ox, v_sur = _ox_devresi(m, r)
         smd = float(det['atomization']['smd_ox_um'])
-        assert smd == pytest.approx(37.792, abs=0.5)
+        geo = det['pintle_geometry']
+        d_delik = float(geo['radial_hole_d_mm']) * 1e-3
+        assert geo['n_radial_holes'] * math.pi / 4.0 * d_delik ** 2 == \
+            pytest.approx(float(geo['radial_flow_fraction'])
+                          * float(ox['total_area_mm2']) * 1e-6, rel=1e-9)
+        t_ox = 293.15
+        rho = CP.PropsSI('D', 'T', t_ox, 'Q', 0, 'N2O')
+        sigma = CP.PropsSI('I', 'T', t_ox, 'Q', 0, 'N2O')
+
+        def _damla_um(bogulma):
+            v = float(ox['cd']) * n2o_deligi_akisi(
+                t_ox, m.P_c, bogulma=bogulma) / rho
+            we = rho * v ** 2 * d_delik / sigma
+            return 2.6 * d_delik * we ** (-1.0 / 3.0) * 1e6
+
+        assert smd == pytest.approx(_damla_um(True), abs=0.5)
+        # Eski kural (SPI payı arka basınçta) hızı abartır, damlayı küçültür.
+        assert smd > _damla_um(False) + 1.0
         assert smd > 34.0, f'SMD hâlâ iyimser (küçük): {smd:.4f} µm'
 
     def test_manifold_beyani_gercegi_soyluyor(self, enj_n2o):

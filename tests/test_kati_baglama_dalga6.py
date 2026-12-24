@@ -228,9 +228,17 @@ def test_akustik_blogu_hesaplandi_ve_fiziksel(temel):
     frekanslar = [m['frequency_hz'] for m in modlar]
     assert all(f > 0.0 for f in frekanslar)
     assert frekanslar == sorted(frekanslar), 'modlar frekansa göre sıralı değil'
-    # En düşük mod, kavite boyundan gelen boyuna mod olmalı (a/(2L)).
-    assert frekanslar[0] == pytest.approx(
-        a / (2.0 * blok['equivalent_cavity']['length_m']), rel=1e-6)
+    # En düşük mod birinci boyuna moddur. 3.1.0 (B29): değeri gerçek boşluktan
+    # gelir; dar delik onu eş boylu silindirin a/(2L)'sinin altına çeker, o
+    # değer yan bilgi olarak kendi alanındadır.
+    silindir = a / (2.0 * blok['equivalent_cavity']['length_m'])
+    b1 = blok['first_longitudinal_mode']
+    assert b1['status'] == 'computed', b1.get('reason')
+    assert modlar[0]['label'] == '1L'
+    assert frekanslar[0] == b1['frequency_hz']
+    assert b1['equivalent_cylinder_frequency_hz'] == pytest.approx(
+        silindir, rel=1e-6)
+    assert 0.5 * silindir < frekanslar[0] < silindir
 
 
 def test_akustik_esdeger_kavite_gercek_hacmi_ve_boyu_koruyor(temel):

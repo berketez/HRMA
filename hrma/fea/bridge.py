@@ -185,6 +185,11 @@ from hrma.flow.quasi1d import (
     isentropic_ratios as _isentropic_ratios,
     mach_from_area_ratio as _mach_from_area_ratio,
 )
+# Nozul ve dış kabuk eti CAD ile aynı tanımlardan (V310/G6).
+from hrma.analysis.closeout_wall import closeout_thickness_mm
+from hrma.fea.nozzle_wall import (OFFSET_MODE, GasContourPressure,
+                                  axial_pressure_force, drawn_nozzle_wall,
+                                  housing_pressure, join_chamber, joint_band)
 # P8B2-13: ince-cidar rejim eşiği yapısal katmanın TEK kaynağından gelir;
 # burada yeniden yazılmaz (parametre tutarlılığı kuralı).
 from hrma.analysis.structural_analysis import (
@@ -209,7 +214,7 @@ BRIDGE_STATUS_INPUTS_READY = "INPUTS_READY"      # D2 modülü var ama beklenen
 # yerine koyduğu kalemler buradadır; app.py bu adları içe aktarır, metni
 # kopyalamaz (app.py dizgileri EN sözleşmesi: tests/test_app_hata_dili.py).
 # Metinler bayt bayt eskisiyle aynıdır (yanıt değişmez).
-HUKUM_GERI_CEKILDI_ONEKI = "HÜKÜM GERİ ÇEKİLDİ"
+HUKUM_GERI_CEKILDI_ONEKI = "VERDICT WITHHELD"
 
 
 def hukum_geri_cekme_beyani(gerekceler):
@@ -217,24 +222,26 @@ def hukum_geri_cekme_beyani(gerekceler):
     return HUKUM_GERI_CEKILDI_ONEKI + " (" + ", ".join(gerekceler) + ")."
 
 
-NOT_MODELLED_TERMAL_GERILME_ONEKI = "termal gerilme"
-NOT_MODELLED_ISIL_YUK_ONEKI = "ısıl yük"
-NOT_MODELLED_MESNET_ONEKI = "gerçek eksenel mesnet/flanş rijitliği"
+NOT_MODELLED_TERMAL_GERILME_ONEKI = "thermal stress"
+NOT_MODELLED_ISIL_YUK_ONEKI = "thermal load"
+NOT_MODELLED_MESNET_ONEKI = "real axial support/flange stiffness"
 #: Fiziksel mesnet kapısı (app.py, V306/FEA-SIVI kalem 3) sonrası kalem.
 NOT_MODELLED_MESNET_FIZIKSEL = (
-    NOT_MODELLED_MESNET_ONEKI + " — yayımlanan çözüm "
-    "motor türünün fiziksel itki bağlantısıyla (ön gövde) "
-    "mesnetlidir; itkinin gövdenin öteki ucundan alındığı çözümle "
-    "ayrışma ve lüle çıkışı mesnetli karşılaştırma "
-    "meta.kisit_duyarliligi.kapi alanında; bağlantının kendi "
-    "rijitliği modellenmez")
+    NOT_MODELLED_MESNET_ONEKI + " — the published solution is supported at "
+                                "the physical thrust connection of the "
+                                "engine type (forward end); the comparison "
+                                "with the solution that takes the thrust "
+                                "at the other end of the body and with the "
+                                "nozzle-exit support is in "
+                                "meta.kisit_duyarliligi.kapi; the "
+                                "stiffness of the connection itself is not "
+                                "modelled")
 #: İki katmanlı termo-elastik çözüm (app.py, V306/FEA-SIVI kalem 1) kalemi.
 NOT_MODELLED_IKI_KATMAN = (
-    "astarın kaburgalar arasındaki eğilmesi ve kaburga kökü "
-    "yığılması (3B; motorun katman modeli SP-125 Eş. 4-27), "
-    "E/ν/α'nın sıcaklığa bağlılığı, sünme, düşük çevrimli yorulma "
-    "(elastik uyum sınırını aşan ısıl gerilme yayımlanır, ömrü "
-    "değerlendirilmez)")
+    "bending of the liner between the ribs and the concentration at the "
+    "rib root (3D; the engine layer model is SP-125 Eq. 4-27), temperature "
+    "dependence of E/ν/α, creep, low-cycle fatigue (a thermal stress above "
+    "the elastic range is published, its life is not evaluated)")
 
 ENGINE_LAYOUTS = ("hybrid", "liquid", "solid")
 
@@ -322,17 +329,18 @@ HUKUM_KAZANILAN_KANONIK_VAKA = {
         (20000, 40, 10.0), (3000, 15, 5.0), (15000, 35, 12.0),
         (6000, 25, 4.0),
     ),
-    "kayit_dalgasi": "V3.0.5 · SIVI-CIDAR kalem 3 (iki katmanlı cidar FEA)",
+    "kayit_dalgasi": "V3.0.5 · LIQUID-WALL item 3 (two-layer wall FEA)",
     "kanit": ("docs/scofield/raw/OH/V301/sivi-cidar/olcum/"
               "k3_kanonik_izgara.json"),
     "basis": (
-        "Köprünün hüküm kapıları (P17B1-02 yakınsama, P8B1-09 yayımlanan "
-        "kip, P8B2-09 kısıt yeri duyarlılığı, geometri örnekleme tabanı) "
-        "fail-closed'dur: hiçbiri gevşetilmez. Bu yüzden 'hüküm kazanılan "
-        "vaka' bir HAK DEĞİL, ölçülen bir olgudur ve ürün sıkılaştıkça yer "
-        "değiştirir. Kayıt, o olgunun en son NEREDE ölçüldüğünü ve "
-        "kaybedilirse NEREDE aranacağını söyler; ürünü hüküm verdirecek "
-        "şekilde gevşetmenin yerine geçmez."),
+        "The verdict gates of the bridge (P17B1-02 convergence, P8B1-09 "
+        "published mode, P8B2-09 support-location sensitivity, geometry "
+        "sampling floor) are fail-closed: none of them is relaxed. A case "
+        "that earns a verdict is therefore a measured fact, NOT A RIGHT, "
+        "and it moves as the product gets stricter. This record tells "
+        "WHERE that fact was last measured and WHERE to look for it if it "
+        "is lost; it is no licence to relax the product until it gives "
+        "a verdict."),
 }
 
 #: Bartz profilinin eksen orijini/uzunluğu ile konturunki arasında kabul
@@ -536,15 +544,17 @@ def _motor_bogaz_adaylari(motor_results: dict) -> dict:
         "isi_akisi_W_m2": akis_wm2,
         "isi_akisi_ayrisma_orani": _ayrisma(akis_wm2),
         "_basis": (
-            "aynı boğaz için motor sonuç sözlüğünde duran RAKİP değerler; "
-            "köprü sınır koşulunu bunların hiçbirinden DEĞİL çağıranın "
-            "verdiği eksenel profilden kurar (h(z) motor sözlüğünde yoktur). "
-            "``isi_akisi`` alanların KENDİ yayımladıkları birimdedir; "
-            "``isi_akisi_W_m2`` alan ADINDA yazılı birimle ortak birime "
-            "(W/m²) çevrilmiş hâlidir ve ayrışma oranı O ortak birimden "
-            "hesaplanır — birimleri karışık bir oran beyan edilmez. Bu "
-            "ayrışmanın kökü motor ısı-transferi katmanındadır ve burada "
-            "onarılmaz; burada BEYAN edilir ve h(z) kapısının çapası olur."),
+            "COMPETING values for the same throat in the motor result; the "
+            "bridge builds its boundary condition from NONE of them but "
+            "from the axial profile supplied by the caller (the motor "
+            "result has no h(z)). The ``isi_akisi`` fields are in the unit "
+            "they were PUBLISHED in; ``isi_akisi_W_m2`` is the same value "
+            "converted to the common unit (W/m²) with the unit written in "
+            "the field NAME, and the disagreement ratio is computed from "
+            "THAT common unit — a ratio of mixed units is not declared. "
+            "The root of this disagreement is in the heat transfer layer "
+            "of the motor and is not repaired here; here it is DECLARED "
+            "and serves as the anchor of the h(z) gate."),
     }
 
 #: P8B2-12 — kamara silindiri uzantısının makullük eşiği: uzantı / en büyük
@@ -631,6 +641,8 @@ WARN_THERMAL_PROFILE_MATERIAL_MISMATCH = (
 #: Aynı reddin makine adı (``/api/fea/thermal`` 422 gövdesinin ``error``
 #: alanı; uç bu adı köprüden okur, kendi denetimini yazmaz).
 BRIDGE_REASON_PROFILE_MATERIAL_MISMATCH = "axial_profile_material_mismatch"
+#: CFD akış yanıtının kararı ``diagnostic_only``: duvar profili bu hesaba girmez.
+WARN_CFD_DIAGNOSTIC_ONLY = "warn.fea.cfd_diagnostic_only"
 WARN_THERMAL_WALL_OVER_ALLOWABLE = "warn.fea.thermal_wall_over_allowable"
 WARN_CHAMBER_EXTENSION_IMPLAUSIBLE = "warn.fea.chamber_extension_implausible"
 WARN_PLANAR_GRAIN_UNSUPPORTED = "warn.fea.planar_grain_unsupported_type"
@@ -679,18 +691,19 @@ def thin_wall_report(r_inner_m, thickness_m) -> dict:
     r = np.asarray(r_inner_m, dtype=float).ravel()
     t = np.asarray(thickness_m, dtype=float).ravel()
     if r.size == 0:
-        raise ValueError("thin_wall_report: iç yarıçap dizisi boş.")
+        raise ValueError(("thin_wall_report: the inner radius array is "
+                          "empty."))
     if t.size == 1:
         t = np.full(r.shape, float(t[0]))
     if t.size != r.size:
         raise ValueError(
-            "thin_wall_report: kalınlık dizisi iç yarıçapla aynı boyda "
-            f"olmalı ({t.size} ⟷ {r.size}).")
+            "thin_wall_report: the thickness array must have the same size "
+            f"as the inner radius array ({t.size} vs {r.size}).")
     gecerli = np.isfinite(r) & (r > 0.0) & np.isfinite(t)
     if not np.any(gecerli):
         raise ValueError(
-            "thin_wall_report: sonlu ve pozitif iç yarıçap yok — oran "
-            "ölçülemez, yayımlanmaz.")
+            "thin_wall_report: no finite positive inner radius — the ratio "
+            "cannot be measured and is not published.")
     oran = np.full(r.shape, -np.inf)
     oran[gecerli] = t[gecerli] / r[gecerli]
     i = int(np.argmax(oran))
@@ -703,17 +716,18 @@ def thin_wall_report(r_inner_m, thickness_m) -> dict:
         "thickness_at_max_m": float(t[i]),
         "outer_over_inner_at_max": float(1.0 + maks),
         "_basis": (
-            "maks(t/r_iç) konturun TAMAMI üzerinde ölçülür ve ince-cidar "
-            "(membran) rejim sınırıyla kıyaslanır; sınır yapısal katmanın "
-            "tek kaynağıdır (hrma.analysis.structural_analysis."
-            "THIN_WALL_T_OVER_R_LIMIT). Oran boğazda tepe yapar çünkü "
-            "motorlar tek bir KAMARA cidarı yayımlar ve köprü onu lüle "
-            "boyunca da uygular — lüle için ayrı kalınlık kanalı yoktur ve "
-            "varsayılmaz (meta.not_modelled). Öncül kırıldığında köprünün 2B "
-            "elastisite çözümü geçersiz olmaz; geçersiz olan, bu "
-            "geometrinin gerçek lüleyi temsil ettiği iddiasıdır. "
-            "outer_over_inner_at_max = mesh dış yarıçapı / iç yarıçap "
-            "(P8B2-13)."),
+            "max(t/r_inner) is measured over the WHOLE contour and "
+            "compared with the thin-wall (membrane) regime limit; the "
+            "limit is the single source of the structural layer "
+            "(hrma.analysis.structural_analysis.THIN_WALL_T_OVER_R_LIMIT). "
+            "The ratio peaks at the throat because the motors publish one "
+            "CHAMBER wall and the bridge applies it along the nozzle too — "
+            "there is no separate thickness channel for the nozzle and "
+            "none is assumed (meta.not_modelled). When the premise breaks, "
+            "the 2D elasticity solution of the bridge does not become "
+            "invalid; what becomes invalid is the claim that this geometry "
+            "represents the real nozzle. outer_over_inner_at_max = mesh "
+            "outer radius / inner radius (P8B2-13)."),
     }
 
 
@@ -794,27 +808,30 @@ def _extract_contour_points(motor_results: dict):
     """
     nc = motor_results.get("nozzle_contour")
     if not isinstance(nc, dict) or not nc.get("points"):
-        return None, ("nozzle_contour.points yok — motor kontur yayımlamamış "
-                      "(örnekleyici başarısızsa motorlar bloğu bilerek "
-                      "yayımlamaz; yerine başka kontur üretilmez)")
+        return None, ("nozzle_contour.points is missing — the motor "
+                      "published no contour (when the sampler fails the "
+                      "motors leave the block out on purpose; no other "
+                      "contour is put in its place)")
     try:
         pts = np.asarray(nc["points"], dtype=float)
     except (TypeError, ValueError):
-        return None, "nozzle_contour.points sayısal (N, 2) listeye çevrilemedi"
+        return None, ("nozzle_contour.points could not be converted to a "
+                      "numeric (N, 2) list")
     if pts.ndim != 2 or pts.shape[1] != 2 or pts.shape[0] < 2:
-        return None, ("nozzle_contour.points (N, 2) biçiminde ve en az 2 "
-                      "noktalı değil")
+        return None, ("nozzle_contour.points is not of shape (N, 2) with "
+                      "at least 2 points")
     if not np.all(np.isfinite(pts)):
-        return None, "nozzle_contour.points sonlu olmayan değer içeriyor"
+        return None, "nozzle_contour.points contains a non-finite value"
     if np.any(pts[:, 1] <= 0.0):
-        return None, ("nozzle_contour.points r <= 0 nokta içeriyor — eksenel "
-                      "simetrik cidar çözücüsü ekseni kapsamaz")
+        return None, ("nozzle_contour.points contains a point with r <= 0 "
+                      "— the axisymmetric wall solver does not cover the "
+                      "axis")
     beyan = {
         "kaynak": "results['nozzle_contour']['points'] (metre, [z, r])",
         "nokta_sayisi": int(pts.shape[0]),
         "orijin_sozlesmesi": (
-            "ilk nokta konverjan girişi (kamara-lüle birleşimi, z=0, "
-            "r=kamara yarıçapı); z çıkışa doğru artar"),
+            "the first point is the convergent inlet (chamber-nozzle "
+            "junction, z=0, r=chamber radius); z grows towards the exit"),
         "motor_beyani": nc.get("_basis"),
     }
     return pts, beyan
@@ -829,21 +846,23 @@ def _chamber_length_m(motor_results: dict, layout: str):
     if layout == "hybrid":
         v = _finite_positive(motor_results.get("chamber_length"))
         if v is None:
-            return None, ("hibrit results['chamber_length'] yok/geçersiz — "
-                          "kamara silindiri eklenmedi")
-        return v, ("results['chamber_length'] [m] (hibrit self.L; "
-                   "chamber_length_mm = self.L * 1000 satırıyla doğrulandı)")
+            return None, ("hybrid results['chamber_length'] is "
+                          "missing/invalid — the chamber cylinder was not "
+                          "added")
+        return v, ("results['chamber_length'] [m] (hybrid self.L; verified "
+                   "against the line chamber_length_mm = self.L * 1000)")
     if layout == "liquid":
         v = _finite_positive(motor_results.get("chamber_length"))
         if v is None:
-            return None, ("sıvı results['chamber_length'] yok/geçersiz — "
-                          "kamara silindiri eklenmedi")
-        return v / 1000.0, ("results['chamber_length'] [mm] / 1000 (sıvı "
+            return None, ("liquid results['chamber_length'] is "
+                          "missing/invalid — the chamber cylinder was not "
+                          "added")
+        return v / 1000.0, ("results['chamber_length'] [mm] / 1000 (liquid "
                             "cooling['chamber_length'] = m * 1000  # mm)")
-    return None, ("katı motor üst düzey sonuçta kasa boyu yayımlamaz "
-                  "(grain_length grain boyudur, kasa boyu değil) — kamara "
-                  "silindiri eklenmedi, kontur kamara-lüle birleşiminden "
-                  "başlar")
+    return None, ("the solid motor publishes no case length in its "
+                  "top-level result (grain_length is the grain length, not "
+                  "the case length) — the chamber cylinder was not added, "
+                  "the contour starts at the chamber-nozzle junction")
 
 
 def _extract_wall_thickness_m(motor_results: dict, layout: str):
@@ -863,17 +882,18 @@ def _extract_wall_thickness_m(motor_results: dict, layout: str):
         blok = sa.get("chamber_structure") or {}
         t_mm = _finite_positive(blok.get("wall_thickness"))
         alan = "structural_analysis.chamber_structure.wall_thickness"
-        ek = f"kaynak={blok.get('wall_thickness_source')!r}"
+        ek = f"source={blok.get('wall_thickness_source')!r}"
     elif layout == "solid":
         blok = sa.get("case_analysis") or {}
         t_mm = _finite_positive(blok.get("wall_thickness_mm"))
         alan = "structural_analysis.case_analysis.wall_thickness_mm"
-        ek = "kaynak=_case_design (kullanıcı kalınlığı ya da Barlow)"
+        ek = "source=_case_design (user thickness or Barlow)"
     else:
-        return None, ("motor tipi tespit edilemedi — cidar kalınlığı alanı "
-                      "bilinmiyor")
+        return None, ("the motor type could not be detected — the wall "
+                      "thickness field is unknown")
     if t_mm is None:
-        return None, f"{alan} yok/geçersiz — varsayılan kalınlık varsayılmaz"
+        return None, (f"{alan} is missing/invalid — no default thickness is "
+                      "assumed")
     return t_mm / 1000.0, f"{alan} [mm] / 1000; {ek}"
 
 
@@ -899,9 +919,9 @@ def _extract_material(motor_results: dict, layout: str):
         alan = "structural_analysis.design_parameters.material"
         mp = sa.get("material_properties") or {}
         yield_pa = _finite_positive(mp.get("yield_strength"))
-        yield_kaynak = ("structural_analysis.material_properties."
-                        "yield_strength [Pa] (çözücünün yayımladığı "
-                        "materials_db kaydı, oda sıcaklığı)")
+        yield_kaynak = ("structural_analysis.material_properties.yield_strength "
+                        "[Pa] (the materials_db record published by the "
+                        "solver, room temperature)")
     elif layout == "liquid":
         cs = sa.get("chamber_structure") or {}
         key = cs.get("material_key")
@@ -919,41 +939,43 @@ def _extract_material(motor_results: dict, layout: str):
             yield_pa = y_wall_mpa * 1e6
             yield_derate_edildi = True
             yield_kaynak = (
-                "structural_analysis.chamber_structure."
-                "yield_strength_at_wall_temp [MPa] * 1e6 — motorun cidar "
-                "sıcaklığına DERATE ettiği ve kendi hükmünde kullandığı "
-                "dayanım (P8B2-05). Oda sıcaklığı değeri "
+                "structural_analysis.chamber_structure.yield_strength_at_wall_temp "
+                "[MPa] * 1e6 — the strength that the motor DERATED to the "
+                "wall temperature and used in its own verdict (P8B2-05). "
+                "The room-temperature value "
                 + (f"{y_room_mpa:g} MPa" if y_room_mpa is not None
-                   else "yayımlanmadı")
-                + " ve daha gevşek olduğu için hükme esas alınmadı.")
+                   else "was not published")
+                + (" and was not used for the verdict because it is less "
+                   "strict."))
         elif y_room_mpa is not None:
             yield_pa = y_room_mpa * 1e6
-            yield_kaynak = ("structural_analysis.chamber_structure."
-                            "yield_strength [MPa] * 1e6 (oda sıcaklığı; "
-                            "motor cidar sıcaklığına derate edilmiş "
-                            "yield_strength_at_wall_temp alanını "
-                            + ("yayımlamadı"
+            yield_kaynak = ("structural_analysis.chamber_structure.yield_strength "
+                            "[MPa] * 1e6 (room temperature; for the field "
+                            "yield_strength_at_wall_temp, derated to the "
+                            "wall temperature, the motor "
+                            + ("published no value"
                                if y_wall_mpa is None else
-                               f"{y_wall_mpa:g} MPa olarak yayımladı ama o "
-                               "değer oda sıcaklığınınkinden GEVŞEK — "
-                               "sıkı olan alındı") + ")")
+                               f"published {y_wall_mpa:g} MPa, but that value is LESS "
+                               "STRICT than the room-temperature one — the "
+                               "stricter one was taken") + ")")
         # V301/L-KABUK · L-B DEVİR 3: motor bu cidarın hükmünü GERİ
         # ÇEKTİYSE (erime/derating zarfı üstü sıcaklık) okunan akma geçerli
         # bir tasarım girdisi değildir; köprü sayıyı tanı olarak kullanır ve
         # hükmünü de geri çeker (``_sivi_motor_cidar_kapisi``).
         if yield_kaynak and cs.get("verdict_withheld") is True:
             yield_kaynak += (
-                " — DİKKAT: motor bu cidarın yapı hükmünü GERİ ÇEKTİ "
-                "(chamber_structure.verdict_withheld); bu akma geçerli bir "
-                "tasarım girdisi değildir, köprü hükmü de geri çekilir "
+                " — WARNING: the motor WITHHELD the structural verdict of "
+                "this wall (chamber_structure.verdict_withheld); this "
+                "yield strength is not a valid design input and the "
+                "verdict of the bridge is withheld too "
                 "(motor_cidar_hukmu_geri_cekildi)")
         if yield_kaynak and cs.get("wall_model") == "two_layer_regenerative":
             yield_kaynak += (
-                " — iki katmanlı rejeneratif cidar: bu blok DIŞ KABUĞUN "
-                "(basıncı taşıyan katman) malzemesini ve kendi "
-                "sıcaklığındaki akmasını yayımlar; astar kendi "
-                "sıcaklığında ayrıca okunur (hukum.motor_cidar_kapisi."
-                "katman_akmalari)")
+                " — two-layer regenerative wall: this block publishes the "
+                "material of the OUTER SHELL (the layer that carries the "
+                "pressure) and its yield strength at its own temperature; "
+                "the liner is read separately at its own temperature "
+                "(hukum.motor_cidar_kapisi.katman_akmalari)")
     elif layout == "solid":
         case = sa.get("case_analysis") or {}
         key = case.get("case_material")
@@ -961,25 +983,27 @@ def _extract_material(motor_results: dict, layout: str):
         y_mpa = _finite_positive(case.get("yield_strength_mpa"))
         if y_mpa is not None:
             yield_pa = y_mpa * 1e6
-            yield_kaynak = ("structural_analysis.case_analysis."
-                            "yield_strength_mpa * 1e6 (çözücünün FİİLEN "
-                            "kullandığı dayanım — kullanıcı girdisi ya da "
-                            "jenerik taban olabilir, DB kaydından farklı "
-                            "olması meşrudur)")
+            yield_kaynak = ("structural_analysis.case_analysis.yield_strength_mpa "
+                            "* 1e6 (the strength the solver ACTUALLY used "
+                            "— it can be a user input or a generic floor, "
+                            "so a difference from the DB record is "
+                            "legitimate)")
     else:
-        return None, "motor tipi tespit edilemedi — malzeme alanı bilinmiyor"
+        return None, ("the motor type could not be detected — the material "
+                      "field is unknown")
 
     if not key or not isinstance(key, str):
-        return None, f"{alan} yok — malzeme varsayılmaz"
+        return None, f"{alan} is missing — no material is assumed"
 
     try:
         from hrma.data.materials_db import get_material
         rec = get_material(key)
     except (KeyError, ValueError):
-        return None, (f"malzeme '{key}' materials_db'de yok — E/ν "
-                      "kaynağı olmadan FEA kurulamaz (örn. katının "
-                      "'composite' ek kaydı E/ν taşımaz); yerine başka elastik "
-                      "sabit konmaz")
+        return None, (f"material '{key}' is not in materials_db — FEA cannot "
+                      "be built without a source for E/ν (e.g. the "
+                      "'composite' extra record of the solid motor carries "
+                      "no E/ν); no other elastic constant is put in its "
+                      "place")
 
     E = _finite_positive(rec.get("elastic_modulus"))
     nu = rec.get("poisson_ratio")
@@ -988,21 +1012,22 @@ def _extract_material(motor_results: dict, layout: str):
     except (TypeError, ValueError):
         nu = None
     if E is None or nu is None or not (0.0 < nu < 0.5):
-        return None, (f"materials_db['{key}'] kaydında geçerli "
-                      "elastic_modulus/poisson_ratio yok")
+        return None, (f"materials_db['{key}'] has no valid "
+                      "elastic_modulus/poisson_ratio")
 
     if yield_pa is None:
         yield_pa = _finite_positive(rec.get("yield_strength"))
-        yield_kaynak = (f"materials_db['{key}'].yield_strength [Pa] (motor "
-                        "sonucu akma yayımlamadı; DB oda sıcaklığı değeri)")
+        yield_kaynak = (f"materials_db['{key}'].yield_strength [Pa] (the "
+                        "motor result published no yield strength; DB "
+                        "room-temperature value)")
 
     material = Material(E=E, nu=nu, yield_strength=yield_pa, name=key)
     beyan = {
         "ad_alani": alan,
         "ad": key,
         "E_nu_kaynagi": (f"materials_db['{key}'] (elastic_modulus, "
-                         "poisson_ratio) — motor çözücüleri E/ν kullanmaz, "
-                         "projedeki tek kaynak DB'dir"),
+                         "poisson_ratio) — the motor solvers do not use "
+                         "E/ν, the only source in the project is the DB"),
         "akma_kaynagi": yield_kaynak,
         # P8B2-11 tek hüküm: aşağıdaki üç cümle bu bayraktan türetilir.
         "akma_derate_edildi": bool(yield_derate_edildi),
@@ -1069,8 +1094,8 @@ def _extract_pressure(motor_results: dict):
     """
     p_bar = _finite_positive(motor_results.get("chamber_pressure"))
     if p_bar is None:
-        return None, ("results['chamber_pressure'] yok/geçersiz — basınç "
-                      "yükü varsayılmaz")
+        return None, ("results['chamber_pressure'] is missing/invalid — no "
+                      "pressure load is assumed")
     beyan = {
         "kaynak": "results['chamber_pressure'] [bar] * PA_PER_BAR",
         "Pc_bar": p_bar,
@@ -1079,8 +1104,9 @@ def _extract_pressure(motor_results: dict):
         # (``yuk_modeli`` / uç yanıtında ``load_model``): hazne silindirinde
         # P_c, lülede 1B izantropik p(x) + kapalı uç kuvveti; γ yoksa sabit
         # P_c geri dönüşü, nedeniyle.
-        "dagilim": ("yük modeli künyesine bakınız (girdiler.yuk_modeli; "
-                    "uç yanıtında load_model) — OH-DK-04"),
+        "dagilim": ("see the record of the load model "
+                    "(girdiler.yuk_modeli; load_model in the endpoint "
+                    "response) — OH-DK-04"),
     }
     return p_bar * PA_PER_BAR, beyan
 
@@ -1143,19 +1169,18 @@ def _gecerli_gamma(motor_results: dict):
     """Motorun yayımladığı γ (``YUK_GAMMA_ALANI``) ya da (None, neden)."""
     ham = motor_results.get(YUK_GAMMA_ALANI)
     if ham is None:
-        return None, (f"results['{YUK_GAMMA_ALANI}'] yayımlanmamış")
+        return None, (f"results['{YUK_GAMMA_ALANI}'] was not published")
     if isinstance(ham, bool):
-        return None, f"results['{YUK_GAMMA_ALANI}'] sayı değil (bool)"
+        return None, f"results['{YUK_GAMMA_ALANI}'] is not a number (bool)"
     try:
         g = float(ham)
     except (TypeError, ValueError):
-        return None, f"results['{YUK_GAMMA_ALANI}'] sayıya çevrilemedi"
+        return None, f"results['{YUK_GAMMA_ALANI}'] could not be converted to a number"
     if not np.isfinite(g):
-        return None, f"results['{YUK_GAMMA_ALANI}'] sonlu değil"
+        return None, f"results['{YUK_GAMMA_ALANI}'] is not finite"
     if not (YUK_GAMMA_ALT_SINIR < g <= YUK_GAMMA_UST_SINIR):
-        return None, (f"results['{YUK_GAMMA_ALANI}'] = {g:g} geçerlilik "
-                      f"aralığı dışında ({YUK_GAMMA_ALT_SINIR:g} < γ ≤ "
-                      f"{YUK_GAMMA_UST_SINIR:.6g})")
+        return None, (f"results['{YUK_GAMMA_ALANI}'] = {g:g} is outside its validity range "
+                      f"({YUK_GAMMA_ALT_SINIR:g} < γ ≤ {YUK_GAMMA_UST_SINIR:.6g})")
     return g, None
 
 
@@ -1174,8 +1199,15 @@ def _izantropik_itki_fonksiyonu(gamma: float, oran: float, ses_ustu: bool):
 
 
 def _yuk_modeli_kur(motor_results: dict, contour, nozzle_pts,
-                    p_c_pa: float, ext_m) -> tuple:
+                    p_c_pa: float, ext_m, govde: Optional[dict] = None,
+                    birlesim: tuple = ()) -> tuple:
     """İç basınç yük modeli (``InnerPressureLoad``) + makine-okur künye.
+
+    govde     : ``drawn_nozzle_wall`` kaydı ya da None. Verilirse ağın
+        nozulda iç yüzü gaz konturu değil çizilen gövdedir; p(z) gaz
+        konturundan, eksenel itiş oturma konisinden (``housing_pressure``).
+        Yükü yeniden kurmaya yeten sayılar künyede: ``housing_load``.
+    birlesim  : hükme girmeyen birleşim aralığı (``nozzle_wall.joint_band``).
 
     contour   : çözücüye giden kontur (varsa kamara uzantısı dâhil), [z, r].
     nozzle_pts: motorun yayımladığı lüle noktaları (z=0 konverjan girişi).
@@ -1203,33 +1235,39 @@ def _yuk_modeli_kur(motor_results: dict, contour, nozzle_pts,
     if gamma is None:
         geri_donus_nedeni = gamma_nedeni
     elif not (r_t > 0.0 and np.isfinite(r_t)):
-        geri_donus_nedeni = "konturdan boğaz yarıçapı kurulamadı"
+        geri_donus_nedeni = ("the throat radius could not be built from the "
+                             "contour")
 
     kapsam = (
-        "YALNIZ BASINÇ YÜKLEMESİ: iç yüzey basıncı + kapalı uç eşdeğer "
-        "eksenel kuvveti. Isıl yük (sıcaklık farkı gerilmesi) bu sonucun "
-        "KAPSAMI DIŞINDADIR. Sıcaklığa bağlı dayanım da kapsam dışıdır: "
-        "köprü sıcaklık alanı kurmaz, akma motorun yayımladığı değerdir "
-        "(sıvıda cidar sıcaklığına derate edilmiş değer — girdiler.malzeme."
-        "akma_kaynagi) ve o sıcaklık-dayanım eşleşmesi bu FEA ile "
-        "doğrulanmaz. Dış ortam basıncı modellenmez (dış yüzey yüksüz, iç "
-        "basınç mutlak).")
+        "PRESSURE LOAD ONLY: internal surface pressure + the equivalent "
+        "axial force of the closed end. The thermal load (stress from "
+        "temperature differences) is OUTSIDE THE SCOPE of this result. "
+        "Temperature-dependent strength is out of scope too: the bridge "
+        "builds no temperature field, the yield strength is the value "
+        "published by the motor (for liquids the value derated to the wall "
+        "temperature — girdiler.malzeme.akma_kaynagi) and that "
+        "temperature-strength pairing is not verified by this FEA. Ambient "
+        "pressure is not modelled (outer surface unloaded, internal "
+        "pressure absolute).")
     uc = {
         "force_n": F_uc,
         "r0_m": r0,
         "formula": "F_uc = P_c * pi * r0^2",
-        "applied_at": ("FEA alanının z_min uç yüzü (hibrit/sıvı: hazne "
-                       "silindirinin enjektör ucu; katı: kasa silindirinin "
-                       "ön ucu — ön kapak; motor_geometry yoksa lüle giriş "
-                       "kesiti), −z yönünde, kesite düzgün yayılı eksenel "
-                       "çekiş"),
+        "applied_at": ("the z_min end face of the FEA domain "
+                       "(hybrid/liquid: injector end of the chamber "
+                       "cylinder; solid: forward end of the case cylinder "
+                       "— forward closure; nozzle inlet section if there "
+                       "is no motor_geometry), an axial pull in the −z "
+                       "direction spread evenly over the section"),
         "support_modes": (
-            "z_min kipinde (ön uç mesnetli; itki bağlantısı enjektör "
-            "ucunda) kuvvet kısıtlı düğümlere uygulanır ve DOĞRUDAN mesnede "
-            "gider, cidarı yüklemez; z_max kipinde (çıkış ucu mesnetli) "
-            "kuvvet cidar boyunca taşınır — kapalı uçlu basınçlı kap. Köprü "
-            "iki kipi de çözer ve KÖTÜMSERİNİ yayımlar (P8B2-09); "
-            "kisit_yeri_duyarliligi_yuksek geri çekmesi aynen durur."),
+            "in the z_min mode (forward end supported; thrust connection "
+            "at the injector end) the force acts on the constrained nodes "
+            "and goes DIRECTLY to the support, it does not load the wall; "
+            "in the z_max mode (exit end supported) the force travels "
+            "along the wall — a closed-end pressure vessel. The bridge "
+            "solves both modes and publishes the MORE PESSIMISTIC one "
+            "(P8B2-09); the withdrawal kisit_yeri_duyarliligi_yuksek stays "
+            "in place."),
     }
     if geri_donus_nedeni is None:
         dagilim = YUK_DAGILIMI_IZANTROPIK
@@ -1254,18 +1292,20 @@ def _yuk_modeli_kur(motor_results: dict, contour, nozzle_pts,
             "throat_pressure_ratio": float(p_t_oran),
             "exit_pressure_ratio": float(p_e_oran),
             "chamber_cylinder": (
-                "P_c (enjektör ucu durgunluk basıncı; hazne içi ısı eklemeli "
-                "akışın (Rayleigh) basınç kaybı İHMAL edildi — gerilme için "
-                "üst yön)" if ext_m else
-                "hazne silindiri FEA alanında yok (kamara uzantısı "
-                "eklenmedi)"),
+                "P_c (stagnation pressure at the injector end; the "
+                "pressure loss of the heated flow in the chamber "
+                "(Rayleigh) is NEGLECTED — the conservative side for "
+                "stress)" if ext_m else
+                "the chamber cylinder is not in the FEA domain (the "
+                "chamber extension was not added)"),
             "nozzle": (
-                "1B izantropik statik basınç p = P_c·(1+(γ−1)/2·M²)^"
-                "(−γ/(γ−1)); M, A(x)/A* = (r/r_t)²'den — boğazdan önce "
-                "ses-altı, sonra ses-üstü kök (hrma.flow.quasi1d). Ağın iç "
-                "yüzey kenarlarında 3 noktalı Gauss noktalarında "
-                "değerlendirilir, tutarlı düğüm yükü olarak dağıtılır; lüle "
-                "içi şok/ayrılma MODELLENMEZ (tam ses-üstü genleşme)"),
+                "1D isentropic static pressure p = "
+                "P_c·(1+(γ−1)/2·M²)^(−γ/(γ−1)); M from A(x)/A* = (r/r_t)² "
+                "— subsonic root before the throat, supersonic root after "
+                "it (hrma.flow.quasi1d). Evaluated at 3 Gauss points on "
+                "the inner surface edges of the mesh and distributed as a "
+                "consistent nodal load; shocks/separation inside the "
+                "nozzle are NOT MODELLED (full supersonic expansion)"),
         }
     else:
         dagilim = YUK_DAGILIMI_SABIT_GERI_DONUS
@@ -1280,12 +1320,14 @@ def _yuk_modeli_kur(motor_results: dict, contour, nozzle_pts,
             "gamma_field": f"results['{YUK_GAMMA_ALANI}']",
             "fallback_reason": geri_donus_nedeni,
             "nozzle": (
-                "SABİT P_c (geri dönüş): iç yüzeyin her yerinde P_c. "
-                "İzantropik akışta statik basınç çıkışa doğru monoton düşer "
-                "(Sutton & Biblarz 9. baskı Böl. 3); sabit P_c iç basıncın "
-                "ÜST SINIRIDIR ama kapalı uç kuvvetiyle birlikte gerilme "
-                "alanının her yerde muhafazakâr olduğu KANITLANMIŞ DEĞİLDİR "
-                "(eksenel kuvvetin işareti mesnet kipine göre değişir)"),
+                "CONSTANT P_c (fallback): P_c everywhere on the inner "
+                "surface. In isentropic flow the static pressure falls "
+                "monotonically towards the exit (Sutton & Biblarz 9th ed. "
+                "Ch. 3); constant P_c is the UPPER BOUND of the internal "
+                "pressure, but together with the closed-end force it is "
+                "NOT PROVEN that the stress field is conservative "
+                "everywhere (the sign of the axial force depends on the "
+                "support mode)"),
         }
     net = -F_uc + yakinsak - iraksak
     kunye = {
@@ -1298,12 +1340,13 @@ def _yuk_modeli_kur(motor_results: dict, contour, nozzle_pts,
             "divergent_n": -iraksak,
             "net_n": net,
             "_basis": (
-                "+z çıkışa doğru. net = −F_uç + ∫_yakınsak p dA − "
-                "∫_ıraksak p dA; izantropik dağılımda integraller itki "
-                "fonksiyonu I = p·A·(1+γM²) farkıyla kapalı biçimde "
-                "(d(I) = p·dA), sabit P_c'de P_c·ΔA. Hazne silindiri "
-                "eksenel izdüşüm taşımaz. FEA mesnet eksenel tepkisi bu "
-                "net kuvvetin NEGATİFİNE eşit olmalıdır."),
+                "+z points to the exit. net = −F_end + ∫_convergent p dA − "
+                "∫_divergent p dA; for the isentropic distribution the "
+                "integrals are closed-form differences of the impulse "
+                "function I = p·A·(1+γM²) (d(I) = p·dA), for constant P_c "
+                "they are P_c·ΔA. The chamber cylinder has no axial "
+                "projection. The axial support reaction of the FEA must "
+                "equal the NEGATIVE of this net force."),
         },
         "scope": kapsam,
         **dagilim_kunye,
@@ -1312,14 +1355,59 @@ def _yuk_modeli_kur(motor_results: dict, contour, nozzle_pts,
     # ve boğaz (ses-altı → ses-üstü dal). Tutarlı yük integrali bu
     # noktalarda kenarı böler.
     kesimler = ((z_in, z_t) if profil is not None else ())
+    if govde is not None:
+        sabit = float(p_c_pa)
+        temel = profil or (lambda z, r: np.full(np.shape(z), sabit))
+        gecis = float(govde.get("blend_length_m") or 0.0)
+        profil = housing_pressure(temel, pts, govde["contour"], gecis,
+                                  yakinsak - iraksak, kesimler)
+        kesimler = tuple(sorted({*kesimler, -gecis, 0.0,
+                                 profil.seat_end_m}))
+        kunye["housing_load"] = {
+            "gas_z_m": pts[:, 0].tolist(), "gas_r_m": pts[:, 1].tolist(),
+            "blend_m": gecis, "seat_end_m": profil.seat_end_m,
+            "seat_factor": profil.seat_factor, "cuts_m": list(kesimler),
+            "_basis": (
+                "the mesh carries the drawn nozzle housing, not the gas "
+                "contour: p(z) is read at the gas radius of the same "
+                "station; the inserts seat without friction, so the axial "
+                "gas force on them reaches the housing as normal pressure "
+                "on the seat cone (0 ... seat_end_m), seat_factor times "
+                "p(z), fixed by the axial balance with the gas contour; no "
+                "pressure acts on the joint taper (-blend_m ... 0), which "
+                "stands for the flange ring")}
     yuk = InnerPressureLoad(p_ref_pa=float(p_c_pa), pressure_fn=profil,
                             end_force_n=F_uc, z_kesimleri=kesimler,
-                            kunye=kunye)
+                            kunye=kunye, birlesim_bandi=tuple(birlesim))
     return yuk, kunye
+
+
+def load_function(kunye: dict):
+    """Yayımlanan yük künyesinden iç yüz basıncı ``p(z, r)`` [Pa].
+
+    Çözücünün uyguladığı işlevin aynısı; dışa aktarım (``transfer.sources``)
+    ve denge denetimi yükü buradan yeniden kurar."""
+    p_c = float(kunye["p_c_pa"])
+    if kunye.get("distribution") == YUK_DAGILIMI_IZANTROPIK:
+        temel = _IsentropicWallPressure(
+            p_c, float(kunye["gamma"]), float(kunye["throat_radius_m"]),
+            float(kunye["throat_z_m"]), float(kunye["inlet_z_m"]))
+    else:
+        def temel(z, r):
+            return np.full(np.shape(z), p_c)
+    q = kunye.get("housing_load")
+    if not q:
+        return temel
+    return GasContourPressure(
+        temel, np.column_stack([q["gas_z_m"], q["gas_r_m"]]), q["blend_m"],
+        q["seat_end_m"], q["seat_factor"])
 
 
 def _ag_yuzeyi_analitik_net(kunye: dict, mesh):
     """Ağın İÇ YÜZEYİ üstünde analitik net eksenel basınç kuvveti [N].
+
+    Çizilen gövde ağında (``housing_load``) kapalı biçim yoktur: aynı yük
+    işlevi iç yüz üstünde sayısal toplanır.
 
     Basınç alanı motor akışınındır (P_c, γ, A*); yüzey FEA'nın kendi iç
     yüzeyidir (yeniden örneklenmiş + köşesi yuvarlatılmış kontur). Her
@@ -1344,6 +1432,11 @@ def _ag_yuzeyi_analitik_net(kunye: dict, mesh):
     if kunye.get("radial_only"):
         # V3.0.5 SIVI-CIDAR: yalnız radyal yükün eksenel bileşkesi sıfır.
         return -F_uc
+    if kunye.get("housing_load"):
+        # Çizilen gövde: p, iç yüzün alanının fonksiyonu değildir; ∫ p dA
+        # sayısal alınır (çözücünün 3 noktalı düğüm yükünden ayrı kural).
+        return -F_uc + axial_pressure_force(
+            ic, load_function(kunye), kunye["housing_load"]["cuts_m"])
     if kunye.get("distribution") != YUK_DAGILIMI_IZANTROPIK:
         return -F_uc + p_c * (A0 - Ae)
     g = float(kunye["gamma"])
@@ -1392,8 +1485,9 @@ def _kuvvet_dengesi_hukmu(kunye: dict, cozucu_meta: dict, mesh=None) -> dict:
     if tepki is None or net_ag is None or not F_uc:
         return {"measured": False, "holds": None, "tol": KUVVET_DENGESI_TOL,
                 "error": ag_hatasi,
-                "_basis": "mesnet tepkisi ya da analitik net kuvvet yok — "
-                          "denge ÖLÇÜLEMEDİ (fail-closed: hüküm verilmez)"}
+                "_basis": "no support reaction or no analytic net force — "
+                          "the balance COULD NOT BE MEASURED (fail-closed: "
+                          "no verdict is given)"}
     fark = abs(float(tepki) + net_ag) / float(F_uc)
     return {
         "measured": True,
@@ -1412,15 +1506,17 @@ def _kuvvet_dengesi_hukmu(kunye: dict, cozucu_meta: dict, mesh=None) -> dict:
         "tol": KUVVET_DENGESI_TOL,
         "holds": bool(fark <= KUVVET_DENGESI_TOL),
         "_basis": (
-            "rel_error = |FEA mesnet eksenel tepkisi + analitik net "
-            "eksenel basınç kuvveti (ağın iç yüzeyi üstünde, itki "
-            "fonksiyonuyla kapalı biçim)| / F_uç; tolerans HESAPTAN ÖNCE "
-            "yazıldı (KUVVET_DENGESI_TOL, gerekçe bridge.py). Tutmazsa yük "
-            "modeli çözülen ağı temsil etmiyor demektir ve hüküm "
-            "kuvvet_dengesi_tutmadi ile geri çekilir. "
-            "rel_error_vs_motor_contour aynı kıyasın motor konturu "
-            "üstündeki hâlidir: farkı ağın motor geometrisini temsil "
-            "hatasıdır, hüküm kapısı değildir (bilgi)."),
+            "rel_error = |axial support reaction of the FEA + analytic net "
+            "axial pressure force (on the inner surface of the mesh, "
+            "closed form with the impulse function)| / F_end; the "
+            "tolerance was written BEFORE THE CALCULATION "
+            "(KUVVET_DENGESI_TOL, reason in bridge.py). If it does not "
+            "hold, the load model does not represent the solved mesh and "
+            "the verdict is withheld with kuvvet_dengesi_tutmadi. "
+            "rel_error_vs_motor_contour is the same comparison on the "
+            "motor contour: its difference is the error of the mesh in "
+            "representing the motor geometry, it is not a verdict gate "
+            "(information)."),
     }
 
 
@@ -1454,33 +1550,36 @@ def _kati_kasa_ve_lule(motor_results: dict):
     """
     md = motor_results.get("motor_geometry")
     if not isinstance(md, dict):
-        return None, None, ("katı sonuçta motor_geometry sözlüğü yok — kasa "
-                            "silindiri eklenmedi")
+        return None, None, ("the solid result has no motor_geometry block "
+                            "— the case cylinder was not added")
     L = _finite_positive(md.get("chamber_length"))
     D = _finite_positive(md.get("chamber_diameter"))
     if L is None or D is None:
-        return None, None, ("motor_geometry.chamber_length / chamber_diameter "
-                            "(kasa iç boyu / iç çapı, m) yok — kasa silindiri "
-                            "eklenmedi")
+        return None, None, ("motor_geometry.chamber_length / "
+                            "chamber_diameter (case inner length / inner "
+                            "diameter, m) is missing — the case cylinder "
+                            "was not added")
     try:
         from hrma.engines.nozzle_design import sample_nozzle_inner_contour
         pts_mm, _meta = sample_nozzle_inner_contour(md)
         pts = np.asarray(pts_mm, dtype=float) / 1000.0
     except Exception as hata:  # noqa: BLE001 — künyeye adıyla yazılır
-        return None, None, (f"CAD lülesi örneklenemedi ({type(hata).__name__}: "
-                            f"{hata}) — kasa silindiri eklenmedi")
+        return None, None, (f"the CAD nozzle could not be sampled ({type(hata).__name__}: "
+                            f"{hata}) — the case cylinder was not added")
     if (pts.ndim != 2 or pts.shape[0] < 2 or not np.all(np.isfinite(pts))
             or abs(float(pts[0, 0])) > 1e-12
             or abs(float(pts[0, 1]) - D / 2.0) > 1e-9 * max(D, 1.0)):
-        return None, None, ("CAD lülesinin yakınsak girişi kasa iç "
-                            "yarıçapında ve z=0'da değil — kasa silindiri "
-                            "eklenmedi")
+        return None, None, ("the convergent inlet of the CAD nozzle is not "
+                            "at the case inner radius and z=0 — the case "
+                            "cylinder was not added")
     return pts, L, (
-        "motor_geometry.chamber_length [m] (kasa iç boyu, STEP/STL kasası); "
-        "kasa iç yarıçapı motor_geometry.chamber_diameter/2; lüle CAD'in "
-        "örneklediği kontur (sample_nozzle_inner_contour(motor_geometry), "
-        "yakınsak giriş kasa iç yarıçapında); ön kapak kapalı uç eşdeğer "
-        "eksenel kuvveti, arka kapak yakınsak bölüm")
+        "motor_geometry.chamber_length [m] (case inner length, STEP/STL "
+        "case); case inner radius motor_geometry.chamber_diameter/2; the "
+        "nozzle is the contour sampled by the CAD "
+        "(sample_nozzle_inner_contour(motor_geometry), convergent inlet at "
+        "the case inner radius); the forward closure is the equivalent "
+        "axial force of the closed end, the aft closure is the convergent "
+        "section")
 
 
 
@@ -1502,7 +1601,7 @@ def extract_structural_inputs(motor_results: dict,
             "status": BRIDGE_STATUS_NOT_MODELLED,
             "engine_layout": None,
             "missing": ["motor_results"],
-            "reason": "motor sonucu sözlük değil",
+            "reason": "the motor result is not an object",
             "warning": _warning(WARN_INPUTS_MISSING, missing="motor_results"),
         }
 
@@ -1516,21 +1615,22 @@ def extract_structural_inputs(motor_results: dict,
         notlar["kontur"] = kontur_beyan
 
     if layout is None:
-        missing.append("structural_analysis (motor tipi imzası)")
+        missing.append("structural_analysis (motor type signature)")
         notlar["motor_tipi"] = (
-            "yapısal blok imzası bulunamadı (chamber_analysis / "
-            "chamber_structure / case_analysis yok) — cidar ve malzeme "
-            "alanları çözülemez, tahmin edilmez")
+            "the structural block signature was not found (no "
+            "chamber_analysis / chamber_structure / case_analysis) — the "
+            "wall and material fields cannot be resolved and are not "
+            "guessed")
         thickness = material = pressure = None
         t_beyan = m_beyan = p_beyan = None
     else:
         thickness, t_beyan = _extract_wall_thickness_m(motor_results, layout)
         if thickness is None:
-            missing.append("cidar kalınlığı")
+            missing.append("wall thickness")
             notlar["cidar"] = t_beyan
         material, m_beyan = _extract_material(motor_results, layout)
         if material is None:
-            missing.append("malzeme (E, ν, akma)")
+            missing.append("material (E, ν, yield strength)")
             notlar["malzeme"] = m_beyan
         pressure, p_beyan = _extract_pressure(motor_results)
         if pressure is None:
@@ -1542,9 +1642,11 @@ def extract_structural_inputs(motor_results: dict,
             "status": BRIDGE_STATUS_NOT_MODELLED,
             "engine_layout": layout,
             "missing": missing,
-            "reason": ("FEA girdisi motor sonucundan çıkarılamadı; eksikler: "
-                       + "; ".join(missing) + ". Yerine başka değer konmaz "
-                       "(sahte veri yasağı)."),
+            "reason": (("the FEA input could not be extracted from the "
+                        "motor result; missing: ")
+                       + "; ".join(missing) + ". No other value is put in "
+                                              "their place (no-fake-data "
+                                              "rule)."),
             "notes": notlar,
             "warning": _warning(WARN_INPUTS_MISSING,
                                 missing=", ".join(missing)),
@@ -1570,26 +1672,26 @@ def extract_structural_inputs(motor_results: dict,
                 np.sqrt(_r_kasa * float(thickness)))
             _kasa_boyu = float(ext_m)
             ext_m = min(_kasa_boyu, KATI_KASA_SILINDIRI_SV_KATI * _d_sv)
-            ext_beyan = (ext_beyan + f"; kasa iç boyu {_kasa_boyu:.4f} m, "
-                         f"ağdaki silindir {ext_m:.4f} m = min(L_kasa, "
-                         f"{KATI_KASA_SILINDIRI_SV_KATI:g}·d_SV), d_SV = "
-                         f"{float(SAINT_VENANT_KAT):g}·sqrt(R·t) = "
-                         f"{_d_sv:.4f} m; bandın dışındaki silindir aynı zar "
-                         "gerilme durumundadır, hüküm tüm kasa silindirine "
-                         "geçerlidir")
+            ext_beyan = (ext_beyan + f"; case inner length {_kasa_boyu:.4f} m, cylinder "
+                                     f"in the mesh {ext_m:.4f} m = min(L_case, "
+                                     f"{KATI_KASA_SILINDIRI_SV_KATI:g}·d_SV), d_SV = {float(SAINT_VENANT_KAT):g}·sqrt(R·t) = "
+                                     f"{_d_sv:.4f} m; the cylinder outside the band "
+                                     "is in the same membrane stress "
+                                     "state, so the verdict holds for the "
+                                     "whole case cylinder")
             pts = _kati_pts
             kontur_beyan = dict(kontur_beyan) if isinstance(
                 kontur_beyan, dict) else {}
             kontur_beyan.update({
-                "kaynak": ("sample_nozzle_inner_contour(results"
-                           "['motor_geometry']) — CAD'in çizdiği lüle "
-                           "(metre, [z, r])"),
+                "kaynak": ("sample_nozzle_inner_contour(results['motor_geometry']) "
+                           "— the nozzle drawn by the CAD (metre, [z, r])"),
                 "nokta_sayisi": int(pts.shape[0]),
                 "katı_notu": (
-                    "katının yayımlanan nozzle_contour'u yakınsak girişi "
-                    "tane dış yarıçapından başlatır; kasa silindirine "
-                    "bağlanan lüle CAD'in kasa iç yarıçapından başlayan "
-                    "konturudur (aynı örnekleyici, aynı sözlük)"),
+                    "the nozzle_contour published for the solid motor "
+                    "starts its convergent inlet at the grain outer "
+                    "radius; the nozzle joined to the case cylinder is the "
+                    "CAD contour that starts at the case inner radius "
+                    "(same sampler, same record)"),
             })
             contour = pts
         # --- P8B2-12: UZANTI UZUNLUĞUNA MAKULLÜK KAPISI ------------------
@@ -1612,25 +1714,23 @@ def extract_structural_inputs(motor_results: dict,
                 "esik": CHAMBER_EXTENSION_MAX_L_OVER_R,
                 "gecti": bool(_oran <= CHAMBER_EXTENSION_MAX_L_OVER_R),
                 "_basis": (
-                    "kamara silindiri uzunluğu / en büyük kontur yarıçapı; "
-                    "eşik motor tipi imzasının yanlış okunmasından doğan "
-                    "1000x birim hatasını yakalar (P8B2-12)"),
+                    "chamber cylinder length / largest contour radius; the "
+                    "threshold catches the 1000x unit error that a misread "
+                    "motor type signature causes (P8B2-12)"),
             }
             if not ext_makullik["gecti"]:
                 return {
                     "status": BRIDGE_STATUS_NOT_MODELLED,
                     "engine_layout": layout,
-                    "missing": ["chamber_length (makul olmayan uzunluk)"],
+                    "missing": ["chamber_length (implausible length)"],
                     "reason": (
-                        f"Kamara silindiri uzunluğu makul değil: "
-                        f"{ext_m:.3f} m, en büyük kontur yarıçapının "
-                        f"({_r_ref:.4f} m) {_oran:.1f} katı; eşik "
-                        f"{CHAMBER_EXTENSION_MAX_L_OVER_R:.0f}. Bu oran "
-                        f"tipik olarak motor tipi imzasının yanlış "
-                        f"okunmasından ({layout} varsayıldı) ve buna bağlı "
-                        f"m/mm birim seçiminden doğar. Varsayılan geometriyle "
-                        f"FEA koşulmaz (fail-closed); alan: "
-                        f"results['chamber_length']."),
+                        f"The chamber cylinder length is not plausible: {ext_m:.3f} "
+                        f"m, {_oran:.1f} times the largest contour radius ({_r_ref:.4f} m); "
+                        f"threshold {CHAMBER_EXTENSION_MAX_L_OVER_R:.0f}. This ratio typically comes from a "
+                        f"misread motor type signature ({layout} was assumed) "
+                        "and the m/mm unit choice that follows from it. No "
+                        "FEA is run on an assumed geometry (fail-closed); "
+                        "field: results['chamber_length']."),
                     "notes": {"kamara_uzantisi_makullik": ext_makullik},
                     "warning": _warning(
                         WARN_CHAMBER_EXTENSION_IMPLAUSIBLE,
@@ -1644,17 +1744,41 @@ def extract_structural_inputs(motor_results: dict,
         if ext_m is not None and abs(float(pts[0, 0])) < 1e-9:
             contour = np.vstack([[-ext_m, pts[0, 1]], pts])
         elif ext_m is not None:
-            ext_beyan += (" — UYGULANMADI: konturun ilk noktası z=0 değil, "
-                          "orijin sözleşmesi dışı seri")
+            ext_beyan += (" — NOT APPLIED: the first point of the contour "
+                          "is not z=0, the series is outside the origin "
+                          "convention")
             ext_m = None
     else:
-        ext_beyan = "include_chamber=False — kamara silindiri istenmedi"
+        ext_beyan = "include_chamber=False — the chamber cylinder was not requested"
+
+    # --- V310/G6: NOZUL CİDARI CAD PLANINDAN -----------------------------
+    # Hazne silindiri motorun cidarını, nozul planın çizdiği nozul gövdesini
+    # taşır (``nozzle_wall``). Plan okunamazsa eski tek et sürer ve nedeni
+    # kayıttadır. İki katmanlı sıvı cidarında gövde dış kabuktur; eti aşağıda
+    # kendi kuralından gelir.
+    et_profili = None
+    birlesim = ()
+    nozul_eti, nozul_neden = drawn_nozzle_wall(motor_results, layout, pts)
+    if nozul_eti is not None and nozul_eti["source"] != "two_layer_stack":
+        et_profili = nozul_eti["thickness_m"]
+        contour = nozul_eti["contour"]
+        if ext_m is not None:
+            contour, et_profili, nozul_eti["blend_length_m"] = join_chamber(
+                contour, et_profili, float(ext_m), float(thickness),
+                r_chamber_m=float(pts[0, 1]))
+            if nozul_eti["part"] is not None:
+                birlesim = joint_band(contour, nozul_eti["blend_length_m"],
+                                      float(pts[0, 1]), float(thickness),
+                                      SAINT_VENANT_KAT)
+                nozul_eti["joint_band_m"] = list(birlesim)
 
     # --- OH-DK-04: İSTASYON BAZLI İÇ BASINÇ + KAPALI UÇ KUVVETİ ----------
     # Yük modeli çözücüye giden konturdan (uzantı dâhil) kurulur; γ yoksa
     # ya da geçersizse sabit P_c geri dönüşü, nedeniyle künyede.
     yuk_modeli, yuk_kunyesi = _yuk_modeli_kur(
-        motor_results, contour, pts, pressure, ext_m)
+        motor_results, contour, pts, pressure, ext_m,
+        govde=(nozul_eti if nozul_eti is not None and nozul_eti["part"]
+               else None), birlesim=birlesim)
 
     # --- V3.0.5 SIVI-CIDAR (kalem 3): İKİ KATMANLI CİDAR → FEA GÖVDESİ DIŞ
     # KABUK. Kabuk iç konturu, kalınlığı ve soğutucu basıncı motorun katman
@@ -1673,8 +1797,8 @@ def extract_structural_inputs(motor_results: dict,
                     "engine_layout": layout,
                     "missing": _eksik_kabuk,
                     "reason": (
-                        "iki katmanlı rejeneratif cidarın FEA gövdesi (dış "
-                        "kabuk) kurulamadı; eksikler: "
+                        "the FEA body (outer shell) of the two-layer "
+                        "regenerative wall could not be built; missing: "
                         + "; ".join(_eksik_kabuk)),
                     "notes": {"iki_katman": SIVI_KABUK_MODEL_BASIS},
                     "warning": _warning(WARN_INPUTS_MISSING,
@@ -1682,9 +1806,12 @@ def extract_structural_inputs(motor_results: dict,
                 }
             contour = iki_katman["contour"]
             thickness = iki_katman["thickness_m"]
+            et_profili = iki_katman["thickness_profile_m"]
             pressure = iki_katman["coolant_pressure_pa"]
             yuk_modeli, yuk_kunyesi = _iki_katman_kabuk_yuku(
-                pressure, contour)
+                pressure, contour, gaz_yuku=yuk_modeli,
+                bagli=iki_katman["bagli_kanal_m"],
+                oteleme_m=iki_katman["offset_m"])
             # V3.0.5 A1: cidar ve yük künyesi çözücünün KULLANDIĞI girdiyi
             # söyler (eskiden yığın kalınlığı ve chamber_pressure yazıyordu;
             # ölçüldü, örnek sıvı: künye 5,5 mm / 50 bar ⟷ çözücü 2,5 mm /
@@ -1692,7 +1819,7 @@ def extract_structural_inputs(motor_results: dict,
             _gy = iki_katman["girdi_yollari"]
             t_beyan = (
                 f"{_gy['closeout_thickness_mm']['path']} [mm] / 1000; "
-                "kaynak='two-layer regenerative wall: the FEA body is the "
+                "source='two-layer regenerative wall: the FEA body is the "
                 "closeout, the layer that carries the coolant pressure'")
             p_beyan = {
                 "kaynak": (f"results['{_gy['coolant_pressure_bar']['path']}']"
@@ -1764,17 +1891,23 @@ def extract_structural_inputs(motor_results: dict,
 
     basis = {
         "_source": "hrma.fea.bridge.extract_structural_inputs",
-        "_basis": ("motor sonuç sözlüğünden alan-alan çıkarım; harita ve "
-                   "birim dönüşümleri hrma/fea/bridge.py modül "
-                   "docstring'inde, kod okunarak doğrulanmıştır"),
+        "_basis": ("field-by-field extraction from the motor result; the "
+                   "map and the unit conversions are in the module "
+                   "docstring of hrma/fea/bridge.py and were verified by "
+                   "reading the code"),
         "motor_tipi": layout,
-        "motor_tipi_tespiti": ("yapısal blok imzasından (chamber_analysis / "
-                               "chamber_structure / case_analysis)"),
+        "motor_tipi_tespiti": ("from the structural block signature "
+                               "(chamber_analysis / chamber_structure / "
+                               "case_analysis)"),
         "kontur": kontur_beyan,
         "kamara_uzantisi": {"eklendi": ext_m is not None,
                             "uzunluk_m": ext_m, "beyan": ext_beyan,
                             "makullik": ext_makullik},
         "cidar": t_beyan,
+        "nozul_cidari": ({k: v for k, v in nozul_eti.items()
+                          if not isinstance(v, np.ndarray)}
+                         if nozul_eti is not None else
+                         {"unresolved": nozul_neden}),
         "malzeme": m_beyan,
         "yuk": p_beyan,
         "yuk_modeli": yuk_kunyesi,
@@ -1794,7 +1927,13 @@ def extract_structural_inputs(motor_results: dict,
         "contour": contour,                 # (N[+1], 2) [z_m, r_m]
         "nozzle_points": pts,               # motor noktaları BİREBİR
         "chamber_extension_m": ext_m,
-        "thickness_m": thickness,
+        "thickness_m": thickness,           # hazne (iki katmanda kabuk) eti
+        # Kontur noktası başına et; None: her yerde ``thickness_m``. Çizilen
+        # nozul cidarı radyal, dış kabuk dik ölçülür (``offset_mode``).
+        "thickness_profile_m": et_profili,
+        "offset_mode": (OFFSET_MODE if et_profili is not None
+                        and iki_katman is None else None),
+        "nozzle_wall": nozul_eti,
         "material": material,
         "material_key": material.name,
         "inner_pressure_pa": pressure,      # P_c (referans; skaler)
@@ -1809,6 +1948,12 @@ def extract_structural_inputs(motor_results: dict,
         "two_layer_closeout": iki_katman,
         "_basis": basis,
     }
+
+
+def _cozum_eti(inputs: dict):
+    """Ağa giden et: kontur noktası başına dizi ya da tek sayı."""
+    profil = inputs.get("thickness_profile_m")
+    return inputs["thickness_m"] if profil is None else profil
 
 
 def _hukum_kapsami(mesh, inputs: dict, motor_results: dict) -> dict:
@@ -1831,8 +1976,9 @@ def _hukum_kapsami(mesh, inputs: dict, motor_results: dict) -> dict:
     kapsanmayan = []
     if not ext_m:
         kapsanmayan.append(
-            "kamara/kasa silindiri — kontur kamara-lüle birleşiminden "
-            "başlıyor, silindirik gövde FEA alanına HİÇ girmiyor")
+            "chamber/case cylinder — the contour starts at the "
+            "chamber-nozzle junction, the cylindrical body is NOT in the "
+            "FEA domain at all")
     tane_mm = _finite_positive(motor_results.get("grain_length"))
     tane_notu = None
     if tane_mm is not None:
@@ -1841,35 +1987,36 @@ def _hukum_kapsami(mesh, inputs: dict, motor_results: dict) -> dict:
             "grain_length_m": tane_m,
             "fea_alani_uzunlugu_m": z_max - z_min,
             "beyan": (
-                f"tane boyu {1000.0 * tane_m:.1f} mm, FEA alanının eksenel "
-                f"uzunluğu {1000.0 * (z_max - z_min):.1f} mm — "
-                + ("tane bölgesi alanın dışında" if tane_m > (z_max - z_min)
-                   else "alan tane boyunu içeriyor")),
+                f"grain length {1000.0 * tane_m:.1f} mm, axial length of the FEA domain {1000.0 * (z_max - z_min):.1f} "
+                "mm — "
+                + ("the grain region is outside the domain" if tane_m > (z_max - z_min)
+                   else "the domain contains the grain length")),
         }
     kapsanmayan.append(
-        "tane/yakıt mekaniği — yapısal çözücü CİDARI çözer; tane kesiti "
-        "ayrı bir kiptir (hrma.fea.planar_grain)")
+        "grain/fuel mechanics — the structural solver solves the WALL; the "
+        "grain section is a separate mode (hrma.fea.planar_grain)")
     return {
         "z_araligi_m": [z_min, z_max],
         "eksenel_uzunluk_m": z_max - z_min,
         "kamara_uzantisi_eklendi": bool(ext_m),
         "kamara_uzantisi_m": ext_m,
         "kapsanan": (
-            ("kasa silindiri + lüle cidarı — CAD'in çizdiği kasa (iç çap ve "
-             "iç boy motor_geometry'den) ve lüle konturu üstünde kurulan "
-             "eksenel simetrik cidar; ön kapak kapalı uç eşdeğer kuvveti, "
-             "arka kapak yakınsak bölüm" if (ext_m and inputs.get(
+            ("case cylinder + nozzle wall — axisymmetric wall built on the "
+             "case drawn by the CAD (inner diameter and inner length from "
+             "motor_geometry) and the nozzle contour; the forward closure "
+             "is the equivalent force of the closed end, the aft closure "
+             "is the convergent section" if (ext_m and inputs.get(
                  "engine_layout") == "solid") else
-             "lüle + (varsa) kamara uzantısı cidarı — motorun yayımladığı "
-             "nozzle_contour üstünde kurulan eksenel simetrik cidar")),
+             "nozzle + (if present) chamber extension wall — axisymmetric "
+             "wall built on the nozzle_contour published by the motor")),
         "kapsanmayan": kapsanmayan,
         "tane": tane_notu,
         "_basis": (
-            "hüküm (min_safety_factor / verdict) YALNIZ bu eksenel "
-            "aralıktaki cidardan gelir; aralık dışında kalan bölge için "
-            "HİÇBİR emniyet katsayısı hesaplanmamıştır ve bu yokluk bir "
-            "'güvenli' hükmü DEĞİLDİR (P8B2-14). Kapsam alanı hüküm "
-            "sayısının YANINDA durur ki sayıyı okuyan kapsamı da görsün."),
+            "the verdict (min_safety_factor / verdict) comes ONLY from the "
+            "wall in this axial range; for the region outside the range NO "
+            "safety factor was computed and that absence is NOT a 'safe' "
+            "verdict (P8B2-14). The scope field stands NEXT TO the verdict "
+            "number so that whoever reads the number sees the scope too."),
     }
 
 
@@ -2027,10 +2174,19 @@ def _iki_katman_kabuk_girdileri(motor_results: dict, contour):
         n_radial=1)
     grid = np.asarray(on_ag.node_index_grid, dtype=int)
     kabuk_kontur = np.asarray(on_ag.nodes, dtype=float)[grid[:, -1]]
+    r_gaz_mm = np.asarray(on_ag.nodes, dtype=float)[grid[:, 0], 1] * 1000.0
     paket = {
         "contour": kabuk_kontur,
         "thickness_m": t_co / 1000.0,
+        # V310/G6: yerel et motorun, CAD'in ve kütlenin okuduğu kuraldan.
+        "thickness_profile_m": np.array([
+            closeout_thickness_mm(kabuk, r + t_l + h) / 1000.0
+            for r in r_gaz_mm]),
         "coolant_pressure_pa": p_co * PA_PER_BAR,
+        # SAYI/H1: kaburgalarla bağlı kabukta kanal derinliği [m]; bağsız
+        # (ve eski kayıtta) None: bütün soğutucu basıncı kabukta.
+        "bagli_kanal_m": (h / 1000.0 if kabuk.get("load_model")
+                          == "bonded_lands" else None),
         "offset_m": oteleme_m,
         # Okunan yollar + değerleri (künyenin tek kaynağı).
         "girdi_yollari": {ad: {"path": yollar[ad], "value": degerler[ad]}
@@ -2051,7 +2207,8 @@ def _iki_katman_kabuk_girdileri(motor_results: dict, contour):
     return paket, None
 
 
-def _iki_katman_kabuk_yuku(p_co_pa: float, kabuk_kontur) -> tuple:
+def _iki_katman_kabuk_yuku(p_co_pa: float, kabuk_kontur, gaz_yuku=None,
+                          bagli=None, oteleme_m=0.0) -> tuple:
     """Kabuk iç yüzeyinde düzgün soğutucu basıncı, YALNIZ RADYAL; uç kuvveti
     yok (``end_force_n = 0``).
 
@@ -2061,8 +2218,22 @@ def _iki_katman_kabuk_yuku(p_co_pa: float, kabuk_kontur) -> tuple:
     sıfır olmalı). [V3.0.5 A1: eski docstring "+ kapalı uç kuvveti" ve
     "sabit basınç kolu (−F_uç + p·(A_0 − A_çıkış))" diyordu; ikisi de
     çözümle çelişiyordu.]
+
+    SAYI/H1: kabuk kaburgalarla astara bağlıysa (``bagli`` = kanal derinliği)
+    iki kat birlikte N = p_gaz·r_gaz + p_soğutucu·h taşır; kabuk motorun
+    kuralındaki gibi bu kuvvetin tamamını tek başına taşır. Eşdeğer iç yüzey
+    basıncı p = N / r_kabuk, gaz basıncı motorun kendi yük dağılımından.
     """
     kontur = np.asarray(kabuk_kontur, dtype=float)
+    basinc_fn = None
+    if bagli is not None and gaz_yuku is not None:
+        def basinc_fn(z, r):
+            r = np.asarray(r, dtype=float)
+            r_g = np.maximum(r - oteleme_m, 0.0)
+            p_g = (np.full_like(r, float(gaz_yuku.p_ref_pa))
+                   if gaz_yuku.pressure_fn is None
+                   else np.asarray(gaz_yuku.pressure_fn(z, r_g), dtype=float))
+            return (p_g * r_g + p_co_pa * bagli) / r
     r0 = float(kontur[0, 1])
     kunye = {
         "distribution": SIVI_KABUK_YUK_DAGILIMI,
@@ -2076,22 +2247,32 @@ def _iki_katman_kabuk_yuku(p_co_pa: float, kabuk_kontur) -> tuple:
         "analytic_axial": {
             "end_force_n": 0.0,
             "net_n": 0.0,
-            "_basis": ("yalnız radyal yük: eksenel bileşke tanım gereği "
-                       "sıfır; mesnet eksenel tepkisi sıfır olmalı"),
+            "_basis": ("radial load only: the axial resultant is zero by "
+                       "definition; the axial support reaction must be zero"),
         },
         "scope": (
-            "YALNIZ BASINÇ YÜKLEMESİ (dış kabuk): ceket soğutucu basıncının "
-            "üst sınırı (pompa çıkışı) iç yüzeyde, YALNIZ RADYAL izdüşüm. "
-            "Eksenel izdüşüm, aynı basıncın astar dış yüzüne etkiyen ters "
-            "işaretli eksenel izdüşümüyle kaburgalar üstünden dengelenir "
-            "(ince ceket halkası); halka uç yüzlerinin küçük eksenel yükü "
-            "p·π(r_kabuk² − r_astar²) modellenmez. Kabuk soğutucu "
-            "sıcaklığında eş sıcaklıktadır (motorun kabuk modeli), ısıl "
-            "gerilme taşımaz; akma motorun kabuk sıcaklığındaki değeridir. "
-            "Astar bu ağda yoktur (katman hükmü motordan)."),
+            "PRESSURE LOAD ONLY (outer shell): the upper bound of the "
+            "jacket coolant pressure (pump discharge) on the inner "
+            "surface, RADIAL projection ONLY. The axial projection is "
+            "balanced through the ribs by the opposite axial projection of "
+            "the same pressure on the outer face of the liner (thin jacket "
+            "annulus); the small axial load p·π(r_shell² − r_liner²) of "
+            "the annulus end faces is not modelled. The shell is "
+            "isothermal at the coolant temperature (the shell model of the "
+            "motor) and carries no thermal stress; the yield strength is "
+            "the motor value at the shell temperature. The liner is not in "
+            "this mesh (its layer verdict comes from the motor)."),
         "_basis": SIVI_KABUK_MODEL_BASIS,
     }
-    yuk = InnerPressureLoad(p_ref_pa=float(p_co_pa), pressure_fn=None,
+    if basinc_fn is not None:
+        kunye["bonded_lands"] = (
+            "the lands bond the shell to the liner: the shell carries "
+            "N = p_gas*r_gas + p_coolant*channel_depth, applied as the "
+            "equivalent pressure N / r_shell on its inner face (the same "
+            "load the engine sizes it for, hrma.analysis.closeout_wall)")
+    yuk = InnerPressureLoad(p_ref_pa=float(p_co_pa), pressure_fn=basinc_fn,
+                            z_kesimleri=(gaz_yuku.z_kesimleri
+                                         if basinc_fn is not None else ()),
                             end_force_n=0.0, kunye=kunye,
                             yalniz_radyal=True)
     return yuk, kunye
@@ -2317,11 +2498,12 @@ def run_structural_from_motor(motor_results: dict,
                       else None)
 
     ref = solve_with_refinement(
-        inputs["contour"], inputs["thickness_m"], inputs["material"],
+        inputs["contour"], _cozum_eti(inputs), inputs["material"],
         inner_pressure=inputs["pressure_load"],
         tol=tol, axial_fix=axial_fix,
         n_axial0=n_axial0, n_radial0=n_radial0, max_rounds=max_rounds,
-        offset_mode=offset_mode, ek_kip=_surucu_ek_kip,
+        offset_mode=inputs["offset_mode"] or offset_mode,
+        ek_kip=_surucu_ek_kip,
     )
     res = ref.result
 
@@ -2344,12 +2526,13 @@ def run_structural_from_motor(motor_results: dict,
         "birincil_min_safety_factor": res.min_safety_factor,
         "karsit_kip": karsit_kip,
         "_basis": (
-            "axial_fix fiziksel bir mesnet değil, rijit-cisim tekilliğini "
-            "kaldıran serbest bir modelleme seçimidir ve kısıtlanan uçta "
-            "yapay gerilme doğurur (P8B2-09). Yakınsama çalışması birincil "
-            "kiple koşulur; karşıt kip AYNI SON MESH üstünde bir kez daha "
-            "çözülür ve KÖTÜMSER olan yayımlanır — bir modelleme seçiminin "
-            "iyimser yakası hüküm olarak basılmaz."),
+            "axial_fix is not a physical support but a free modelling "
+            "choice that removes the rigid-body singularity, and it "
+            "creates artificial stress at the constrained end (P8B2-09). "
+            "The convergence study runs with the primary mode; the "
+            "opposite mode is solved once more on the SAME FINAL MESH and "
+            "the MORE PESSIMISTIC one is published — the optimistic side "
+            "of a modelling choice is not printed as a verdict."),
     }
     kip_kullanilan = axial_fix
     if karsit_kip in AXIAL_FIX_MODES and karsit_kip != axial_fix:
@@ -2360,8 +2543,9 @@ def run_structural_from_motor(motor_results: dict,
         except (RuntimeError, ValueError) as exc:
             res_karsit = None
             kisit_duyarliligi["karsit_kosum"] = (
-                f"çözülemedi ({type(exc).__name__}); duyarlılık ÖLÇÜLEMEDİ "
-                "— aşağıdaki sayı yalnız birincil kipin sonucudur")
+                f"could not be solved ({type(exc).__name__}); the sensitivity COULD NOT BE "
+                "MEASURED — the number below is the result of the primary "
+                "mode only")
         if res_karsit is not None:
             kisit_duyarliligi["karsit_min_safety_factor"] = \
                 res_karsit.min_safety_factor
@@ -2384,13 +2568,15 @@ def run_structural_from_motor(motor_results: dict,
                     "oran": (max(_o1, _o2) / min(_o1, _o2)
                              if (_o1 and _o2) else None),
                     "_basis": (
-                        "yalnız radyal yüklü dış kabuk (iki katmanlı "
-                        "rejeneratif cidar): eksenel bileşke sıfır, zar "
-                        "durumu kısıt yerinden bağımsız (N_phi = 0). İki "
-                        "kip, İKİ ucun Saint-Venant bandının da dışında "
-                        "kalan ortak bölgede kıyaslanır; kapı bu oranı "
-                        "okur. Yayımlanan sayı yine iki kipin KÖTÜMSERİDİR "
-                        "(tam hüküm bölgesi)."),
+                        "outer shell with radial load only (two-layer "
+                        "regenerative wall): the axial resultant is zero, "
+                        "the membrane state does not depend on the support "
+                        "location (N_phi = 0). The two modes are compared "
+                        "in the common region outside the Saint-Venant "
+                        "bands of BOTH ends; the gate reads this ratio. "
+                        "The published number is still the MORE "
+                        "PESSIMISTIC of the two modes (full verdict "
+                        "region)."),
                 }
             if (b is not None and a is not None and b < a):
                 res = res_karsit
@@ -2398,21 +2584,22 @@ def run_structural_from_motor(motor_results: dict,
             kisit_duyarliligi["yayimlanan_kip"] = kip_kullanilan
             kisit_duyarliligi["surucu_ek_kip"] = _surucu_ek_kip
             kisit_duyarliligi["surucu_ek_kip_beyani"] = (
-                "OH-D27-05: inceltme sürücüsü '"
-                f"{axial_fix}' kipinin YANINDA '{_surucu_ek_kip}' kipini de "
-                "izledi; yakınsama ölçütü iki kipin KONJONKSİYONUDUR, yani "
-                "yayımlanan kip hangisi çıkarsa çıksın kendi mesh "
-                "yakınsamasına sahiptir. Ölçüt eski (tek kip) ölçütünden "
-                "SIKI ya da eşittir."
+                f"OH-D27-05: the refinement driver followed the mode '{_surucu_ek_kip}' "
+                f"ALONGSIDE '{axial_fix}'; the convergence criterion is the "
+                "CONJUNCTION of the two modes, so whichever mode is "
+                "published has its own mesh convergence. The criterion is "
+                "STRICTER than or equal to the old single-mode one."
                 if _surucu_ek_kip else
-                "OH-D27-05: karşıt kip tanımlı değil; sürücü tek kip izledi.")
+                ("OH-D27-05: no opposite mode is defined; the driver "
+                 "followed one mode."))
             kisit_duyarliligi["secim_beyani"] = (
-                f"yayımlanan alanlar ve hüküm '{kip_kullanilan}' kısıtıyla "
-                "çözülen sonuçtandır (iki kipin KÖTÜMSERİ). Yakınsama "
-                f"geçmişi '{axial_fix}' kipiyle koşulmuştur ve mesh aynıdır.")
+                "the published fields and the verdict come from the result "
+                f"solved with the constraint '{kip_kullanilan}' (the MORE PESSIMISTIC of "
+                "the two modes). The convergence history was run with the "
+                f"mode '{axial_fix}' and the mesh is the same.")
     else:
         kisit_duyarliligi["karsit_kosum"] = (
-            "karşıt kip tanımlı değil — duyarlılık ölçülmedi")
+            "no opposite mode is defined — the sensitivity was not measured")
         kisit_duyarliligi["yayimlanan_kip"] = kip_kullanilan
 
     # --- P8B2-09: KISIT YERİ DUYARLILIĞI ARTIK BİR KAPIDIR ---------------
@@ -2442,8 +2629,9 @@ def run_structural_from_motor(motor_results: dict,
             kisit_duyarliligi_olculemedi = True
             kisit_duyarliligi["kapi"] = {
                 "uygulanir": True, "olculdu": False,
-                "beyan": ("Poisson oranı okunamadı — kenar sönüm eşiği "
-                          "türetilemedi, duyarlılık YARGILANAMADI")}
+                "beyan": ("the Poisson ratio could not be read — the "
+                          "edge-decay threshold could not be derived, the "
+                          "sensitivity COULD NOT BE JUDGED")}
         else:
             _esik = kisit_yeri_duyarlilik_esigi(float(_nu))
             _oran = kisit_duyarliligi.get("oran")
@@ -2470,32 +2658,35 @@ def run_structural_from_motor(motor_results: dict,
                 "pay": (None if _fark is None
                         else float(_esik) - float(_fark)),
                 "kat_etki_kanallari": (
-                    "OH-FT-08: SAINT_VENANT_KAT bu üründe İKİ kanaldan "
-                    "etki eder — (1) saint_venant_hukum_maskesi hüküm "
-                    "alanının sınırını (d_SV = kat·sqrt(R·t)) kurar, "
-                    "(2) BU KAPININ eşiği kat'a ÜSTEL bağlıdır "
-                    "(e^(-kat·[3(1-nu²)]^(1/4))). Kat kanıtsız "
-                    "oynatılamaz: ölçülen merdiven ve hükmün çevrildiği "
-                    "basamak structural_axisym.SAINT_VENANT_KAT "
-                    "künyesindedir."),
+                    "OH-FT-08: SAINT_VENANT_KAT acts through TWO channels "
+                    "in this product — (1) saint_venant_hukum_maskesi sets "
+                    "the limit of the verdict domain (d_SV = "
+                    "factor·sqrt(R·t)), (2) the threshold of THIS GATE "
+                    "depends EXPONENTIALLY on the factor "
+                    "(e^(-factor·[3(1-nu²)]^(1/4))). The factor may not be "
+                    "moved without evidence: the measured ladder and the "
+                    "step at which the verdict flips are in the record of "
+                    "structural_axisym.SAINT_VENANT_KAT."),
                 "_basis": (
-                    "iki axial_fix kipi arasındaki bağıl fark, hüküm "
-                    "alanında (Saint-Venant bandının DIŞINDA) yalnız kenar "
-                    "etkisinin kalıntısı kadar olabilir: eşik = "
-                    "KISIT_DUYARLILIK_KENAR_KATI · "
+                    "the relative difference between the two axial_fix "
+                    "modes in the verdict domain (OUTSIDE the Saint-Venant "
+                    "band) can only be as large as the residue of the edge "
+                    "effect: threshold = KISIT_DUYARLILIK_KENAR_KATI · "
                     "e^(-SAINT_VENANT_KAT·[3(1-nu²)]^(1/4)) — Timoshenko & "
-                    "Woinowsky-Krieger, Theory of Plates and Shells 2. "
-                    "baskı §15; Flügge, Stresses in Shells §5. Eşik "
-                    "SAINT_VENANT_KAT ile TEK KAYNAKTAN türer. Aşılırsa "
-                    "yayımlanan sayı geometrinin değil KISIT SEÇİMİNİN "
-                    "sonucudur ve hüküm fail-closed geri çekilir "
+                    "Woinowsky-Krieger, Theory of Plates and Shells 2nd "
+                    "ed. §15; Flügge, Stresses in Shells §5. The threshold "
+                    "derives from the SAME SOURCE as SAINT_VENANT_KAT. If "
+                    "it is exceeded, the published number is a result of "
+                    "the CHOICE OF CONSTRAINT and not of the geometry, and "
+                    "the verdict is withheld fail-closed "
                     "(kisit_yeri_duyarliligi_yuksek)."),
             }
     else:
         kisit_duyarliligi["kapi"] = {
             "uygulanir": False,
-            "beyan": ("karşıt kip tanımlı değil (both_ends): iki-kip "
-                      "duyarlılığı bu kipte TANIMSIZDIR, kapı uygulanmaz"),
+            "beyan": ("no opposite mode is defined (both_ends): the "
+                      "two-mode sensitivity is UNDEFINED in this mode, the "
+                      "gate is not applied"),
         }
 
     # --- P8B1-09: YAYIMLANAN KİP KENDİ YAKINSAMASINI KANITLAMALI ---------
@@ -2519,16 +2710,17 @@ def run_structural_from_motor(motor_results: dict,
             yayim_yakinsadi = False
             kisit_duyarliligi["yayimlanan_kip_yakinsamasi"] = {
                 "olculdu": False,
-                "beyan": ("yayımlanan kip birincilden farklı ve inceltme "
-                          "geçmişinde karşılaştırılacak bir önceki mesh yok "
-                          "— bu kip için mesh yakınsaması ÖLÇÜLEMEDİ")}
+                "beyan": ("the published mode differs from the primary one "
+                          "and the refinement history has no previous mesh "
+                          "to compare with — the mesh convergence of this "
+                          "mode COULD NOT BE MEASURED")}
         else:
             try:
                 kaba_mesh = build_wall_mesh(
-                    inputs["contour"], inputs["thickness_m"],
+                    inputs["contour"], _cozum_eti(inputs),
                     n_axial=int(onceki["n_axial"]),
                     n_radial=int(onceki["n_radial"]),
-                    offset_mode=offset_mode)
+                    offset_mode=inputs["offset_mode"] or offset_mode)
                 res_kaba = solve_pressure(
                     kaba_mesh, inputs["material"],
                     inputs["pressure_load"], axial_fix=kip_kullanilan)
@@ -2621,18 +2813,18 @@ def run_structural_from_motor(motor_results: dict,
                 # hangi büyüklüğün yargılandığını söylemelidir.
                 if _kapi_alani == "max_von_mises_hukum":
                     _kapi_notu = (
-                        ". BU KOŞUMDA KAPI: max_von_mises_hukum (ASME "
-                        "VIII-2 Ek 5-A lineerleştirmesi kuruldu).")
+                        ". GATE IN THIS RUN: max_von_mises_hukum (the ASME "
+                        "VIII-2 Annex 5-A linearisation was built).")
                 else:
                     _sv_gecerli = ((res.meta or {}).get("saint_venant")
                                    or {}).get("gecerli")
                     _kapi_notu = (
-                        ". BU KOŞUMDA FAIL-CLOSED: hüküm büyüklüğü "
-                        "(max_von_mises_hukum) ÖLÇÜLEMEDİ — "
+                        ". FAIL-CLOSED IN THIS RUN: the verdict quantity "
+                        "(max_von_mises_hukum) COULD NOT BE MEASURED — "
                         f"yakinsama_hedef_alani='{_hedef_alani}', "
-                        f"saint_venant.gecerli={_sv_gecerli} — ve kapı "
-                        "ESKİ, DAHA SIKI ölçüte, HAM TEPEYE "
-                        "(max_von_mises_nodal) düştü.")
+                        f"saint_venant.gecerli={_sv_gecerli} — and the gate fell back "
+                        "to the OLD, STRICTER criterion, the RAW PEAK "
+                        "(max_von_mises_nodal).")
                 _dusuren = [ad for ad, d in _olcumler.items() if d >= tol]
                 yayim_yakinsadi = bool(rel < tol)
                 _tepe_rel = _olcumler["max_von_mises_nodal"]
@@ -2642,14 +2834,14 @@ def run_structural_from_motor(motor_results: dict,
                     "yakinsadi": bool(_tepe_rel < tol),
                     "hukum_kapisi_mi": False,
                     "beyan": (
-                        "HAM tepe (ASME VIII-2 \"F\" — tepe gerilme) "
-                        "yayımlanmaya devam eder ama HÜKÜM KAPISI "
-                        "DEĞİLDİR: geometrik süreksizlikte tepe mesh "
-                        "inceltmesiyle yakınsamaz (ölçülen mertebe "
-                        "p ≈ 0,12) ve ASME Tablo 5.6 onu plastik çökme "
-                        "hükmünden dışlar. Tepe yalnız yorulma/çatlak "
-                        "değerlendirmesine girdidir ve bu ürün yorulma "
-                        "hükmü VERMEZ.")}
+                        "the RAW peak (ASME VIII-2 \"F\" — peak stress) is "
+                        "still published but it is NOT THE VERDICT GATE: "
+                        "at a geometric discontinuity the peak does not "
+                        "converge with mesh refinement (measured order p ≈ "
+                        "0.12) and ASME Table 5.6 excludes it from the "
+                        "plastic collapse verdict. The peak is an input "
+                        "for a fatigue/crack assessment only, and this "
+                        "product gives NO fatigue verdict.")}
                 kisit_duyarliligi["karsit_kip_rel_change"] = float(rel)
                 kisit_duyarliligi["yayimlanan_kip_yakinsamasi"] = {
                     "olculdu": True,
@@ -2669,28 +2861,29 @@ def run_structural_from_motor(motor_results: dict,
                         _ek_kip_turleri[-1]["ek_kip_rel_change"]
                         if _ek_kip_turleri else None),
                     "beyan": (
-                        "yayımlanan kip, inceltme geçmişinin bir önceki "
-                        "mesh'inde de çözüldü; bağıl değişim YAYIMLANAN "
-                        "HER İKİ büyüklük için ayrı ölçüldü — ham tepe "
-                        "(panelin PEAK von MISES'i, ASME \"F\") ve "
-                        "HÜKÜM büyüklüğü (min_safety_factor'ün paydası = "
-                        "ASME VIII-2 Ek 5-A lineerleştirmesinin "
-                        "max(P_L+P_b), OH-D24-01). İki ölçüm de burada "
-                        "durur ve SİLİNMEZ; ama KAPI hüküm büyüklüğünü "
-                        "kullanır (kapi_alani), çünkü tepe (F) geometrik "
-                        "süreksizlikte tanım gereği yakınsamaz ve ASME "
-                        "Tablo 5.6 onu plastik çökme hükmünden dışlar. "
-                        "Tepenin yakınsama durumu tepe_F_yakinsamasi "
-                        "alanında ADIYLA yayımlanır. Yakınsama ayrıca "
-                        "başka bir kipin geçmişinden "
-                        "DEVRALINMAZ" + _kapi_notu)}
+                        "the published mode was solved on the previous "
+                        "mesh of the refinement history too; the relative "
+                        "change was measured separately for BOTH PUBLISHED "
+                        "quantities — the raw peak (PEAK von MISES in the "
+                        "panel, ASME \"F\") and the VERDICT quantity (the "
+                        "denominator of min_safety_factor = max(P_L+P_b) "
+                        "of the ASME VIII-2 Annex 5-A linearisation, "
+                        "OH-D24-01). Both measurements stay here and are "
+                        "NOT DELETED; but the GATE uses the verdict "
+                        "quantity (kapi_alani), because the peak (F) by "
+                        "definition does not converge at a geometric "
+                        "discontinuity and ASME Table 5.6 excludes it from "
+                        "the plastic collapse verdict. The convergence "
+                        "state of the peak is published BY NAME in "
+                        "tepe_F_yakinsamasi. Convergence is also NOT "
+                        "INHERITED from the history of another mode" + _kapi_notu)}
             except (RuntimeError, ValueError) as exc:
                 yayim_yakinsadi = False
                 kisit_duyarliligi["yayimlanan_kip_yakinsamasi"] = {
                     "olculdu": False,
-                    "beyan": (f"yayımlanan kip için kaba mesh çözümü "
-                              f"kurulamadı ({type(exc).__name__}) — mesh "
-                              "yakınsaması ÖLÇÜLEMEDİ")}
+                    "beyan": ("the coarse-mesh solution of the published "
+                              f"mode could not be built ({type(exc).__name__}) — the mesh "
+                              "convergence COULD NOT BE MEASURED")}
 
     # --- P17B1-02 (kritik): YAKINSAMAMIŞ ÇÖZÜM HÜKÜM VEREMEZ -------------
     # Ölçüldü (P17 tur kaydı, /liquid): ``MIN SAFETY FACTOR 0.12`` +
@@ -2833,20 +3026,22 @@ def run_structural_from_motor(motor_results: dict,
         "kapali_kalinlik_maks_m": _mesh_tb.get("kapali_kalinlik_maks_m"),
         "n_axial": (getattr(ref.mesh, "meta", None) or {}).get("n_axial"),
         "_basis": (
-            "P8B1-03: dış yüzey eğrilik tabanı (morfolojik kapama) konkav "
-            "vadide cidarı İSTENENDEN kalın bırakır; pay = kapanmış "
-            "geometrinin maks cidarı / istenen maks cidar − 1. Pay "
-            "n_axial'dan BAĞIMSIZDIR (inceltmeyle küçülmez), o yüzden bir "
-            "yakınsama ölçütü değildir — ama emniyetSİZ yöndedir: "
-            "ince-cidar limitinde σ_θ = p·r/t, dolayısıyla SF ∝ t ve τ "
-            "kadar kalınlaşma yayımlanan SF'yi tam (1+τ) katına çıkarır. "
-            "Eşik yerleşim payıyla AYNI tek kaynaktır "
-            "(mesh_axisym.GEOMETRY_THICKNESS_TOL): iki pay aynı büyüklüğün "
-            "çarpanlarıdır ((1+toplam) = (1+taban)·(1+yerleşim)) ve SF "
-            "şişmesi payın kaynağını bilmez, bu yüzden ayrı bir bar "
-            "türetilemez. Pay eşiği aşarsa hüküm fail-closed geri çekilir "
-            "(kapama_taban_payi_asildi); sayılar çözücünün gerçek "
-            "çıktısıdır ve SİLİNMEZ."),
+            "P8B1-03: the curvature floor of the outer surface "
+            "(morphological closing) leaves the wall THICKER THAN "
+            "REQUESTED in a concave valley; margin = max wall of the "
+            "closed geometry / max requested wall − 1. The margin does NOT "
+            "DEPEND on n_axial (it does not shrink with refinement), so it "
+            "is not a convergence criterion — but it is on the UNSAFE "
+            "side: in the thin-wall limit σ_θ = p·r/t, hence SF ∝ t, and a "
+            "thickening of τ raises the published SF by exactly (1+τ). The "
+            "threshold is the SAME single source as the placement margin "
+            "(mesh_axisym.GEOMETRY_THICKNESS_TOL): the two margins are "
+            "factors of the same quantity ((1+total) = "
+            "(1+floor)·(1+placement)) and the SF inflation does not know "
+            "where the margin comes from, so no separate bar can be "
+            "derived. If the margin exceeds the threshold the verdict is "
+            "withheld fail-closed (kapama_taban_payi_asildi); the numbers "
+            "are the real output of the solver and are NOT DELETED."),
     }
     geometri_ornekleme_tabani = {
         "kapi": _ornek_kapi,
@@ -2857,24 +3052,26 @@ def run_structural_from_motor(motor_results: dict,
             "dis_egri_min_konkav_yaricap_m"),
         "n_axial": (getattr(ref.mesh, "meta", None) or {}).get("n_axial"),
         "_basis": (
-            "P8B1-02: modülün garantisi 'konkav vadiler taban yarıçaplı "
-            "yayla köprülenir'; bu garanti KAPANMIŞ eğride tamdır ama "
-            "mesh'in dış zinciri o eğrinin İSTASYONLARDAKİ örneğidir ve "
-            "düzeltme koşularının çapaları düzeltilmemiş istasyonlar "
-            "olduğu için koşu sınırında kalan kırığın çevrel yarıçapı "
-            "kirişle (1/n_axial) küçülür. Oran = üretilen dış zincirin en "
-            "küçük konkav yarıçapı / eğrilik tabanı; pay içinde kalmazsa "
-            "çözülen geometri modülün ilan ettiği geometri DEĞİLDİR ve "
-            "hüküm fail-closed geri çekilir "
-            "(geometri_ornekleme_tabani_ihlali). Kapı yakınsama ölçütüne "
-            "DEĞİL hükme bağlıdır, çünkü geometrik geçerlilik mesh "
-            "yakınsamasından AYRI bir iddiadır. OH-D28-02 (koşu kapanışı) "
-            "ve OH-D29-03 (yerleştirme eğrisinin çözünürlüğü) onarıldıktan "
-            "sonra oran artık inceltmeyle ÇÖKMEZ — ölçüldü, sıvı ve hibrit "
-            "na = 64…2048 merdiveninin tamamında kapı geçiyor "
-            "(docs/scofield/raw/OH/D30/fea-cfd/a1/sonra_d2903.json); bu "
-            "beyanın eski 'ihlal inceltmeyle büyür' cümlesi ÖLÇÜMLE "
-            "geçersiz kaldığı için kaldırıldı."),
+            "P8B1-02: by the rule of the module 'concave valleys are "
+            "bridged with an arc of the floor radius'; that rule holds "
+            "everywhere on the CLOSED curve, but the outer chain of the mesh "
+            "is the sample of that curve AT THE STATIONS, and because the "
+            "anchors of the correction runs are uncorrected stations, the "
+            "circumradius of the kink left at a run boundary shrinks with "
+            "the chord (1/n_axial). Ratio = smallest concave radius of the "
+            "produced outer chain / curvature floor; if it does not stay "
+            "within the margin, the solved geometry is NOT the geometry "
+            "the module declares and the verdict is withheld fail-closed "
+            "(geometri_ornekleme_tabani_ihlali). The gate is tied to the "
+            "verdict, NOT to the convergence criterion, because geometric "
+            "validity is a claim SEPARATE from mesh convergence. After "
+            "OH-D28-02 (run closing) and OH-D29-03 (resolution of the "
+            "placement curve) were repaired, the ratio no longer COLLAPSES "
+            "with refinement — measured: the gate passes over the whole "
+            "ladder na = 64…2048 for liquid and hybrid "
+            "(docs/scofield/raw/OH/D30/fea-cfd/a1/sonra_d2903.json); the "
+            "old sentence 'the violation grows with refinement' was "
+            "removed because the MEASUREMENT made it invalid."),
     }
     hukum = {
         "verildi": not hukum_gerekceleri,
@@ -2895,9 +3092,9 @@ def run_structural_from_motor(motor_results: dict,
         "kuvvet_dengesi": kuvvet_dengesi,
         "yuk_kapsami": yuk_modeli_kunyesi.get("scope"),
         "hukum_gerilme_sinifi": (
-            "P_L+P_b (ASME VIII-2 Bölüm 5 / Ek 5-A lineerleştirmesi)"
+            "P_L+P_b (ASME VIII-2 Part 5 / Annex 5-A linearisation)"
             if _scl.get("gecerli") else
-            "HAM TEPE (fail-closed yedek; hüküm verilmez)"),
+            "RAW PEAK (fail-closed fallback; no verdict is given)"),
         "tepe_F_pa": res.max_von_mises_nodal,
         "tepe_emniyet_katsayisi": getattr(
             res, "tepe_emniyet_katsayisi", None),
@@ -2909,17 +3106,17 @@ def run_structural_from_motor(motor_results: dict,
         "final_rel_change": ref.final_rel_change,
         "tol": ref.tol,
         "beyan": (
-            "Yakınsamış çözüm: mesh inceltmesi tolerans altında durdu; "
-            "aşağıdaki emniyet katsayısı bu çözümün hükmüdür."
+            "Converged solution: mesh refinement stopped below the "
+            "tolerance; the safety factor below is the verdict of this "
+            "solution."
             if not hukum_gerekceleri else
             HUKUM_GERI_CEKILDI_ONEKI + " (" + ", ".join(hukum_gerekceleri)
-            + "). "
-            "Sayılar çözücünün gerçek çıktısıdır ve silinmez, ancak "
-            "yakınsamamış bir çözümden 'bu tasarım güvenlidir/değildir' "
-            "hükmü çıkarılamaz: mesh inceltmesi hâlâ "
-            f"%{(ref.final_rel_change or 0.0) * 100.0:.2f} değiştiriyor "
-            f"(tolerans %{ref.tol * 100.0:.2f}). Tur sayısını artırın ya da "
-            "geometriyi/mesh'i gözden geçirin."
+            + "). The numbers are the real output of the solver and are "
+              "not deleted, but no pass/fail verdict for the design "
+              "can be drawn from a solution that has not converged: "
+              f"mesh refinement still changes it by {(ref.final_rel_change or 0.0) * 100.0:.2f} % (tolerance {ref.tol * 100.0:.2f} "
+              "%). Increase the number of rounds or review the "
+              "geometry/mesh."
             if not ref.converged else
             hukum_geri_cekme_beyani(hukum_gerekceleri)),
     }
@@ -2954,41 +3151,43 @@ def run_structural_from_motor(motor_results: dict,
     karsilastirma = {
         "kopru_min_safety_factor": kopru_sf,
         "kopru_yontemi": (
-            "eksenel simetrik lineer elastik FEA, iç basınç yükü; akma "
-            + ("BU KOŞUMDA motorun cidar sıcaklığına DERATE ettiği "
-               "değerdir — dayanım deratingi UYGULANDI (P8B2-05; kaynağı "
-               "girdiler.malzeme.akma_kaynagi)."
+            ("axisymmetric linear elastic FEA, internal pressure load; the "
+             "yield strength ")
+            + ("IN THIS RUN is the value that the motor DERATED to the "
+               "wall temperature — strength derating WAS APPLIED (P8B2-05; "
+               "source in girdiler.malzeme.akma_kaynagi)."
                if _akma_derate_edildi else
-               "BU KOŞUMDA oda sıcaklığı değeridir: motor cidar "
-               "sıcaklığına derate edilmiş bir akma yayımlamadı, dolayısıyla "
-               "dayanım deratingi UYGULANMADI (kaynağı "
-               "girdiler.malzeme.akma_kaynagi).")
-            + " Termal GERİLME (sıcaklık farkı kaynaklı) her koşumda "
-              "MODELLENMEZ (bkz. not_modelled)."),
+               "IN THIS RUN is the room-temperature value: the motor "
+               "published no yield strength derated to the wall "
+               "temperature, so strength derating WAS NOT APPLIED (source "
+               "in girdiler.malzeme.akma_kaynagi).")
+            + " Thermal STRESS (from temperature differences) is NOT "
+              "MODELLED in any run (see not_modelled)."),
         "kopru_akma_derate_edildi": _akma_derate_edildi,
         "motor_safety_factor": motor_sf,
         "motor_kaynagi": motor_sf_beyani,
         "oran_kopru_bolu_motor": (kopru_sf / motor_sf
                                   if (kopru_sf and motor_sf) else None),
         "beyan": (
-            "İki sayı AYNI cidarı anlatır ama AYNI soruyu cevaplamaz. "
-            "Bu koşumdaki fark ekseni "
-            + ("YALNIZ TERMAL GERİLMEDİR: dayanım deratingi iki tarafta da "
-               "aynıdır, çünkü köprü motorun cidar sıcaklığına derate "
-               "ettiği akmayı kullandı."
+            "The two numbers describe the SAME wall but do NOT answer the "
+            "SAME question. The axis of the difference in this run "
+            + ("is THERMAL STRESS ONLY: the strength derating is the same "
+               "on both sides, because the bridge used the yield strength "
+               "that the motor derated to the wall temperature."
                if _akma_derate_edildi else
-               "TERMAL GERİLME VE DAYANIM DERATİNGİDİR: motorun katsayısı "
-               "sıcaklığa bağlı dayanım düşüşünü içerir, köprü ise bu "
-               "koşumda oda sıcaklığı akmasıyla çözdü (motor derate "
-               "edilmiş akma yayımlamadı).")
-            + " Fark bu yüzden bir hata değil MODEL FARKIDIR; ama "
-              "yayımlanan iki sayıdan hangisinin ne olduğu okunabilsin diye "
-              "oran burada durur. Soğutmasız sıcak cidarda motorun sayısı "
-              "daima daha düşüktür ve tasarımı O yönetir."
+               "is THERMAL STRESS AND STRENGTH DERATING: the factor of the "
+               "motor includes the loss of strength with temperature, "
+               "while the bridge solved this run with the room-temperature "
+               "yield strength (the motor published no derated value).")
+            + " The difference is therefore not an error but a MODEL "
+              "DIFFERENCE; the ratio stands here so that it can be read "
+              "which published number is which. For an uncooled hot wall "
+              "the number of the motor is always lower and IT governs the "
+              "design."
             if (kopru_sf and motor_sf) else
-            "Motor sonucu kıyaslanabilir bir yapısal emniyet katsayısı "
-            "yayımlamadı; köprü kendi sayısını kıyassız bırakır (yerine başka "
-            "referans konmaz)."),
+            "The motor result published no comparable structural safety "
+            "factor; the bridge leaves its own number without a comparison "
+            "(no other reference is put in its place)."),
     }
 
     # --- P8B2-13: "İNCE CİDAR" ÖNCÜLÜ ÖLÇÜLÜR ve BEYAN EDİLİR -------------
@@ -3004,16 +3203,16 @@ def run_structural_from_motor(motor_results: dict,
     try:
         ince_cidar = thin_wall_report(
             np.asarray(inputs["contour"], dtype=float)[:, 1],
-            inputs["thickness_m"])
+            _cozum_eti(inputs))
     except (ValueError, IndexError, TypeError) as _exc:
         ince_cidar = {
             "max_t_over_r": None,
             "limit": float(THIN_WALL_T_OVER_R_LIMIT),
             "thin_wall_holds": None,
             "_basis": (
-                "oran ÖLÇÜLEMEDİ (kontur/kalınlık geometrisi kıyasa uygun "
-                f"değil: {type(_exc).__name__}); yerine başka oran konmaz "
-                "(P8B2-13)"),
+                "the ratio COULD NOT BE MEASURED (the contour/thickness "
+                f"geometry does not suit the comparison: {type(_exc).__name__}); no other "
+                "ratio is put in its place (P8B2-13)"),
         }
     # OH-FT-01: öncül kırıldığında UYARI kanalı açılır. Ölçüm zaten
     # ``meta.thin_wall``ta duruyordu ama kullanıcıya hiç çıkmıyordu
@@ -3035,7 +3234,7 @@ def run_structural_from_motor(motor_results: dict,
                            * 1000.0, 4))))
     meta = {
         "_source": "hrma.fea.bridge.run_structural_from_motor",
-        "_basis": ("motor sonucu → girdi çıkarımı (aşağıdaki 'girdiler') → "
+        "_basis": ("motor result → input extraction ('girdiler' below) → "
                    "hrma.fea.structural_axisym.solve_with_refinement"),
         "girdiler": inputs["_basis"],
         "cozucu": res.meta,
@@ -3057,39 +3256,48 @@ def run_structural_from_motor(motor_results: dict,
         "motor_sf_karsilastirmasi": karsilastirma,
         "not_modelled": [
             NOT_MODELLED_TERMAL_GERILME_ONEKI
-            + " (sıcaklık farkından doğan gerilme alanı; D2 "
-            "termal köprüsüyle eşleşme sonraki kalem). DAYANIM DERATİNGİ "
-            + ("ise BU KOŞUMDA modellenmemiş değildir: motorun cidar "
-               "sıcaklığına derate ettiği akma kullanıldı (P8B2-05, kaynağı "
-               "girdiler.malzeme.akma_kaynagi alanında yazılıdır)"
+            + " (the stress field caused by temperature differences; "
+              "coupling with the D2 thermal bridge is the next item). "
+              "STRENGTH DERATING "
+            + ("is not missing IN THIS RUN: the yield strength that the "
+               "motor derated to the wall temperature was used (P8B2-05, "
+               "its source is written in girdiler.malzeme.akma_kaynagi)"
                if _akma_derate_edildi else
-               "ise BU KOŞUMDA UYGULANMADI: motor cidar sıcaklığına derate "
-               "edilmiş bir akma yayımlamadı, köprü oda sıcaklığı "
-               "dayanımıyla çözdü (kaynağı girdiler.malzeme.akma_kaynagi "
-               "alanında yazılıdır). Sıvı motorda motor bu alanı yayımlar "
-               "ve köprü onu kullanır — P8B2-05"),
-            ("P(x) basınç dağılımı: 1B izantropik statik basınç uygulandı "
-             "(hazne silindirinde P_c); lüle içi şok/akış ayrılması, "
-             "sınır tabaka ve hazne içi Rayleigh kaybı MODELLENMEZ — künye "
+               "WAS NOT APPLIED IN THIS RUN: the motor published no yield "
+               "strength derated to the wall temperature and the bridge "
+               "solved with the room-temperature strength (its source is "
+               "written in girdiler.malzeme.akma_kaynagi). For a liquid "
+               "engine the motor publishes this field and the bridge uses "
+               "it — P8B2-05"),
+            ("P(x) pressure distribution: 1D isentropic static pressure "
+             "was applied (P_c in the chamber cylinder); shocks/flow "
+             "separation inside the nozzle, the boundary layer and the "
+             "Rayleigh loss in the chamber are NOT MODELLED — record "
              "load_model"
              if yuk_modeli_kunyesi.get("distribution")
              == YUK_DAGILIMI_IZANTROPIK else
-             "P(x) basınç dağılımı: γ ya da kontur eksik/geçersiz olduğu "
-             "için SABİT P_c geri dönüşü uygulandı (nedeni load_model."
-             "fallback_reason)"),
+             "P(x) pressure distribution: the CONSTANT P_c fallback was "
+             "applied because γ or the contour is missing/invalid (reason "
+             "in load_model.fallback_reason)"),
             (NOT_MODELLED_ISIL_YUK_ONEKI
-             + " ve sıcaklığa bağlı dayanım — sonuç YALNIZ basınç "
-             "yüklemesidir (load_model.scope)"),
-            "dış ortam basıncı (dış yüzey yüksüz; iç basınç mutlak)",
-            "lüle için ayrı malzeme/kalınlık (motorlar tek kamara cidarı "
-            "yayımlar; hibrit bunu kendisi de beyan eder)",
-            "burkulma ve itki dışı eksenel yükler (D1 lineer elastik "
-            "model; kapalı uç eşdeğer eksenel kuvveti ve basıncın eksenel "
-            "bileşeni MODELLENİR — OH-DK-04)",
-            (NOT_MODELLED_MESNET_ONEKI + " — rijit-cisim kısıtı "
-             "iki uç seçeneğiyle de çözülüp KÖTÜMSERİ yayımlanır "
-             "(meta.kisit_duyarliligi), ama gerçek montaj rijitliği "
-             "modellenmez"),
+             + " and temperature-dependent strength — the result is a "
+               "pressure load ONLY (load_model.scope)"),
+            ("ambient pressure (outer surface unloaded; internal pressure "
+             "absolute)"),
+            *(() if inputs.get("thickness_profile_m") is not None else (
+                "separate material/thickness for the nozzle (the motors "
+                "publish one chamber wall; the hybrid declares this itself)",
+            )),
+            "buckling and axial loads other than thrust (D1 linear elastic "
+            "model; the equivalent axial force of the closed end and the "
+            "axial component of the pressure ARE MODELLED — OH-DK-04)",
+            (NOT_MODELLED_MESNET_ONEKI + " — the rigid-body constraint is "
+                                         "solved with both end options and "
+                                         "the MORE PESSIMISTIC one is "
+                                         "published "
+                                         "(meta.kisit_duyarliligi), but "
+                                         "the real mounting stiffness is "
+                                         "not modelled"),
         ],
     }
 
@@ -3176,16 +3384,18 @@ def _extract_burn_time_s(motor_results: dict):
     """
     v = _finite_positive(motor_results.get("burn_time"))
     if v is None:
-        return None, ("results['burn_time'] yok/geçersiz — yanma süresi "
-                      "varsayılmaz (geçici çözümün penceresi bu alandır)")
+        return None, ("results['burn_time'] is missing/invalid — no burn "
+                      "time is assumed (it is the window of the transient "
+                      "solution)")
     beyan = {
         "kaynak": "results['burn_time'] [s]",
         "t_end_s": v,
         "kaynak_beyani": motor_results.get("burn_time_source"),
         "zaman_penceresi": (
-            "t = 0 ateşleme anı, t = burn_time yanma sonu; sınır koşulları "
-            "bu pencerede SABİT alınır (kararlı çalışma varsayımı — throttle "
-            "ve kapama geçişi D2 çözücüsünün NOT_MODELLED beyanındadır)"),
+            "t = 0 is ignition, t = burn_time is burnout; the boundary "
+            "conditions are CONSTANT in this window (steady-operation "
+            "assumption — throttling and the shutdown transient are in the "
+            "NOT_MODELLED declaration of the D2 solver)"),
     }
     return v, beyan
 
@@ -3220,8 +3430,9 @@ def _extract_thermal_material(material_key: str):
     try:
         rec = get_material(material_key)
     except (KeyError, ValueError):
-        return None, (f"malzeme '{material_key}' materials_db'de yok — ısıl "
-                      "özellik kaynağı olmadan termal FEA kurulamaz")
+        return None, (f"material '{material_key}' is not in materials_db — thermal FEA "
+                      "cannot be built without a source of thermal "
+                      "properties")
     alanlar = {
         "thermal_conductivity_W_mK": _finite_positive(
             rec.get("thermal_conductivity")),
@@ -3230,13 +3441,14 @@ def _extract_thermal_material(material_key: str):
     }
     eksik = [ad for ad, deger in alanlar.items() if deger is None]
     if eksik:
-        return None, (f"materials_db['{material_key}'] kaydında geçerli "
-                      + ", ".join(eksik) + " yok — yerine başka ısıl özellik konmaz")
+        return None, (f"materials_db['{material_key}'] has no valid "
+                      + ", ".join(eksik) + (" — no other thermal property "
+                                            "is put in its place"))
     alanlar["kaynak"] = (
-        f"materials_db['{material_key}'] (thermal_conductivity, "
-        "specific_heat, density) — heat_transfer_analysis ile aynı kayıt "
-        "ailesi; değerler ODA SICAKLIĞI kaydıdır ve sıcaklıkla değişimi "
-        "modellenmez (sabit ρ, c_p, k)")
+        f"materials_db['{material_key}'] (thermal_conductivity, specific_heat, "
+        "density) — the same record family as heat_transfer_analysis; the "
+        "values are ROOM-TEMPERATURE records and their change with "
+        "temperature is not modelled (constant ρ, c_p, k)")
     # --- Malzeme sıcaklık sınırı (P8B2-03 → F-01/M2 TEK EŞİK) -------------
     # Aynı DB kaydı İKİ izin sınırı taşıyabiliyor ve ikisi çelişiyor:
     # steel_4130 1000 ⟷ 811 K (189 K), steel 1073 ⟷ 811 K (262 K),
@@ -3258,23 +3470,22 @@ def _extract_thermal_material(material_key: str):
         alanlar["allowable_temperature_adaylari_K"] = adaylar
         atlananlar = {a: v for a, v in adaylar.items() if a != secilen_ad}
         alanlar["allowable_temperature_kaynagi"] = (
-            f"materials_db['{material_key}'].{secilen_ad} = "
-            f"{adaylar[secilen_ad]:g} K — kayıttaki sınır adaylarının EN "
-            "SIKISI (emniyet hükmü gevşek alandan verilmez, P8B2-03; tek "
-            "eşik fonksiyonu materials_db.temperature_limits, F-01/M2)"
-            + ("; atlanan: "
+            f"materials_db['{material_key}'].{secilen_ad} = {adaylar[secilen_ad]:g} K — the STRICTEST of the limit "
+            "candidates in the record (a safety verdict is not given from "
+            "a loose field, P8B2-03; single threshold function "
+            "materials_db.temperature_limits, F-01/M2)"
+            + ("; skipped: "
                + ", ".join(f"{a} = {v:g} K" for a, v in
                            sorted(atlananlar.items()))
                if atlananlar else
-               "; kayıtta tek sınır alanı var, çelişki yok"))
+               "; the record has a single limit field, no conflict"))
     else:
         alanlar["allowable_temperature_K"] = None
         alanlar["allowable_temperature_alani"] = None
         alanlar["allowable_temperature_adaylari_K"] = {}
         alanlar["allowable_temperature_kaynagi"] = (
-            f"materials_db['{material_key}'] kaydında geçerli "
-            "allowable_temperature / max_service_temp YOK — sınır "
-            "varsayılmaz, karşılaştırma yapılmaz")
+            f"materials_db['{material_key}'] has NO valid allowable_temperature / "
+            "max_service_temp — no limit is assumed, no comparison is made")
     alanlar["service_temperature_K"] = _tl["service_K"]
     alanlar["melting_point_K"] = _tl["melting_K"]
     return alanlar, alanlar["kaynak"]
@@ -3306,6 +3517,22 @@ def extract_thermal_inputs(motor_results: dict,
     if yapisal["status"] != BRIDGE_STATUS_OK:
         return yapisal
 
+    # V310/G6: ısıl hesap nozulun tek parça çizimini kullanır (tek malzeme,
+    # gaz tarafı konturu); yapısal gövdenin konturu burada kullanılmaz.
+    nozul = yapisal.get("nozzle_wall")
+    if nozul is not None and yapisal.get("two_layer_closeout") is None:
+        gaz = np.asarray(yapisal["nozzle_points"], dtype=float)
+        t_isil = nozul["thermal_wall_m"]
+        et = np.full(len(gaz), t_isil)
+        uzanti = yapisal.get("chamber_extension_m")
+        if include_chamber and uzanti is not None:
+            t_hazne = float(yapisal["thickness_m"])
+            gaz, et, _ = join_chamber(gaz, et, float(uzanti), t_hazne)
+        else:
+            yapisal = dict(yapisal, thickness_m=t_isil)
+        yapisal = dict(yapisal, contour=gaz, thickness_profile_m=et,
+                       offset_mode=OFFSET_MODE)
+
     def _red(eksikler, reason, code=WARN_THERMAL_PROFILE_MISSING, **params):
         # DİKKAT: konumsal parametre eskiden ``missing`` adındaydı ve iki
         # çağrı uyarı parametresi olarak da ``missing=`` geçiriyordu
@@ -3335,31 +3562,33 @@ def extract_thermal_inputs(motor_results: dict,
     # V301/FİZİK-2: çözüm profil denetimlerinden ÖNCE yapılır — iki malzemeli
     # ret profilden bağımsızdır, ağın malzemesini h(z) çapa kapısı da okur.
     malzeme_anahtari = yapisal["material_key"]
-    malzeme_kaynagi = "kamara malzemesi (yapısal çıkarım)"
+    malzeme_kaynagi = "chamber material (structural extraction)"
     lule = _lule_malzemesi(motor_results)
     if lule is not None and lule[0] != malzeme_anahtari:
         if include_chamber:
             return _red(
-                ["iki malzemeli cidar (kamara + lüle)"],
-                f"kamara '{malzeme_anahtari}' ve lüle '{lule[0]}' ({lule[1]}) "
-                "farklı malzeme; termal çözücü tek malzemeli ağ kurar ve "
-                "kamara malzemesi lüleye uygulanmaz. Lüle alanı "
-                "(include_chamber = False) lülenin kendi malzemesiyle "
-                "çözülür. Sıcaklık alanı ÜRETİLMEDİ.",
-                code=WARN_INPUTS_MISSING, missing="iki malzemeli ağ")
+                ["two-material wall (chamber + nozzle)"],
+                f"the chamber '{malzeme_anahtari}' and the nozzle '{lule[0]}' ({lule[1]}) are "
+                "different materials; the thermal solver builds a "
+                "single-material mesh and the chamber material is not "
+                "applied to the nozzle. The nozzle domain (include_chamber "
+                "= False) is solved with the nozzle's own material. NO "
+                "temperature field was produced.",
+                code=WARN_INPUTS_MISSING, missing="two-material mesh")
         malzeme_anahtari = lule[0]
-        malzeme_kaynagi = f"motorun lüle malzemesi ({lule[1]})"
+        malzeme_kaynagi = f"nozzle material of the motor ({lule[1]})"
 
     if not isinstance(axial_profile, dict):
         return _red(
-            ["Bartz h(z) profili (axial_profile)"],
-            "Motor sonuç sözlüğü Bartz h(z) profilini YAYIMLAMAZ — hibrit "
-            "yalnız boğaz skalerini nozzle_material_analysis.throat_thermal'da "
-            "verir, katı ve sıvı hiç vermez. Profil "
-            "HeatTransferAnalyzer.analyze_axial_profile ile (ya da "
-            "/api/analysis/wall-profile ucuyla) hesaplanıp axial_profile "
-            "argümanıyla verilmelidir; boğaz skalerinden profil türetilmez "
-            "(sahte veri yasağı).")
+            ["Bartz h(z) profile (axial_profile)"],
+            "The motor result does NOT PUBLISH the Bartz h(z) profile — "
+            "the hybrid gives only the throat scalar in "
+            "nozzle_material_analysis.throat_thermal, solid and liquid "
+            "give none. The profile must be computed with "
+            "HeatTransferAnalyzer.analyze_axial_profile (or the "
+            "/api/analysis/wall-profile endpoint) and passed as "
+            "axial_profile; no profile is derived from the throat scalar "
+            "(no-fake-data rule).")
 
     # --- V306/GÜVERTE-HATA (kalem 6, §5 B-N1) · PROFİL ⟷ AĞ MALZEMESİ ----
     # Gaz tarafı h(z) profilin BEYAN ETTİĞİ malzemenin referans soğutulmuş
@@ -3376,12 +3605,13 @@ def extract_thermal_inputs(motor_results: dict,
             and _profil_malzeme.strip() != malzeme_anahtari):
         red = _red(
             ["axial_profile.material"],
-            f"axial_profile '{_profil_malzeme.strip()}' malzemesini beyan "
-            f"ediyor, ağ ise '{malzeme_anahtari}' ({malzeme_kaynagi}) ile "
-            "çözülecekti: h(z) profilin malzemesinin referans soğutulmuş "
-            "cidar sıcaklığında hesaplanır, iki uç iki ayrı cidarı anlatırdı. "
-            "Ağ, sıcaklık alanı ve erime hükmü ÜRETİLMEDİ; malzeme ikame "
-            "edilmedi. Profili ağın malzemesiyle yeniden hesaplayın.",
+            f"axial_profile declares the material '{_profil_malzeme.strip()}', while the mesh was "
+            f"to be solved with '{malzeme_anahtari}' ({malzeme_kaynagi}): h(z) is computed at the "
+            "reference cooled wall temperature of the profile material, so "
+            "the two would describe two different walls. NO mesh, "
+            "temperature field or melting verdict was produced; no "
+            "material was substituted. Recompute the profile with the "
+            "material of the mesh.",
             code=WARN_THERMAL_PROFILE_MATERIAL_MISMATCH,
             profile_material=_profil_malzeme.strip(),
             mesh_material=malzeme_anahtari)
@@ -3394,8 +3624,9 @@ def extract_thermal_inputs(motor_results: dict,
                   if axial_profile.get(k) is None]
     if eksik_alan:
         return _red([f"axial_profile.{k}" for k in eksik_alan],
-                    "axial_profile analyze_axial_profile sözleşmesine uymuyor "
-                    "(x_mm, h_g, T_recovery zorunlu)")
+                    "axial_profile does not follow the "
+                    "analyze_axial_profile contract (x_mm, h_g, T_recovery "
+                    "are required)")
 
     # --- ÖH D16 / P6B2-01: DUVAR ÇÖZÜNÜRLÜĞÜ KAPISI ----------------------
     # CFD yolundan gelen profil (``hrma.cfd.wall_output.thermal_axial_profile``)
@@ -3425,39 +3656,55 @@ def extract_thermal_inputs(motor_results: dict,
             kenar = cozunurluk.get("y_plus_wall_resolved_edge")
             return _red(
                 ["axial_profile.wall_resolution.resolved"],
-                "axial_profile ÇÖZÜNMEMİŞ duvarlı bir CFD koşumundan geliyor "
-                f"(wall_resolution.resolved={cozuldu!r}, ölçülen maks y⁺="
-                f"{y_max!r}, duvar-çözümlü kenarı y⁺≤{kenar!r}). Duvar "
-                "fonksiyonu olmayan bir çözücüde ilk hücre log katmanına "
-                "düştüğünde q_w eksik ölçülür ve h_g = q_w/(T_aw−T_w) "
-                "mertebe olarak DÜŞÜK çıkar; hata yönü EMNİYETSİZDİR (daha "
-                "soğuk cidar öngörüsü). Termal FEA sınır koşulu bu profilden "
-                "kurulmaz: duvar-çözümlü bir koşum (y⁺ ≤ kenar) gerekir ya "
-                "da Bartz profili (/api/analysis/wall-profile) kullanılır. "
-                "h_g ölçeklenerek 'düzeltilmez' — sahte veri yasağı.",
+                "axial_profile comes from a CFD run with an UNRESOLVED "
+                f"wall (wall_resolution.resolved={cozuldu!r}, measured max y⁺={y_max!r}, "
+                f"wall-resolved edge y⁺≤{kenar!r}). In a solver without a wall "
+                "function, when the first cell falls in the log layer q_w "
+                "is under-measured and h_g = q_w/(T_aw−T_w) comes out LOW "
+                "by an order of magnitude; the error is on the UNSAFE side "
+                "(a colder wall is predicted). The boundary condition of "
+                "the thermal FEA is not built from this profile: a "
+                "wall-resolved run (y⁺ ≤ edge) is needed, or the Bartz "
+                "profile (/api/analysis/wall-profile) is used. h_g is not "
+                "'corrected' by scaling — no-fake-data rule.",
                 wall_resolution=dict(cozunurluk))
+
+    # --- SK-3: CFD KULLANICI KAPISI --------------------------------------
+    # CFD'den gelen profil, akış yanıtının verdiği kararla (``hrma.
+    # cfd_validity``) kabul edilir: ``diagnostic_only`` alan sonraki hesaba
+    # girmez. Bartz profili bu kapının dışındadır.
+    from hrma.cfd_validity import wall_profile_refusal
+    cfd_red = wall_profile_refusal(axial_profile)
+    if cfd_red is not None:
+        return _red(["axial_profile.result_validity"], cfd_red["fallback"],
+                    code=WARN_CFD_DIAGNOSTIC_ONLY,
+                    reason_codes=cfd_red["reason_codes"],
+                    reason_text=cfd_red["text"])
 
     try:
         x_m = np.asarray(axial_profile["x_mm"], dtype=float) / 1000.0
         h_g = np.asarray(axial_profile["h_g"], dtype=float)
         t_rec = np.asarray(axial_profile["T_recovery"], dtype=float)
     except (TypeError, ValueError):
-        return _red(["axial_profile dizileri"],
-                    "axial_profile dizileri sayısal diziye çevrilemedi")
+        return _red(["axial_profile arrays"],
+                    ("the axial_profile arrays could not be converted to "
+                     "numeric arrays"))
     if x_m.ndim != 1 or not (x_m.shape == h_g.shape == t_rec.shape) \
             or x_m.size < 2:
-        return _red(["axial_profile dizileri"],
-                    "axial_profile dizileri eş uzunlukta 1B (>= 2) değil")
+        return _red(["axial_profile arrays"],
+                    ("the axial_profile arrays are not 1D with equal length "
+                     "(>= 2)"))
     if (not np.all(np.isfinite(x_m)) or not np.all(np.isfinite(h_g))
             or not np.all(np.isfinite(t_rec)) or np.any(h_g <= 0.0)
             or np.any(t_rec <= 0.0)):
-        return _red(["axial_profile değerleri"],
-                    "axial_profile sonlu olmayan / pozitif olmayan değer "
-                    "içeriyor")
+        return _red(["axial_profile values"],
+                    "axial_profile contains a non-finite / non-positive "
+                    "value")
     if not np.all(np.diff(x_m) > 0.0):
         return _red(["axial_profile.x_mm"],
-                    "axial_profile.x_mm kesin artan değil — sınır koşulu "
-                    "enterpolasyonu tanımsız olur")
+                    "axial_profile.x_mm is not strictly increasing — the "
+                    "interpolation of the boundary condition would be "
+                    "undefined")
 
     # --- Eksen uyuşması: profil ile kontur AYNI geometriden mi? ------------
     # İkisi de sample_nozzle_inner_contour çıktısıdır ve orijin sözleşmesi
@@ -3470,17 +3717,15 @@ def extract_thermal_inputs(motor_results: dict,
     sapma = max(abs(float(x_m[0]) - z0), abs(float(x_m[-1]) - z1))
     if L <= 0.0 or sapma > THERMAL_PROFILE_DOMAIN_TOL * L:
         return _red(
-            ["axial_profile ekseni (kontur ile uyuşmuyor)"],
-            "axial_profile ekseni konturla uyuşmuyor: profil "
-            f"[{x_m[0] * 1000.0:.3f}, {x_m[-1] * 1000.0:.3f}] mm, kontur "
-            f"[{z0 * 1000.0:.3f}, {z1 * 1000.0:.3f}] mm, sapma "
-            f"{sapma * 1000.0:.3f} mm > tolerans "
-            f"{THERMAL_PROFILE_DOMAIN_TOL * L * 1000.0:.3f} mm "
-            f"(kontur boyunun %{100.0 * THERMAL_PROFILE_DOMAIN_TOL:g}'i). "
-            "Profil bu geometri için hesaplanmamış görünüyor; başka "
-            "geometrinin h(z)'si bu mesh'e taşınmaz. "
-            + ("include_chamber=True verildiyse mesh kamara silindirini de "
-               "kapsar ama profil yalnız lüle konturunda tanımlıdır."
+            ["axial_profile axis (does not match the contour)"],
+            "the axial_profile axis does not match the contour: profile "
+            f"[{x_m[0] * 1000.0:.3f}, {x_m[-1] * 1000.0:.3f}] mm, contour [{z0 * 1000.0:.3f}, {z1 * 1000.0:.3f}] mm, deviation {sapma * 1000.0:.3f} mm > "
+            f"tolerance {THERMAL_PROFILE_DOMAIN_TOL * L * 1000.0:.3f} mm ({100.0 * THERMAL_PROFILE_DOMAIN_TOL:g} % of the contour length). The profile "
+            "does not appear to have been computed for this geometry; the "
+            "h(z) of another geometry is not moved onto this mesh. "
+            + ("If include_chamber=True was given, the mesh covers the "
+               "chamber cylinder too, but the profile is defined only on "
+               "the nozzle contour."
                if include_chamber else ""))
 
     # --- P8B2-04: İÇ İSTASYON HİZASI (uçlara bakmak yetmiyor) -------------
@@ -3539,17 +3784,15 @@ def extract_thermal_inputs(motor_results: dict,
         }
         if bogaz_sapma > THERMAL_PROFILE_THROAT_TOL * L:
             return _red(
-                ["axial_profile iç istasyonları (boğaz hizası tutmuyor)"],
-                "axial_profile'in iç istasyonları konturla hizalı değil: "
-                f"profilin h(z) tepesi z = {z_bogaz_profil * 1000.0:.3f} "
-                "mm'de, konturun boğazı (en küçük yarıçap) z = "
-                f"{z_bogaz_kontur * 1000.0:.3f} mm'de; sapma "
-                f"{bogaz_sapma * 1000.0:.3f} mm > tolerans "
-                f"{THERMAL_PROFILE_THROAT_TOL * L * 1000.0:.3f} mm (kontur "
-                f"boyunun %{100.0 * THERMAL_PROFILE_THROAT_TOL:g}'i). Uç "
-                "noktaları uyuşsa bile iç istasyonları kaydırılmış bir "
-                "profil bu mesh'e taşınmaz: sınır koşulu yanlış "
-                "istasyonlara oturur ve cidar sıcaklığı alanı sahte olur.")
+                ["axial_profile inner stations (throat not aligned)"],
+                "the inner stations of axial_profile are not aligned with "
+                f"the contour: the h(z) peak of the profile is at z = {z_bogaz_profil * 1000.0:.3f} "
+                "mm, the throat of the contour (smallest radius) at z = "
+                f"{z_bogaz_kontur * 1000.0:.3f} mm; deviation {bogaz_sapma * 1000.0:.3f} mm > tolerance {THERMAL_PROFILE_THROAT_TOL * L * 1000.0:.3f} mm ({100.0 * THERMAL_PROFILE_THROAT_TOL:g} % of the "
+                "contour length). Even if the end points match, a profile "
+                "whose inner stations are shifted is not moved onto this "
+                "mesh: the boundary condition would sit on the wrong "
+                "stations and the wall temperature field would be false.")
     else:
         bogaz_hizasi = {
             "durum": "calistirilamadi",
@@ -3557,15 +3800,15 @@ def extract_thermal_inputs(motor_results: dict,
             "kontur_bogaz_z_m": z_bogaz_kontur,
             "tolerans_m": THERMAL_PROFILE_THROAT_TOL * L,
             "beyan": (
-                "profilin h(z) tepesi UÇ istasyonda (i = "
-                f"{i_tepe} / {int(h_g.size) - 1}); profil kendi boğaz "
-                "imzasını yayımlamıyor, dolayısıyla 'tepe boğaza düşmeli' "
-                "nirengisi UYGULANAMAZ. Bu, CFD ile çözülmüş profillerin "
-                "beklenen davranışıdır: sınır tabakası girişte sıfır "
-                "kalınlıktan başlar, h orada en büyüktür ve boğaza doğru "
-                "azalır. Eksen uyuşması (uç noktaları) ve h(z) mertebesi "
-                "AYRICA denetlenir; olmayan bir boğaz iddiası "
-                "varsayılmaz."),
+                "the h(z) peak of the profile is at an END station (i = "
+                f"{i_tepe} / {int(h_g.size) - 1}); the profile publishes no throat signature of "
+                "its own, so the check 'the peak must fall on the throat' "
+                "CANNOT BE APPLIED. This is the expected behaviour of "
+                "profiles solved with CFD: the boundary layer starts with "
+                "zero thickness at the inlet, h is largest there and "
+                "decreases towards the throat. The axis match (end points) "
+                "and the order of magnitude of h(z) are checked "
+                "SEPARATELY; no throat claim is assumed."),
         }
 
     # --- h(z) MAKULLÜK KAPISI (P8B2-01) -----------------------------------
@@ -3646,28 +3889,28 @@ def extract_thermal_inputs(motor_results: dict,
                 if isinstance(_lule_gaz, dict) else None),
             "kamara_capa_alanlari_W_m2K": dict(hg_capalari),
             "beyan": (
-                f"çapa motorun LÜLE malzemesiyle ('{_lule_capa_malzeme}') "
-                f"kurduğu boğaz katsayısıdır ({_lule_alan}); ağ da aynı "
-                "malzemeyle çözülür. Kamara malzemesiyle kurulmuş katsayılar "
-                f"('{capa_malzemesi}': "
-                + "; ".join(sorted(hg_capalari) or ["yok"])
-                + ") başka cidarındır, karşılaştırmaya girmez. Tolerans "
-                "gevşetilmedi."),
+                "the anchor is the throat coefficient that the motor built "
+                f"with the NOZZLE material ('{_lule_capa_malzeme}') ({_lule_alan}); the mesh is "
+                "solved with the same material. Coefficients built with "
+                f"the chamber material ('{capa_malzemesi}': "
+                + "; ".join(sorted(hg_capalari) or ["none"])
+                + ") belong to another wall and do not enter the "
+                  "comparison. The tolerance was not relaxed."),
         }
         if hg_sapma > THERMAL_HG_CROSS_CHECK_TOL:
             return _red(
-                ["axial_profile.h_g (motorun lüle boğaz katsayısıyla "
-                 "uyuşmuyor)"],
-                "axial_profile.h_g makullük kapısından geçmedi: profilin "
-                f"boğaz değeri {hg_profil_tepe:.4g} W/m²K, motorun lüle "
-                f"malzemesiyle ('{_lule_capa_malzeme}') yayımladığı boğaz "
-                f"katsayısı ({_lule_alan}) {_lule_capa:.4g} W/m²K — bağıl "
-                f"sapma %{100.0 * hg_sapma:.4g} > tolerans "
-                f"%{100.0 * THERMAL_HG_CROSS_CHECK_TOL:g}. Bu mertebede bir "
-                "sapma profilin bu motorun fiziğinden gelmediğini gösterir; "
-                "böyle bir h(z) ile hesaplanan cidar sıcaklığından erime / "
-                "sınır aşımı HÜKMÜ ÇIKARILAMAZ. Sıcaklık alanı ÜRETİLMEDİ — "
-                "yerine başka hüküm yayımlanmaz.")
+                ["axial_profile.h_g (does not match the nozzle throat "
+                 "coefficient of the motor)"],
+                "axial_profile.h_g did not pass the plausibility gate: the "
+                f"throat value of the profile is {hg_profil_tepe:.4g} W/m²K, the throat "
+                "coefficient that the motor published with the nozzle "
+                f"material ('{_lule_capa_malzeme}') ({_lule_alan}) is {_lule_capa:.4g} W/m²K — relative deviation "
+                f"{100.0 * hg_sapma:.4g} % > tolerance {100.0 * THERMAL_HG_CROSS_CHECK_TOL:g} %. A deviation of this size shows "
+                "that the profile does not come from the physics of this "
+                "motor; NO melting / limit-exceeded VERDICT can be drawn "
+                "from a wall temperature computed with such an h(z). NO "
+                "temperature field was produced — no other verdict is "
+                "published in its place.")
     elif hg_capalari and malzeme_anahtari != capa_malzemesi:
         hg_kapi = {
             "durum": "calistirilamadi",
@@ -3682,18 +3925,20 @@ def extract_thermal_inputs(motor_results: dict,
                                 "gas_side_reference_wall_temperature"))),
             "tolerans": THERMAL_HG_CROSS_CHECK_TOL,
             "beyan": (
-                "motorun boğaz gaz-tarafı katsayıları ("
+                "the gas-side throat coefficients of the motor ("
                 + "; ".join(sorted(hg_capalari))
-                + f") '{capa_malzemesi}' (kamara) malzemesinin referans "
-                "cidar sıcaklığıyla kurulmuştur; termal alan lüle cidarıdır "
-                f"ve '{malzeme_anahtari}' ile çözülür. Bartz σ düzeltmesi "
-                "cidar sıcaklığına bağlı olduğundan iki katsayı aynı "
-                "büyüklük değildir ve aralarındaki fark profilin bu "
-                "motordan gelip gelmediğini söylemez. Motor lüle "
-                "malzemesiyle bir boğaz katsayısı yayımlamıyor: LÜLE "
-                "BÖLGESİ bu kapıdan dışarıda kaldı, h(z) mertebesi ÇAPRAZ "
-                "DENETLENMEDİ. Tolerans gevşetilmedi; olumlu malzeme-sınırı "
-                "hükmü (exceeds_* = false) geri çekilir, aşım korunur."),
+                + ") were built with the reference wall temperature of the "
+                  f"material '{capa_malzemesi}' (chamber); the thermal domain is the "
+                  f"nozzle wall and is solved with '{malzeme_anahtari}'. Because the Bartz "
+                  "σ correction depends on the wall temperature, the two "
+                  "coefficients are not the same quantity and the "
+                  "difference between them does not tell whether the "
+                  "profile comes from this motor. The motor publishes no "
+                  "throat coefficient with the nozzle material: the NOZZLE "
+                  "REGION stayed outside this gate and the order of "
+                  "magnitude of h(z) WAS NOT CROSS-CHECKED. The tolerance "
+                  "was not relaxed; the positive material-limit verdict "
+                  "(exceeds_* = false) is withheld, an exceedance is kept."),
         }
     elif hg_capalari:
         # En YAKIN motor kanalına göre sapma: motorun kendi kanalları
@@ -3715,31 +3960,32 @@ def extract_thermal_inputs(motor_results: dict,
         }
         if hg_sapma > THERMAL_HG_CROSS_CHECK_TOL:
             return _red(
-                ["axial_profile.h_g (motorun kendi boğaz katsayısıyla "
-                 "uyuşmuyor)"],
-                "axial_profile.h_g makullük kapısından geçmedi: profilin "
-                f"tepe (boğaz) değeri {hg_profil_tepe:.4g} W/m²K, motorun "
-                f"kendi yayımladığı en yakın boğaz katsayısı "
-                f"({en_yakin}) {hg_capalari[en_yakin]:.4g} W/m²K — bağıl "
-                f"sapma %{100.0 * hg_sapma:.4g} > tolerans "
-                f"%{100.0 * THERMAL_HG_CROSS_CHECK_TOL:g}. Bu mertebede bir "
-                "sapma profilin bu motorun fiziğinden gelmediğini gösterir; "
-                "böyle bir h(z) ile hesaplanan cidar sıcaklığından erime / "
-                "sınır aşımı HÜKMÜ ÇIKARILAMAZ (ölçüldü: Bartz'ın 1/50'si "
-                "verildiğinde tepe cidar 2.587,5 K'den 419,9 K'ye düşüyor "
-                "ve 'cidar eriyor' hükmü sessizce 'sorun yok'a dönüyordu). "
-                "Sıcaklık alanı ÜRETİLMEDİ — yerine başka hüküm yayımlanmaz.")
+                ["axial_profile.h_g (does not match the throat coefficient "
+                 "of the motor itself)"],
+                "axial_profile.h_g did not pass the plausibility gate: the "
+                f"peak (throat) value of the profile is {hg_profil_tepe:.4g} W/m²K, the "
+                "nearest throat coefficient published by the motor itself "
+                f"({en_yakin}) is {hg_capalari[en_yakin]:.4g} W/m²K — relative deviation {100.0 * hg_sapma:.4g} % > tolerance "
+                f"{100.0 * THERMAL_HG_CROSS_CHECK_TOL:g} %. A deviation of this size shows that the profile "
+                "does not come from the physics of this motor; NO melting "
+                "/ limit-exceeded VERDICT can be drawn from a wall "
+                "temperature computed with such an h(z) (measured: with "
+                "1/50 of Bartz the peak wall fell from 2587.5 K to 419.9 K "
+                "and the verdict 'the wall melts' silently became 'no "
+                "problem'). NO temperature field was produced — no other "
+                "verdict is published in its place.")
     else:
         hg_kapi = {
             "durum": "calistirilamadi",
             "profil_tepe_h_g_W_m2K": hg_profil_tepe,
             "beyan": (
-                "motor sonucu boğaz gaz-tarafı katsayısı yayımlamıyor "
-                "(aranan alanlar: "
+                "the motor result publishes no gas-side throat coefficient "
+                "(fields searched: "
                 + "; ".join(".".join(y) for y in MOTOR_THROAT_HG_FIELDS)
-                + ") — profilin büyüklük mertebesi ÇAPRAZ DENETLENEMEDİ. "
-                "Yerine başka çapa konmaz; aşağıdaki sıcaklık alanı bu beyanla "
-                "okunmalıdır."),
+                + ") — the order of magnitude of the profile COULD NOT BE "
+                  "CROSS-CHECKED. No other anchor is put in its place; the "
+                  "temperature field below must be read with this "
+                  "declaration."),
             "tolerans": THERMAL_HG_CROSS_CHECK_TOL,
         }
 
@@ -3777,25 +4023,26 @@ def extract_thermal_inputs(motor_results: dict,
         axial_profile.get("gas_properties_basis"))
     if axial_profile.get("resolution_ok") is False:
         return _red(
-            ["axial_profile.resolution_ok (profil kendini DOĞRULANMAMIŞ "
-             "ilan ediyor)"],
-            "axial_profile.resolution_ok = False: profili üreten katman "
-            "cidar çözünürlüğünün YETERSİZ olduğunu kendisi beyan ediyor"
+            ["axial_profile.resolution_ok (the profile declares itself "
+             "UNVERIFIED)"],
+            "axial_profile.resolution_ok = False: the layer that produced "
+            "the profile declares itself that the wall resolution is "
+            "INSUFFICIENT"
             + (f" (y_plus_max = {axial_profile.get('y_plus_max')})"
                if axial_profile.get("y_plus_max") is not None else "")
-            + ". Doğrulanmamış h(z) üzerinden cidar sıcaklığı hükmü "
-              "yayımlanmaz (P8B2-02); profil düzeltilmeli ya da "
-              "resolution_ok alanı kaldırılmalıdır. Sıcaklık alanı "
-              "ÜRETİLMEDİ.")
+            + ". No wall temperature verdict is published from an "
+              "unverified h(z) (P8B2-02); the profile must be corrected or "
+              "the resolution_ok field removed. NO temperature field was "
+              "produced.")
 
     # V301/PANEL (NK-12) + V301/FİZİK-2: ağın malzemesi (``malzeme_anahtari``)
     # h(z) makullük kapısından ÖNCE çözüldü (aşağıda değil, kapının hemen
     # üstünde) — kapı çapasının malzemesini ağın malzemesiyle karşılaştırır.
     termal_malzeme, m_beyan = _extract_thermal_material(malzeme_anahtari)
     if termal_malzeme is None:
-        return _red(["malzeme ısıl özellikleri (ρ, c_p, k)"], m_beyan,
+        return _red(["thermal properties of the material (ρ, c_p, k)"], m_beyan,
                     code=WARN_INPUTS_MISSING,
-                    missing="malzeme ısıl özellikleri")
+                    missing="thermal properties of the material")
 
     t_end, t_beyan = _extract_burn_time_s(motor_results)
     if t_end is None:
@@ -3806,22 +4053,23 @@ def extract_thermal_inputs(motor_results: dict,
     basis = dict(yapisal["_basis"])
     basis["_source"] = "hrma.fea.bridge.extract_thermal_inputs"
     basis["h_profili"] = {
-        "kaynak": ("çağıranın verdiği "
-                   "HeatTransferAnalyzer.analyze_axial_profile çıktısı "
-                   "(x_mm → m dönüşümü burada); motor sonuç sözlüğünde h(z) "
-                   "alanı YOKTUR"),
+        "kaynak": ("the HeatTransferAnalyzer.analyze_axial_profile output "
+                   "supplied by the caller (x_mm → m conversion is here); "
+                   "the motor result has NO h(z) field"),
         "nokta_sayisi": int(x_m.size),
         "x_araligi_m": [float(x_m[0]), float(x_m[-1])],
         "kontur_araligi_m": [z0, z1],
         "uc_ekstrapolasyon": (
-            "profil konturun tamamını kapsamıyor; kapsanmayan uçta h ve "
-            "T_recovery SABİT (en yakın istasyon değeri) alınır — np.interp "
-            "kırpması, tolerans içinde beyanlı yaklaşım"
+            "the profile does not cover the whole contour; at the "
+            "uncovered end h and T_recovery are taken CONSTANT (value of "
+            "the nearest station) — np.interp clipping, a declared "
+            "approximation within the tolerance"
             if kirpma else
-            "profil konturu uçtan uca kapsıyor; ekstrapolasyon yapılmadı"),
-        "ara_deger": ("kenar orta noktalarında lineer enterpolasyon "
-                      "(np.interp); istasyon arası h(z) için başka model "
-                      "varsayılmaz"),
+            ("the profile covers the contour from end to end; no "
+             "extrapolation was made")),
+        "ara_deger": ("linear interpolation at the edge midpoints "
+                      "(np.interp); no other model is assumed for h(z) "
+                      "between stations"),
         "tepe_h_g_W_m2K": hg_profil_tepe,
         "bogaz_h_g_istasyonu": int(i_bogaz_profil),
         "bogaz_hizasi": bogaz_hizasi,
@@ -3829,20 +4077,19 @@ def extract_thermal_inputs(motor_results: dict,
         "motor_bogaz_adaylari": bogaz_adaylari,
         "profil_kunyesi": (
             dict(profil_kunyesi,
-                 _basis=("çözücünün OKUMADIĞI her axial_profile anahtarı "
-                         "olduğu gibi buradadır: profilin nasıl elde "
-                         "edildiğine dair beyan (kaynak, y+, çözünürlük, "
-                         "kontur künyesi ...) aşağıdaki cidar "
-                         "sıcaklıklarının güvenilirliğini belirler. "
-                         "Yeniden hesaplanmaz, değiştirilmez; ancak "
-                         "resolution_ok = False ise koşu REDDEDİLİR "
-                         "(P8B2-02). AD ÇAKIŞMASI: profilin KENDİ '_basis' "
-                         "metni bu cümleyle aynı adı taşıdığı için "
-                         f"'{PROFIL_KAYNAK_BEYAN_ANAHTARI}' anahtarına "
-                         "taşındı — düşürülmedi (P6B2-02). CFD yolunda o "
-                         "metin 'Bartz ile sessizce değiştirme YASAK' "
-                         "beyanını taşır ve tüketicinin okuması gereken "
-                         "cümledir."))
+                 _basis=("every axial_profile key that the solver did NOT "
+                         "READ is here as it came: the declaration of how "
+                         "the profile was obtained (source, y+, "
+                         "resolution, contour record ...) determines how "
+                         "reliable the wall temperatures below are. It is "
+                         "not recomputed or changed; only if resolution_ok "
+                         "= False is the run REJECTED (P8B2-02). NAME "
+                         "CLASH: the profile's OWN '_basis' text has the "
+                         "same name as this sentence, so it was moved to "
+                         f"the key '{PROFIL_KAYNAK_BEYAN_ANAHTARI}' — it was not dropped (P6B2-02). On "
+                         "the CFD path that text carries the declaration "
+                         "'silent replacement with Bartz is FORBIDDEN' and "
+                         "it is the sentence the consumer must read."))
             if profil_kunyesi else
             # ÖH D28 fix-28b: bu dal EskiDEN düz METİN döndürüyordu, yani
             # "profil_kunyesi" alanı BİRLEŞİK TİPTİ (dict | str). D26
@@ -3854,31 +4101,31 @@ def extract_thermal_inputs(motor_results: dict,
             # tipi, içeriğinin dolu olup olmamasına göre değişemez.
             # Alan artık HER ZAMAN sözlüktür; boş hâlde de beyan aynı
             # yerde ("_basis") durur, yani hiçbir cümle kaybolmaz.
-            {"_basis": ("çağıranın verdiği profil x_mm/h_g/T_recovery "
-                        "dışında hiçbir künye alanı taşımıyor — h(z)'nin "
-                        "nasıl elde edildiği BİLİNMİYOR (varsayılmaz)")}),
+            {"_basis": ("the profile supplied by the caller carries no "
+                        "record field other than x_mm/h_g/T_recovery — how "
+                        "h(z) was obtained is UNKNOWN (it is not assumed)")}),
         "profil_uyarilari": profil_uyarilari,
         "gaz_beyani": {
             "status": gaz_durum,
             "assumed_fields": [v["field"] for v in gaz_varsayilan],
             "_basis": (
-                "h(z) profilinin γ / MW / c* kökeni "
-                "(axial_profile.gas_properties_basis). Blok yoksa ya da "
-                "assumed_fields bir alan adı listesi değilse gaz BEYAN "
-                "EDİLMEMİŞ sayılır; o durumda ve assumed_fields doluyken "
-                "material_limits olumlu hüküm vermez (8. tur, yeniden "
-                "denetim-7 Ş1/Ş2)."),
+                "the γ / MW / c* origin of the h(z) profile "
+                "(axial_profile.gas_properties_basis). If the block is "
+                "missing or assumed_fields is not a list of field names, "
+                "the gas counts as NOT DECLARED; in that case, and when "
+                "assumed_fields is not empty, material_limits gives no "
+                "positive verdict (round 8, re-audit 7 S1/S2)."),
         },
     }
     basis["isil_malzeme"] = m_beyan
     basis["isil_malzeme_kaynagi"] = malzeme_kaynagi
     basis["yanma_suresi"] = t_beyan
     basis["kamara_uzantisi_termal"] = (
-        "kamara silindiri termal alana EKLENMEDİ — gaz tarafı h(z) yalnız "
-        "lüle konturu boyunca tanımlı; silindir bölgesinde katsayı "
-        "varsayılmaz" if not include_chamber else
-        "kamara silindiri istendi (include_chamber=True) — profilin o bölgeyi "
-        "de kapsaması gerekir")
+        "the chamber cylinder was NOT ADDED to the thermal domain — the "
+        "gas-side h(z) is defined only along the nozzle contour; no "
+        "coefficient is assumed in the cylinder region" if not include_chamber else
+        "the chamber cylinder was requested (include_chamber=True) — the "
+        "profile must cover that region too")
 
     out = dict(yapisal)
     out["_basis"] = basis
@@ -4048,16 +4295,16 @@ def _olumlu_hukum_kapisi(sinir: dict, uzamsal: dict,
         "verdict_withheld": bool(nedenler),
         "verdict_withheld_reasons": nedenler,
         "verdict_gate_basis": (
-            "a positive material-limit verdict (exceeds_* = false) is given "
-            "only when the spatial ladder verdict is 'converged', the time "
-            "step converged and the h(z) profile declares its gas in a "
-            "gas_properties_basis block that carries the motor's own "
+            "a positive material-limit verdict (exceeds_* = false) is "
+            "given only when the spatial ladder verdict is 'converged', "
+            "the time step converged and the h(z) profile declares its gas "
+            "in a gas_properties_basis block that carries the motor's own "
             "gamma / MW / c* (no module default). A profile without that "
             "block (or with an unreadable one) does not say which gas set "
             "h(z), so it gets no positive verdict either. Otherwise the "
-            "positive flags are withheld (null) and the reasons are listed; "
-            "an exceedance (true) is always kept (ÖH D37 A2-1, decision "
-            "§28-24 §1 c and §2 b; round 8, re-audit 7 S1)."),
+            "positive flags are withheld (null) and the reasons are "
+            "listed; an exceedance (true) is always kept (OH D37 A2-1, "
+            "decision §28-24 §1 c and §2 b; round 8, re-audit 7 S1)."),
     }
     if capa_disi:
         guncel["hg_anchor_material"] = hg_kapi.get("capa_malzemesi")
@@ -4199,9 +4446,10 @@ def run_thermal_from_motor(motor_results: dict,
             "status": BRIDGE_STATUS_NOT_AVAILABLE,
             "engine_layout": inputs["engine_layout"],
             "reason": (
-                "hrma.fea.thermal_axisym içe aktarılamadı (D2 geçici ısı "
-                "iletimi çözücüsü). Köprü girdileri çıkarıldı ama çözücü "
-                f"çağrılamaz. Import hatası: {exc}"),
+                "hrma.fea.thermal_axisym could not be imported (the D2 "
+                "transient heat conduction solver). The bridge extracted "
+                "the inputs but the solver cannot be called. Import error: "
+                f"{exc}"),
             "warning": _warning(WARN_THERMAL_SOLVER_UNAVAILABLE),
             "inputs": inputs,
         }
@@ -4212,10 +4460,12 @@ def run_thermal_from_motor(motor_results: dict,
             "status": BRIDGE_STATUS_INPUTS_READY,
             "engine_layout": inputs["engine_layout"],
             "reason": (
-                "hrma.fea.thermal_axisym mevcut ama köprünün beklediği API "
-                "eksik: " + ", ".join(eksik_api) + ". Girdiler hazır; çözücü "
-                "ÇAĞRILMADI — API bilinmeden çağrı yapılmaz, sahte termal "
-                "alan üretilmez."),
+                "hrma.fea.thermal_axisym exists but the API that the "
+                "bridge expects is missing: " + ", ".join(eksik_api) + ". The inputs are ready; the "
+                                                   "solver was NOT CALLED — no "
+                                                   "call is made without knowing "
+                                                   "the API and no fake thermal "
+                                                   "field is produced."),
             "missing_api": eksik_api,
             "warning": _warning(WARN_THERMAL_SOLVER_UNAVAILABLE),
             "inputs": inputs,
@@ -4229,10 +4479,11 @@ def run_thermal_from_motor(motor_results: dict,
             "engine_layout": inputs["engine_layout"],
             "missing": ["ambient_temperature_K"],
             "reason": (
-                "Başlangıç koşulu tekdüze ORTAM SICAKLIĞIDIR ve hiçbir motor "
-                "çözücüsü bu değeri yayımlamaz (kod tarandı). Çağıran "
-                "ambient_temperature_K [K] vermelidir; varsayılan oda "
-                "sıcaklığı varsayılıp çözücü 'çalışır' gösterilmez."),
+                "The initial condition is the uniform AMBIENT TEMPERATURE "
+                "and no motor solver publishes this value (code scanned). "
+                "The caller must supply ambient_temperature_K [K]; the "
+                "solver is not shown as 'working' by assuming a default "
+                "room temperature."),
             "warning": _warning(WARN_INPUTS_MISSING,
                                 missing="ambient_temperature_K"),
             "inputs": inputs,
@@ -4241,12 +4492,13 @@ def run_thermal_from_motor(motor_results: dict,
     if outer_ambient is None:
         outer_bc = ta.AdiabaticBC()
         dis_beyan = (
-            "ADYABATİK — çağıran dış ortam verisi vermedi. Varsayılan bir "
-            "taşınım katsayısı/ortam sıcaklığı konmadı; ısı kaçışı sıfır "
-            "sayıldı. Bu KONSERVATİF bir üst sınırdır: gerçek dış yüzey "
-            "ısı kaybettiği için tepe cidar sıcaklığı bu koşudakinden "
-            "düşük olur. Gerçek dış koşul için outer_ambient "
-            "{'h_W_m2K', 'T_ambient_K', 'emissivity'} verilmelidir.")
+            "ADIABATIC — the caller supplied no outer ambient data. No "
+            "default convection coefficient/ambient temperature was put "
+            "in; heat loss was taken as zero. This is a CONSERVATIVE upper "
+            "bound: the real outer surface loses heat, so the peak wall "
+            "temperature is lower than in this run. For the real outer "
+            "condition supply outer_ambient {'h_W_m2K', 'T_ambient_K', "
+            "'emissivity'}.")
     else:
         if not isinstance(outer_ambient, dict):
             outer_ambient = {}
@@ -4265,23 +4517,24 @@ def run_thermal_from_motor(motor_results: dict,
                 "status": BRIDGE_STATUS_NOT_MODELLED,
                 "engine_layout": inputs["engine_layout"],
                 "missing": eksik_dis,
-                "reason": ("outer_ambient verildi ama alanları geçerli değil; "
-                           "eksik/geçersiz: " + ", ".join(eksik_dis)
-                           + ". Eksik alan varsayılanla doldurulmaz."),
+                "reason": ("outer_ambient was supplied but its fields are "
+                           "not valid; missing/invalid: " + ", ".join(eksik_dis)
+                           + (". A missing field is not filled with a "
+                              "default.")),
                 "warning": _warning(WARN_INPUTS_MISSING,
                                     missing=", ".join(eksik_dis)),
                 "inputs": inputs,
             }
         outer_bc = ta.AmbientBC(h=h_out, T_ambient=T_out, emissivity=eps)
         dis_beyan = (
-            f"çağıranın verdiği dış ortam: doğal taşınım h = {h_out:g} "
-            f"W/(m²K), T_ort = {T_out:g} K, yayıcılık ε = {eps:g} "
-            "(ışıma D2 içinde lineerleştirilir, hatası D2 meta'sında)")
+            "outer ambient supplied by the caller: natural convection h = "
+            f"{h_out:g} W/(m²K), T_amb = {T_out:g} K, emissivity ε = {eps:g} (radiation is "
+            "linearised inside D2, its error is in the D2 meta)")
 
     # --- Mesh + sınır koşulları + çözüm -----------------------------------
-    mesh = build_wall_mesh(inputs["contour"], inputs["thickness_m"],
+    mesh = build_wall_mesh(inputs["contour"], _cozum_eti(inputs),
                            int(n_axial), int(n_radial),
-                           offset_mode=offset_mode)
+                           offset_mode=inputs["offset_mode"] or offset_mode)
 
     tm = inputs["thermal_material"]
     material = ta.ThermalMaterial(
@@ -4305,12 +4558,12 @@ def run_thermal_from_motor(motor_results: dict,
                 or _profil_kunyesi.get("model")
                 or _profil_kunyesi.get("_source"))
     _h_basis = (
-        "h(z) çağıranın axial_profile çıktısından ("
-        + str(_h_kunye.get("kaynak", "kaynak beyanı yok")) + ")"
-        + ("; korelasyon beyanı: " + str(_h_model) if _h_model else
-           "; profil künyesinde korelasyon ADI YOK — çözücü bir model "
-           "adı varsaymaz")
-        + "; enterpolasyon: " + str(_h_kunye.get("ara_deger", "beyan yok"))
+        "h(z) from the axial_profile output of the caller ("
+        + str(_h_kunye.get("kaynak", "no source declaration")) + ")"
+        + ("; correlation declaration: " + str(_h_model) if _h_model else
+           "; the profile record has NO correlation NAME — the solver does "
+           "not assume a model name")
+        + "; interpolation: " + str(_h_kunye.get("ara_deger", "no declaration"))
     )
     inner_bc = ta.ConvectionBC(
         h=lambda z, _x=x_m, _h=h_g: np.interp(z, _x, _h),
@@ -4321,8 +4574,8 @@ def run_thermal_from_motor(motor_results: dict,
     # P8B1-10: mesh'i kuran katman BURASIDIR, o yüzden uzamsal inceltmeyi
     # de burası sağlar. Çözücü konturu bilmez; refiner olmadan uzamsal
     # eksen ölçülemez ve "denetlenmedi" diye beyan edilirdi.
-    def _mesh_refiner(na, nr, _k=inputs["contour"], _t=inputs["thickness_m"],
-                      _o=offset_mode):
+    def _mesh_refiner(na, nr, _k=inputs["contour"], _t=_cozum_eti(inputs),
+                      _o=inputs["offset_mode"] or offset_mode):
         return build_wall_mesh(_k, _t, int(na), int(nr), offset_mode=_o)
 
     res = ta.solve_transient_auto(
@@ -4354,8 +4607,9 @@ def run_thermal_from_motor(motor_results: dict,
     z_ic = mesh.nodes[ic_dugumler, 0]
     i_ic = int(np.argmax(T_ic))
     inner_surface = {
-        "_basis": ("iç yüzey (j = 0) düğümlerinin SON andaki sıcaklığı; "
-                   "çözücü alanından okundu, ayrıca hesap yapılmadı"),
+        "_basis": ("temperature of the inner surface nodes (j = 0) at the "
+                   "LAST instant; read from the solver field, no extra "
+                   "calculation was made"),
         "node_ids": ic_dugumler,
         "z_m": z_ic,
         "T_final_K": T_ic,
@@ -4366,13 +4620,14 @@ def run_thermal_from_motor(motor_results: dict,
     # --- Malzeme sıcaklık sınırı: D2 bunu bilerek çağırana bırakır --------
     uyarilar = []
     sinir = {
-        "_basis": ("materials_db kaydından okunan sınırlar; D2 çözücüsü faz "
-                   "değişimini modellemez ve sınır denetimini AÇIKÇA çağıran "
-                   "katmana bırakır (thermal_axisym meta.not_modelled). "
-                   "Karşılaştırma tüm alanın tepe sıcaklığıyla yapılır. "
-                   "Kayıt birden çok sınır alanı taşıyorsa EN SIKISI "
-                   "seçilir ve atlananlar aşağıda adıyla+değeriyle durur "
-                   "(P8B2-03)."),
+        "_basis": ("limits read from the materials_db record; the D2 "
+                   "solver does not model phase change and EXPLICITLY "
+                   "leaves the limit check to the calling layer "
+                   "(thermal_axisym meta.not_modelled). The comparison "
+                   "uses the peak temperature of the whole field. If the "
+                   "record carries more than one limit field the STRICTEST "
+                   "is chosen and the skipped ones stand below with their "
+                   "name and value (P8B2-03)."),
         "allowable_temperature_K": tm.get("allowable_temperature_K"),
         "allowable_temperature_alani": tm.get("allowable_temperature_alani"),
         "allowable_temperature_adaylari_K": tm.get(
@@ -4407,19 +4662,20 @@ def run_thermal_from_motor(motor_results: dict,
 
     meta = {
         "_source": "hrma.fea.bridge.run_thermal_from_motor",
-        "_basis": ("motor sonucu + çağıranın verdiği eksenel profil ve ortam "
-                   "koşulu → girdi çıkarımı (aşağıdaki 'girdiler') → "
-                   "hrma.fea.mesh_axisym.build_wall_mesh → "
+        "_basis": ("motor result + axial profile and ambient condition "
+                   "supplied by the caller → input extraction ('girdiler' "
+                   "below) → hrma.fea.mesh_axisym.build_wall_mesh → "
                    "hrma.fea.thermal_axisym.solve_transient_auto"),
         "girdiler": inputs["_basis"],
         "cozucu": res.meta,
         "sinir_kosullari_koprusu": {
-            "ic_yuzey": ("ConvectionBC — h(z) ve T_recovery(z) çağıranın "
-                         "verdiği Bartz profilinden (kenar orta noktasında "
-                         "lineer enterpolasyon)"),
+            "ic_yuzey": ("ConvectionBC — h(z) and T_recovery(z) from the "
+                         "Bartz profile supplied by the caller (linear "
+                         "interpolation at the edge midpoint)"),
             "dis_yuzey": dis_beyan,
-            "baslangic_kosulu": (f"tekdüze T = {T0:g} K (çağıranın verdiği "
-                                 "ortam sıcaklığı; motor yayımlamaz)"),
+            "baslangic_kosulu": (f"uniform T = {T0:g} K (ambient temperature "
+                                 "supplied by the caller; the motor does "
+                                 "not publish it)"),
             "zaman_penceresi": (f"t ∈ [0, {inputs['burn_time_s']:g}] s "
                                 "(results['burn_time'])"),
         },
@@ -4444,30 +4700,32 @@ def run_thermal_from_motor(motor_results: dict,
             "yayimlanan_seviye": uzamsal.get("yayimlanan_seviye"),
             "hukum": uzamsal.get("hukum"),
             "beyan": (
-                "termal yolda MESH yakınsaması üç seviyeli uzamsal merdiven "
-                "+ Celik 2008 GCI ile ÖLÇÜLÜR (thermal_axisym._uzamsal_"
-                "yakinsama; F-02/OH-DK-08). Yayımlanan alan "
-                f"{mesh.n_axial}×{mesh.n_radial} seviyesinindir (istenen "
-                f"{istenen_mesh.n_axial}×{istenen_mesh.n_radial}); hüküm "
-                f"kodu: {uzamsal.get('hukum') or 'yok'} — "
-                + ("gerekçe, seviyeler ve kalan hata kestirimi çözücünün "
-                   "uzamsal beyanındadır (meta.cozucu.uzamsal_yakinsama."
-                   "beyan = spatial_convergence.declaration; tek yer, burada "
-                   "tekrarlanmaz)"
+                "on the thermal path MESH convergence is MEASURED with a "
+                "three-level spatial ladder + Celik 2008 GCI "
+                "(thermal_axisym._uzamsal_yakinsama; F-02/OH-DK-08). The "
+                f"published field is that of the level {mesh.n_axial}×{mesh.n_radial} (requested "
+                f"{istenen_mesh.n_axial}×{istenen_mesh.n_radial}); verdict code: {uzamsal.get('hukum') or 'none'} — "
+                + ("the reason, the levels and the remaining error "
+                   "estimate are in the spatial declaration of the solver "
+                   "(meta.cozucu.uzamsal_yakinsama.beyan = "
+                   "spatial_convergence.declaration; one place, not "
+                   "repeated here)"
                    if uzamsal.get("beyan") else
-                   "çözücü uzamsal beyan yayımlamadı")),
+                   "the solver published no spatial declaration")),
         },
         "not_modelled": [
-            ("termal gerilme / yapısal eşleşme — bu koşu SICAKLIK ALANIDIR; "
-             "sıcaklık kaynaklı gerilme ve dayanım deratingi D1 yapısal "
-             "koşusuna bağlanmamıştır"),
-            ("kamara silindiri — gaz tarafı h(z) yalnız lüle konturunda "
-             "tanımlı; termal alan profilin tanımlı olduğu bölgedir"
+            ("thermal stress / structural coupling — this run is a "
+             "TEMPERATURE FIELD; stress and strength derating caused by "
+             "temperature are not connected to the D1 structural run"),
+            ("chamber cylinder — the gas-side h(z) is defined only on the "
+             "nozzle contour; the thermal domain is the region where the "
+             "profile is defined"
              if not include_chamber else
-             "kamara silindiri istendi; profil o bölgeyi de kapsamalıdır"),
-            ("ρ, c_p, k sıcaklıkla değişimi — materials_db oda sıcaklığı "
-             "kaydı sabit alındı"),
-        ] + ([("mesh (uzamsal) yakınsaması — merdiven hükmü: "
+             ("the chamber cylinder was requested; the profile must cover "
+              "that region too")),
+            ("change of ρ, c_p, k with temperature — the room-temperature "
+             "record of materials_db was taken as constant"),
+        ] + ([("mesh (spatial) convergence — ladder verdict: "
                + str(uzamsal.get("hukum")) + " (" + str(uzamsal.get("neden"))
                + ")")]
              if uzamsal.get("hukum") != "converged" else [])
@@ -4768,44 +5026,45 @@ def run_planar_grain_fea(grain_type,
     if grain_type not in PLANAR_GRAIN_SUPPORTED_TYPES:
         nedenler = {
             "wagon_wheel": (
-                "wagon_wheel kesiti ayrık deliklerden oluşur; port sınırı "
-                "orijine göre tek değerli r(θ) DEĞİLDİR ve 1/N dilim modeli "
-                "kurulamaz. Bu kesit için düzlemsel tane FEA'sı "
-                "modellenmemiştir — yerine başka alan üretilmez."),
+                "the wagon_wheel section consists of separate holes; the "
+                "port boundary is NOT a single-valued r(θ) about the "
+                "origin and the 1/N slice model cannot be built. Planar "
+                "grain FEA is not modelled for this section — no other "
+                "field is produced in its place."),
             "end_burner": (
-                "end_burner taneli motorda merkez port yoktur (sigara "
-                "yanması); iç basınçlı halka kesit modeli bu tipe uymaz. "
-                "Düzlemsel tane FEA'sı bu tip için modellenmemiştir."),
+                "a motor with an end_burner grain has no central port (end "
+                "burning); the annular section model with internal "
+                "pressure does not suit this type. Planar grain FEA is not "
+                "modelled for this type."),
         }
         return _planar_grain_reject(
             grain_type,
             nedenler.get(grain_type,
-                         f"'{grain_type}' düzlemsel tane FEA'sında "
-                         "desteklenmiyor."),
+                         f"'{grain_type}' is not supported in the planar grain FEA."),
             WARN_PLANAR_GRAIN_UNSUPPORTED)
 
     d_out = _finite_positive(outer_diameter_mm)
     d_core = _finite_positive(core_diameter_mm)
     p_bar = _finite_positive(chamber_pressure_bar)
     if d_out is None or d_core is None:
-        raise ValueError("outer_diameter_mm ve core_diameter_mm sonlu ve "
-                         "kesin pozitif olmalı.")
+        raise ValueError("outer_diameter_mm and core_diameter_mm must be "
+                         "finite and strictly positive.")
     if p_bar is None:
-        raise ValueError("chamber_pressure_bar sonlu ve kesin pozitif "
-                         "olmalı.")
+        raise ValueError("chamber_pressure_bar must be finite and strictly "
+                         "positive.")
     if d_core >= d_out:
         raise ValueError(
-            f"Port çapı ({d_core:g} mm) tane dış çapını ({d_out:g} mm) "
-            "aşıyor ya da ona eşit: web negatif/sıfır, geometri fiziksel "
-            "değil.")
+            f"The port diameter ({d_core:g} mm) exceeds or equals the grain outer "
+            f"diameter ({d_out:g} mm): the web is negative/zero, the geometry is "
+            "not physical.")
 
     if grain_type != "bates" and not SHAPELY_AVAILABLE:
         return _planar_grain_reject(
             grain_type,
-            "Kesit poligonunun TEK kaynağı motorun shapely tabanlı port "
-            "üreticileridir ve shapely kurulu değil. Geometri yeniden "
-            "türetilmez (tek-kaynak kuralı); shapely kurulmalı ya da "
-            "bates seçilmelidir.",
+            "The ONLY source of the section polygon is the shapely-based "
+            "port generators of the motor and shapely is not installed. "
+            "The geometry is not derived again (single-source rule); "
+            "install shapely or choose bates.",
             WARN_PLANAR_GRAIN_SHAPELY)
 
     overrides = {k: v for k, v in dict(geometry_overrides or {}).items()
@@ -4838,11 +5097,11 @@ def run_planar_grain_fea(grain_type,
         r_inner = engine.D_core / 2.0
         n_sym = PLANAR_GRAIN_BATES_SYMMETRY
         geom_beyan = {
-            "kaynak": "engine.D_core / 2 (dairesel port; poligon gerekmez)",
-            "kesit": "halka (bates)",
+            "kaynak": "engine.D_core / 2 (circular port; no polygon needed)",
+            "kesit": "ring (bates)",
             "simetri_dilimi": (
-                f"1/{n_sym} — bates eksenel simetriktir, dilim genişliği "
-                "sonuca etki etmez (PLANAR_GRAIN_BATES_SYMMETRY)"),
+                f"1/{n_sym} — bates is axisymmetric, the slice width does not "
+                "affect the result (PLANAR_GRAIN_BATES_SYMMETRY)"),
         }
     else:
         if grain_type == "star":
@@ -4891,57 +5150,56 @@ def run_planar_grain_fea(grain_type,
                     # Motor istenen değeri REDDEDİP varsayılanına düştü.
                     varsayilanlar.append(anahtar)
                     istenen_vs_kullanilan[anahtar]["hukum"] = (
-                        "aralık dışı — motor varsayılanına düştü")
+                        "out of range — fell back to the motor default")
                 else:
                     kirpilanlar.append(anahtar)
                     istenen_vs_kullanilan[anahtar]["hukum"] = (
-                        "motor fiziksel sınırla kırptı")
+                        "the motor clipped it at a physical limit")
 
             _star_hukum("star_points", overrides.get("star_points"),
-                        float(n_sym), float(n_def), "uç", 1.0)
+                        float(n_sym), float(n_def), "point", 1.0)
             _star_hukum("star_radius", overrides.get("star_radius"),
                         depth, depth_def, "mm", 1000.0)
             geom_beyan = {
-                "kaynak": ("engine._star_port_polygon() — zikzak star, "
-                           "uçlar θ = 2πk/N (ilk uç θ = 0 ayna düzlemi)"),
-                "kesit": f"star ({n_sym} uç, uç derinliği {depth * 1000:.3f} mm"
-                         " — motorun FİİLEN kullandığı değer)",
-                "simetri_dilimi": f"1/{n_sym} (uç sayısı)",
+                "kaynak": ("engine._star_port_polygon() — zigzag star, "
+                           "points at θ = 2πk/N (first point θ = 0 is a "
+                           "mirror plane)"),
+                "kesit": f"star ({n_sym} points, point depth {depth * 1000:.3f} mm — the value "
+                         "the motor ACTUALLY used)",
+                "simetri_dilimi": f"1/{n_sym} (number of points)",
                 "istenen_vs_kullanilan": istenen_vs_kullanilan,
                 "beyan_olcutu": (
-                    "varsayilan/kirpilan listeleri motorun KULLANDIĞI "
-                    "değerle istenen değerin karşılaştırmasından üretilir "
-                    "(P8B2-06); 'anahtar sözlükte var mı' ölçütü değil"),
+                    "the varsayilan/kirpilan lists are produced by "
+                    "comparing the value the motor USED with the requested "
+                    "value (P8B2-06), not by asking whether the key is in "
+                    "the record"),
             }
         elif grain_type == "slotted":
             n_sym, width, depth, varsayilanlar, kirpilanlar = \
                 engine._slotted_params()
             poly = engine._slotted_port_polygon()
             geom_beyan = {
-                "kaynak": ("engine._slotted_port_polygon() — merkez daire ∪ "
-                           "radyal yuvalar, yuva merkezleri θ = 2πk/N "
-                           "(ilk yuva θ = 0 ayna düzlemi)"),
-                "kesit": (f"slotted ({n_sym} yuva, genişlik "
-                          f"{width * 1000:.3f} mm, derinlik "
-                          f"{depth * 1000:.3f} mm — motorun çözdüğü "
-                          "değerler)"),
-                "simetri_dilimi": f"1/{n_sym} (yuva sayısı)",
+                "kaynak": ("engine._slotted_port_polygon() — central "
+                           "circle ∪ radial slots, slot centres at θ = "
+                           "2πk/N (first slot θ = 0 is a mirror plane)"),
+                "kesit": (f"slotted ({n_sym} slots, width {width * 1000:.3f} mm, depth {depth * 1000:.3f} mm "
+                          "— the values the motor solved)"),
+                "simetri_dilimi": f"1/{n_sym} (number of slots)",
             }
         else:  # finocyl
             n_sym, width, depth, frac, varsayilanlar, kirpilanlar = \
                 engine._finocyl_params()
             poly = engine._finocyl_port_polygon()
             geom_beyan = {
-                "kaynak": ("engine._finocyl_port_polygon() — KANATÇIKLI "
-                           "kesit (en geniş port, gerilme yoğunlaşmasını "
-                           "taşıyan kesit). Finocyl eksenel olarak iki "
-                           "kesitlidir; düz silindirik bölüm bates halkası "
-                           "problemidir ve bu koşuda ÇÖZÜLMEZ (beyan)."),
-                "kesit": (f"finocyl kanatçıklı bölüm ({n_sym} kanatçık, "
-                          f"genişlik {width * 1000:.3f} mm, derinlik "
-                          f"{depth * 1000:.3f} mm, kanatçıklı boy oranı "
-                          f"{frac:g})"),
-                "simetri_dilimi": f"1/{n_sym} (kanatçık sayısı)",
+                "kaynak": ("engine._finocyl_port_polygon() — FINNED "
+                           "section (the widest port, the section that "
+                           "carries the stress concentration). A finocyl "
+                           "has two sections along the axis; the plain "
+                           "cylindrical part is a bates ring problem and "
+                           "is NOT SOLVED in this run (declaration)."),
+                "kesit": (f"finned part of the finocyl ({n_sym} fins, width {width * 1000:.3f} "
+                          f"mm, depth {depth * 1000:.3f} mm, finned length fraction {frac:g})"),
+                "simetri_dilimi": f"1/{n_sym} (number of fins)",
             }
         from hrma.fea.mesh_planar import port_radius_sampler_from_polygon
         r_inner = port_radius_sampler_from_polygon(
@@ -4961,8 +5219,8 @@ def run_planar_grain_fea(grain_type,
     u_kasa_m = (0.0 if case_radial_expansion_mm is None
                 else float(case_radial_expansion_mm) / 1000.0)
     if u_kasa_m != 0.0 and outer_bc != "bonded_rigid":
-        raise ValueError("case_radial_expansion_mm yalnız 'bonded_rigid' "
-                         "dış sınır koşuluyla verilir")
+        raise ValueError("case_radial_expansion_mm is given only with the "
+                         "'bonded_rigid' outer boundary condition")
     ref = solve_grain_with_refinement(
         r_inner, r_outer, material,
         bore_pressure_pa=p_bar * PA_PER_BAR,
@@ -5093,24 +5351,27 @@ def run_planar_grain_fea(grain_type,
 
     basis = {
         "_source": "hrma.fea.bridge.run_planar_grain_fea",
-        "_basis": ("kesit geometrisi motorun KENDİ port fonksiyonlarından "
-                   "(tek-kaynak kuralı: geometri yeniden türetilmez), tane "
-                   "mekaniği SOLID_GRAIN_MECHANICS kaydından, çözüm "
-                   "hrma.fea.planar_grain (düzlem şekil değiştirme + B-bar)"),
+        "_basis": ("the section geometry comes from the motor's OWN port "
+                   "functions (single-source rule: the geometry is not "
+                   "derived again), the grain mechanics from the "
+                   "SOLID_GRAIN_MECHANICS record, the solution from "
+                   "hrma.fea.planar_grain (plane strain + B-bar)"),
         "geometri": dict(geom_beyan,
                          outer_diameter_mm=d_out,
                          core_diameter_mm=d_core,
                          varsayilan_kullanilan_alanlar=list(varsayilanlar),
                          kirpilan_alanlar=list(kirpilanlar)),
         "tane_boyu": (
-            f"grain_length_mm = {l_mm:g} — yalnız beyan; düzlem şekil "
-            "değiştirme kesiti tane boyundan bağımsızdır" if l_mm is not None
-            else "verilmedi — kesit çözümü tane boyundan bağımsızdır "
-                 "(düzlem şekil değiştirme), sonuç etkilenmez"),
+            f"grain_length_mm = {l_mm:g} — declaration only; the plane-strain "
+            "section does not depend on the grain length" if l_mm is not None
+            else "not supplied — the section solution does not depend on "
+                 "the grain length (plane strain), the result is not "
+                 "affected"),
         "malzeme": {
             "kaynak": ("SOLID_GRAIN_MECHANICS['" + str(propellant_type)
-                       + "'] (engine._grain_mechanics çözümü — aile "
-                       "devralma/HTPB düşme kuralları motorunkiyle AYNI)"),
+                       + "'] (engine._grain_mechanics solution — the "
+                         "family inheritance/HTPB fallback rules are the "
+                         "SAME as those of the motor)"),
             "kayit_kunyesi": mech.get("source"),
             "devralinan": mech.get("inherited_from"),
             "E_Pa": material.E,
@@ -5121,14 +5382,12 @@ def run_planar_grain_fea(grain_type,
             "kaynak": "chamber_pressure_bar * PA_PER_BAR",
             "Pc_bar": p_bar,
             "Pc_Pa": p_bar * PA_PER_BAR,
-            "dagilim": ("port yüzeyine SABİT Pc — kesit düzleminde basınç "
-                        "değişimi modellenmez"),
+            "dagilim": ("CONSTANT Pc on the port surface — pressure "
+                        "variation in the section plane is not modelled"),
             # NR-16: ısıl yük analitik blokla AYNI kaynaktan.
-            "isil": ("engine._grain_thermal_load() — tane yerleşimi "
-                     f"{isil['grain_support']} ({isil['grain_support_source']}), "
-                     f"α·ΔT = {eps_T:.6g} (α {isil['thermal_expansion_1k']:g} "
-                     f"1/K, depolama {isil['storage_temperature_k']:g} K, "
-                     f"kürleme {isil['cure_temperature_k']:g} K)"),
+            "isil": (f"engine._grain_thermal_load() — grain support {isil['grain_support']} "
+                     f"({isil['grain_support_source']}), α·ΔT = {eps_T:.6g} (α {isil['thermal_expansion_1k']:g} 1/K, storage {isil['storage_temperature_k']:g} K, cure "
+                     f"{isil['cure_temperature_k']:g} K)"),
         },
         # V306/KATI-KALAN (kalem 4, KATI-TANE DEVİR): eski cümlenin iki
         # yanlışı düzeltildi — "bu kip gövdeyi rijit tutar" M-KATI-16'dan beri
@@ -5138,31 +5397,33 @@ def run_planar_grain_fea(grain_type,
         # yanlıştı (nominal Kt kalktı; köşeli portta yığılmış gerinim
         # yayımlanmaz). Cümle koşunun kendi yük kümesinden kurulur.
         "analitik_blok_iliskisi": (
-            "Motor sonucundaki grain_structural bloğu (kalın cidarlı silindir, "
-            "Timoshenko) ile bu kip aynı yük kümesini taşır: port basıncı ve "
-            "gövdeye yapıştırılmış tanede gövdenin kısıtladığı kürleme/"
-            "soğuma büzülmesi (aynı α, kürleme ve depolama sıcaklığı, aynı "
-            "yerleşim kuralı). Gövdenin basınç altındaki radyal esnemesi: "
-            + (("analitik blok onu içerir; bu koşuda dış yüzeye aynı esneme "
-                "uygulandı (u_r = %.6g mm)" % (u_kasa_m * 1000.0))
+            "The grain_structural block of the motor result (thick-walled "
+            "cylinder, Timoshenko) and this mode carry the same loads: "
+            "port pressure and, for a case-bonded grain, the cure/cooldown "
+            "shrinkage restrained by the case (same α, cure and storage "
+            "temperature, same support rule). The radial expansion of the "
+            "case under pressure: "
+            + (("the analytic block includes it; the same expansion was "
+                "applied to the outer surface in this run (u_r = %.6g mm)" % (u_kasa_m * 1000.0))
                if (outer_bc == "bonded_rigid" and u_kasa_m != 0.0) else
-               ("analitik blok onu içerir; bu koşuda esneme verilmedi "
-                "(case_radial_expansion_mm yok), dış yüzey rijit gövdeye "
-                "bağlı (u = 0)") if outer_bc == "bonded_rigid" else
-               ("bu koşu doğrulama kipinde, dış yüzey serbest; gövde "
-                "modellenmez"))
-            + ". Kalan fark kesit şeklidir: analitik blok dairesel portu "
-            "kapalı biçimle çözer; köşeli portta (yıldız, finocyl, yivli, "
-            "tekerlek) köşe yığılmasını çözmez ve yığılmış gerinim "
-            "yayımlamaz (dairesel port gerinimini ve izin verilen en büyük "
-            "yığılma katsayısını yayımlar). Bu kip kesit şeklini ağ ile "
-            "çözer."),
+               ("the analytic block includes it; no expansion was supplied "
+                "in this run (no case_radial_expansion_mm), the outer "
+                "surface is bonded to a rigid case (u = 0)") if outer_bc == "bonded_rigid" else
+               ("this run is in the verification mode, the outer surface "
+                "is free; the case is not modelled"))
+            + ". The remaining difference is the section shape: the "
+              "analytic block solves a circular port in closed form; for a "
+              "port with corners (star, finocyl, slotted, wagon wheel) it "
+              "does not resolve the corner concentration and publishes no "
+              "concentrated strain (it publishes the strain of the "
+              "circular port and the largest allowable concentration "
+              "factor). This mode solves the section shape with a mesh."),
     }
     if mech.get("inherited_from"):
         basis["malzeme"]["devralma_beyani"] = (
-            "kayıt bu yakıtın kendisine ait değil; '"
-            + str(mech["inherited_from"]) + "' kaydından devralındı "
-            "(motorun beyan kuralı)")
+            ("the record does not belong to this propellant itself; it was "
+             "inherited from the record '")
+            + str(mech["inherited_from"]) + "' (declared rule of the motor)")
 
     meta = {
         "_source": "hrma.fea.bridge.run_planar_grain_fea",

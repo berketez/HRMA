@@ -1,0 +1,3342 @@
+{
+ "rows": [
+  {
+   "test_id": "hyb-battista2019-paraffin-gox-l2",
+   "campaign": "battista2019",
+   "fuel": "paraffin",
+   "rate": 0.0025299999999999997,
+   "d_final": null,
+   "of": 1.29,
+   "pc": 1590000.0,
+   "c_star": null,
+   "isp": 191.0,
+   "eta_c_star": null,
+   "gox": 72.35,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0018546919297708969,
+     "d_final": 0.06742588206128795,
+     "of": 1.9262399957844913,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 6.197329041318826e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-battista2019-paraffin-gox-l3",
+   "campaign": "battista2019",
+   "fuel": "paraffin",
+   "rate": 0.0024900000000000005,
+   "d_final": null,
+   "of": 1.11,
+   "pc": 1670000.0,
+   "c_star": null,
+   "isp": 190.0,
+   "eta_c_star": null,
+   "gox": 52.37,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0016382091955510433,
+     "d_final": 0.07728776993405567,
+     "of": 1.9666607064080417,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.0799566515388464e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-battista2019-paraffin-gox-l5",
+   "campaign": "battista2019",
+   "fuel": "paraffin",
+   "rate": 0.0029900000000000005,
+   "d_final": null,
+   "of": 1.2,
+   "pc": 2089999.9999999998,
+   "c_star": null,
+   "isp": 204.0,
+   "eta_c_star": 0.94,
+   "gox": 69.94,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.001954905376958172,
+     "d_final": 0.07478958846739234,
+     "of": 2.1343255800367467,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.1561131932998407e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-1s",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.00202,
+   "d_final": null,
+   "of": 3.36,
+   "pc": 660000.0,
+   "c_star": 1229.66,
+   "isp": 134.65,
+   "eta_c_star": null,
+   "gox": 72.37,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0017531823942916434,
+     "d_final": 0.029726732112049806,
+     "of": 4.02068360010513,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.8549748289192142e-16,
+     "c_star_kuram": 1662.4399812261706,
+     "pc_kuram": 876649.2077256672,
+     "eta_karisma": 0.7409485219076171
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.001756397603147404,
+    "port_diameter_final": 0.029770156738056545,
+    "chamber_pressure": 942782.5660195316,
+    "c_star": 1717.6225418163544,
+    "isp": 208.04734191800438
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-2s",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.0023799999999999997,
+   "d_final": null,
+   "of": 3.51,
+   "pc": 911999.9999999999,
+   "c_star": 1258.94,
+   "isp": 156.09,
+   "eta_c_star": null,
+   "gox": 86.7,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0020037224374224553,
+     "d_final": 0.031831268474348626,
+     "of": 4.576727139258119,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 0.0,
+     "c_star_kuram": 1629.0196399525148,
+     "pc_kuram": 1141874.2953869023,
+     "eta_karisma": 0.7323797766677036
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0020070322211870892,
+    "port_diameter_final": 0.03186048160815415,
+    "chamber_pressure": 1264475.3951347335,
+    "c_star": 1711.3484169798496,
+    "isp": 220.92000292079203
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-3s",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.0025099999999999996,
+   "d_final": null,
+   "of": 3.94,
+   "pc": 1086000.0,
+   "c_star": 1290.9,
+   "isp": 160.37,
+   "eta_c_star": null,
+   "gox": 98.86,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0021572612985997493,
+     "d_final": 0.033120994908237895,
+     "of": 4.925527410130572,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.5458123574326784e-16,
+     "c_star_kuram": 1609.789231054871,
+     "pc_kuram": 1326420.8657255387,
+     "eta_karisma": 0.7270479164892145
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0021606025405136726,
+    "port_diameter_final": 0.033149525678196845,
+    "chamber_pressure": 1441278.3542655744,
+    "c_star": 1679.2209399060605,
+    "isp": 221.6417885697486
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-4m",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.00215,
+   "d_final": null,
+   "of": 1.15,
+   "pc": 801000.0,
+   "c_star": 1315.25,
+   "isp": 149.83,
+   "eta_c_star": null,
+   "gox": 67.06,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0017333276212121715,
+     "d_final": 0.02955995201818224,
+     "of": 2.1416202891788307,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.498248900280904e-16,
+     "c_star_kuram": 1801.6095122529237,
+     "pc_kuram": 879172.3041420822,
+     "eta_karisma": 0.798676098627272
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.001736333924759863,
+    "port_diameter_final": 0.029597065940861204,
+    "chamber_pressure": 890925.3389576904,
+    "c_star": 1431.230265458633,
+    "isp": 167.48314623483972
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-4s",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.00248,
+   "d_final": null,
+   "of": 4.79,
+   "pc": 1210000.0,
+   "c_star": 1301.48,
+   "isp": 166.87,
+   "eta_c_star": null,
+   "gox": 119.01,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0023225279848804897,
+     "d_final": 0.034509235072996115,
+     "of": 5.30798076049962,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.8549748289192142e-16,
+     "c_star_kuram": 1589.0807420682236,
+     "pc_kuram": 1482238.718456936,
+     "eta_karisma": 0.7218144433308423
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.002325869710158609,
+    "port_diameter_final": 0.034537536280902593,
+    "chamber_pressure": 1537071.087846953,
+    "c_star": 1621.0269870402853,
+    "isp": 216.1714237452047
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-5m",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.00235,
+   "d_final": null,
+   "of": 1.76,
+   "pc": 1073000.0,
+   "c_star": 1555.38,
+   "isp": 186.82,
+   "eta_c_star": null,
+   "gox": 85.1,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0019732089665809773,
+     "d_final": 0.03157495531928021,
+     "of": 2.4274628418316926,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.3317768002496925e-16,
+     "c_star_kuram": 1799.9320482725363,
+     "pc_kuram": 1140351.3192370327,
+     "eta_karisma": 0.7862020194229208
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.001976440572827528,
+    "port_diameter_final": 0.03160345618402875,
+    "chamber_pressure": 1244753.1321823667,
+    "c_star": 1770.0821770338014,
+    "isp": 229.51945983670512
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-5s",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.0024900000000000005,
+   "d_final": null,
+   "of": 4.94,
+   "pc": 1139000.0,
+   "c_star": 1310.87,
+   "isp": 159.25,
+   "eta_c_star": null,
+   "gox": 120.52,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0023161484152614186,
+     "d_final": 0.034455646688195916,
+     "of": 5.293081168805693,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.4732997718922856e-16,
+     "c_star_kuram": 1588.614653009297,
+     "pc_kuram": 1381746.570433066,
+     "eta_karisma": 0.7222799490226083
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0023195002079592496,
+    "port_diameter_final": 0.0344842313505356,
+    "chamber_pressure": 1415527.4736227123,
+    "c_star": 1610.0612843104282,
+    "isp": 212.0701562915961
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-6m",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.00159,
+   "d_final": null,
+   "of": 1.61,
+   "pc": 358000.0,
+   "c_star": 1413.26,
+   "isp": 122.22,
+   "eta_c_star": null,
+   "gox": 39.89,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0012430640007050904,
+     "d_final": 0.02544173760592276,
+     "of": 1.580242801028318,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 9.988326001872693e-17,
+     "c_star_kuram": 1704.8917869417105,
+     "pc_kuram": 444588.76739436266,
+     "eta_karisma": 0.8584118256696552
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0012495102022835856,
+    "port_diameter_final": 0.02573937644870327,
+    "chamber_pressure": 460287.15046163293,
+    "c_star": 1722.0429217891156,
+    "isp": 161.0229980530254
+   }
+  },
+  {
+   "test_id": "hyb-cardillo2023-paraffin-gox-7m",
+   "campaign": "cardillo2023",
+   "fuel": "paraffin",
+   "rate": 0.00278,
+   "d_final": null,
+   "of": 1.67,
+   "pc": 1648000.0,
+   "c_star": 1532.91,
+   "isp": 164.4,
+   "eta_c_star": null,
+   "gox": 111.32,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0023586714098949675,
+     "d_final": 0.03481283984311773,
+     "of": 2.9037087782266098,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.3317768002496925e-16,
+     "c_star_kuram": 1770.7324271211153,
+     "pc_kuram": 1633766.5476837207,
+     "eta_karisma": 0.7778203187518127
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0023619928364890636,
+    "port_diameter_final": 0.034840648882355926,
+    "chamber_pressure": 1913407.005754616,
+    "c_star": 1745.4975672851838,
+    "isp": 240.57780852329066
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-t01",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0007199999999999999,
+   "d_final": null,
+   "of": 3.9,
+   "pc": 852000.0,
+   "c_star": 1217.8,
+   "isp": null,
+   "eta_c_star": 0.79,
+   "gox": 131.9,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0009478344088392327,
+     "d_final": 0.03255235699446312,
+     "of": 2.76112143869492,
+     "bant_disi": 0.045915016887677386,
+     "nedenler": {
+      "flux_band": 0.045915016887677386
+     },
+     "kapanis": 4.930702948255292e-17,
+     "c_star_kuram": 1428.5925240556794,
+     "pc_kuram": 1095940.5296221408,
+     "eta_karisma": 0.9900606537846164
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0005976190183171746,
+     "d_final": 0.02484761840297784,
+     "of": 5.302380559534568,
+     "bant_disi": 0.12105441444269523,
+     "nedenler": {
+      "flux_band": 0.12105441444269523
+     },
+     "kapanis": 1.232675737063823e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0009487775795424274,
+    "port_diameter_final": 0.03257347333862154,
+    "chamber_pressure": 1089725.9164397086,
+    "c_star": 1538.0024381068533,
+    "isp": 195.37120965479346
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-t02",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0009000000000000001,
+   "d_final": null,
+   "of": 4.1,
+   "pc": 1207000.0,
+   "c_star": 1295.5,
+   "isp": null,
+   "eta_c_star": 0.83,
+   "gox": 163.2,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0010521447632111005,
+     "d_final": 0.03211160840629535,
+     "of": 3.342924075435307,
+     "bant_disi": 0.10430653641596875,
+     "nedenler": {
+      "flux_band": 0.10430653641596875
+     },
+     "kapanis": 3.0742668461263025e-17,
+     "c_star_kuram": 1481.8272171453355,
+     "pc_kuram": 1436591.5184462,
+     "eta_karisma": 0.9708536004205147
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0006925366778900522,
+     "d_final": 0.025135211551067013,
+     "of": 6.040672078595192,
+     "bant_disi": 0.19339887564644154,
+     "nedenler": {
+      "flux_band": 0.19339887564644154
+     },
+     "kapanis": 0.0
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.001053205335793123,
+    "port_diameter_final": 0.03213229407154168,
+    "chamber_pressure": 1444154.8836452037,
+    "c_star": 1553.8239093503332,
+    "isp": 206.14293919630984
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-t03",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.00113,
+   "d_final": null,
+   "of": 4.1,
+   "pc": 1712000.0,
+   "c_star": 1419.0,
+   "isp": null,
+   "eta_c_star": 0.91,
+   "gox": 195.4,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0011670986626399107,
+     "d_final": 0.03144067726487848,
+     "of": 3.97701123138831,
+     "bant_disi": 0.17322444420236818,
+     "nedenler": {
+      "flux_band": 0.17322444420236818,
+      "high_flux": 0.04689597336967775
+     },
+     "kapanis": 6.906702988590427e-17,
+     "c_star_kuram": 1543.88854957777,
+     "pc_kuram": 1877584.0180599377,
+     "eta_karisma": 0.9381906199638523
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0008017862529747402,
+     "d_final": 0.025230366300570583,
+     "of": 6.765171979856981,
+     "bant_disi": 0.27270798072676106,
+     "nedenler": {
+      "flux_band": 0.27270798072676106,
+      "high_flux": 0.05478158721743153
+     },
+     "kapanis": 1.7266757471476068e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.001168295008428547,
+    "port_diameter_final": 0.03146116003041133,
+    "chamber_pressure": 1880462.250984647,
+    "c_star": 1554.092211215318,
+    "isp": 213.66189729823253
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-t04",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.00066,
+   "d_final": null,
+   "of": 3.8,
+   "pc": 1226000.0,
+   "c_star": 1338.2,
+   "isp": null,
+   "eta_c_star": 0.87,
+   "gox": 73.0,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0008083312990287371,
+     "d_final": 0.03921996094135175,
+     "of": 2.947857989617971,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 7.139345559474009e-17,
+     "c_star_kuram": 1441.3040065023702,
+     "pc_kuram": 1414479.5707822104,
+     "eta_karisma": 0.9667857479005123
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.00043376583937243963,
+     "d_final": 0.03202830411595084,
+     "of": 6.2023064951479085,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.3088800192369015e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0008089397749232017,
+    "port_diameter_final": 0.03923184115261765,
+    "chamber_pressure": 1416220.9642491413,
+    "c_star": 1529.4004738900846,
+    "isp": 202.24567818075403
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-t05",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0008,
+   "d_final": null,
+   "of": 3.9,
+   "pc": 1629000.0,
+   "c_star": 1340.8,
+   "isp": null,
+   "eta_c_star": 0.87,
+   "gox": 90.6,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0008793408061343571,
+     "d_final": 0.0407350798002334,
+     "of": 3.536828408114152,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.3241463062114333e-17,
+     "c_star_kuram": 1501.6851842176006,
+     "pc_kuram": 1872911.1759082598,
+     "eta_karisma": 0.929443197847363
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0004973184883622734,
+     "d_final": 0.03324744237190056,
+     "of": 7.078848015258294,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 6.9724389186343e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0008800553732631455,
+    "port_diameter_final": 0.040749328537503855,
+    "chamber_pressure": 1880083.1682467603,
+    "c_star": 1538.3173242711187,
+    "isp": 211.38943762710377
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-t06",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.00102,
+   "d_final": null,
+   "of": 3.5,
+   "pc": 1861000.0,
+   "c_star": 1332.2,
+   "isp": null,
+   "eta_c_star": 0.89,
+   "gox": 106.4,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0009584226232711391,
+     "d_final": 0.03654286315183326,
+     "of": 3.911346908660961,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.1406929906364732e-16,
+     "c_star_kuram": 1538.8597301884574,
+     "pc_kuram": 2124218.6467083823,
+     "eta_karisma": 0.9154251402750031
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0005533375956337638,
+     "d_final": 0.031114723781492434,
+     "of": 7.445632365109096,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 5.703464953182366e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0009590544689757275,
+    "port_diameter_final": 0.03655149970572729,
+    "chamber_pressure": 2118688.8463469557,
+    "c_star": 1498.5812949168412,
+    "isp": 208.44132784043538
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-tr1",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0010500000000000002,
+   "d_final": null,
+   "of": 4.1,
+   "pc": 2005999.9999999998,
+   "c_star": 1312.3,
+   "isp": null,
+   "eta_c_star": 0.84,
+   "gox": 143.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0010524784373846892,
+     "d_final": 0.032561810248985266,
+     "of": 4.2274713316086405,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.692768028815469e-17,
+     "c_star_kuram": 1562.674970344251,
+     "pc_kuram": 2396833.5083900164,
+     "eta_karisma": 0.9125350250665907
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0006259474069703532,
+     "d_final": 0.02880833718133911,
+     "of": 7.620155328203734,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.308728064834805e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0010530243331403992,
+    "port_diameter_final": 0.032565617929370134,
+    "chamber_pressure": 2398327.2053875923,
+    "c_star": 1554.3005590657197,
+    "isp": 220.10291387469098
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-tr7",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0016200000000000001,
+   "d_final": null,
+   "of": 3.6,
+   "pc": 2011000.0,
+   "c_star": 1287.7,
+   "isp": null,
+   "eta_c_star": 0.85,
+   "gox": 258.9,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0013646033746140412,
+     "d_final": 0.026983557795677262,
+     "of": 4.747181572613183,
+     "bant_disi": 0.4438465995607293,
+     "nedenler": {
+      "flux_band": 0.4438465995607293,
+      "high_flux": 0.05324220136466483
+     },
+     "kapanis": 3.3982074672053397e-17,
+     "c_star_kuram": 1589.9950336568202,
+     "pc_kuram": 2386723.1265140474,
+     "eta_karisma": 0.9254574611424723
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.000988378150702561,
+     "d_final": 0.022769835287868682,
+     "of": 7.355400920608139,
+     "bant_disi": 0.6645030573585364,
+     "nedenler": {
+      "flux_band": 0.6645030573585364,
+      "high_flux": 0.12743370413882654
+     },
+     "kapanis": 1.019462240161602e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0013661745213879412,
+    "port_diameter_final": 0.027001066131799745,
+    "chamber_pressure": 2393101.29713368,
+    "c_star": 1509.6910240702477,
+    "isp": 212.98845970777353
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-02kn-tr8",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.00143,
+   "d_final": null,
+   "of": 3.7,
+   "pc": 2092000.0000000002,
+   "c_star": 1396.9,
+   "isp": null,
+   "eta_c_star": 0.91,
+   "gox": 227.9,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.001279909876897134,
+     "d_final": 0.029462756301180452,
+     "of": 4.475344677516732,
+     "bant_disi": 0.3433875958908299,
+     "nedenler": {
+      "flux_band": 0.3433875958908299,
+      "high_flux": 0.05006031883527252
+     },
+     "kapanis": 2.0399550374980568e-16,
+     "c_star_kuram": 1576.774663339523,
+     "pc_kuram": 2255647.443349474,
+     "eta_karisma": 0.9266773370806933
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0009078513837107394,
+     "d_final": 0.024328349095208205,
+     "of": 7.206115817296929,
+     "bant_disi": 0.458095393687269,
+     "nedenler": {
+      "flux_band": 0.458095393687269,
+      "high_flux": 0.05710941424718555
+     },
+     "kapanis": 1.3599700249987044e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0012813474222038244,
+    "port_diameter_final": 0.029482259298283173,
+    "chamber_pressure": 2259078.0187343927,
+    "c_star": 1519.9877770582639,
+    "isp": 213.2065381928156
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-1kn-rg1",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.00067,
+   "d_final": null,
+   "of": 1.7,
+   "pc": 563000.0,
+   "c_star": 1184.1,
+   "isp": null,
+   "eta_c_star": 0.85,
+   "gox": 84.2,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0008475568613619065,
+     "d_final": 0.037974330175883836,
+     "of": 1.3865101259587491,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.4606109149007283e-16,
+     "c_star_kuram": 1253.7253543946815,
+     "pc_kuram": 667764.1940417893,
+     "eta_karisma": 1.0225907773493323
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0004548582019017743,
+     "d_final": 0.032240929747765906,
+     "of": 2.839634129502775,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.921221829801456e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0008480915328746434,
+    "port_diameter_final": 0.03798758928235496,
+    "chamber_pressure": 642130.1974718267,
+    "c_star": 1305.417244269901,
+    "isp": 150.05965646861785
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-1kn-rg2",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0010600000000000002,
+   "d_final": null,
+   "of": 2.6,
+   "pc": 1473000.0,
+   "c_star": 1353.6,
+   "isp": null,
+   "eta_c_star": 0.93,
+   "gox": 184.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0011351870264459077,
+     "d_final": 0.0422548428019778,
+     "of": 2.5123696932257182,
+     "bant_disi": 0.13881938610186814,
+     "nedenler": {
+      "flux_band": 0.13881938610186814
+     },
+     "kapanis": 0.0,
+     "c_star_kuram": 1405.0535526426902,
+     "pc_kuram": 1574385.689849791,
+     "eta_karisma": 1.0113002538069025
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0007263466868020392,
+     "d_final": 0.036040469639391,
+     "of": 4.326260841868892,
+     "bant_disi": 0.23261821426754,
+     "nedenler": {
+      "flux_band": 0.23261821426754
+     },
+     "kapanis": 2.7674246148274727e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0011360730275709087,
+    "port_diameter_final": 0.042268592626259587,
+    "chamber_pressure": 1568587.4078651103,
+    "c_star": 1412.7606445365284,
+    "isp": 189.74948630751166
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-1kn-t20",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0008,
+   "d_final": null,
+   "of": 1.9,
+   "pc": 1148000.0,
+   "c_star": 1266.6,
+   "isp": null,
+   "eta_c_star": 0.93,
+   "gox": 76.9,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0008418500602703592,
+     "d_final": 0.06560880289297724,
+     "of": 1.9089676880828181,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.7462158013070474e-17,
+     "c_star_kuram": 1337.625054929316,
+     "pc_kuram": 1239463.5194076777,
+     "eta_karisma": 1.0193898902022465
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.000499842725079315,
+     "d_final": 0.04919245080380712,
+     "of": 3.9246328370959125,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.0477294807842284e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0008427524299750476,
+    "port_diameter_final": 0.06565185086100782,
+    "chamber_pressure": 1240415.519447808,
+    "c_star": 1334.4632908488406,
+    "isp": 173.30414534491285
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-1kn-t21",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0009000000000000001,
+   "d_final": null,
+   "of": 2.4,
+   "pc": 1666000.0,
+   "c_star": 1316.8,
+   "isp": null,
+   "eta_c_star": 0.94,
+   "gox": 99.8,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0009266638649631318,
+     "d_final": 0.07160385879414184,
+     "of": 2.4249179858375696,
+     "bant_disi": 0.04469664183129758,
+     "nedenler": {
+      "flux_band": 0.04469664183129758
+     },
+     "kapanis": 9.669767752134846e-17,
+     "c_star_kuram": 1397.5145783127784,
+     "pc_kuram": 1780444.0020069226,
+     "eta_karisma": 1.0023068775495756
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0005809272938172227,
+     "d_final": 0.05417873560838802,
+     "of": 4.720439805954882,
+     "bant_disi": 0.11933876311631508,
+     "nedenler": {
+      "flux_band": 0.11933876311631508
+     },
+     "kapanis": 1.611627958689141e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0009275457346293045,
+    "port_diameter_final": 0.07164861360811205,
+    "chamber_pressure": 1783161.8816780192,
+    "c_star": 1393.3115979939143,
+    "isp": 190.54062075816017
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-1kn-t22",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.0010600000000000002,
+   "d_final": null,
+   "of": 2.6,
+   "pc": 1966000.0,
+   "c_star": 1353.8,
+   "isp": null,
+   "eta_c_star": 0.95,
+   "gox": 139.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.001052163228292508,
+     "d_final": 0.061925712990237775,
+     "of": 2.784235873799534,
+     "bant_disi": 0.11116708132663303,
+     "nedenler": {
+      "flux_band": 0.11116708132663303
+     },
+     "kapanis": 0.0,
+     "c_star_kuram": 1429.9674937895236,
+     "pc_kuram": 2069272.5276418785,
+     "eta_karisma": 0.9972738843234148
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.000684346898503062,
+     "d_final": 0.04905214144760717,
+     "of": 5.023850807578944,
+     "bant_disi": 0.20193961849002295,
+     "nedenler": {
+      "flux_band": 0.20193961849002295
+     },
+     "kapanis": 1.0464968241030159e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0010533737948753346,
+    "port_diameter_final": 0.06196829820085067,
+    "chamber_pressure": 2084915.6192480226,
+    "c_star": 1412.8254337691167,
+    "isp": 197.04034512758102
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-1kn-t26",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.00086,
+   "d_final": null,
+   "of": 2.3,
+   "pc": 1255000.0,
+   "c_star": 1285.5,
+   "isp": null,
+   "eta_c_star": 0.93,
+   "gox": 106.1,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0009322779732368207,
+     "d_final": 0.05754327346864136,
+     "of": 2.0398214197515503,
+     "bant_disi": 0.053486054073103834,
+     "nedenler": {
+      "flux_band": 0.053486054073103834
+     },
+     "kapanis": 1.1665644124644804e-16,
+     "c_star_kuram": 1354.0320631190734,
+     "pc_kuram": 1370669.9730318328,
+     "eta_karisma": 1.0174496793268992
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0005688657175389699,
+     "d_final": 0.04489652697035615,
+     "of": 3.946924584979879,
+     "bant_disi": 0.06351216766893393,
+     "nedenler": {
+      "flux_band": 0.06351216766893393
+     },
+     "kapanis": 5.832822062322402e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0009333445740760968,
+    "port_diameter_final": 0.057580141916241244,
+    "chamber_pressure": 1349143.216822149,
+    "c_star": 1382.7118986526161,
+    "isp": 181.83498813088323
+   }
+  },
+  {
+   "test_id": "hyb-carmicino2013-htpb-n2ogas-1kn-t27",
+   "campaign": "carmicino2013",
+   "fuel": "htpb",
+   "rate": 0.00101,
+   "d_final": null,
+   "of": 2.6,
+   "pc": 1613000.0,
+   "c_star": 1397.9,
+   "isp": null,
+   "eta_c_star": 0.99,
+   "gox": 158.3,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0010752095687778195,
+     "d_final": 0.050389987736912105,
+     "of": 2.536094217084061,
+     "bant_disi": 0.12477587316060158,
+     "nedenler": {
+      "flux_band": 0.12477587316060158
+     },
+     "kapanis": 5.652653100129852e-17,
+     "c_star_kuram": 1407.6056492693642,
+     "pc_kuram": 1672127.5146608076,
+     "eta_karisma": 1.0080885603171204
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0006887669716232599,
+     "d_final": 0.04119265392463359,
+     "of": 4.510769249508093,
+     "bant_disi": 0.1397139282989275,
+     "nedenler": {
+      "flux_band": 0.1397139282989275
+     },
+     "kapanis": 8.478979650194778e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0010762886118125775,
+    "port_diameter_final": 0.05041536534677945,
+    "chamber_pressure": 1667801.125192409,
+    "c_star": 1412.7729927384964,
+    "isp": 191.39689022298637
+   }
+  },
+  {
+   "test_id": "hyb-heydari2017-htpb-n2o-bench0",
+   "campaign": "heydari2017",
+   "fuel": "htpb",
+   "rate": 0.0005600000000000001,
+   "d_final": 0.0582,
+   "of": 3.88,
+   "pc": 2490000.0,
+   "c_star": 1288.32,
+   "isp": null,
+   "eta_c_star": 0.88,
+   "gox": 38.29,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0006639137193735875,
+     "d_final": 0.057750382821343885,
+     "of": 3.320411399932739,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.451797341539696e-16,
+     "c_star_kuram": 1439.6256527845862,
+     "pc_kuram": 2564513.4211899834,
+     "eta_karisma": 0.8916635801901739
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.00029254053845297257,
+     "d_final": 0.05285568429681018,
+     "of": 7.897718559397056,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.064746676924619e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4f-1",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.0024,
+   "d_final": null,
+   "of": 3.05,
+   "pc": 3633537.093499726,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.85,
+   "gox": 144.70000000000002,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0025091395480910357,
+     "d_final": 0.15898570954930236,
+     "of": 2.5189001439471186,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.526682958285809e-16,
+     "c_star_kuram": 1825.1852021699783,
+     "pc_kuram": 4891101.190142339,
+     "eta_karisma": 0.8123931383369956
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0025113640304787826,
+    "port_diameter_final": 0.15902198672883122,
+    "chamber_pressure": 4536350.982452292,
+    "c_star": 1781.4997640979275,
+    "isp": 278.4573466169995
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4f-1b",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00265,
+   "d_final": null,
+   "of": 2.72,
+   "pc": 3874853.598760619,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.85,
+   "gox": 142.20000000000002,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0025623531195790015,
+     "d_final": 0.16082570927200102,
+     "of": 2.5699276460924505,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 4.424880650277103e-16,
+     "c_star_kuram": 1822.565364571491,
+     "pc_kuram": 5166328.511168615,
+     "eta_karisma": 0.8119240954949832
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.002564681807180424,
+    "port_diameter_final": 0.1608644035043563,
+    "chamber_pressure": 5059958.884560821,
+    "c_star": 1813.6594307242174,
+    "isp": 286.318207498379
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4f-1c",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00215,
+   "d_final": null,
+   "of": 3.0,
+   "pc": 3736958.4528972516,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.89,
+   "gox": 114.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0021866736846790336,
+     "d_final": 0.175591545272856,
+     "of": 2.611379261003041,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.2576845020905724e-16,
+     "c_star_kuram": 1818.9338337456572,
+     "pc_kuram": 4988198.079715008,
+     "eta_karisma": 0.8037741997872194
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0021883687416036275,
+    "port_diameter_final": 0.17562026132011319,
+    "chamber_pressure": 4723687.107690944,
+    "c_star": 1787.0384677300563,
+    "isp": 280.5276709830235
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4f-3a",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.0039,
+   "d_final": null,
+   "of": 3.84,
+   "pc": 3916222.142519629,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.9,
+   "gox": 271.3,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.003738108110736908,
+     "d_final": 0.17543819463823268,
+     "of": 3.4313865936651897,
+     "bant_disi": 0.14533020149889708,
+     "nedenler": {
+      "flux_band": 0.14533020149889708
+     },
+     "kapanis": 3.838184215377628e-16,
+     "c_star_kuram": 1748.9125123214774,
+     "pc_kuram": 5094566.664352146,
+     "eta_karisma": 0.8149678505343501
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0037421067342399165,
+    "port_diameter_final": 0.17550344708735163,
+    "chamber_pressure": 4869512.179396038,
+    "c_star": 1713.2833151246034,
+    "isp": 270.0241437703817
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4i-01",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.004019999999999999,
+   "d_final": null,
+   "of": 2.4,
+   "pc": 2199427.576520707,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.78,
+   "gox": 267.6,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.003795472687486466,
+     "d_final": 0.1752488993435267,
+     "of": 2.5318201811118586,
+     "bant_disi": 0.14486643991434275,
+     "nedenler": {
+      "flux_band": 0.14486643991434275
+     },
+     "kapanis": 3.7255119889574875e-16,
+     "c_star_kuram": 1813.7809548362884,
+     "pc_kuram": 2889505.094292012,
+     "eta_karisma": 0.7839496205528734
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.00379957547159458,
+    "port_diameter_final": 0.17531559509860917,
+    "chamber_pressure": 2951478.654618638,
+    "c_star": 1824.9449115562447,
+    "isp": 270.8924112553081
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4l-01",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00366,
+   "d_final": null,
+   "of": 2.57,
+   "pc": 4626382.14371597,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.88,
+   "gox": 270.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0037368571825855414,
+     "d_final": 0.17618288638569565,
+     "of": 2.5195322388592833,
+     "bant_disi": 0.14472628667784118,
+     "nedenler": {
+      "flux_band": 0.14472628667784118
+     },
+     "kapanis": 1.8700206789723076e-16,
+     "c_star_kuram": 1828.1006792599865,
+     "pc_kuram": 5773599.204188046,
+     "eta_karisma": 0.7817329432317836
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0037409112211546393,
+    "port_diameter_final": 0.1762506992445187,
+    "chamber_pressure": 5738783.626498873,
+    "c_star": 1827.8949556286345,
+    "isp": 291.78312711962553
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4l-03",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00318,
+   "d_final": null,
+   "of": 2.69,
+   "pc": 4426434.182214088,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.84,
+   "gox": 220.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0032976270416581236,
+     "d_final": 0.1815049753165607,
+     "of": 2.5925850365112493,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 5.324248461947078e-16,
+     "c_star_kuram": 1823.1484889634166,
+     "pc_kuram": 5775630.160057051,
+     "eta_karisma": 0.7702653026132492
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.003299883707749183,
+    "port_diameter_final": 0.18153202902215876,
+    "chamber_pressure": 5702613.326314474,
+    "c_star": 1818.6927543593085,
+    "isp": 290.45603937891406
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4l-04",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00417,
+   "d_final": null,
+   "of": 2.66,
+   "pc": 4529855.541611613,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.85,
+   "gox": 368.0,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.004440981163100213,
+     "d_final": 0.16305208730746354,
+     "of": 2.451510721556363,
+     "bant_disi": 0.29066793879789093,
+     "nedenler": {
+      "flux_band": 0.29066793879789093,
+      "high_flux": 0.06238879143904594
+     },
+     "kapanis": 7.766234541737849e-17,
+     "c_star_kuram": 1830.9042011752406,
+     "pc_kuram": 5882254.188387711,
+     "eta_karisma": 0.7955658940801308
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.004447079006325652,
+    "port_diameter_final": 0.1631526878615245,
+    "chamber_pressure": 5714849.029970251,
+    "c_star": 1821.1351541414156,
+    "isp": 290.7562492779281
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4l-05",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00384,
+   "d_final": null,
+   "of": 2.72,
+   "pc": 4474697.483266266,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.85,
+   "gox": 324.4,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.004118092927499,
+     "d_final": 0.1680499333037335,
+     "of": 2.482670055799557,
+     "bant_disi": 0.21670499139879962,
+     "nedenler": {
+      "flux_band": 0.21670499139879962
+     },
+     "kapanis": 1.6738717510045782e-16,
+     "c_star_kuram": 1829.9718183469543,
+     "pc_kuram": 5844007.984873216,
+     "eta_karisma": 0.789637409415012
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.004123136270584162,
+    "port_diameter_final": 0.16813244063500732,
+    "chamber_pressure": 5651707.490296302,
+    "c_star": 1816.0250176691254,
+    "isp": 289.77578186427684
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4l-08",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00382,
+   "d_final": null,
+   "of": 2.64,
+   "pc": 3619747.5789133892,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.85,
+   "gox": 312.9,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.004043259515156056,
+     "d_final": 0.16890213009704372,
+     "of": 2.488136585264667,
+     "bant_disi": 0.21908127856931525,
+     "nedenler": {
+      "flux_band": 0.21908127856931525
+     },
+     "kapanis": 0.0,
+     "c_star_kuram": 1825.5835503090314,
+     "pc_kuram": 4657576.750783739,
+     "eta_karisma": 0.7888025206667474
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0040480085170275576,
+    "port_diameter_final": 0.16897581474431736,
+    "chamber_pressure": 4559533.335350146,
+    "c_star": 1817.9658086926672,
+    "isp": 283.804425230906
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4l-09",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00326,
+   "d_final": null,
+   "of": 1.7,
+   "pc": 1827110.6826896155,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.8,
+   "gox": 192.10000000000002,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.003086200602134997,
+     "d_final": 0.14032266981480046,
+     "of": 1.7846424594001886,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 7.80012346707059e-17,
+     "c_star_kuram": 1767.1531455253605,
+     "pc_kuram": 2374103.2763472754,
+     "eta_karisma": 0.8464815947308202
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.003089549292916396,
+    "port_diameter_final": 0.14037671134132243,
+    "chamber_pressure": 2399866.3376045236,
+    "c_star": 1755.4772324267974,
+    "isp": 250.33669962228427
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4l-10",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00425,
+   "d_final": null,
+   "of": 2.89,
+   "pc": 4067906.802969333,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.88,
+   "gox": 346.59999999999997,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.004205237930173364,
+     "d_final": 0.18209750205484315,
+     "of": 2.7665251818245244,
+     "bant_disi": 0.22098732824935693,
+     "nedenler": {
+      "flux_band": 0.22098732824935693
+     },
+     "kapanis": 3.7436996501935013e-16,
+     "c_star_kuram": 1806.5227175372936,
+     "pc_kuram": 4714964.28366693,
+     "eta_karisma": 0.7777311176715666
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0042100222167376165,
+    "port_diameter_final": 0.18217085745793193,
+    "chamber_pressure": 4634172.303607277,
+    "c_star": 1796.7361512425698,
+    "isp": 281.3409556157974
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4p-01",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00352,
+   "d_final": null,
+   "of": 2.69,
+   "pc": 2192532.8192275385,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.82,
+   "gox": 274.1,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.003733641368403349,
+     "d_final": 0.17656797498917626,
+     "of": 2.528423299658146,
+     "bant_disi": 0.14513399945803954,
+     "nedenler": {
+      "flux_band": 0.14513399945803954
+     },
+     "kapanis": 2.8272021475239357e-16,
+     "c_star_kuram": 1813.9734970307306,
+     "pc_kuram": 2881425.4409932373,
+     "eta_karisma": 0.7829978264448136
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0037376513688251707,
+    "port_diameter_final": 0.17663402478111295,
+    "chamber_pressure": 2815035.1730758892,
+    "c_star": 1803.4974138253624,
+    "isp": 266.5895651552787
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4p-02",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.00382,
+   "d_final": null,
+   "of": 2.48,
+   "pc": 6853388.749409351,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.87,
+   "gox": 269.6,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.003764808662556337,
+     "d_final": 0.17142972560706687,
+     "of": 2.5204129864534295,
+     "bant_disi": 0.0727262728775835,
+     "nedenler": {
+      "flux_band": 0.0727262728775835
+     },
+     "kapanis": 1.9423647391519856e-16,
+     "c_star_kuram": 1833.222793855349,
+     "pc_kuram": 8686750.470475705,
+     "eta_karisma": 0.7820454533077343
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0037684379912104682,
+    "port_diameter_final": 0.1714816316065012,
+    "chamber_pressure": 8763259.089140255,
+    "c_star": 1841.3425369064119,
+    "isp": 304.6402424245391
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4p-03",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.0035800000000000003,
+   "d_final": null,
+   "of": 2.65,
+   "pc": 6474177.098285091,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.88,
+   "gox": 278.8,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0037776966343716625,
+     "d_final": 0.17467619446713242,
+     "of": 2.5170401108164326,
+     "bant_disi": 0.14493103537879606,
+     "nedenler": {
+      "flux_band": 0.14493103537879606
+     },
+     "kapanis": 7.431236873267226e-16,
+     "c_star_kuram": 1833.259551383508,
+     "pc_kuram": 8671146.436652461,
+     "eta_karisma": 0.7820268198588314
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.003781775740851464,
+    "port_diameter_final": 0.1747426890677281,
+    "chamber_pressure": 8530163.980001077,
+    "c_star": 1830.170230856835,
+    "isp": 302.78908581570295
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4p-04",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.0027400000000000002,
+   "d_final": null,
+   "of": 1.78,
+   "pc": 1096266.4096137693,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.78,
+   "gox": 146.9,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0026100653900525623,
+     "d_final": 0.15514226585785676,
+     "of": 1.8685659724470067,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.7246093807938355e-16,
+     "c_star_kuram": 1783.1851767632565,
+     "pc_kuram": 1466065.7131553092,
+     "eta_karisma": 0.8212076895060992
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0026122478922011062,
+    "port_diameter_final": 0.1551805574230886,
+    "chamber_pressure": 1485010.9062424148,
+    "c_star": 1775.6547253525744,
+    "isp": 238.12666415876703
+   }
+  },
+  {
+   "test_id": "hyb-karabeyoglu2003-paraffin-gox-t4thr-1",
+   "campaign": "karabeyoglu2003",
+   "fuel": "paraffin",
+   "rate": 0.0029700000000000004,
+   "d_final": null,
+   "of": 2.02,
+   "pc": 2875113.7912512063,
+   "c_star": null,
+   "isp": null,
+   "eta_c_star": 0.77,
+   "gox": 137.6,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.002580772617811277,
+     "d_final": 0.1431216249740368,
+     "of": 2.198309356793476,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.0563289032468841e-16,
+     "c_star_kuram": 1825.3092023237953,
+     "pc_kuram": 3969440.4226777568,
+     "eta_karisma": 0.8279570060022938
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.00258373043956928,
+    "port_diameter_final": 0.1431830885847249,
+    "chamber_pressure": 4070856.1641506273,
+    "c_star": 1822.3480897756767,
+    "isp": 278.1540695572223
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t20",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000605,
+   "d_final": null,
+   "of": 7.9,
+   "pc": 2372211.3712778986,
+   "c_star": 1478.0,
+   "isp": 178.5,
+   "eta_c_star": null,
+   "gox": 68.3,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0007957433826191634,
+     "d_final": 0.04719559523091356,
+     "of": 5.825562929198055,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.6687422476186465e-16,
+     "c_star_kuram": 1594.5092632021763,
+     "pc_kuram": 2715402.3439255822,
+     "eta_karisma": 0.7482508860021198
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0003985219607912807,
+     "d_final": 0.04192049474903928,
+     "of": 12.413294228862483,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.5758762448971e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t21",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000635,
+   "d_final": null,
+   "of": 5.45,
+   "pc": 2532211.371277898,
+   "c_star": 1576.0,
+   "isp": 158.0,
+   "eta_c_star": null,
+   "gox": 65.4,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0007872826256016677,
+     "d_final": 0.04672302447958235,
+     "of": 4.27654643509504,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.5688780253730944e-16,
+     "c_star_kuram": 1534.3736879601104,
+     "pc_kuram": 2622407.7077887375,
+     "eta_karisma": 0.8414851999145893
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.00039160664859517916,
+     "d_final": 0.04152384214171709,
+     "of": 9.171331836548747,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.376184656449872e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t23",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000745,
+   "d_final": null,
+   "of": 3.17,
+   "pc": 2993211.371277898,
+   "c_star": 1496.0,
+   "isp": 173.3,
+   "eta_c_star": null,
+   "gox": 69.4,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0008115187632507576,
+     "d_final": 0.047406925053148787,
+     "of": 2.8744085962172288,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 0.0,
+     "c_star_kuram": 1402.4774143318257,
+     "pc_kuram": 2933486.621876561,
+     "eta_karisma": 0.9766939806663748
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0004108939418910427,
+     "d_final": 0.042166752389763716,
+     "of": 6.053736465456127,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.869312478882269e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t24",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.00076,
+   "d_final": null,
+   "of": 3.06,
+   "pc": 2960211.3712778986,
+   "c_star": 1469.0,
+   "isp": 182.7,
+   "eta_c_star": null,
+   "gox": 66.7,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.000802526720712658,
+     "d_final": 0.048014991722428915,
+     "of": 2.8647336640817214,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 9.020461639685536e-17,
+     "c_star_kuram": 1401.8084283468029,
+     "pc_kuram": 2928449.8487071022,
+     "eta_karisma": 0.9753303157833214
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0004032883318382778,
+     "d_final": 0.04276101452484207,
+     "of": 6.074088240088267,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.804092327937107e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t26",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0007790000000000001,
+   "d_final": 0.047200000000000006,
+   "of": 3.78,
+   "pc": 2947211.3712778986,
+   "c_star": 1514.0,
+   "isp": 204.6,
+   "eta_c_star": null,
+   "gox": 68.8,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0008119960855582966,
+     "d_final": 0.047637148720813684,
+     "of": 3.6041827860203233,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.84335837655955e-17,
+     "c_star_kuram": 1475.589265460342,
+     "pc_kuram": 2960676.636107852,
+     "eta_karisma": 0.9096989177482716
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0004111863464635882,
+     "d_final": 0.042386541138673,
+     "of": 7.58815515694995,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 9.951754317958424e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0008123250454998984,
+    "port_diameter_final": 0.04764175365838289,
+    "chamber_pressure": 2968140.4401365607,
+    "c_star": 1494.1971161005815,
+    "isp": 217.40173664149785
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t43",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0008910000000000001,
+   "d_final": 0.037700000000000004,
+   "of": 4.39,
+   "pc": 2913211.3712778986,
+   "c_star": 1535.0,
+   "isp": 214.3,
+   "eta_c_star": null,
+   "gox": 119.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0009761458152546421,
+     "d_final": 0.03881418935156451,
+     "of": 3.918731880917088,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.525529190869509e-17,
+     "c_star_kuram": 1506.7029930694302,
+     "pc_kuram": 2981906.064918956,
+     "eta_karisma": 0.9193093217781622
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0005639545117219831,
+     "d_final": 0.033529896840275825,
+     "of": 7.381991751489605,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.841843063623169e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.000976728837583516,
+    "port_diameter_final": 0.03882128528780887,
+    "chamber_pressure": 2986732.3406997267,
+    "c_star": 1542.521545800465,
+    "isp": 226.13612168400047
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t44",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.001044,
+   "d_final": 0.039799999999999995,
+   "of": 3.46,
+   "pc": 3099211.3712778986,
+   "c_star": 1522.0,
+   "isp": 207.6,
+   "eta_c_star": null,
+   "gox": 116.1,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.000985858484728737,
+     "d_final": 0.0390119178468922,
+     "of": 3.9406093470117756,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.4016268199507114e-16,
+     "c_star_kuram": 1508.6119864357427,
+     "pc_kuram": 3048330.0347510977,
+     "eta_karisma": 0.9192656269700338
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0005749203196874558,
+     "d_final": 0.03354644025184316,
+     "of": 7.378513742540355,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 9.81138773965498e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0009864775237819511,
+    "port_diameter_final": 0.03902039367894106,
+    "chamber_pressure": 3032040.256800263,
+    "c_star": 1459.146472355227,
+    "isp": 211.93951899229464
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t47",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000882,
+   "d_final": 0.0424,
+   "of": 3.59,
+   "pc": 3183211.3712778986,
+   "c_star": 1519.0,
+   "isp": 223.3,
+   "eta_c_star": null,
+   "gox": 77.0,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0008468717469837286,
+     "d_final": 0.04234061524095118,
+     "of": 3.8129988114319397,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.7320744708077063e-17,
+     "c_star_kuram": 1496.8340192080336,
+     "pc_kuram": 3160344.7249945276,
+     "eta_karisma": 0.8995054830096487
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0004172578633818193,
+     "d_final": 0.04105177359014545,
+     "of": 7.862274176266285,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.660372354038532e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0008469609380408564,
+    "port_diameter_final": 0.042341166958042,
+    "chamber_pressure": 3153219.3851531274,
+    "c_star": 1474.3843504088343,
+    "isp": 215.6187423606603
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t48",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0007750000000000001,
+   "d_final": 0.0444,
+   "of": 3.55,
+   "pc": 2736211.371277898,
+   "c_star": 1424.0,
+   "isp": 198.5,
+   "eta_c_star": null,
+   "gox": 63.6,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0007926357278254541,
+     "d_final": 0.04440961261258938,
+     "of": 3.541497722887327,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 4.5255933850252585e-17,
+     "c_star_kuram": 1468.3671785399179,
+     "pc_kuram": 2880310.2049262896,
+     "eta_karisma": 0.9118168447228141
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0003749285186022398,
+     "d_final": 0.04313978269655081,
+     "of": 7.598741242560497,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.167915369517681e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0007927111895579035,
+    "port_diameter_final": 0.04441028832545363,
+    "chamber_pressure": 2881829.3610495124,
+    "c_star": 1469.8619497299585,
+    "isp": 212.41359551118498
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t49",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0008100000000000001,
+   "d_final": 0.046700000000000005,
+   "of": 3.34,
+   "pc": 3018211.371277898,
+   "c_star": 1494.0,
+   "isp": 203.4,
+   "eta_c_star": null,
+   "gox": 59.3,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0007741604363106997,
+     "d_final": 0.04662958205657482,
+     "of": 3.568947920090109,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.6230989444429417e-16,
+     "c_star_kuram": 1471.746242402471,
+     "pc_kuram": 2988364.099884889,
+     "eta_karisma": 0.9028226835534079
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0003604012537854128,
+     "d_final": 0.04543795561090199,
+     "of": 7.767970696311522,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.9095281699328726e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0007742253223174789,
+    "port_diameter_final": 0.04663027325731713,
+    "chamber_pressure": 2975435.9597838856,
+    "c_star": 1443.6668192777422,
+    "isp": 208.83798178638799
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t50",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000653,
+   "d_final": 0.048799999999999996,
+   "of": 3.41,
+   "pc": 2657211.371277898,
+   "c_star": 1535.0,
+   "isp": 197.9,
+   "eta_c_star": null,
+   "gox": 46.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0007104052363897966,
+     "d_final": 0.048902256232808375,
+     "of": 3.1885216397956766,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.62804219877195e-16,
+     "c_star_kuram": 1422.0086150683403,
+     "pc_kuram": 2550987.393223002,
+     "eta_karisma": 0.9302005670050983
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.00031403201521756685,
+     "d_final": 0.04767349924717446,
+     "of": 7.3070096348294875,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 4.3463774825843785e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0007104610615628203,
+    "port_diameter_final": 0.04890200383633655,
+    "chamber_pressure": 2565962.345660296,
+    "c_star": 1452.89271292274,
+    "isp": 206.0901491536906
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t51",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.00074,
+   "d_final": 0.0507,
+   "of": 3.29,
+   "pc": 2994211.3712778986,
+   "c_star": 1504.0,
+   "isp": 198.2,
+   "eta_c_star": null,
+   "gox": 48.9,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0007231346674766335,
+     "d_final": 0.05072353821548784,
+     "of": 3.4321693308986463,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.0347667314326473e-16,
+     "c_star_kuram": 1454.4509404832218,
+     "pc_kuram": 2925718.585749301,
+     "eta_karisma": 0.9033105090318149
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0003223076758336774,
+     "d_final": 0.04965733841771758,
+     "of": 7.7838589258297155,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.7134877738380186e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0007231826718137043,
+    "port_diameter_final": 0.05072430618377661,
+    "chamber_pressure": 2918405.638702401,
+    "c_star": 1436.753943027535,
+    "isp": 207.16013297484253
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t52",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.001006,
+   "d_final": 0.0389,
+   "of": 3.78,
+   "pc": 2958211.3712778986,
+   "c_star": 1538.0,
+   "isp": 204.0,
+   "eta_c_star": null,
+   "gox": 116.1,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0009804997719487702,
+     "d_final": 0.038601426976040694,
+     "of": 3.871427844645551,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.926659441110882e-16,
+     "c_star_kuram": 1502.4851345598004,
+     "pc_kuram": 2934061.350418364,
+     "eta_karisma": 0.923750706426819
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0005702867992080886,
+     "d_final": 0.033162002957499256,
+     "of": 7.272327655743852,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.524281069285567e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.000981116768130514,
+    "port_diameter_final": 0.038609824859195126,
+    "chamber_pressure": 2933122.0718889814,
+    "c_star": 1494.1972536542723,
+    "isp": 217.01103966303918
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t54",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.00094,
+   "d_final": 0.0384,
+   "of": 3.25,
+   "pc": 2173211.371277898,
+   "c_star": 1451.0,
+   "isp": 182.9,
+   "eta_c_star": null,
+   "gox": 87.89999999999999,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0008935737763845831,
+     "d_final": 0.03774878827485957,
+     "of": 3.263943265853725,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.847248365034685e-16,
+     "c_star_kuram": 1433.8202575481819,
+     "pc_kuram": 2187865.710603286,
+     "eta_karisma": 0.9657959560339768
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0004912732498801868,
+     "d_final": 0.032414283293411277,
+     "of": 6.479852152251224,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.4236241825173425e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0008940915008013852,
+    "port_diameter_final": 0.03775511662176724,
+    "chamber_pressure": 2185868.183505142,
+    "c_star": 1430.7686777430895,
+    "isp": 196.66999337264303
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t55",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.00071,
+   "d_final": 0.045700000000000005,
+   "of": 3.5,
+   "pc": 2201211.3712778986,
+   "c_star": 1403.0,
+   "isp": 184.3,
+   "eta_c_star": null,
+   "gox": 54.699999999999996,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0007494401011481123,
+     "d_final": 0.04616419944789444,
+     "of": 3.1228227556288704,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.382274128776581e-17,
+     "c_star_kuram": 1418.1916817833908,
+     "pc_kuram": 2331974.5958681623,
+     "eta_karisma": 0.9463418363349082
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.00035603607961438757,
+     "d_final": 0.04208853378480505,
+     "of": 6.906257681736795,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.959489862679508e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0007496652039291837,
+    "port_diameter_final": 0.046166125077309474,
+    "chamber_pressure": 2344544.297079877,
+    "c_star": 1464.025172667384,
+    "isp": 204.95214849422783
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t56",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0006540000000000001,
+   "d_final": null,
+   "of": 4.66,
+   "pc": 3267211.3712778986,
+   "c_star": 1572.0,
+   "isp": 218.4,
+   "eta_c_star": null,
+   "gox": 66.2,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0007957499104396797,
+     "d_final": 0.049651198572039555,
+     "of": 3.774456108975028,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.0860868732100218e-16,
+     "c_star_kuram": 1493.1956940126033,
+     "pc_kuram": 3298617.2556989687,
+     "eta_karisma": 0.8880698958135691
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0003889004100121115,
+     "d_final": 0.045834950258028966,
+     "of": 8.057956773937393,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 5.430434366050109e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t58",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0008990000000000001,
+   "d_final": 0.037700000000000004,
+   "of": 4.56,
+   "pc": 2856211.3712778986,
+   "c_star": 1524.0,
+   "isp": 209.9,
+   "eta_c_star": null,
+   "gox": 120.19999999999999,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0009786912262599028,
+     "d_final": 0.03870341211685354,
+     "of": 3.89690279164758,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.975240108784605e-16,
+     "c_star_kuram": 1504.772618014455,
+     "pc_kuram": 2965634.566415878,
+     "eta_karisma": 0.9214552567153589
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0005672020052844163,
+     "d_final": 0.033362282028591726,
+     "of": 7.328989603124009,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.975240108784605e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.000979287399207145,
+    "port_diameter_final": 0.03871080320274092,
+    "chamber_pressure": 2969933.0001238957,
+    "c_star": 1552.7613283651087,
+    "isp": 227.89916516645846
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t59",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0006929999999999999,
+   "d_final": 0.048,
+   "of": 3.27,
+   "pc": 2434211.371277898,
+   "c_star": 1528.0,
+   "isp": 200.3,
+   "eta_c_star": null,
+   "gox": 51.2,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0007321063510643515,
+     "d_final": 0.048563803834049436,
+     "of": 3.058787731670758,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 5.424678867014981e-17,
+     "c_star_kuram": 1414.2359709525792,
+     "pc_kuram": 2336298.98021493,
+     "eta_karisma": 0.9461123549739254
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.00034689521761059806,
+     "d_final": 0.04347901687245989,
+     "of": 6.853887281879102,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 4.068509150261236e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0007323679636312589,
+    "port_diameter_final": 0.0485666213784507,
+    "chamber_pressure": 2331242.1456631566,
+    "c_star": 1433.8985908290479,
+    "isp": 199.67689579291437
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t62",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0010069999999999999,
+   "d_final": null,
+   "of": 3.27,
+   "pc": 2915211.3712778986,
+   "c_star": 1488.0,
+   "isp": 205.9,
+   "eta_c_star": null,
+   "gox": 118.5,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0009877942696723525,
+     "d_final": 0.03843796319033379,
+     "of": 3.1635698205488083,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 9.078279107793223e-17,
+     "c_star_kuram": 1424.1531182312415,
+     "pc_kuram": 2867279.8238884956,
+     "eta_karisma": 0.9860294368301029
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0005774539084732343,
+     "d_final": 0.03299685000083348,
+     "of": 5.916357267646097,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 3.404354665422458e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t63",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000739,
+   "d_final": 0.0474,
+   "of": 3.8,
+   "pc": 2651211.3712778986,
+   "c_star": 1528.0,
+   "isp": 207.5,
+   "eta_c_star": null,
+   "gox": 61.900000000000006,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0007816448257589678,
+     "d_final": 0.04792714197562463,
+     "of": 3.378376346358885,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.233077079516172e-17,
+     "c_star_kuram": 1447.5736901597306,
+     "pc_kuram": 2630565.6682468085,
+     "eta_karisma": 0.9270358714341649
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.00038673519266802566,
+     "d_final": 0.04265904747019146,
+     "of": 7.276911946280169,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 8.233077079516172e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0007819530282437578,
+    "port_diameter_final": 0.047931599633048355,
+    "chamber_pressure": 2650293.595814737,
+    "c_star": 1496.1282531537709,
+    "isp": 214.65973428391575
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t64",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0005570000000000001,
+   "d_final": null,
+   "of": 3.88,
+   "pc": 2577211.371277898,
+   "c_star": 1563.0,
+   "isp": 203.9,
+   "eta_c_star": null,
+   "gox": 38.3,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0006589940752786205,
+     "d_final": 0.05766664357295416,
+     "of": 3.061495810630005,
+     "bant_disi": 0.0981772171831183,
+     "nedenler": {
+      "flux_band": 0.0981772171831183
+     },
+     "kapanis": 3.6725416280105495e-16,
+     "c_star_kuram": 1414.3791050569096,
+     "pc_kuram": 2509590.82946983,
+     "eta_karisma": 0.9228334330126848
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0002890386319680656,
+     "d_final": 0.052790630830121046,
+     "of": 7.314485726365032,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.2953385175065935e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t65",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000953,
+   "d_final": 0.038200000000000005,
+   "of": 3.11,
+   "pc": 2122211.3712778986,
+   "c_star": 1477.0,
+   "isp": 180.6,
+   "eta_c_star": null,
+   "gox": 86.4,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0008903307497598033,
+     "d_final": 0.037363332821853425,
+     "of": 3.1927462163522367,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.129771306851937e-16,
+     "c_star_kuram": 1426.3838387803,
+     "pc_kuram": 2078601.12174467,
+     "eta_karisma": 0.972448094364879
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.000488266913970055,
+     "d_final": 0.03209629657300772,
+     "of": 6.352364111188974,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.5534355469214134e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0008908439792405589,
+    "port_diameter_final": 0.03736964297792408,
+    "chamber_pressure": 2084065.8963237547,
+    "c_star": 1420.8193363891608,
+    "isp": 196.09968517934627
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t66",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000691,
+   "d_final": null,
+   "of": 3.86,
+   "pc": 2575211.371277898,
+   "c_star": 1566.0,
+   "isp": 206.3,
+   "eta_c_star": null,
+   "gox": 58.0,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0007622168722741908,
+     "d_final": 0.04816183712166737,
+     "of": 3.270598391021071,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.9539727090325634e-16,
+     "c_star_kuram": 1433.1775119800566,
+     "pc_kuram": 2494073.343720448,
+     "eta_karisma": 0.9349908199506084
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0003704907327753535,
+     "d_final": 0.04303805921702258,
+     "of": 7.153083339329731,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.8144032298159518e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t67",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000948,
+   "d_final": 0.0378,
+   "of": 3.65,
+   "pc": 2539211.371277898,
+   "c_star": 1587.0,
+   "isp": 202.0,
+   "eta_c_star": null,
+   "gox": 102.0,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0009362520793756411,
+     "d_final": 0.037646177198233384,
+     "of": 3.507442161460663,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.8159495383809214e-17,
+     "c_star_kuram": 1464.1765573756581,
+     "pc_kuram": 2411428.443587535,
+     "eta_karisma": 0.9474524010322798
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0005295806601834338,
+     "d_final": 0.03232691503519931,
+     "of": 6.7722285433281035,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.252759630704737e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0009368197172378664,
+    "port_diameter_final": 0.03765392973656859,
+    "chamber_pressure": 2418626.332782764,
+    "c_star": 1480.9588061974084,
+    "isp": 209.12077314323238
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t68",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000732,
+   "d_final": 0.0475,
+   "of": 2.93,
+   "pc": 2082211.3712778983,
+   "c_star": 1485.0,
+   "isp": 172.3,
+   "eta_c_star": null,
+   "gox": 46.6,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0007131287559330272,
+     "d_final": 0.04722756215343462,
+     "of": 2.852899870258187,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.5055283809274277e-16,
+     "c_star_kuram": 1400.8690377408614,
+     "pc_kuram": 2018079.3309877096,
+     "eta_karisma": 0.956947477310212
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.00033300279655162793,
+     "d_final": 0.04220229697041252,
+     "of": 6.4932760844965625,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 6.959801058131743e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0007133842993635591,
+    "port_diameter_final": 0.0472302268431565,
+    "chamber_pressure": 2013877.6489354728,
+    "c_star": 1407.468155321319,
+    "isp": 193.15799110752735
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t69",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000613,
+   "d_final": 0.0554,
+   "of": 2.93,
+   "pc": 2074211.3712778983,
+   "c_star": 1462.0,
+   "isp": 166.9,
+   "eta_c_star": null,
+   "gox": 32.400000000000006,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0006262720085642282,
+     "d_final": 0.0556164852309924,
+     "of": 2.7113167849353084,
+     "bant_disi": 0.47593100669432153,
+     "nedenler": {
+      "flux_band": 0.47593100669432153
+     },
+     "kapanis": 3.869446806243881e-16,
+     "c_star_kuram": 1389.9525777267743,
+     "pc_kuram": 2054284.2555328815,
+     "eta_karisma": 0.943629524322595
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.00026628735584530253,
+     "d_final": 0.05095108413175512,
+     "of": 6.678828891352988,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.4184042539024257e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": 0.0006264342228342073,
+    "port_diameter_final": 0.05561769919191345,
+    "chamber_pressure": 2038409.1560404222,
+    "c_star": 1407.4712887188923,
+    "isp": 193.77773965154645
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t70",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.0008020000000000001,
+   "d_final": null,
+   "of": 3.03,
+   "pc": 2233211.3712778986,
+   "c_star": 1476.0,
+   "isp": 173.1,
+   "eta_c_star": null,
+   "gox": 55.300000000000004,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0007589182863701304,
+     "d_final": 0.04534831047923836,
+     "of": 3.0459987202708545,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 1.2201196167301244e-16,
+     "c_star_kuram": 1413.451463406451,
+     "pc_kuram": 2178844.2321168464,
+     "eta_karisma": 0.9545683315868994
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0003686102056783045,
+     "d_final": 0.04040701017767984,
+     "of": 6.678249398085777,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 4.5754485627379664e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t71",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000662,
+   "d_final": null,
+   "of": 3.95,
+   "pc": 2291211.371277898,
+   "c_star": 1576.0,
+   "isp": 189.1,
+   "eta_c_star": null,
+   "gox": 41.1,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0006802542208980955,
+     "d_final": 0.05189682011359777,
+     "of": 3.6298688594356667,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 7.20802070049176e-17,
+     "c_star_kuram": 1478.5507422174098,
+     "pc_kuram": 2233148.2073348407,
+     "eta_karisma": 0.8650194596412777
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0003041034874459267,
+     "d_final": 0.047510902561545484,
+     "of": 8.509023730999324,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 5.406015525368821e-17
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  },
+  {
+   "test_id": "hyb-rezaei2018-htpb-n2o-t72",
+   "campaign": "rezaei2018",
+   "fuel": "htpb",
+   "rate": 0.000643,
+   "d_final": null,
+   "of": 3.89,
+   "pc": 2085211.3712778983,
+   "c_star": 1566.0,
+   "isp": 186.6,
+   "eta_c_star": null,
+   "gox": 41.0,
+   "models": {
+    "ürün çifti": {
+     "rate": 0.0006784708107641049,
+     "d_final": 0.05025178624031618,
+     "of": 3.4670430079490244,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 5.100938815634548e-17,
+     "c_star_kuram": 1459.1166784398908,
+     "pc_kuram": 2031932.4004827335,
+     "eta_karisma": 0.8844202575234361
+    },
+    "eski çift (3.0.x)": {
+     "rate": 0.0003047598508528238,
+     "d_final": 0.04553555392623582,
+     "of": 8.135832096918516,
+     "bant_disi": 0.0,
+     "nedenler": {},
+     "kapanis": 2.465453760890032e-16
+    }
+   },
+   "bugun": {
+    "regression_rate": null,
+    "port_diameter_final": null,
+    "chamber_pressure": null,
+    "c_star": null,
+    "isp": null
+   }
+  }
+ ],
+ "ozet": {
+  "battista2019": {
+   "gerileme": {
+    "ürün çifti": {
+     "n": 3,
+     "bias": -31.839677964623444,
+     "medape": 34.20846604212679
+    }
+   },
+   "son çap": {
+    "ürün çifti": null
+   },
+   "O/F": {
+    "ürün çifti": {
+     "n": 3,
+     "bias": 68.11934504192581,
+     "medape": 77.17664021694068
+    }
+   },
+   "oda basıncı": {
+    "bugün": null,
+    "yeni, η=1": null,
+    "yeni, karışma (tanı)": null,
+    "band içinde": null,
+    "karışma bandı içinde": null,
+    "görülmeden kurulan band içinde": null
+   },
+   "c*": {
+    "bugün": null,
+    "yeni, η=1": null,
+    "yeni, karışma (tanı)": null,
+    "band içinde": null,
+    "karışma bandı içinde": null,
+    "görülmeden kurulan band içinde": null
+   },
+   "Isp": {
+    "bugün": null,
+    "yeni, η=1": null,
+    "yeni, karışma (tanı)": null,
+    "band içinde": null,
+    "karışma bandı içinde": null,
+    "görülmeden kurulan band içinde": null
+   }
+  },
+  "cardillo2023": {
+   "gerileme": {
+    "ürün çifti": {
+     "n": 9,
+     "bias": -14.310347619022107,
+     "medape": 15.155704680037141
+    }
+   },
+   "son çap": {
+    "ürün çifti": null
+   },
+   "O/F": {
+    "ürün çifti": {
+     "n": 9,
+     "bias": 32.134137992041744,
+     "medape": 25.01338604392316
+    }
+   },
+   "oda basıncı": {
+    "bugün": {
+     "n": 9,
+     "bias": 26.38085477052565,
+     "medape": 27.030668417103556
+    },
+    "yeni, η=1": {
+     "n": 9,
+     "bias": 18.148895228596498,
+     "medape": 22.138201263861767
+    },
+    "yeni, karışma (tanı)": {
+     "n": 9,
+     "bias": -10.012307700840458,
+     "medape": 11.578403682114502
+    },
+    "band içinde": 1.0,
+    "karışma bandı içinde": 0.8888888888888888,
+    "görülmeden kurulan band içinde": 0.8888888888888888
+   },
+   "c*": {
+    "bugün": {
+     "n": 9,
+     "bias": 23.490602652201883,
+     "medape": 22.82387149835059
+    },
+    "yeni, η=1": {
+     "n": 9,
+     "bias": 24.603463274201722,
+     "medape": 22.097976309142165
+    },
+    "yeni, karışma (tanı)": {
+     "n": 9,
+     "bias": -4.993812613133468,
+     "medape": 9.335044819488846
+    },
+    "band içinde": 1.0,
+    "karışma bandı içinde": 1.0,
+    "görülmeden kurulan band içinde": 1.0
+   },
+   "Isp": {
+    "bugün": {
+     "n": 9,
+     "bias": 34.40958420016176,
+     "medape": 33.16807302455014
+    },
+    "yeni, η=1": {
+     "n": 9,
+     "bias": 35.5194120981103,
+     "medape": 32.49201143661362
+    },
+    "yeni, karışma (tanı)": {
+     "n": 9,
+     "bias": 3.3787378665281906,
+     "medape": 8.335472461625859
+    },
+    "band içinde": 0.7777777777777778,
+    "karışma bandı içinde": 1.0,
+    "görülmeden kurulan band içinde": 1.0
+   }
+  },
+  "carmicino2013": {
+   "gerileme": {
+    "ürün çifti": {
+     "n": 16,
+     "bias": 6.75445598561391,
+     "medape": 7.748765597548834
+    },
+    "eski çift (3.0.x)": {
+     "n": 16,
+     "bias": -33.78150854085007,
+     "medape": 34.858437482360856
+    }
+   },
+   "son çap": {
+    "ürün çifti": null,
+    "eski çift (3.0.x)": null
+   },
+   "O/F": {
+    "ürün çifti": {
+     "n": 16,
+     "bias": -2.6065889207515376,
+     "medape": 10.312102142176162
+    },
+    "eski çift (3.0.x)": {
+     "n": 16,
+     "bias": 79.10551050026935,
+     "medape": 77.50002422462094
+    }
+   },
+   "oda basıncı": {
+    "bugün": {
+     "n": 16,
+     "bias": 12.580345822349898,
+     "medape": 11.8434396457477
+    },
+    "yeni, η=1": {
+     "n": 16,
+     "bias": 12.891745153554595,
+     "medape": 11.907949775367833
+    },
+    "yeni, karışma (tanı)": {
+     "n": 16,
+     "bias": 9.664059690598325,
+     "medape": 8.561685812427012
+    },
+    "band içinde": 1.0,
+    "karışma bandı içinde": 0.9333333333333333,
+    "görülmeden kurulan band içinde": 0.875
+   },
+   "c*": {
+    "bugün": {
+     "n": 16,
+     "bias": 11.282789120948236,
+     "medape": 9.882881969245183
+    },
+    "yeni, η=1": {
+     "n": 16,
+     "bias": 10.263192438552005,
+     "medape": 8.252922348013126
+    },
+    "yeni, karışma (tanı)": {
+     "n": 16,
+     "bias": 7.003957902735572,
+     "medape": 6.058813228694627
+    },
+    "band içinde": 1.0,
+    "karışma bandı içinde": 1.0,
+    "görülmeden kurulan band içinde": 1.0
+   },
+   "Isp": {
+    "bugün": null,
+    "yeni, η=1": null,
+    "yeni, karışma (tanı)": null,
+    "band içinde": null,
+    "karışma bandı içinde": null,
+    "görülmeden kurulan band içinde": null
+   }
+  },
+  "heydari2017": {
+   "gerileme": {
+    "ürün çifti": {
+     "n": 1,
+     "bias": 18.556021316712034,
+     "medape": 18.556021316712034
+    },
+    "eski çift (3.0.x)": {
+     "n": 1,
+     "bias": -47.760618133397756,
+     "medape": 47.760618133397756
+    }
+   },
+   "son çap": {
+    "ürün çifti": {
+     "n": 1,
+     "bias": -0.7725381076565618,
+     "medape": 0.7725381076565618
+    },
+    "eski çift (3.0.x)": {
+     "n": 1,
+     "bias": -9.18267302953577,
+     "medape": 9.18267302953577
+    }
+   },
+   "O/F": {
+    "ürün çifti": {
+     "n": 1,
+     "bias": -14.422386599671677,
+     "medape": 14.422386599671677
+    },
+    "eski çift (3.0.x)": {
+     "n": 1,
+     "bias": 103.5494474071406,
+     "medape": 103.5494474071406
+    }
+   },
+   "oda basıncı": {
+    "bugün": null,
+    "yeni, η=1": {
+     "n": 1,
+     "bias": 2.992506875099732,
+     "medape": 2.992506875099732
+    },
+    "yeni, karışma (tanı)": {
+     "n": 1,
+     "bias": -8.165332586987484,
+     "medape": 8.165332586987484
+    },
+    "band içinde": 1.0,
+    "karışma bandı içinde": 1.0,
+    "görülmeden kurulan band içinde": 1.0
+   },
+   "c*": {
+    "bugün": null,
+    "yeni, η=1": {
+     "n": 1,
+     "bias": 11.744415423542787,
+     "medape": 11.744415423542787
+    },
+    "yeni, karışma (tanı)": {
+     "n": 1,
+     "bias": -0.3615744771857554,
+     "medape": 0.3615744771857554
+    },
+    "band içinde": 1.0,
+    "karışma bandı içinde": 1.0,
+    "görülmeden kurulan band içinde": 1.0
+   },
+   "Isp": {
+    "bugün": null,
+    "yeni, η=1": null,
+    "yeni, karışma (tanı)": null,
+    "band içinde": null,
+    "karışma bandı içinde": null,
+    "görülmeden kurulan band içinde": null
+   }
+  },
+  "karabeyoglu2003": {
+   "gerileme": {
+    "ürün çifti": {
+     "n": 17,
+     "bias": 0.26518116498932676,
+     "medape": 4.742139049176563
+    }
+   },
+   "son çap": {
+    "ürün çifti": null
+   },
+   "O/F": {
+    "ürün çifti": {
+     "n": 17,
+     "bias": -3.7540499778492715,
+     "medape": 5.517365952483444
+    }
+   },
+   "oda basıncı": {
+    "bugün": {
+     "n": 17,
+     "bias": 28.353344854539746,
+     "medape": 27.867532538490593
+    },
+    "yeni, η=1": {
+     "n": 17,
+     "bias": 30.413884090999645,
+     "medape": 30.601186040568564
+    },
+    "yeni, karışma (tanı)": {
+     "n": 17,
+     "bias": 4.172761010423281,
+     "medape": 4.740246821202354
+    },
+    "band içinde": 1.0,
+    "karışma bandı içinde": 1.0,
+    "görülmeden kurulan band içinde": 1.0
+   },
+   "c*": {
+    "bugün": null,
+    "yeni, η=1": null,
+    "yeni, karışma (tanı)": null,
+    "band içinde": null,
+    "karışma bandı içinde": null,
+    "görülmeden kurulan band içinde": null
+   },
+   "Isp": {
+    "bugün": null,
+    "yeni, η=1": null,
+    "yeni, karışma (tanı)": null,
+    "band içinde": null,
+    "karışma bandı içinde": null,
+    "görülmeden kurulan band içinde": null
+   }
+  },
+  "rezaei2018": {
+   "gerileme": {
+    "ürün çifti": {
+     "n": 29,
+     "bias": 4.829463702851294,
+     "medape": 5.554943823677783
+    },
+    "eski çift (3.0.x)": {
+     "n": 29,
+     "bias": -47.55329257752405,
+     "medape": 47.73688831061842
+    }
+   },
+   "son çap": {
+    "ürün çifti": {
+     "n": 18,
+     "bias": 0.14493948977406215,
+     "medape": 0.8468512257235772
+    },
+    "eski çift (3.0.x)": {
+     "n": 18,
+     "bias": -9.381431934706665,
+     "medape": 10.10000780934579
+    }
+   },
+   "O/F": {
+    "ürün çifti": {
+     "n": 29,
+     "bias": -6.302608075623946,
+     "medape": 6.85472814641046
+    },
+    "eski çift (3.0.x)": {
+     "n": 29,
+     "bias": 99.18785807011474,
+     "medape": 99.3800662231146
+    }
+   },
+   "oda basıncı": {
+    "bugün": {
+     "n": 18,
+     "bias": -0.41824229649632266,
+     "medape": 2.3455351168826133
+    },
+    "yeni, η=1": {
+     "n": 29,
+     "bias": -0.2369927984686585,
+     "medape": 2.358040144918272
+    },
+    "yeni, karışma (tanı)": {
+     "n": 29,
+     "bias": -8.178300531161604,
+     "medape": 8.61448357868908
+    },
+    "band içinde": 1.0,
+    "karışma bandı içinde": 1.0,
+    "görülmeden kurulan band içinde": 1.0
+   },
+   "c*": {
+    "bugün": {
+     "n": 18,
+     "bias": -2.4188588973827474,
+     "medape": 3.54937774055446
+    },
+    "yeni, η=1": {
+     "n": 29,
+     "bias": -3.5866703403335056,
+     "medape": 4.290785065104741
+    },
+    "yeni, karışma (tanı)": {
+     "n": 29,
+     "bias": -11.233652374482427,
+     "medape": 11.062523957466986
+    },
+    "band içinde": 0.9655172413793104,
+    "karışma bandı içinde": 0.9655172413793104,
+    "görülmeden kurulan band içinde": 0.8275862068965517
+   },
+   "Isp": {
+    "bugün": {
+     "n": 18,
+     "bias": 5.884267973601492,
+     "medape": 5.890056761243024
+    },
+    "yeni, η=1": {
+     "n": 18,
+     "bias": 5.254205907280028,
+     "medape": 5.385388798681079
+    },
+    "yeni, karışma (tanı)": {
+     "n": 18,
+     "bias": -2.037249944927905,
+     "medape": 4.865683795122255
+    },
+    "band içinde": 1.0,
+    "karışma bandı içinde": 1.0,
+    "görülmeden kurulan band içinde": 1.0
+   }
+  }
+ }
+}

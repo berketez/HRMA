@@ -1,0 +1,18 @@
+--- a/hrma/static/js/i18n_common.js	2026-12-22 19:02:11
++++ b/hrma/static/js/i18n_common.js	2026-12-22 19:02:11
+@@ -1765,6 +1765,7 @@
+             'panelwarn.solid.nozzle_thermal_not_evaluated': 'The throat over-temperature check did NOT run for nozzle material {material} (status: {status}). No thermal margin and no over-temperature verdict is published for this material: {reason}',
+             'warn.hybrid.flux_mode_double_count': 'Total flux G_total already contains the fuel contribution; adding it again would count the fuel twice, so the requested mode was overridden.',
+             'warn.hybrid.fuel_flux_exit_station': 'Fuel flux is evaluated at the exit station, which represents a single point rather than the grain average.',
++            'warn.hybrid.regression_model_out_of_band': '{out_pct}% of the burning surface is outside the validity band of the regression model ({model}): {reasons}. Numbers from outside the band are not design values.',
+             'warn.hybrid.regression_not_converged': 'Regression-rate iteration did not converge within {max_iter} steps (exponent n={n}, fuel share of total flux {fuel_flux_fraction}); the reported rate is the last iterate, not a converged solution.',
+             'warn.validation.cstar_outside_eta_band': 'Characteristic velocity c* {cstar} m/s (c* efficiency {eta}) is outside the {lo}-{hi} m/s range that the measured c* efficiencies of this propellant pair ({eta_lo}-{eta_hi}, {n} firings in HRMA\u2019s validation records) give at this operating point.',
+             'warn.validation.of_out_of_range': 'Oxidiser/fuel ratio {of} is outside the usable {lo}-{hi} band for this propellant combination.',
+@@ -5805,6 +5806,7 @@
+             'panelwarn.solid.nozzle_thermal_not_evaluated': '{material} nozul malzemesi için boğaz aşırı-sıcaklık denetimi KOŞMADI (durum: {status}). Bu malzeme için termal marj ve aşırı-sıcaklık hükmü yayımlanmıyor: {reason}',
+             'warn.hybrid.flux_mode_double_count': 'Toplam akı G_total yakıt katkısını zaten içeriyor; tekrar eklemek yakıtı iki kez saymak olurdu, bu yüzden istenen mod geçersiz kılındı.',
+             'warn.hybrid.fuel_flux_exit_station': 'Yakıt akısı çıkış istasyonunda hesaplanıyor; bu, tanenin ortalaması değil tek bir noktayı temsil eder.',
++            'warn.hybrid.regression_model_out_of_band': 'Yanan yüzeyin %{out_pct}\'i regresyon modelinin ({model}) geçerlilik bandı dışında: {reasons}. Band dışındaki sayılar tasarım değeri değildir.',
+             'warn.hybrid.regression_not_converged': 'Regresyon hızı iterasyonu {max_iter} adımda yakınsamadı (üs n={n}, toplam akıdaki yakıt payı {fuel_flux_fraction}); raporlanan hız yakınsamış bir çözüm değil, son iterasyondur.',
+             'warn.validation.cstar_outside_eta_band': 'Karakteristik hız c* {cstar} m/s (c* verimi {eta}), bu itici çiftinin ölçülmüş c* verimlerinin ({eta_lo}-{eta_hi}, HRMA doğrulama kayıtlarında {n} ateşleme) bu çalışma noktasında verdiği {lo}-{hi} m/s aralığının dışında.',
+             'warn.validation.of_out_of_range': 'Oksitleyici/yakıt oranı {of}, bu itici bileşimi için kullanılabilir {lo}-{hi} aralığının dışında.',

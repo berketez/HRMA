@@ -2895,7 +2895,7 @@ function grainDesignSection(grainDesign) {
 // Tasarım özeti (backend: motor.design_summary).
 // NOT: design_summary.recommendation alanı motor tarafında Türkçe üretiliyor;
 // arayüz metinleri İngilizce olduğu için o alan BİLİNÇLİ olarak basılmıyor.
-function designSummarySection(designSummary) {
+function designSummarySection(designSummary, motor) {
     if (!designSummary || typeof designSummary !== 'object') return '';
 
     const dims = designSummary.key_dimensions || {};
@@ -2925,7 +2925,7 @@ function designSummarySection(designSummary) {
         // V306/HİBRİT-MODEL (M-HIBRIT-22): motor zarfı (kasa dış çapı ya da
         // çizilen lüle dış profili, hangisi büyükse) — 6-DOF ve uçuş aracının
         // gövde denetiminde kullandığı AYNI sayı; yayımlanmadıysa satır yok.
-        [T('app.rep.motorEnvelopeDia', 'Motor Envelope Diameter (largest outer diameter: case or drawn nozzle)'),
+        [T('app.rep.motorEnvelopeDia', 'Motor Envelope Diameter (widest drawn part, flanges included)'),
          reportNum(dims.motor_envelope_diameter_mm, 1), 'mm'],
     ] : []).concat([
         [T('app.rep.convLength', 'Convergent Section Length'),
@@ -2935,6 +2935,12 @@ function designSummarySection(designSummary) {
         [T('app.rep.dryMass', 'Dry Mass (estimate)'), reportNum(dims.dry_mass_estimate_kg, 2), 'kg'],
         [T('app.rep.totalMass', 'Total Mass (estimate)'), reportNum(dims.total_mass_kg, 2), 'kg'],
         [T('app.rep.totalImpulse', 'Total Impulse'), reportNum(perf.total_impulse_Ns, 0), 'N&middot;s'],
+    ]).concat((motor && typeof motor.liquid_feed_time_s === 'number') ? [
+        // 3.1.0 (karar K9): manşet sıvı besleme süresi; toplam ve kuyruk ayrı.
+        [T('app.rep.liquidFeed', 'Liquid Feed Time'), reportNum(motor.liquid_feed_time_s, 2), 's'],
+        [T('app.rep.gasTail', 'Gas Tail'), reportNum(motor.gas_tail_time_s, 2), 's'],
+        [T('app.rep.totalBurn', 'Total Burn Time'), reportNum(perf.burn_time_s, 2), 's']
+    ] : [
         [T('common.burnTime', 'Burn Time'), reportNum(perf.burn_time_s, 2), 's']
     ]);
     // P11B2-08 — "Total Mass" ile "Total Propellant Mass" arasındaki
@@ -3061,7 +3067,7 @@ ${loadedMassRows(motorData)}
     const topLevel = window.currentResults || {};
     html += nozzleAnglesSection(motorData.nozzle_angles || topLevel.nozzle_angles);
     html += grainDesignSection(motorData.grain_design || topLevel.grain_design);
-    html += designSummarySection(motorData.design_summary || topLevel.design_summary);
+    html += designSummarySection(motorData.design_summary || topLevel.design_summary, motorData);
 
     html += `
         <div class="report-section">
@@ -4687,7 +4693,8 @@ function stlPencereMetni(cad) {
 // V301/H-PANEL (NK-24): yörünge için son hesaptan bu yana değişen MOTOR
 // alanları. Araç/yörünge alanları (kütle, Cd, fırlatma) motoru değiştirmez
 // ve karşılaştırmaya girmez. Son hesap yoksa null döner.
-const YORUNGE_MOTOR_DISI_ALANLAR = ['vehicle_mass_dry', 'vehicle_reference_area_m2',
+const YORUNGE_MOTOR_DISI_ALANLAR = ['vehicle_mass_dry', 'airframe_mass_kg',
+    'payload_mass_kg', 'vehicle_reference_area_m2',
     'drag_coefficient', 'vehicle_length', 'launch_angle', 'launch_altitude',
     'wind_speed', 'wind_direction', 'calculate_trajectory', 'motor_name',
     'motor_description'];
@@ -5284,7 +5291,9 @@ function displayInjectorTable(injectorData, yalnizSatirlar) {
         injectorRows.push([T('app.rep.plateGoverning', 'Plate Governing Load Case'),
                            plk.governing_load_case === 'startup_shutdown'
                                ? T('app.rep.plateCaseStartup', 'start/shutdown')
-                               : T('app.rep.plateCaseOperating', 'operating'), '-']);
+                               : plk.governing_load_case === 'start_ram'
+                                   ? T('app.rep.plateCaseRam', 'start ram')
+                                   : T('app.rep.plateCaseOperating', 'operating'), '-']);
         injectorRows.push([T('app.rep.plateLoadStartup',
                              'Plate Load, Start/Shutdown (feed pressure against vacuum)'),
                            fmt(plkSt.delta_P_bar, 2), 'bar']);

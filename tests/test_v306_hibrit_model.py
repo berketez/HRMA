@@ -695,8 +695,7 @@ process.stdout.write(JSON.stringify(spec.contextFromResults(r)));
 # Kalem 1 — M-HIBRIT-22: grafit lüle = ek (erozyon) + yapısal gövde
 # ---------------------------------------------------------------------------
 def test_grafit_luele_ek_ve_govde(ornek):
-    from hrma.analysis.structural_analysis import (
-        STRUCTURAL_DESIGN_PRESSURE_FACTOR, nozzle_throat_wall_sizing)
+    from hrma.analysis.structural_analysis import nozzle_throat_wall_sizing
     from hrma.analysis.transient_ballistics import ThroatErosionModel
     from hrma.data.materials_db import get_material
     m = ornek['motor']
@@ -719,8 +718,9 @@ def test_grafit_luele_ek_ve_govde(ornek):
     assert gov['inner_radius_mm'] == pytest.approx(r_gov * 1000.0,
                                                    rel=1e-12)
     kayit = get_material(gov['material_key'])
+    # 3.1.0 (karar K6): oda basıncı ve tek katsayı, 1,5 ayrıca çarpılmaz.
     boyut = nozzle_throat_wall_sizing(
-        m['chamber_pressure'] * 1e5 * STRUCTURAL_DESIGN_PRESSURE_FACTOR,
+        m['chamber_pressure'] * 1e5,
         r_gov, kayit['yield_strength'], gov['safety_factor_target'],
         m['nozzle_type'])
     from hrma.engines.hybrid_rocket_engine import (
@@ -792,24 +792,32 @@ def test_cizilen_lule_kutlesi_iki_malzemeyle_tek_sayi(ornek):
     pts, _meta = sample_nozzle_inner_contour(m)
     beklenen = drawn_nozzle_insert_housing_mass_kg(
         pts, geo['nozzle_construction'])
-    assert geo['estimated_mass'] == pytest.approx(beklenen, rel=1e-12)
+    # 3.1.0 (B29): ana parça katısının kütlesi kendi alanındadır; yayımlanan
+    # nozul kütlesi tam motorun nozul parçalarının toplamıdır (CAD ile aynı).
+    assert geo['single_shell_mass_kg'] == pytest.approx(beklenen, rel=1e-12)
+    parca = m['structural_analysis']['weight_analysis']['drawn_assembly'][
+        'parts']
+    assert geo['estimated_mass'] == pytest.approx(sum(
+        p['mass_kg'] for p in parca if p['item'] == 'nozzle'), rel=1e-12)
     assert ornek['cad_design']['performance_summary']['mass_breakdown'][
-        'nozzle_mass'] == pytest.approx(beklenen, rel=1e-12)
+        'nozzle_mass'] == pytest.approx(geo['estimated_mass'], rel=1e-12)
 
 
 def test_motor_zarfi_kasa_ile_ayni_ve_ana_sayfada(ornek):
+    """3.1.0: zarf çizilen en geniş parçadır (arka flanş); satır, uçan aracın
+    çapıyla aynı sayıdır. Nozulun kendisi kasanın dışına hâlâ taşmaz."""
     from hrma.analysis.flight_vehicle import normalize
     m = ornek['motor']
     kd = m['design_summary']['key_dimensions']
     ca = m['structural_analysis']['chamber_analysis']
     kasa_mm = ca['diameter'] + 2.0 * ca['wall_thickness_used_mm']
-    arac = normalize('hybrid', ornek)
+    arac = normalize('hybrid', ornek, assembly=True)
     assert kd['motor_envelope_diameter_mm'] == pytest.approx(
         arac['engine_od_m'] * 1000.0, rel=1e-12)
-    # Grafit ek + gövde artık kasanın dışına taşmıyor (örnekte çizilen lüle
-    # dış profili kasa dış çapını aşmaz; zarf = kasa).
-    assert kd['motor_envelope_diameter_mm'] == pytest.approx(kasa_mm,
-                                                            rel=1e-9)
+    assert kd['motor_envelope_diameter_mm'] > kasa_mm
+    # Ana parçaların (kasa ve nozul) zarfı kasadır.
+    assert normalize('hybrid', ornek)['engine_od_m'] * 1000.0 == \
+        pytest.approx(kasa_mm, rel=1e-9)
 
 
 def test_tasarim_raporunda_zarf_satiri():

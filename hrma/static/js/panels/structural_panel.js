@@ -1778,6 +1778,10 @@
             'panel.structural.mvReasonMelting',
             'The wall temperature is at or above the melting point of its '
             + 'material.'],
+        wall_temperature_not_solved: [
+            'panel.structural.mvReasonNotSolved',
+            'The temperature of the load-carrying wall was not solved, so no '
+            + 'strength verdict is given.'],
         wall_temperature_above_derating_curve_data: [
             'panel.structural.mvReasonDerating',
             'The wall temperature is above the end of the strength-derating '
@@ -1963,6 +1967,20 @@
                   + 'motor\'s wall.')}</p>`;
         }
         return html;
+    }
+
+    // Hibritte bu kapak oda basıncıyla hesaplanır. Tam montajın oksitleyici
+    // kubbesi besleme basıncını taşır ve kendi hesabı vardır (H04); iki sayı
+    // aynı parça sanılmasın diye basınç satırda yazar. Sayılar motorundur.
+    function headPressureRows() {
+        const t = (window.AnalysisDock && typeof window.AnalysisDock.getMotorType === 'function')
+            ? window.AnalysisDock.getMotorType() : null;
+        const m = U.motorDict(window.currentResults) || {};
+        const pc = m.chamber_pressure, pm = (m.injector_design || {}).feed_pressure_bar;
+        if (t !== 'hybrid' || !isNum(pc) || !isNum(pm) || pm <= pc) return [];
+        return [[T('panel.structural.headPressure', 'Head pressure'),
+            U.tf('panel.structural.headPressureHybrid', { pc: U.fmt(pc, 1), pm: U.fmt(pm, 1) },
+                'Chamber pressure, {pc} bar. The oxidizer dome in the full assembly holds the feed pressure, {pm} bar, and is sized separately.')]];
     }
 
     //: V306/GÜVERTE-HATA (kalem 1): fromResults gaz sıcaklığını motorun
@@ -2496,7 +2514,7 @@
             [T('panel.structural.headThickness', 'Head thickness (dished / flat)'),
              U.fmt(cap.dished_head_thickness) + ' / ' + U.fmt(cap.flat_head_thickness) + ' mm'],
             [T('panel.structural.headSf', 'Head safety factor'), sfCell(cap.head_safety_factor, required)],
-        ]);
+        ].concat(headPressureRows()));
         // ---- ÖH D23 / OH-D18-10 (ayak-3): İKİ KAPAK TİPİNİN AYRI HÜKMÜ --
         // ÖLÇÜLDÜ (once.json OH-D18-10): üretici (structural_analysis.py,
         // P9B1-17) `head_stress_by_type_MPa` + `head_safety_factor_by_type`
@@ -2570,7 +2588,10 @@
                 (${U.tf('panel.structural.massBreakdown',
                         { chamber: U.fmt(wt.chamber_weight), nozzle: U.fmt(wt.nozzle_weight),
                           caps: U.fmt(wt.end_caps_weight) },
-                        'chamber {chamber} · nozzle {nozzle} · end caps {caps} kg')})</p>`;
+                        'chamber {chamber} · nozzle {nozzle} · end caps {caps} kg')}${
+                wt.joint_weight == null ? '' : ' · ' + U.tf('panel.structural.massJoints',
+                        { joints: U.fmt(wt.joint_weight) },
+                        'flanges, retainer and bolts {joints} kg')})</p>`;
         }
 
         // ---- Öneriler ----
