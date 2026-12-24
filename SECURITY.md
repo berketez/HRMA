@@ -34,7 +34,7 @@ supported path for any security fix is "update to the newest release".
 
 | Version | Supported |
 |---|---|
-| Latest release (2.6.x line) | Yes |
+| Latest release (3.x line) | Yes |
 | Any older release | No — update instead |
 
 ## Threat model (what this project does and does not defend against)
@@ -54,6 +54,11 @@ as a multi-user or internet-facing service.
   (STEP, DXF, STL, PDF, XLSX, ZIP) — including the archive entry names.
 - Formula/command injection into generated artefacts (spreadsheet formulas,
   shell metacharacters in filenames).
+- Text from a project, an imported file or an AI model that becomes markup or
+  script in an HRMA page.
+- An AI assistant that writes, overwrites or exports something without the
+  user's approval in the HRMA panel, or that reaches a shell, a file or the
+  network through HRMA.
 - Leaking user data outside the machine, including into the support bundle or
   log files.
 - Denial of service that a *single legitimate-looking input* can cause (an
@@ -63,6 +68,10 @@ as a multi-user or internet-facing service.
 
 - Anything that requires an attacker who already has local code execution or
   can write to your home directory. That attacker has already won.
+- Another user account on the same computer, on Windows: HRMA asks for no
+  password, so that account can read saved projects through the local server.
+  On macOS and Linux HRMA asks the operating system who owns each connection
+  and refuses other accounts.
 - Exposing HRMA to a network yourself (reverse proxy, `--host 0.0.0.0`
   modifications, port forwarding). HRMA is not built for this.
 - Request-flood denial of service against your own loopback server.
@@ -85,8 +94,27 @@ Stated here rather than discovered later:
   artefacts must be built after the commit they claim to represent, and CI must
   be green for that exact SHA before publishing
   (`packaging/release_gate.sh`, `.github/workflows/release.yml`).
-- **The auto-updater trusts GitHub's TLS and the release API**, nothing more.
-  There is no signature verification of the downloaded installer.
+- **An unsigned release can still be installed, with a warning.** From 3.1.0 a
+  release carries a manifest (`HRMA-release-manifest.json`) signed with an
+  Ed25519 key that is not stored on GitHub; the public key is in
+  `hrma/utils/update_manifest.py`. If the manifest is present and does not
+  match the installer, the update is neither downloaded nor installed. If the
+  manifest is missing, HRMA says so and falls back to the checksum published by
+  GitHub. Someone who controls the GitHub account can therefore delete the
+  manifest and only the on-screen warning remains; setting `SIGNATURE_POLICY`
+  to `require` closes this path. Versions before 3.1.0 trust GitHub's TLS and
+  the release API only.
+- **A hidden update is not detected.** Signed manifests do not expire: someone
+  who blocks access to GitHub can keep you on an old version, but cannot make
+  HRMA install a different file.
+
+- **The installed AI tool keeps its own copy of the conversation.** HRMA holds
+  it in memory only and drops it with "New chat", but the Codex or Claude tool
+  on the computer also saves the session in its own folder. HRMA does not
+  delete that copy. The tool runs with the environment HRMA was started with.
+- **A local MCP client decides for itself.** `python -m hrma.mcp`, used outside
+  the HRMA panel, has no approval step of its own: the client that starts it
+  must ask before `hrma_save_project` and `hrma_export_step`.
 
 If you need a stronger supply chain than this, build from source and verify the
 tree yourself.

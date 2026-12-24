@@ -57,6 +57,12 @@
     // Oynatma hız çarpanları; 1 = gerçek zaman (varsayılan).
     var HIZ_CARPANLARI = [1, 2, 5, 10, 20, 50];
     var VARSAYILAN_CARPAN = 1;
+    // V3.1.0/DÜNYA-AKIŞ: "Uçur" sonrası kendiliğinden oynatmada uçuşun bütünü
+    // en çok bu kadar sürsün [s]; çarpan yukarıdaki listeden seçilir. Görüntü
+    // ayarıdır, seçilen çarpan ekranda yazar ve değiştirilebilir.
+    var OTOMATIK_SURE_S = 30;
+    // Kamera geçişi (küre: 620 ms) bitmeden oynatma başlamaz [ms].
+    var OTOMATIK_BEKLEME_MS = 900;
     // Sekme arka plandan dönünce tek karede büyük sıçrama olmasın diye bir
     // karede ilerleyen en büyük gerçek süre [s]. Görüntü ayarıdır.
     var KARE_DT_TAVAN_S = 1.0;
@@ -444,7 +450,51 @@
         return ISTENEN_YAYIMLANMAYAN.filter(function (b) { return !iz.kanal[b.anahtar]; });
     }
 
+    // Kendiliğinden oynatmanın çarpanı: uçuşu OTOMATIK_SURE_S içine sığdıran
+    // en küçük çarpan (sığmıyorsa en büyüğü).
+    function otomatikCarpan(sure) {
+        for (var i = 0; i < HIZ_CARPANLARI.length; i++) {
+            if (sure / HIZ_CARPANLARI[i] <= OTOMATIK_SURE_S) return HIZ_CARPANLARI[i];
+        }
+        return HIZ_CARPANLARI[HIZ_CARPANLARI.length - 1];
+    }
+
+    /* Olay etiketi yerleşimi (saf). kutular: [{x, y, w, h, once: [yön…]}]
+       nokta merkezi ve etiket ölçüsü; engeller: [[x0, y0, x1, y1]…] ekran
+       kutuları. Sırayla denenen yönlerden ilk çakışmayanı alınır; hiçbiri
+       sığmazsa etiket basılmaz (üst üste binen yazı yok). Dönüş: her kutu
+       için {x, y, yon} ya da null. */
+    var ETIKET_BOSLUK = 14, ETIKET_NOKTA = 10;   // [piksel]: noktadan uzaklık, nokta yarıçapı
+    function etiketYerlestir(kutular, engeller, W, H) {
+        var dolu = engeller.slice(), B = ETIKET_BOSLUK, N = ETIKET_NOKTA;
+        // Hiçbir etiket başka bir olayın noktasını da örtmez.
+        kutular.forEach(function (k) { if (k) dolu.push([k.x - N, k.y - N, k.x + N, k.y + N]); });
+        function yer(k, yon) {
+            if (yon === 'sag') return [k.x + B, k.y - k.h / 2];
+            if (yon === 'sol') return [k.x - B - k.w, k.y - k.h / 2];
+            if (yon === 'ust') return [k.x - k.w / 2, k.y - B - k.h];
+            return [k.x - k.w / 2, k.y + B];
+        }
+        function bos(a) {
+            if (a[0] < 2 || a[1] < 2 || a[2] > W - 2 || a[3] > H - 2) return false;
+            for (var i = 0; i < dolu.length; i++) {
+                var d = dolu[i];
+                if (a[0] < d[2] && a[2] > d[0] && a[1] < d[3] && a[3] > d[1]) return false;
+            }
+            return true;
+        }
+        return kutular.map(function (k) {
+            if (!k) return null;
+            for (var i = 0; i < k.once.length; i++) {
+                var p = yer(k, k.once[i]), a = [p[0], p[1], p[0] + k.w, p[1] + k.h];
+                if (bos(a)) { dolu.push(a); return { x: p[0], y: p[1], yon: k.once[i] }; }
+            }
+            return null;
+        });
+    }
+
     var Core = {
+        otomatikCarpan: otomatikCarpan, etiketYerlestir: etiketYerlestir,
         normalize: normalize, normalizeSozlesme: normalizeSozlesme,
         konumla: konumla, konumAt: konumAt,
         olaylar: olaylar, panelDegerleri: panelDegerleri,
@@ -528,7 +578,7 @@
         globe: null, ctx: null, iz: null, olaylar: [],
         bekleyen: null,          // {series} — küreye en son verilen seri
         t: 0, oynuyor: false, carpan: VARSAYILAN_CARPAN, sonAn: 0, raf: 0,
-        kip: 'izle', gecisBitis: 0, sonHedef: null,
+        kip: 'yandan', gecisBitis: 0, sonHedef: null, etk: [], engel: [], engelAn: 0, otoZaman: 0,
         dusey: null, geciciV: null, sonIndis: -1, opts: {}, kancaTakili: false, ozetli: false
     };
     var E = {};   // DOM düğümleri
@@ -590,6 +640,7 @@
         if (D.raf) { cancelAnimationFrame(D.raf); D.raf = 0; }
         olayIsaretleriniKur();
         tumunuBas();
+        if (!D.iz) etiketleriBas();
         if (D.acik && D.iz) {
             // Sayfa yeni uçuşta kamerayı sahaya uçurur (viewSite); izleme
             // kipi o geçişten SONRA yeniden uygulanır.
@@ -615,7 +666,23 @@
         }
         D.bekleyen = { series: series };
         izKur();
-        if (D.opts.autoOpen && D.iz && !D.acik) ac();
+        etiketleriBas();
+        // V3.1.0/DÜNYA-AKIŞ: uçuş çözülünce ekran yandan görünümle açılır.
+        // Kararsız araçta AÇILMAZ: neden ve düzeltme düğmesi planlama
+        // panelindedir, kullanıcı orada kalmalıdır.
+        // Küre çizilemiyorsa (WebGL yok) da açılmaz: izlenecek görüntü yoktur,
+        // sonuç sayıları sağ paneldedir.
+        if (D.opts.autoOpen && D.iz && !D.acik && D.ctx && D.ctx.flight() && sayfaOynatmaAcik()) {
+            ac();
+            if (D.opts.autoPlay) otomatikOynat();
+        }
+    }
+    function otomatikOynat() {
+        if (global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        D.carpan = otomatikCarpan(D.iz.T - D.iz.t0);
+        hizSecenekleriBas();
+        clearTimeout(D.otoZaman);
+        D.otoZaman = setTimeout(function () { if (D.acik && D.iz && !D.oynuyor) oynat(); }, OTOMATIK_BEKLEME_MS);
     }
 
     function globeSar(Globe) {
@@ -673,9 +740,17 @@
         oynatDugmesiBas();
     }
     function duraklat() {
+        clearTimeout(D.otoZaman);
         D.oynuyor = false;
         if (D.raf) { cancelAnimationFrame(D.raf); D.raf = 0; }
         oynatDugmesiBas();
+    }
+
+    function zamanaGit(tSn) {
+        if (!D.iz) return;
+        duraklat();
+        D.t = Math.min(Math.max(tSn, D.iz.t0), D.iz.T);
+        zamanUygula();
     }
 
     // ---- Kamera kipleri ------------------------------------------------------
@@ -685,6 +760,58 @@
         var f = ctx.flight(); if (!f) return 0;
         var m = Math.max((f.apogee || 0) - (f.h0 || 0), f.range || 0, 1);
         return m / ctx.metersPerUnit;
+    }
+    // Uçuşun yatay yönü, `normal`e dik düzlemde (birim). Dikey uçuşta yatay
+    // yön yoktur: yerel kuzey teğeti alınır (yalnız görüntü).
+    function yatayYon(ctx, normal, bas, son) {
+        var THREE = ctx.THREE;
+        var y = son.clone().sub(bas);
+        y.sub(normal.clone().multiplyScalar(y.dot(normal)));
+        if (y.length() < 1e-9) {
+            var dogu = new THREE.Vector3(0, 1, 0).cross(normal);
+            if (dogu.length() < 1e-9) dogu.set(1, 0, 0);
+            y = normal.clone().cross(dogu.normalize());
+        }
+        return y.normalize();
+    }
+    /* V3.1.0/DÜNYA-AKIŞ — YANDAN GÖRÜNÜM (varsayılan). ÖLÇÜLDÜ (3.0.7, örnek
+       araç): tepeden bakan açılışta 15,5 km'lik tırmanış düz bir çizgiydi ve
+       perspektif apojeyi sahanın BATISINA düşürüyordu, uçuş yönü doğu iken.
+       Burada yayın BÜTÜNÜ, uçuş yönü soldan sağa ve düşey yukarı olacak
+       biçimde, panellerin açık bıraktığı alana sığdırılır. Ölçek gerçektir. */
+    var YAN_YUKSELIS = 12 * Math.PI / 180;   // kameranın ufuktan yüksekliği
+    var YAN_DOLULUK = 0.78;                  // yayın boş alanda kapladığı en çok pay
+    function yandanBak(ctx, bas, son) {
+        var cam = ctx.camera, pts = ctx.pathPoints ? ctx.pathPoints() : [];
+        var ustu = bas.clone().normalize();
+        var yatay = yatayYon(ctx, ustu, bas, son);
+        var yan = yatay.clone().cross(ustu).normalize();
+        var u0 = 0, u1 = 0, v0 = 0, v1 = 0;
+        pts.forEach(function (q) {
+            var d = q.clone().sub(bas), u = d.dot(yatay), v = d.dot(ustu);
+            if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+        });
+        // Boş alan [piksel]: sahne eksi sol panel, alt çubuk ve kenar payları.
+        var sahne = E.sahne.getBoundingClientRect();
+        var W = sahne.width || 1, H = sahne.height || 1;
+        var sol = E.sol ? E.sol.getBoundingClientRect() : null, alt = E.sag ? E.sag.getBoundingClientRect() : null;
+        var x0 = (sol && sol.width && sol.width < W * 0.5) ? sol.right - sahne.left + 20 : 20;
+        var y1 = (alt && alt.height) ? alt.top - sahne.top - 20 : H - 20;
+        var x1 = W - 70, y0 = 56;
+        var bw = Math.max(x1 - x0, 80), bh = Math.max(y1 - y0, 80);
+        var birimPx = Math.max((u1 - u0) / (YAN_DOLULUK * bw), (v1 - v0) / (YAN_DOLULUK * bh));
+        var tanY = Math.tan((cam.fov || 38) * Math.PI / 360);
+        var enAz = (ctx.controls.minDistance || 0) * 1.05;
+        var uzak = Math.min(Math.max(birimPx * H / (2 * tanY), enAz), ctx.globeRadius * 1.5);
+        birimPx = uzak * 2 * tanY / H;
+        var kayX = (x0 + x1) / 2 - W / 2, kayY = (y0 + y1) / 2 - H / 2;
+        var hedef = bas.clone()
+            .add(yatay.clone().multiplyScalar((u0 + u1) / 2 - kayX * birimPx))
+            .add(ustu.clone().multiplyScalar((v0 + v1) / 2 + kayY * birimPx));
+        var yon = yan.multiplyScalar(Math.cos(YAN_YUKSELIS)).add(ustu.clone().multiplyScalar(Math.sin(YAN_YUKSELIS)));
+        cam.up.copy(ustu);
+        ctx.flyTo(hedef.clone().add(yon.multiplyScalar(uzak)), hedef);
+        D.sonHedef = null;
     }
     function kipUygula(kip) {
         D.kip = kip;
@@ -698,19 +825,14 @@
         var f = ctx.flight(), n = f.t.length;
         var bas = ctx.latLonToVec3(f.lat[0], f.lon[0], ctx.globeRadius);
         var son = ctx.latLonToVec3(f.lat[n - 1], f.lon[n - 1], ctx.globeRadius);
-        if (kip === 'izle') {
+        if (kip === 'yandan') {
+            yandanBak(ctx, bas, son);
+        } else if (kip === 'izle') {
             var p = ctx.rocketPosition(); if (!p) return;
             var normal = p.clone().normalize();
-            var yatay = son.clone().sub(bas);
-            yatay.sub(normal.clone().multiplyScalar(yatay.dot(normal)));
-            if (yatay.length() < 1e-9) {
-                // Dikey uçuş: yatay yön yok -> yerel kuzey teğeti (görüntü).
-                var dogu = new THREE.Vector3(0, 1, 0).cross(normal);
-                if (dogu.length() < 1e-9) dogu.set(1, 0, 0);
-                yatay = normal.clone().cross(dogu.normalize());
-            }
-            yatay.normalize();
-            var yan = normal.clone().cross(yatay).normalize();
+            var yatay = yatayYon(ctx, normal, bas, son);
+            // Uçuş yönü ekranda soldan sağa (yandan görünümle aynı taraf).
+            var yan = yatay.clone().cross(normal).normalize();
             // Yandan, hafif yukarıdan ve biraz geriden bakış: yay düzlemi görünür.
             var yon = yan.multiplyScalar(0.85).add(normal.clone().multiplyScalar(0.45))
                 .add(yatay.clone().multiplyScalar(-0.25)).normalize();
@@ -739,6 +861,7 @@
 
     function kareDinleyici() {
         var ctx = D.ctx;
+        etiketleriYerlestir();
         if (!D.acik || !ctx || !D.iz) return;
         var p = ctx.rocketPosition();
         // Roketten yere düşey çizgi (roketin çizilmiş konumundan).
@@ -765,6 +888,86 @@
         }
     }
 
+    // ---- Olay adları haritada ----------------------------------------------
+    // V3.1.0/DÜNYA-AKIŞ: renkli noktaların ne olduğu haritada yazmıyordu;
+    // gösterge sağ panelin altında, kaydırınca görünüyordu. Ad ve sayı olay
+    // listesiyle AYNI kayıttan gelir; geçerlilik dışı olayın sayısı basılmaz.
+    var ETIKET_YONU = { apogee: ['ust', 'sag', 'sol', 'alt'] };
+    var ETIKET_YONU_GENEL = ['sag', 'sol', 'alt', 'ust'];
+    var ETIKET_SIRASI = ['apogee', 'impact', 'end', 'liftoff', 'burnout', 'deploy', 'limit'];
+    function etiketDegeri(e) {
+        if (e.gecersiz || e.zamanYok) return '';
+        if ((e.anahtar === 'apogee' || e.anahtar === 'deploy') && e.deger != null) return uzunluk(e.deger);
+        if (e.anahtar === 'impact') {
+            var s = panelDegerleri(D.iz, D.iz.T).satirlar.filter(function (x) { return x.anahtar === 'downrange'; })[0];
+            return s ? uzunluk(s.deger) : '';
+        }
+        return e.anahtar === 'burnout' ? birimli(e.t, 's', 1) : '';
+    }
+    function etiketleriBas() {
+        if (!E.etk) return;
+        E.etk.innerHTML = ''; D.etk = []; D.engelAn = 0;
+        if (!D.iz || !D.ctx || !D.ctx.eventMarkers) return;
+        var olay = {};
+        D.olaylar.forEach(function (e) { if (!olay[e.anahtar]) olay[e.anahtar] = e; });
+        D.ctx.eventMarkers().slice().sort(function (a, b) {
+            return ETIKET_SIRASI.indexOf(a.key) - ETIKET_SIRASI.indexOf(b.key);
+        }).forEach(function (m) {
+            var e = olay[m.key];
+            if (!e || e.disarida) return;
+            var n = el('div', 'ls-olay-etk', { 'data-olay': m.key });
+            var ad = el('b'); ad.textContent = kisaAd(e); n.appendChild(ad);
+            var dg = etiketDegeri(e);
+            if (dg) { var v = el('span'); v.textContent = dg; n.appendChild(v); }
+            E.etk.appendChild(n);
+            D.etk.push({ n: n, konum: m.position, w: n.offsetWidth, h: n.offsetHeight,
+                once: ETIKET_YONU[m.key] || ETIKET_YONU_GENEL, son: null });
+        });
+    }
+    function kisaAd(e) {
+        if (e.anahtar === 'burnout') return t('site.burnout', 'Burnout');
+        if (e.anahtar === 'impact') return t('site.trackLandingShort', 'Landing');
+        return olayAdi(e);
+    }
+    var ENGEL_KIMLIK = ['ls-left', 'ls-right', 'ls-scalebar', 'ls-notes', 'ls-harita-dug', 'ls-tile-detail-off',
+        'ls-trk-sol', 'ls-trk-sag'];
+    function engelleriOlc(taban) {
+        D.engel = [];
+        ENGEL_KIMLIK.forEach(function (id) {
+            var n = document.getElementById(id);
+            if (!n || n.offsetParent === null || getComputedStyle(n).visibility === 'hidden') return;
+            var b = n.getBoundingClientRect();
+            if (b.width > 0 && b.height > 0)
+                D.engel.push([b.left - taban.left, b.top - taban.top, b.right - taban.left, b.bottom - taban.top]);
+        });
+    }
+    function etiketleriYerlestir() {
+        var ctx = D.ctx;
+        if (!ctx || !D.etk.length) return;
+        var an = performance.now(), taban = E.sahne.getBoundingClientRect(), W = taban.width, H = taban.height;
+        if (an - D.engelAn > 300) { engelleriOlc(taban); D.engelAn = an; }
+        var c = ctx.camera.position, R2 = ctx.globeRadius * ctx.globeRadius * 0.9998;
+        if (!D.etkV) { D.etkV = new ctx.THREE.Vector3(); D.etkU = new ctx.THREE.Vector3(); }
+        var kutular = D.etk.map(function (k) {
+            // Kürenin arkasında mı? (kamera–nokta doğru parçasının merkeze en
+            // yakın noktası küre yüzeyinin içindeyse görünmez)
+            var d = D.etkU.copy(k.konum).sub(c), s = -c.dot(d) / d.lengthSq();
+            if (s > 0 && s < 1 && c.lengthSq() + 2 * s * c.dot(d) + s * s * d.lengthSq() < R2) return null;
+            var v = D.etkV.copy(k.konum).project(ctx.camera);
+            if (v.z > 1) return null;
+            // Son yön hâlâ boşsa korunur: etiket kameradaki küçük oynamada zıplamaz.
+            var once = k.son ? [k.son].concat(k.once.filter(function (y) { return y !== k.son; })) : k.once;
+            return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, w: k.w, h: k.h, once: once };
+        });
+        Core.etiketYerlestir(kutular, D.engel, W, H).forEach(function (y, i) {
+            var k = D.etk[i];
+            k.son = y ? y.yon : null;
+            k.kutu = y ? [y.x, y.y, y.x + k.w, y.y + k.h] : null;
+            k.n.style.visibility = y ? 'visible' : 'hidden';
+            if (y) k.n.style.transform = 'translate(' + y.x.toFixed(1) + 'px,' + y.y.toFixed(1) + 'px)';
+        });
+    }
+
     function duseyKur() {
         var ctx = D.ctx;
         if (!ctx || D.dusey) return;
@@ -777,6 +980,31 @@
         D.dusey.frustumCulled = false;
         D.geciciV = new THREE.Vector3();
         ctx.scene.add(D.dusey);
+    }
+
+    /* Alt çubuğun yeri: ölçek kutusu ile notlar kutusunun arasındaki boşluk;
+       oraya sığmıyorsa ikisinin üstü. Kutuların eni metne göre değiştiği için
+       sabit piksel yazılmaz, ölçülür. */
+    var CUBUK_EN_AZ = 560;
+    function cubukYerlestir() {
+        if (!E.sag || E.kok.hidden) return;
+        var s0 = E.sahne.getBoundingClientRect(), bos = 12;
+        function kutu(id) {
+            var n = document.getElementById(id);
+            return (n && n.offsetParent !== null) ? n.getBoundingClientRect() : null;
+        }
+        var olcek = kutu('ls-scalebar'), notlar = kutu('ls-notes');
+        var x0 = olcek ? olcek.right - s0.left + bos : 14;
+        var x1 = notlar ? s0.right - notlar.left + bos : 14;
+        var alt = 14;
+        if (s0.width - x0 - x1 < CUBUK_EN_AZ) {
+            x0 = E.sol ? E.sol.getBoundingClientRect().right - s0.left + bos : 14;
+            x1 = 14;
+            alt = 14 + bos + Math.max(olcek ? olcek.height : 0, notlar ? notlar.height : 0);
+        }
+        E.sag.style.left = x0 + 'px'; E.sag.style.right = x1 + 'px'; E.sag.style.bottom = alt + 'px';
+        E.sahne.style.setProperty('--ls-trk-cubuk', (alt + E.sag.offsetHeight) + 'px');
+        D.engelAn = 0;
     }
 
     // ---- Açma / kapama -----------------------------------------------------
@@ -796,6 +1024,7 @@
         }
         zamanUygula();
         tumunuBas();
+        cubukYerlestir();
         kipUygula(D.kip);
         E.acDugme.setAttribute('aria-pressed', 'true');
         if (E.oynat) E.oynat.focus();
@@ -847,69 +1076,82 @@
         sol.appendChild(E.olaylar);
         E.olayNot = el('div', 'ls-hint', { id: 'ls-trk-olay-not' });
         sol.appendChild(E.olayNot);
+        // Sayfanın uçuşa dair uyarıları (ör. itici tankları gövdeye sığmıyor):
+        // planlama paneli izleme sırasında gizlidir, uyarı burada da görünür.
+        E.sayfaNot = el('div', 'ls-hint ls-note-warn', { id: 'ls-trk-sayfa-not', role: 'status' });
+        E.sayfaNot.hidden = true;
+        sol.appendChild(E.sayfaNot);
+        E.kamNot = el('div', 'ls-hint', { id: 'ls-trk-kam-not' });
+        sol.appendChild(E.kamNot);
+        E.sol = sol;
         kok.appendChild(sol);
 
-        // SAĞ: oynatma + kamera + kapat
-        var sag = el('div', 'ls-panel ls-trk-panel', { id: 'ls-trk-sag' });
-        sag.appendChild(el('h2', null, { 'data-i18n': 'site.trackPlayback' }));
+        // ALT ÇUBUK: tek zaman çizelgesi + kamera + kapat (V3.1.0/DÜNYA-AKIŞ;
+        // eskiden sağ paneldeydi, sayfanın kendi oynatıcısıyla iki ayrı
+        // oynatma vardı). Kimlikler aynıdır.
+        var sag = el('div', 'ls-panel ls-trk-panel ls-trk-cubuk', { id: 'ls-trk-sag', role: 'group' });
         var oy = el('div', 'ls-trk-oynatici');
         E.oynat = el('button', 'ls-iconbtn', { id: 'ls-trk-oynat', type: 'button' });
         E.oynat.addEventListener('click', function () { if (D.oynuyor) duraklat(); else oynat(); });
-        E.basa = el('button', 'ls-iconbtn ls-trk-genis', { id: 'ls-trk-basa', type: 'button',
-            'data-i18n': 'site.trackRestart' });
-        E.basa.addEventListener('click', function () {
-            if (!D.iz) return; duraklat(); D.t = D.iz.t0; zamanUygula(); });
+        oy.appendChild(E.oynat);
+        var serit = el('div', 'ls-trk-serit');
+        E.zaman = el('input', null, { id: 'ls-trk-zaman', type: 'range', min: '0', max: '1000', value: '0' });
+        E.zaman.addEventListener('input', function () {
+            if (!D.iz) return;
+            zamanaGit(D.iz.t0 + (parseFloat(this.value) / 1000) * (D.iz.T - D.iz.t0));
+        });
+        E.imler = el('div', 'ls-trk-imler', { id: 'ls-trk-imler', 'aria-hidden': 'true' });
+        serit.appendChild(E.zaman); serit.appendChild(E.imler);
+        var uc = el('div', 'ls-trk-uclar');
+        E.ucBas = el('span'); E.ucSon = el('span');
+        uc.appendChild(E.ucBas); uc.appendChild(E.ucSon);
+        serit.appendChild(uc);
+        oy.appendChild(serit);
+        var hizSatir = el('div', 'ls-trk-hiz-satir');
+        var hizEt = el('label', 'ls-trk-hiz-et', { 'for': 'ls-trk-hiz', 'data-i18n': 'site.trackSpeedFactor' });
         E.hiz = el('select', 'ls-trk-hiz', { id: 'ls-trk-hiz' });
         E.hiz.addEventListener('change', function () {
             var v = parseFloat(this.value);
             if (HIZ_CARPANLARI.indexOf(v) >= 0) D.carpan = v;
         });
-        var hizEt = el('label', 'ls-trk-hiz-et', { 'for': 'ls-trk-hiz', 'data-i18n': 'site.trackSpeedFactor' });
-        oy.appendChild(E.oynat); oy.appendChild(E.basa);
-        sag.appendChild(oy);
-        var hizSatir = el('div', 'ls-trk-hiz-satir');
         hizSatir.appendChild(hizEt); hizSatir.appendChild(E.hiz);
-        sag.appendChild(hizSatir);
-        var serit = el('div', 'ls-trk-serit');
-        E.zaman = el('input', null, { id: 'ls-trk-zaman', type: 'range', min: '0', max: '1000', value: '0' });
-        E.zaman.addEventListener('input', function () {
-            if (!D.iz) return;
-            duraklat();
-            D.t = D.iz.t0 + (parseFloat(this.value) / 1000) * (D.iz.T - D.iz.t0);
-            zamanUygula();
-        });
-        E.imler = el('div', 'ls-trk-imler', { id: 'ls-trk-imler', 'aria-hidden': 'true' });
-        serit.appendChild(E.zaman); serit.appendChild(E.imler);
-        sag.appendChild(serit);
-        var uc = el('div', 'ls-trk-uclar');
-        E.ucBas = el('span'); E.ucSon = el('span');
-        uc.appendChild(E.ucBas); uc.appendChild(E.ucSon);
-        sag.appendChild(uc);
+        oy.appendChild(hizSatir);
+        sag.appendChild(oy);
         E.durum = el('div', 'ls-hint ls-note-warn', { id: 'ls-trk-durum', role: 'status' });
         sag.appendChild(E.durum);
-        sag.appendChild(el('div', 'ls-sep'));
-        sag.appendChild(el('h2', null, { 'data-i18n': 'site.trackCamera' }));
+        var alt = el('div', 'ls-trk-alt');
         var kam = el('div', 'ls-trk-kipler', { role: 'group' });
+        E.kamera = kam;
         E.kip = {};
-        [['izle', 'site.trackCamFollow'], ['yerizi', 'site.trackCamGround'],
-         ['serbest', 'site.trackCamFree']].forEach(function (k) {
+        [['yandan', 'site.trackCamSide'], ['izle', 'site.trackCamFollow'],
+         ['yerizi', 'site.trackCamGround'], ['serbest', 'site.trackCamFree']].forEach(function (k) {
             var b = el('button', 'ls-trk-kip', { id: 'ls-trk-kam-' + k[0], type: 'button',
                 'data-i18n': k[1], 'aria-pressed': 'false' });
             b.addEventListener('click', function () { kipUygula(k[0]); });
             E.kip[k[0]] = b; kam.appendChild(b);
         });
-        sag.appendChild(kam);
-        E.kamNot = el('div', 'ls-hint', { id: 'ls-trk-kam-not' });
-        sag.appendChild(E.kamNot);
-        sag.appendChild(el('div', 'ls-sep'));
+        alt.appendChild(kam);
+        E.basa = el('button', 'ls-iconbtn ls-trk-genis', { id: 'ls-trk-basa', type: 'button',
+            'data-i18n': 'site.trackRestart' });
+        E.basa.addEventListener('click', function () { if (D.iz) zamanaGit(D.iz.t0); });
+        alt.appendChild(E.basa);
         E.kapat = el('button', 'ls-btn', { id: 'ls-trk-kapat', type: 'button', 'data-i18n': 'site.trackExit' });
         E.kapat.addEventListener('click', kapat);
-        sag.appendChild(E.kapat);
+        alt.appendChild(E.kapat);
+        sag.appendChild(alt);
+        E.sag = sag;
         kok.appendChild(sag);
 
         document.addEventListener('keydown', function (ev) {
             if (ev.key === 'Escape' && D.acik) kapat();
         });
+        global.addEventListener('resize', cubukYerlestir);
+        if (typeof ResizeObserver === 'function') {
+            var gz = new ResizeObserver(cubukYerlestir);
+            ['ls-scalebar', 'ls-notes'].forEach(function (id) {
+                var n = document.getElementById(id); if (n) gz.observe(n); });
+            gz.observe(sag);
+        }
     }
 
     function acDugmesiKur() {
@@ -1016,12 +1258,20 @@
             zm.textContent = z;
             var dr = el('span', 'durum'); dr.id = 'ls-trk-olay-durum-' + k;
             r.appendChild(nokta); r.appendChild(ad); r.appendChild(zm); r.appendChild(dr);
+            if (!e.disarida && !e.zamanYok && !(e.gecersiz && !e.zamanGecerli)) {
+                r.setAttribute('role', 'button'); r.setAttribute('tabindex', '0');
+                r.title = t('site.trackGoTo', 'Go to this moment');
+                r.addEventListener('click', function () { zamanaGit(e.t); });
+                r.addEventListener('keydown', function (ev) {
+                    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); zamanaGit(e.t); }
+                });
+            }
             E.olaylar.appendChild(r);
         });
         // Notlar: çözümde olmayan evreler adıyla söylenir.
         var oz = iz.ozet, not = '';
         if (iz.inis && iz.inis.durum === 'solved' && iz.inis.parasut) not = t('site.trackDescentParachute', 'Descent: under the parachute from apogee to the ground, with the recovery model of the 2-D trajectory solver (body drag until the deploy delay, then the parachute drag).');
-        else if (iz.inis && iz.inis.durum === 'solved') not = t('site.trackDescentSolved', 'Descent: point-mass ballistic fall from apogee to the ground, nose first, with no recovery system (HRMA choice). No parachute is modelled.');
+        else if (iz.inis && iz.inis.durum === 'solved') not = t('site.trackDescentSolved', 'Descent: point-mass ballistic fall from apogee to the ground, nose first, with no recovery system. This flight has no parachute; enter one under Parachute.');
         else if (iz.inis) not = tf('site.trackDescentNotSolved',
             { reason: t(INIS_NEDENI[iz.inis.neden] || 'site.trackDescentOther', 'the descent could not be computed') },
             'Descent not solved: {reason}. The track ends where the ascent solution ends; no landing point is shown.');
@@ -1121,6 +1371,8 @@
         E.acDugme.title = iz ? t('site.trackOpenTip', '') : t('site.trackNoFlight', '');
         if (I18N && I18N.apply) I18N.apply(E.kok);
         if (I18N && I18N.apply) I18N.apply(E.acDugme);
+        E.sag.setAttribute('aria-label', t('site.trackPlayback', 'Playback'));
+        E.kamera.setAttribute('aria-label', t('site.trackCamera', 'Camera'));
         hizSecenekleriBas();
         if (!iz) { if (D.acik) kapat(); return; }
         var ya = yayimlanmayanlar(iz).map(function (b) { return t(b.etiket, b.anahtar); });
@@ -1147,8 +1399,10 @@
     /* bind(opts) — sayfaya bağlanır. opts (hepsi isteğe bağlı):
          rootId    izleme kabının id'si           (varsayılan 'ls-trk')
          stageId   sahne kabı                     ('ls-stage')
-         topbarId  açma düğmesinin konacağı şerit ('ls-topbar')
-         autoOpen  uçuş gelince ekran kendiliğinden açılsın (false)
+         topbarId  açma düğmesinin konacağı kap   ('ls-topbar')
+         autoOpen  oynatılabilir uçuş gelince ekran kendiliğinden açılsın (false)
+         autoPlay  kendiliğinden açılınca oynatma da başlasın (false; "hareketi
+                   azalt" tercihi açıksa başlamaz)
        Sayfadaki kontrol kimlikleri (oynat, şerit, durum, izleme kutusu)
        varsayılanları launch_site.html ile aynıdır. */
     function bind(opts) {
@@ -1159,6 +1413,9 @@
         if (!kok) return;
         var sahne = document.getElementById(D.opts.stageId || 'ls-stage');
         if (sahne && kok.parentNode !== sahne) sahne.appendChild(kok);
+        E.sahne = sahne || document.body;
+        E.etk = el('div', 'ls-olay-etiketleri', { id: 'ls-olay-etiketleri', 'aria-hidden': 'true' });
+        E.sahne.appendChild(E.etk);
         kur(kok);
         acDugmesiKur();
         globeSar(global.LaunchSiteGlobe);
@@ -1171,12 +1428,21 @@
             if (b) gozcu.observe(b, { attributes: true, attributeFilter: ['disabled'] });
             if (s) gozcu.observe(s, { childList: true, characterData: true, subtree: true });
         }
-        if (I18N && I18N.onChange) I18N.onChange(function () { tumunuBas(); });
+        if (I18N && I18N.onChange) I18N.onChange(function () { tumunuBas(); etiketleriBas(); });
         tumunuBas();
     }
 
     global.LaunchSiteTracking = {
         bind: bind, Core: Core,
+        // Sayfanın uçuşa dair uyarı metni (boşsa satır gizli).
+        setPageNote: function (m) {
+            if (!E.sayfaNot) return;
+            E.sayfaNot.textContent = m || ''; E.sayfaNot.hidden = !m;
+        },
+        // Haritada duran olay etiketlerinin kutuları (şehir adları altlarına girmesin).
+        labelBoxes: function () {
+            return D.etk.filter(function (k) { return k.kutu; }).map(function (k) { return k.kutu; });
+        },
         // Ölçüm/test kancası: salt okunur durum özeti.
         state: function () {
             return { acik: D.acik, t: D.t, oynuyor: D.oynuyor, carpan: D.carpan, kip: D.kip,

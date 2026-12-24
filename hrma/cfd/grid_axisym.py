@@ -1072,7 +1072,8 @@ def build_grid_from_wall(z_nodes, r_wall, nj, first_cell_m=None,
 
 
 def build_nozzle_grid(contour_points_mm, ni, nj, *, first_cell_m=None,
-                      stretch=DEFAULT_RADIAL_STRETCH, wall_collar=None):
+                      stretch=DEFAULT_RADIAL_STRETCH, wall_collar=None,
+                      wall_curve='polyline'):
     """sample_nozzle_inner_contour çıktısından ızgara kurar.
 
     Args:
@@ -1092,6 +1093,9 @@ def build_nozzle_grid(contour_points_mm, ni, nj, *, first_cell_m=None,
             (``app._cfd_build_grid``) zaten varsayılanları kullanır ve o
             kilit tests/cfd/test_izgara_gerdirme.py'de durur.
 
+        wall_curve: 'polyline' (varsayılan, bit-aynı) ya da 'c2'
+            (``wall_radius_at``).
+
     Returns:
         AxisymGrid (SI, metre).
     """
@@ -1106,7 +1110,8 @@ def build_nozzle_grid(contour_points_mm, ni, nj, *, first_cell_m=None,
     ni = _tam_sayi(ni, 'ni', 'eksenel hücre')
     if ni < 4:
         raise ValueError('ni >= 4 olmalı.')
-    z_nodes_mm, r_nodes_mm = nozzle_axial_stations(z_mm, r_mm, ni)
+    z_nodes_mm, r_nodes_mm = nozzle_axial_stations(z_mm, r_mm, ni,
+                                                   wall_curve)
     return build_grid_from_wall(z_nodes_mm * 1e-3, r_nodes_mm * 1e-3, nj,
                                 first_cell_m=first_cell_m, stretch=stretch,
                                 wall_collar=wall_collar)
@@ -1152,13 +1157,91 @@ def axial_stations_with_throat(z0, z1, z_t, ni, rel_tol=THROAT_STATION_REL_TOL):
     return np.concatenate([sol, sag[1:]])
 
 
-def nozzle_axial_stations(z_contour, r_contour, ni):
+#: Kontur noktaları arasındaki duvar eğrisi. 'polyline': kırık çizgi (bugünkü,
+#: bit-aynı). 'c2': noktalardan GEÇEN kübik eğri (ikinci türevi sürekli).
+WALL_CURVES = ('polyline', 'c2')
+#: 'c2' için konturun bir noktasındaki en büyük dönüş [°]. Üstü gerçek köşedir;
+#: eğri onu yuvarlayıp başka bir nozul çizer. Seçim: 67 noktalı sıvı örneğinde
+#: örnekleme dönüşü en çok 6,2°, 30° yarım açılı köşe 30°'dir.
+C2_MAX_TURN_DEG = 15.0
+#: Eğrinin iki kontur noktasının yarıçap aralığından taşma payı (r_min katı).
+C2_OVERSHOOT_TOL = 1e-4
+
+
+def _split_long_end_segments(z, r):
+    """Komşusundan 2 kattan uzun UÇ aralığa kendi doğrusu üstünde nokta ekler.
+
+    Konik ıraksak bölüm konturda TEK doğru parçasıdır (hibrit ve katı örneğinde
+    boğaz yarıçapının 4,6 ve 5,9 katı; komşu yay aralığı 0,007 katı). Oradan
+    geçirilen kübik eğri 4–7 boğaz yarıçapı taşar. Uç aralığın biçimi hakkında iki
+    ucundan başka bilgi yoktur, yani kontur orada tanımı gereği doğrudur; aralar
+    komşu aralıktan başlayıp ikişer kat büyür.
+    """
+    def ekle(z, r):                                   # son aralık
+        h, son = z[-2] - z[-3], z[-1] - z[-2]
+        ara, x = [], h
+        while x + 2.0 * h < son and son > 2.0 * (z[-2] - z[-3]):
+            ara.append(z[-2] + x)
+            h *= 2.0
+            x += h
+        if not ara:
+            return z, r
+        ara = np.array(ara)
+        return (np.concatenate([z[:-1], ara, z[-1:]]),
+                np.concatenate([r[:-1], np.interp(ara, z[-2:], r[-2:]), r[-1:]]))
+    z, r = ekle(z, r)
+    zt, rt = ekle(-z[::-1], r[::-1])
+    return -zt[::-1], rt[::-1]
+
+
+def wall_radius_at(z_contour, r_contour, z_query, wall_curve='polyline'):
+    """Konturun ``z_query`` istasyonlarındaki yarıçapı.
+
+    NEDEN 'c2' (ölçüldü, 23 Ara 2026): kırık çizgide her nokta bir köşedir (sıvı
+    örneğinde boğazda 4,2°). Ağ sıklaştıkça köşe ÇÖZÜLÜR ve oradaki duvar basıncı
+    Prandtl–Meyer köşesinin süreksizliğine gider: boğaz duvar basıncı ağla
+    oturmaz. Eğri noktalardan geçer; nokta arasında uydurma geometri olmaması
+    için köşe (C2_MAX_TURN_DEG) ve taşma (C2_OVERSHOOT_TOL) ADIYLA reddedilir.
+    """
+    z = np.asarray(z_contour, dtype=float)
+    r = np.asarray(r_contour, dtype=float)
+    q = np.asarray(z_query, dtype=float)
+    if wall_curve not in WALL_CURVES:
+        raise ValueError(f'wall_curve {WALL_CURVES} içinden olmalı; gelen '
+                         f'{wall_curve!r}.')
+    if wall_curve == 'polyline':
+        return np.interp(q, z, r)
+    if z.size < 4 or np.any(np.diff(z) <= 0.0):
+        raise ValueError("wall_curve='c2' z'si kesin artan en az dört kontur "
+                         'noktası ister.')
+    from scipy.interpolate import CubicSpline
+    aci = np.degrees(np.arctan(np.diff(r) / np.diff(z)))
+    donus = np.abs(np.diff(aci))
+    k = int(np.argmax(donus))
+    if donus[k] > C2_MAX_TURN_DEG:
+        raise ValueError(
+            f"wall_curve='c2': konturun {k + 1}. noktasında {donus[k]:.1f}° köşe "
+            f'var (sınır {C2_MAX_TURN_DEG:g}°); düzgün eğri köşeyi yuvarlar.')
+    z, r = _split_long_end_segments(z, r)
+    egri = CubicSpline(z, r, bc_type='not-a-knot')
+    pay = C2_OVERSHOOT_TOL * float(np.min(r))
+    for t in (0.25, 0.5, 0.75):
+        ara = egri(z[:-1] + t * np.diff(z))
+        if (np.any(ara < np.minimum(r[:-1], r[1:]) - pay)
+                or np.any(ara > np.maximum(r[:-1], r[1:]) + pay)):
+            raise ValueError("wall_curve='c2': eğri iki kontur noktasının "
+                             'yarıçap aralığından taşıyor (salınım).')
+    return egri(q)
+
+
+def nozzle_axial_stations(z_contour, r_contour, ni, wall_curve='polyline'):
     """Kontur polilinesi → (z_nodes, r_nodes), boğaz düğümü zorunlu.
 
     Birim SERBEST (mm ya da m — çağıran ne verirse aynı birimde döner);
     ``build_nozzle_grid`` (mm) ve ``app._cfd_build_grid`` (m) AYNI kuralı
     buradan alır. Boğaz = konturun EN KÜÇÜK yarıçaplı düğümü (ilk minimum);
-    r düğümleri doğrusal ara değerle (``np.interp``). Sonuç: ızgara duvar
+    r düğümleri doğrusal ara değerle (``np.interp``) ya da ``wall_curve='c2'``
+    ile düzgün eğriden (``wall_radius_at``). Sonuç: ızgara duvar
     düğümlerinin min r'si kontur min r'sine BİT eşit (bekçi
     tests/cfd/test_d37_cfd_kok_a.py).
     """
@@ -1166,7 +1249,7 @@ def nozzle_axial_stations(z_contour, r_contour, ni):
     r_c = np.asarray(r_contour, dtype=float)
     i_t = int(np.argmin(r_c))
     z_nodes = axial_stations_with_throat(z_c[0], z_c[-1], z_c[i_t], ni)
-    r_nodes = np.interp(z_nodes, z_c, r_c)
+    r_nodes = wall_radius_at(z_c, r_c, z_nodes, wall_curve)
     return z_nodes, r_nodes
 
 

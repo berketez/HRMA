@@ -13,7 +13,7 @@ için [gecerlilik-zarfi.md](gecerlilik-zarfi.md).
 ## 1. Yazılımın kendi beyanı
 
 Kök `README.md` ve `docs/VALIDATION_STATUS.md`, HRMA'yı tek bir cümlede
-konumlandırır: **ön tasarım ve eğitim aracı, uçuş kalifikasyon aracı
+konumlandırır: **ön tasarım ve analiz aracı, uçuş kalifikasyon aracı
 değil.** Bu belge o cümlenin ayrıntısıdır.
 
 ---
@@ -36,12 +36,11 @@ HRMA'nın bu iş için **vermediği**: imalat toleransı, malzeme kabulü,
 ateşleme geçici rejimi, test güvenliği planı. Bunlar takımın kendi
 sorumluluğundadır.
 
-### Ders, ödev ve öğretim
+### İzlenebilir hesap
 
 Formül sayfası (`/formulas`), her sayının künyesini taşıyan çıktı yapısı
 ve `docs/STANDART_ATIFLARI.md` kayıt defteri, bir hesabın hangi bağıntıdan
-geldiğini izlenebilir kılar. `NOT_MODELLED` disiplini öğretici bir
-tarafa da sahiptir: öğrenci, bir modelin nerede bittiğini görür.
+geldiğini izlenebilir kılar.
 
 ### Ön tasarım ve ticaret çalışması (trade study)
 
@@ -52,9 +51,7 @@ için uygundur.
 
 ### Bağımsız bir hesabın çapraz kontrolü
 
-Elde CEA, RPA veya openMotor çıktısı varsa HRMA ikinci bir görüş olarak
-kullanılabilir. Ters yön de geçerlidir ve **tavsiye edilir**: HRMA
-sonucunu bağımsız bir kodla karşılaştırın.
+Elde başka bir hesabın sonucu varsa HRMA ikinci bir görüş olarak kullanılabilir.
 
 ### Yayımlanmış deney verisiyle karşılaştırma
 
@@ -74,7 +71,6 @@ göre nerede durduğunu ölçer. Sonuçlar
 | Ön geometri (boğaz, lüle, tane, enjektör) | Birincil araç |
 | Duyarlılık ve belirsizlik taraması | Birincil araç |
 | Test öncesi tasarım uzayını daraltma | Birincil araç |
-| Eğitim ve öğretim | Birincil araç |
 | İmalat resmi taslağı üretme | Yardımcı — resim gözden geçirilmeden imalata verilmez |
 | Uçuş simülasyonuna itki eğrisi sağlama | Yardımcı — `.eng` çıktısı |
 | Yapısal ve termal ilk mertebe kontrol | Yardımcı — bağımsız kontrol şart |
@@ -143,22 +139,17 @@ Bkz. [yasaklar-ve-sorumluluk.md](yasaklar-ve-sorumluluk.md).
       ↓
 2. Belirsizlik taraması (/api/uncertainty-analysis) — sonucun bandını gör
       ↓
-3. Bağımsız çapraz kontrol: NASA CEA (RocketCEA), openMotor (katı),
-   RPA Lite (sıvı), Nakka SRM (şeker), CPropep / Combustion Toolbox
+3. Hidrostatik kanıt testi (hazne ve tank)
       ↓
-4. İki kod arasındaki farkı AÇIKLA — kapatamadığın fark bir bulgudur
+4. Ölçümlü yer ateşlemesi (basınç, itki, mümkünse cidar sıcaklığı)
       ↓
-5. Hidrostatik kanıt testi (hazne ve tank)
+5. Ölçümü modelle karşılaştır; sapmayı kayıt altına al
       ↓
-6. Ölçümlü yer ateşlemesi (basınç, itki, mümkünse cidar sıcaklığı)
-      ↓
-7. Ölçümü modelle karşılaştır; sapmayı kayıt altına al
-      ↓
-8. Ancak bundan sonra uçuş kararı — ve o karar yazılımın değil, sizin
+6. Ancak bundan sonra uçuş kararı — ve o karar yazılımın değil, sizin
 ```
 
-Adım 3 ve 5 atlanamaz. `docs/VALIDATION_STATUS.md` bunları "ateşleme
-öncesi her hâlde gerekir" başlığı altında sayar.
+Adım 3 ve 4 atlanamaz. `docs/VALIDATION_STATUS.md` bunları ateşleme öncesi
+gerekli sayar.
 
 ---
 
@@ -171,8 +162,7 @@ HRMA uzman yerine geçmez; uzmanın hesap yükünü azaltır. Kullanıcının
   geldiğini anlamak.
 - Bir modelin geçerlilik zarfının dışına çıktığını fark etmek ve o sayıyı
   kullanmamak.
-- Bağımsız bir kodla karşılaştırma yapmak ve farkı yorumlamak.
 - Kendi motorunun imalat, test ve güvenlik sorumluluğunu üstlenmek.
 
-Bu yetkinliklere sahip olmayan bir kullanıcı HRMA'yı **öğrenmek** için
-kullanabilir; bir motoru **ateşlemek** için tek başına kullanmamalıdır.
+Bu yetkinliklere sahip olmayan bir kullanıcı HRMA'nın sonucuyla tek başına
+motor **ateşlememelidir**.

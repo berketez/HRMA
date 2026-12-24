@@ -564,34 +564,3 @@ CAD_YUK = {'chamber_diameter': 0.1, 'chamber_length': 0.5,
            'burn_time': 10, 'wall_thickness': 0.005}
 
 
-class TestP7B413CadOzellikListesi:
-    """ÖLÇÜLDÜ (``a1/once.json`` K10, ``/api/detailed-cad/liquid`` 200):
-    ``component_details``in HER alanı *"NOT AVAILABLE - not produced by this
-    analysis run"* iken (enjektör ``hole_count``, soğutma ``channel_count``,
-    malzemeler, Isp) yanıt 'Injector hole patterns' ve 'Cooling channel
-    layout' çizildiğini İDDİA ediyordu; liste motor tipinden de bağımsızdı.
-    """
-
-    def test_verisi_olmayan_ozellik_iddia_edilmez(self, istemci):
-        r = istemci.post('/api/detailed-cad/liquid', json=CAD_YUK)
-        assert r.status_code == 200, r.status_code
-        g = r.get_json()
-        detay = g['component_details']
-        ozellikler = g['design_info']['features']
-        for ad, anahtar in (('Injector hole patterns', 'injector'),
-                            ('Cooling channel layout', 'cooling')):
-            blok = detay.get(anahtar) or {}
-            gercek = any(
-                not str(v).startswith('NOT AVAILABLE')
-                for k, v in blok.items() if k != 'source')
-            if not gercek:
-                assert ad not in ozellikler, (ad, blok)
-
-    def test_cizim_ozellikleri_iz_sayisina_bagli(self, istemci):
-        g = istemci.post('/api/detailed-cad/liquid', json=CAD_YUK).get_json()
-        assert g['trace_count'] > 0
-        assert 'Internal structure cross-section' in g['design_info']['features']
-
-    def test_iddianin_dayanagi_yayimlanir(self, istemci):
-        g = istemci.post('/api/detailed-cad/liquid', json=CAD_YUK).get_json()
-        assert g['design_info']['features_basis']

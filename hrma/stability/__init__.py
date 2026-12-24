@@ -78,6 +78,17 @@ Modüller:
     damping.py     lüle sönümü (Culick & Yang 1990) + sönüm bütçesi
     response.py    QSHOD/Denison-Baum tepki fonksiyonu (bant kapılı) +
                    kritik tepki eşiği R_crit (mod başına, HÜKÜMSÜZ)
+    n_tau.py       duyarlı gecikme (n–τ) kuramı: akustik büyüme BANDI (hüküm
+                   değil), n ve τ bağıntıları, oda değerlendirmesi
+    linear_euler.py           sonlu Mach'ta tek kip: akustik + entropi +
+                              girdap, tam nozul koşulu
+    nozzle_admittance.py      yakınsağın dönmesiz karmaşık geçirgenliği
+    chamber_acoustics_fem.py  gerçek hatta eksenel simetrik Helmholtz kipleri
+    droplet_drag.py           damla / parçacık sürüklemesinin sönümü
+    vaporization_lag.py       buharlaşmadan yanma dağılımı
+    dampers.py     akustik oyuk, delikli astar; bölme yerleşimi (sönümsüz)
+    empirical_criteria.py     yayımlanmış deneyim ölçütleri (bant kapılı)
+    advice.py      kullanıcıya tek cümle: kip, çare, güven (TR + EN)
 """
 
 __version__ = '0.1.0'          # F2a çekirdeği (motor bağlaması/UI YOK)
@@ -121,12 +132,16 @@ STABILITY_NOT_MODELLED = {
         'are NOT modelled: injector element post length is not produced by '
         'the injector design module.'),
     'three_dimensional_acoustics': (
-        'Three-dimensional Helmholtz eigenvalue solution and linearised '
-        'Euler with mean flow are NOT modelled; the mode table stays in the '
-        'analytic cylinder idealisation (see acoustic_modes.not_modelled).'),
+        'The mode table here stays in the analytic cylinder idealisation '
+        '(see acoustic_modes.not_modelled). Axisymmetric Helmholtz modes of '
+        'the real contour are available in '
+        'hrma.stability.chamber_acoustics_fem and a single-mode linearised '
+        'Euler solution with mean flow in hrma.stability.linear_euler; a '
+        'coupled three-dimensional solution is NOT modelled.'),
     'damping_devices': (
-        'Baffle / acoustic cavity damping EFFECTIVENESS is NOT modelled: no '
-        'claim of the form "this baffle damps this mode by X" is made.'),
+        'Baffle damping EFFECTIVENESS is NOT modelled: no claim of the form '
+        '"this baffle damps this mode by X" is made. Acoustic cavity and '
+        'liner damping is available in hrma.stability.dampers.'),
 }
 
 

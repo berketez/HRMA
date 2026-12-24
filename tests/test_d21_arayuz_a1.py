@@ -491,7 +491,13 @@ class TestP4B418SP8089EsikAtfiGeriCekildi:
     def test_hicbir_ekran_metni_esigi_SP8089a_dayandirmiyor(self):
         kalan = [(i, s.strip()) for i, s in
                  enumerate(oku('hrma/static/js/i18n_common.js').splitlines(), 1)
-                 if 'SP-8089' in s and ESIK_DAYANAGI.search(s)]
+                 if 'SP-8089' in s and ESIK_DAYANAGI.search(s)
+                 # 3.1.0: imalat denemeleri (su akışı, çapak) SP-8089'un kendi
+                 # konusudur; yasak olan ΔP/Pc eşiğini ona dayandırmaktır.
+                 and not re.search(r'water flow test of every orifice|'
+                                   r'her deliğin su akış denemesi|'
+                                   r'inlet burrs change the discharge|'
+                                   r'giriş çapakları boşaltma katsayısını', s)]
         assert kalan == [], kalan
 
     def test_SP8089_anan_satirda_ikinci_bant_tanimi_yok(self):

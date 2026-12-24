@@ -688,7 +688,14 @@ def run_correlation(records: Optional[Iterable[Dict[str, Any]]] = None,
                 adapter_result = {}
                 status = "runner_error"
                 reason = f"{type(exc).__name__}: {exc}"
-        engine_warnings = sorted({str(w.message) for w in caught})
+        # Yorumlayıcının kendi uyarısı (kitaplıkta kapatılmamış dosya, eskiyen
+        # çağrı) motorun sözü değildir; yalnız ilk koşuda çıkıp iki koşuyu
+        # farklı gösteriyordu (rocketcea/_version.py, 24 Ara 2026).
+        engine_warnings = sorted({
+            str(w.message) for w in caught
+            if not issubclass(w.category, (ResourceWarning, ImportWarning,
+                                           DeprecationWarning,
+                                           PendingDeprecationWarning))})
         elapsed = time.perf_counter() - t0
 
         rr = {

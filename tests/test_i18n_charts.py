@@ -366,8 +366,12 @@ def test_en_degerleri_anahtarin_kendisi(dicts):
 
     EN değeri anahtardan farklı olursa `chartText` İngilizce dilde metni
     sessizce başka bir şeye çevirir — sözleşme bu değil.
+
+    V310/T25: tek izinli fark harf büyüklüğüdür. Anahtar sunucunun cümlesidir
+    ve vurgu için büyük harf taşıyabilir ("was NOT computed"); ekranda aynı
+    cümle küçük harfle yazılır. Sözcük, sayı, yer tutucu ayrışamaz.
     """
-    sapan = [k for k, v in dicts['en'] if k != v]
+    sapan = [k for k, v in dicts['en'] if k.casefold() != v.casefold()]
     assert not sapan, 'EN değeri anahtardan farklı: %s' % sapan[:20]
 
 

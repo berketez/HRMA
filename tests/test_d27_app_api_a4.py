@@ -232,12 +232,53 @@ class TestP7B419GirdiKapisi:
         assert r.status_code == 200
         assert 'inputs_not_read' not in r.get_json()
 
+    def test_port_duzeni_okunur_ve_okunmadi_denmez(self):
+        """Ekranda "model okumuyor" yazan alan gerçekten okunmuyor olmalı.
+        Düzen, tank sıcaklığı ve artık et örneklenen motoru değiştirir; üçü
+        de ilan listesindedir."""
+        from hrma.analysis import uq_adapters as uqa
+        taban = dict(_uq_govde()['inputs'], fuel_type='htpb',
+                     oxidizer_type='n2o', oxidizer_phase='liquid')
+
+        def _sonuc(**ek):
+            return uqa.make_factory('hybrid', dict(taban, **ek))({})
+        sade = _sonuc()
+        yildiz = {'grain_shape': 'star', 'grain_points': 5,
+                  'grain_valley_ratio': 0.6, 'grain_fillet_radius_mm': 2.0,
+                  'residual_web_thickness': 2.0}
+        # Yıldızın iki alanı tek başına da motoru değiştirir.
+        for ad, v in (('grain_points', 6), ('grain_valley_ratio', 0.7)):
+            assert _sonuc(**dict(yildiz, **{ad: v})) != _sonuc(**yildiz), ad
+        for ek in ({'grain_shape': 'wagon_wheel', 'grain_count': 6,
+                    'grain_center_port_ratio': 1.0,
+                    'grain_fillet_radius_mm': 3.0,
+                    'residual_web_thickness': 2.0},
+                   yildiz,
+                   {'port_count': 4}, {'residual_web_thickness': 5.0},
+                   {'tank_temperature': 278.15},
+                   {'combustion_efficiency': 80.0}):
+            assert _sonuc(**ek) != sade, ek
+            assert set(ek) <= set(uqa.FACTORY_INPUT_FIELDS['hybrid']), ek
+
     def test_okunan_alan_kumesi_fabrikalarla_UYUMLU(self):
         """AST bekçisi: ilan edilen küme ``data.get`` çağrılarının aynısı."""
         from hrma.analysis import uq_adapters as uqa
+        from hrma.analysis.hybrid_port_layout import FORM_FIELDS
+        from hrma.engines.hybrid_rocket_engine import C_STAR_EFFICIENCY_FIELD
+        from hrma.engines.oxidizer_inlet import (
+            INLET_PHASE_REQUEST_FIELD, INLET_TEMPERATURE_REQUEST_FIELDS)
+        # 3.1.0: ``data``yı bütün alan yardımcılar da alan okur; adları
+        # yardımcının kendi sabitindendir. Tabloda olmayan bir yardımcı
+        # eklenirse test düşer (aşağıdaki ``taninmayan``).
+        yardimci = {
+            'from_request': {*FORM_FIELDS, 'port_layout'},
+            'inlet_request_from_payload': {
+                *INLET_TEMPERATURE_REQUEST_FIELDS, INLET_PHASE_REQUEST_FIELD},
+            'hybrid_eta_c_star_nominal': {
+                'oxidizer_type', 'fuel_type', C_STAR_EFFICIENCY_FIELD}}
         kaynak = io.open(uqa.__file__, encoding='utf-8').read()
         agac = ast.parse(kaynak)
-        olculen = {}
+        olculen, taninmayan = {}, set()
         for fn in ast.walk(agac):
             if not (isinstance(fn, ast.FunctionDef)
                     and fn.name.startswith('make_')
@@ -252,9 +293,17 @@ class TestP7B419GirdiKapisi:
                         and n.func.value.id == 'data' and n.args
                         and isinstance(n.args[0], ast.Constant)):
                     adlar.add(n.args[0].value)
+                elif (isinstance(n, ast.Call)
+                      and isinstance(n.func, ast.Name)
+                      and any(isinstance(a, ast.Name) and a.id == 'data'
+                              for a in n.args)):
+                    adlar |= yardimci.get(n.func.id, set())
+                    if n.func.id not in yardimci:
+                        taninmayan.add((fn.name.split('_')[1], n.func.id))
             if adlar:
                 olculen[fn.name.split('_')[1]] = adlar
         for tip, ilan in uqa.FACTORY_INPUT_FIELDS.items():
+            assert not {q for q in taninmayan if q[0] == tip}, taninmayan
             assert set(ilan) == olculen[tip], tip
         # ``solid`` kapalı küme TAŞIMAZ: overrides=data ile tüm sözlük motora
         # geçer, "okunmadı" hükmü bu katmandan kazanılamaz.

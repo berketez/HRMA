@@ -104,7 +104,7 @@ def test_ohp03_pano_dipnotu_asagi_sarkar_eksenlere_binmez():
     blok = _annotation_blogu("text='<br>'.join(f'- {n}' for n in pano_notlari)")
     assert "yanchor='top'" in blok, 'pano dipnotu yanchor=top değil — Plotly y<1/3 için bottom seçer, kutu yukarı uzayıp eksenlere biner (OH-P-03)'
     s = VIZ.read_text(encoding='utf-8')
-    i = s.find('title_text="Real-Time Motor Performance Dashboard"')
+    i = s.find('title_text="Design-Point Motor Performance Dashboard"')
     m = re.search(r'margin=dict\(t=80, b=(\d+)\)', s[i:i + 800])
     assert m and int(m.group(1)) >= 150, 'pano alt kenar boşluğu dört satırlık notu almalı (OH-P-03)'
 

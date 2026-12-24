@@ -245,6 +245,29 @@
         return node;
     }
 
+    /* 3.1.0 (A22): sürümün imza durumu. Cümleler sunucudan iki dilde gelir
+       (hrma/utils/update_manifest.py MESSAGES): kod ile cümle tek yerde durur. */
+    function signatureText(message) {
+        if (!message) return '';
+        var dil = (window.I18N && window.I18N.lang) || 'en';
+        return message[dil] || message.en || '';
+    }
+
+    function signatureRow(sig) {
+        if (!sig || !sig.message) return null;
+        var renk = sig.status === 'verified' && !sig.blocks_install
+            ? 'var(--hd-green, #2dd4a8)'
+            : (sig.blocks_install ? 'var(--hd-red, #ff5d73)' : 'var(--hd-amber, #ffbe46)');
+        var row = el('div',
+            'font-size:12px;line-height:1.5;margin:0 0 14px;padding-left:10px;' +
+            'border-left:3px solid ' + renk + ';color:var(--hd-ink, #cfe8f2);');
+        row.id = 'hrma-update-signature';
+        row.setAttribute('data-signature', sig.status);
+        if (sig.status !== 'verified') row.setAttribute('role', 'alert');
+        row.textContent = signatureText(sig.message);
+        return row;
+    }
+
     function buildModal(info) {
         var wrap = el('div',
             'position:fixed;inset:0;z-index:99990;display:flex;align-items:center;' +
@@ -263,7 +286,7 @@
         box.appendChild(el('div',
             'font-size:15px;font-weight:700;letter-spacing:0.4px;margin-bottom:6px;' +
             'color:var(--hd-cyan, #00e5ff);',
-            T('update.available', 'UPDATE AVAILABLE')));
+            T('update.available', 'Update available')));
         box.appendChild(el('div',
             'font-size:14px;line-height:1.55;margin-bottom:14px;' +
             'color:var(--hd-ink-strong, #eaf7fb);',
@@ -277,6 +300,9 @@
         box.appendChild(sourceRow(info,
             'font-size:12px;line-height:1.5;margin:-8px 0 14px;' +
             'color:var(--hd-ink-dim, #7d97a5);'));
+
+        var imza = signatureRow(info.signature);
+        if (imza) box.appendChild(imza);
 
         var notesText = notesForActiveLang(info);
         if (notesText) {
@@ -352,6 +378,22 @@
 
         manualLink.onclick = function () { openInBrowser(); };
 
+        // İmza kurulumu durduruyorsa düğme çalışmaz; tarayıcı bağlantısı da
+        // yalnız dosyası sağlam olan "kurulu sürüm çok eski" hâlinde kalır.
+        if (info.signature && info.signature.blocks_install) {
+            updateBtn.disabled = true;
+            updateBtn.style.opacity = '0.5';
+            if (info.signature.code !== 'installed_too_old') {
+                manualRow.style.display = 'none';
+            }
+        }
+
+        function showRefusal(message) {
+            progress.style.display = 'block';
+            progressText.textContent = signatureText(message);
+            manualRow.style.display = 'none';
+        }
+
         wrap.appendChild(box);
         document.body.appendChild(wrap);
 
@@ -367,6 +409,8 @@
                     } else if (res.url) {
                         // Sunucu tarayıcı açamadıysa istemci tarafını dene
                         window.open(res.url, '_blank');
+                    } else if (res.message) {
+                        showRefusal(res.message);
                     }
                 })
                 .catch(function () {
@@ -380,6 +424,10 @@
             fetch('/api/update/download', { method: 'POST' })
                 .then(function (r) { return r.json(); })
                 .then(function (res) {
+                    if (!res.started && res.message) {
+                        showRefusal(res.message);
+                        return;
+                    }
                     if (!res.started) {
                         // platforma uygun asset yok → tarayıcıdan indirmeye düş
                         openInBrowser();
@@ -442,6 +490,8 @@
                             + T('update.fileLabel', 'File') + ': '
                             + escapeHtml(res.path || st.path) + '</span>';
                         laterBtn.textContent = T('common.ok', 'OK');
+                    } else if (res.message) {
+                        showRefusal(res.message);
                     } else {
                         highlightManual();
                         progressText.innerHTML = T('update.installFailed',

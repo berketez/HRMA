@@ -49,8 +49,22 @@ def _motor(**kw):
 
 @pytest.fixture(scope='module')
 def sonuc_25kn():
-    return _motor(thrust=25000, chamber_pressure=60, mixture_ratio=2.3,
-                  fuel_type='rp1', oxidizer_type='lox')
+    """25 kN LOX/RP-1, 150 bar: oksitleyicide iki, yakıtta tek kademe.
+
+    BASINÇ 60 → 150 bar (24 Ara 2026, 7667701b7). Oksitleyici pompası artık
+    uçmuş pompaların NPSH'siyle (33 ft) döner; 60 barda iki pompa da tek
+    kademeye indi ve bekçiler çok kademeli dalı görmez oldu. Emme özgül devri
+    sabitken Ns = Nss·(NPSH/H)^0,75 olduğundan kademe sayısı yalnız basma
+    yüksekliğine bağlıdır: n = ⌈(H/NPSH)·(500/Nss)^(4/3)⌉. Nss = 0,9·21 864 US
+    ile kademe başına H = 134·NPSH: oksitleyicide 1 347 m LOX (151 bar),
+    yakıtta 22 m NPSH ile 2 920 m RP-1 (233 bar). 150 barda oksitleyici
+    ikinci kademeye girer, yakıt sınırın altındadır. Oda ablatiftir: ceket
+    düşümü yakıt pompasının yüküne eklenmez, vaka soğutma kanalının nasıl
+    seçildiğine bağlı kalmaz.
+    """
+    return _motor(thrust=25000, chamber_pressure=150, mixture_ratio=2.3,
+                  fuel_type='rp1', oxidizer_type='lox',
+                  cooling_type='ablative')
 
 
 @pytest.fixture(scope='module')
@@ -58,12 +72,30 @@ def besleme_25kn(sonuc_25kn):
     return sonuc_25kn['detailed_feed_system']
 
 
+#: Emme hattı: LOX için ürünün kendi mertebesinde hız ve sürtünme.
+_EMME_HATTI = {'line_velocity_m_s': 5.8, 'line_diameter_mm': 140.0,
+               'friction_factor': 0.015}
+_G0 = 9.80665
+
+
 @pytest.fixture(scope='module')
-def sonuc_500kn_ffsc():
-    """Ns = 103 US: kademe TAVANINDA bile radyal bandın altında kalan vaka."""
-    return _motor(thrust=500000, chamber_pressure=250, mixture_ratio=3.4,
-                  fuel_type='methane', oxidizer_type='lox',
-                  overrides={'engine_cycle': 'full_flow_staged'})
+def tavan_pompalari():
+    """Tek bir LOX pompası, çıkış basıncı tavanın altında ve üstünde.
+
+    VAKA DEĞİŞTİ (24 Ara 2026, 7667701b7): 500 kN tam akışlı motorun Ns'i 103
+    US'di ve kademe tavanını zorluyordu; yeni devirde zorlamıyor (ürün doğru:
+    pompa hızlanınca kademe azalır). Tavanın kuralı motordan bağımsızdır,
+    bu yüzden pompa kartını kuran işlev doğrudan çağrılır. Eşik elle:
+    kademe başına H = NPSH·(Nss/500)^(4/3); NPSH = 11,0 m ve
+    Nss = 0,9·21 864 US ile 1 473 m, altı kademe 8 839 m = 993 bar LOX.
+    """
+    from hrma.engines.liquid_rocket_engine import LiquidRocketEngine
+
+    m = LiquidRocketEngine(thrust=10000, chamber_pressure=100,
+                           mixture_ratio=2.5, fuel_type='rp1',
+                           oxidizer_type='lox', overrides={})
+    return {bar: m._design_pump(100.0, 1141.0, bar, 4.27, propellant='lox',
+                                line=_EMME_HATTI) for bar in (900.0, 1100.0)}
 
 
 PUMPALAR = ('oxidizer_pump', 'fuel_pump')
@@ -219,18 +251,25 @@ class TestOHD2702KademeTavaniBeyani:
     'geçerlilik dışı' der; sessizce tek kademe gibi yayımlanmaz."""
 
     def test_tavanda_bile_bant_alti_kalan_tasarim_adiyla_beyan_edilir(
-            self, sonuc_500kn_ffsc):
+            self, tavan_pompalari):
         from hrma.analysis.turbopump_sizing import (
             NS_CENTRIFUGAL_MIN_US, PUMP_STAGES_MAX)
 
-        p = (sonuc_500kn_ffsc['detailed_feed_system']['turbopump_analysis']
-             ['oxidizer_pump'])
-        assert int(p['stage_count']) == PUMP_STAGES_MAX, (
-            'bu vaka kademe tavanını zorlamıyor; bekçi anlamını yitirir')
-        assert float(p['specific_speed_per_stage_us']) < NS_CENTRIFUGAL_MIN_US
-        assert p['stage_count_status'] == 'below_band_at_stage_cap', (
-            f"tavanda bile bant altı kalan tasarım {p['stage_count_status']!r} "
-            'diye yayımlanıyor')
-        kunye = str(p['stage_count_status_basis'])
-        assert 'validity' in kunye.lower(), (
-            'geçerlilik dışı hükmü künyede söylenmiyor: ' + kunye)
+        assert (NS_CENTRIFUGAL_MIN_US, PUMP_STAGES_MAX) == (500.0, 6)
+        for bar, p in tavan_pompalari.items():
+            # Gereken kademe, kartın NPSH'si ve basma yüksekliğinden elle.
+            nss = 0.9 * float(p['suction_specific_speed_us'])
+            h = (bar - 4.27) * 1e5 / (1141.0 * _G0)
+            gereken = math.ceil(h / p['npsh_available']
+                                * (500.0 / nss) ** (4.0 / 3.0))
+            assert int(p['stage_count']) == min(gereken, 6), (bar, gereken)
+            asti = gereken > 6
+            assert asti == (bar == 1100.0), (bar, gereken)
+            assert (float(p['specific_speed_per_stage_us']) < 500.0) == asti
+            assert p['stage_count_status'] == (
+                'below_band_at_stage_cap' if asti
+                else 'in_centrifugal_band'), (
+                f"{bar:g} bar: hüküm {p['stage_count_status']!r}")
+            kunye = str(p['stage_count_status_basis'])
+            assert ('OUTSIDE its validity' in kunye) == asti, (
+                'geçerlilik dışı hükmü künyede söylenmiyor: ' + kunye)

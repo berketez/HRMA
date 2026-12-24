@@ -301,6 +301,8 @@ def _taban_modulu():
 #: yine kırmızı).
 YENI_TANILAMA_ALANLARI_307 = frozenset({
     'rail_exit_time_s', 'rail_exit_speed_m_s', 'rail_exit_alpha_deg',
+    # 3.1.0: ray ucundaki irtifa (aynı okumanın parçası)
+    'rail_exit_altitude_m',
     'thrust_to_weight_at_ignition'})
 
 

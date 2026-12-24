@@ -55,7 +55,7 @@ changes as follows.
   material, for example, silently fell back and you never learned about it.
 
 
-> **Scope notice.** HRMA is a preliminary-design and educational tool built
+> **Scope notice.** HRMA is a preliminary-design and analysis tool built
 > on closed-form and 1D engineering correlations. It is not a
 > flight-qualification tool. See "Scope and Limitations" at the end of this
 > manual and [VALIDATION_STATUS.md](VALIDATION_STATUS.md) for what has been
@@ -399,7 +399,7 @@ more) that appears after a successful calculation. Every panel:
 - renders tables, stat cards, and Plotly charts, with ok / warning / error
   badges.
 
-The 13 panels (introduced through v2.4.6, current in v2.6.26):
+The panels (introduced through v2.4.6, current in v2.6.26):
 
 | Panel | Endpoint | Motor types | What it computes |
 |---|---|---|---|

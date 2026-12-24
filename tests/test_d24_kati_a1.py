@@ -20,6 +20,7 @@ import warnings
 import pytest
 
 from hrma.app import app as flask_app
+from tests.support.kati_kutle import motor_farki_kg
 from hrma.engines.solid_rocket_engine import (
     SOLID_THERMAL_LAYER_ORDER,
     SOLID_THERMAL_LAYER_ORDER_BASIS,
@@ -155,8 +156,11 @@ class TestOHD2310KatmanSirasi:
         # 0,2641215775523688 kg ve toplam fark lüle farkına eşit (+0,070455 kg);
         # halka kütleleri DEĞİŞMEDİ. Ölçüm (kalem öncesi 99fefbab7 / sonrası):
         # docs/scofield/raw/OH/V306/ana-model/olcum/kati_kalan_capa/.
-        assert dokum['total_kg'] == pytest.approx(18.23950106889589,
-                                                  rel=1e-9)
+        # 3.1.0 SAYI 14 (kasa halka kesitinden) ve karar K5 (kapağın
+        # kendisi): eski çapa + iki adımın kapalı form farkı; ürünün yeni
+        # toplamı buraya yazılmaz. SAYI 14 payı +0,261763 kg.
+        assert dokum['total_kg'] == pytest.approx(
+            18.23950106889589 + motor_farki_kg(e), rel=1e-9)
 
     def test_dokum_kalemleri_olculen_sayilarda(self):
         e = _motor(**self.KALIN)
@@ -216,8 +220,10 @@ class TestOHD2310KatmanSirasi:
         # 0,16966672895245316 -> 0,17391619305725184 kg (yakınsak giriş kasa
         # iç yarıçapında), fark lüle farkına eşit; astar ve yalıtım
         # DEĞİŞMEDİ. Bekçinin sorusu (iki sıra aynı sonucu verir) değişmedi.
-        assert dokum['total_kg'] == pytest.approx(5.8783713558214234,
-                                                  rel=1e-12)
+        # 3.1.0 SAYI 14 + karar K5: eski çapa + kapalı form farkı
+        # (SAYI 14 payı +0,125832 kg); tolerans aynı.
+        assert dokum['total_kg'] == pytest.approx(
+            5.8783713558214234 + motor_farki_kg(e), rel=1e-12)
 
 
 # ---------------------------------------------------------------------------

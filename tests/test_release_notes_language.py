@@ -402,7 +402,7 @@ def test_turkce_arayuzde_notlar_turkce_gelir():
     sonuc = _pencereyi_ac(_bilgi(notes=NOTLAR), 'tr')
     assert sonuc['lang'] == 'tr'
     # Arayüz gerçekten Türkçe (sözlükten gelen başlık)
-    assert 'GÜNCELLEME MEVCUT' in sonuc['baslik'], sonuc['baslik']
+    assert 'Güncelleme mevcut' in sonuc['baslik'], sonuc['baslik']
     # ve notlar da Türkçe bölümün ta kendisi
     assert sonuc['notlar'].strip() == BOLUM['tr'], (
         'Türkçe arayüzde İngilizce/karışık not gösterildi:\n%s'
@@ -413,7 +413,7 @@ def test_turkce_arayuzde_notlar_turkce_gelir():
 def test_ingilizce_arayuzde_notlar_ingilizce_gelir():
     sonuc = _pencereyi_ac(_bilgi(notes=NOTLAR), 'en')
     assert sonuc['lang'] == 'en'
-    assert 'UPDATE AVAILABLE' in sonuc['baslik'], sonuc['baslik']
+    assert 'Update available' in sonuc['baslik'], sonuc['baslik']
     assert sonuc['notlar'].strip() == BOLUM['en'], (
         'İngilizce arayüzde Türkçe/karışık not gösterildi:\n%s'
         % sonuc['notlar'][:400])
@@ -498,7 +498,7 @@ def test_tek_dilli_not_gizlenmez():
 def test_not_yoksa_pencere_yine_acilir():
     """Not gövdesi boş gelse bile güncelleme penceresi çalışmalı."""
     sonuc = _pencereyi_ac(_bilgi(notes=''), 'tr')
-    assert 'GÜNCELLEME MEVCUT' in sonuc['baslik']
+    assert 'Güncelleme mevcut' in sonuc['baslik']
 
 
 # ---------------------------------------------------------------------------

@@ -407,7 +407,10 @@ class TestP16B149IkiCagiranTekSozlesme:
                 cagiranlar.add(dugum.name)
                 if '_reject_unread_canonical_fields' in adlar:
                     tasiyanlar.add(dugum.name)
-        assert cagiranlar == {'calculate', 'transient_analysis'}, cagiranlar
+        # 3.1.0: ``/api/n2o-tank-check`` aynı motoru yeniden çözer, bandı ve
+        # okunmayan-ad kapısını ``/calculate`` ile aynı sırada çağırır.
+        assert cagiranlar == {'calculate', 'transient_analysis',
+                              'n2o_tank_check'}, cagiranlar
         assert cagiranlar == tasiyanlar, (
             'bant kapısını çağırıp okunmayan-ad kapısını taşımayan uç: %r'
             % sorted(cagiranlar - tasiyanlar))

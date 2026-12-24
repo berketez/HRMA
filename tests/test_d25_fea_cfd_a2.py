@@ -464,14 +464,22 @@ def hibrit_kopru_ayrisan_tekil():
     0,0016475914767941924, min SF 38,4509 — d27 hibrit fea-yuk çapası
     38,45093 ile aynı sayı). Diğer d25 bekçileri varsayılan ``hibrit_motor``
     fikstüründe kalır.
+
+    E8 (23 Ara), SAYI 1 (karar K1): HTPB/N2O çifti değişince tane kısaldı,
+    oda boyu ve kontur kaydı (kontur toplamı 2,188805 → 2,483367), tekil tepe
+    yine kayboldu (ham rel %0,0237 ⟷ yayımlanan %0,3194). Ölçüm koşuluna eski
+    çift de eklendi; yukarıdaki sayılar aynen geri gelir (ölçüldü: ham
+    0,0116323, yayımlanan 0,00164797, min SF 38,4499).
     """
     from hrma.app import app
     from hrma.fea import bridge
     from tests.fea.yuk_modeli_araci import ARAC_BIRINCIL_KIP, izantropik_yukte
+    from tests.support.sayi_kahinleri import eski_htpb_cifti
     app.config['TESTING'] = True
     cli = app.test_client()
     r = cli.post('/calculate', json={
         'motor_name': 'D25A2-HIBRIT-TEKIL', 'thrust': 2000.0,
+        **eski_htpb_cifti(),
         'chamber_pressure': 30.0, 'burn_time': 10.0,
         'fuel_type': 'htpb', 'oxidizer_type': 'n2o',
         'of_ratio': 6.0, 'expansion_ratio': 8.0,
@@ -481,8 +489,12 @@ def hibrit_kopru_ayrisan_tekil():
         'chamber_diameter_input': 102.94158055298513})
     assert r.status_code == 200, r.get_data(as_text=True)[:300]
     md = r.get_json() or {}
-    s = bridge.run_structural_from_motor(md.get('motor', md),
-                                         axial_fix=ARAC_BIRINCIL_KIP)
+    # 3.1.0 (T20): çapalar motorun tek cidarının nozul boyunca sürdüğü yolda
+    # ölçüldü; çizilen gövdede kontur başka, köşe tekilliği bu değil.
+    from tests.fea.tek_et_araci import tek_etli_yol
+    with tek_etli_yol():
+        s = bridge.run_structural_from_motor(md.get('motor', md),
+                                             axial_fix=ARAC_BIRINCIL_KIP)
     izantropik_yukte(s)
     kd = s['meta']['kisit_duyarliligi']
     assert kd['yayimlanan_kip'] != kd['birincil_kip'], (
@@ -559,7 +571,9 @@ class TestOHD1601YayimlananKipKapisi:
         for ad, nn in (('kaba', kaba),
                        ('ince', {'n_axial': msh['n_axial'],
                                  'n_radial': msh['n_radial']})):
-            m = build_wall_mesh(gir['contour'], gir['thickness_m'],
+            # 3.1.0: nozulda et çizilen gövdenin yerel etidir (dizi); ağ
+            # ürünün çözdüğü etle kurulur, hazne etiyle değil.
+            m = build_wall_mesh(gir['contour'], bridge._cozum_eti(gir),
                                 n_axial=int(nn['n_axial']),
                                 n_radial=int(nn['n_radial']),
                                 offset_mode=gir.get('offset_mode', 'normal'))
@@ -718,16 +732,43 @@ class TestOHD2402OnayTuruMaliyeti:
     def test_ek_tur_eleman_sayisini_EN_FAZLA_iki_katlar(self, hibrit_motor):
         import hrma.fea.structural_axisym as SA
         from hrma.fea import bridge
+        from tests.fea.tek_et_araci import tek_etli_yol
         eski = SA.REFINE_ONAY_ARDISIK_TUR
         elemanlar = {}
         try:
-            for tur in (1, 2):
-                SA.REFINE_ONAY_ARDISIK_TUR = tur
-                rapor = bridge.run_structural_from_motor(hibrit_motor)
-                elemanlar[tur] = rapor['mesh']['n_elems']
+            # Ölçümün yolu: motorun tek cidarı nozul boyunca (yedek yol).
+            with tek_etli_yol():
+                for tur in (1, 2):
+                    SA.REFINE_ONAY_ARDISIK_TUR = tur
+                    rapor = bridge.run_structural_from_motor(hibrit_motor)
+                    elemanlar[tur] = rapor['mesh']['n_elems']
         finally:
             SA.REFINE_ONAY_ARDISIK_TUR = eski
         assert elemanlar[2] / elemanlar[1] <= 2.0, elemanlar
+
+    def test_cizilen_govdede_ek_tur_yalniz_ERKEN_durusu_onler(self,
+                                                              hibrit_motor):
+        """Çizilen gövdede (3.1.0) ilk tolerans altı tur geçicidir: 512
+        elemanda durulurdu, sonraki turda fark yeniden toleransın üstündedir.
+        Ek eleman bu yüzden harcanır: merdiven, ilk iki ardışık tolerans altı
+        turda biter, bir tur bile fazla koşmaz."""
+        from hrma.fea import bridge
+        r = bridge.run_structural_from_motor(hibrit_motor)
+        tol = r['convergence']['tol']
+        # Karşıt kip yalnız birincil toleransın altındayken ölçülür (None).
+        fark = [(h['rel_change'], h.get('ek_kip_rel_change'), h['n_elems'])
+                for h in r['convergence']['history'][1:]]
+        altinda = [a < tol and b is not None and b < tol
+                   for a, b, _ in fark]
+        print('merdiven', fark)
+        ardisik = [i for i in range(1, len(altinda))
+                   if altinda[i] and altinda[i - 1]]
+        assert r['convergence']['converged'] is True
+        assert ardisik and ardisik[0] == len(altinda) - 1, fark
+        ilk = altinda.index(True)
+        if ilk < len(altinda) - 2:
+            assert not altinda[ilk + 1], fark
+        assert r['mesh']['n_elems'] <= 8192
 
     def test_kunye_MALIYETI_tasiyor(self):
         import inspect

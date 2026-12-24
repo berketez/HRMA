@@ -140,14 +140,17 @@ class TestOHD2103GerceklesenLStar:
     # Ölçüldü (bu motor): L* <= 2,5 grain_limited (L*_ach 3,0045 m), 3,0 ve
     # 3,5 l_star_derived, >= 4,0 tavanda (3,862 m). Taban üçlüsü 1/2/3 ->
     # 1/2/2,5; etkin bant çifti 4/6 -> 3/3,5.
-    UCLU = (1.0, 2.0, 2.5)
+    # 3.1.0 (karar K1): yeni HTPB çiftiyle yakıt bloğu kısaldı, geometrik taban
+    # 3,0045 -> 2,5670 m'ye indi. Ölçüldü: L* <= 2,25 grain_limited, 2,5-3,5
+    # l_star_derived, >= 4,0 tavanda (3,892 m). Üçlü 1/2/2,5 -> 1/2/2,25.
+    UCLU = (1.0, 2.0, 2.25)
 
     @pytest.fixture(scope='class')
     def band(self):
         return {ls: _kucuk(ls) for ls in self.UCLU}
 
     def test_grain_limited_bantta_uc_kosum_BIT_AYNI(self, band):
-        (_, a), (_, b), (_, c) = (band[1.0], band[2.0], band[2.5])
+        (_, a), (_, b), (_, c) = (band[1.0], band[2.0], band[2.25])
         for r in (a, b, c):
             assert r['l_star_achieved'] > r['l_star']
         assert b['l_star_achieved'] == a['l_star_achieved']
@@ -156,7 +159,7 @@ class TestOHD2103GerceklesenLStar:
         assert c['chamber_length'] == a['chamber_length']
 
     def test_ulasilamayan_L_star_bogaz_capini_OYNATMAZ(self, band):
-        (ea, _), (eb, _), (ec, _) = (band[1.0], band[2.0], band[2.5])
+        (ea, _), (eb, _), (ec, _) = (band[1.0], band[2.0], band[2.25])
         assert eb.d_t == ea.d_t
         assert ec.d_t == ea.d_t
 

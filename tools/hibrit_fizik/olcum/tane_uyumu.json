@@ -1,0 +1,96 @@
+{
+ "tek daire": {
+  "durum": "ok",
+  "kütle kapanışı": 1.6389331691921502e-16,
+  "kalan kesit farkı": 0.0,
+  "ilk web sonu s": 29.017987912415354,
+  "son web sonu s": 31.73108915581115,
+  "kalan yakıt payı": 0.0,
+  "basınç düşümü artığı": 0.0,
+  "port başına debi payı (t=0)": [
+   1.0
+  ],
+  "G_ox (t=0)": [
+   150.0
+  ]
+ },
+ "6 + 1 daire": {
+  "durum": "ok",
+  "kütle kapanışı": 9.386071143052173e-17,
+  "kalan kesit farkı": 6.534670203532865e-17,
+  "ilk web sonu s": 6.730709688265925,
+  "son web sonu s": 8.152858485082305,
+  "kalan yakıt payı": 0.5488698839340256,
+  "basınç düşümü artığı": 1.9915222879010878e-12,
+  "port başına debi payı (t=0)": [
+   0.1211,
+   0.2734
+  ],
+  "G_ox (t=0)": [
+   142.8,
+   173.4
+  ]
+ },
+ "vagon 6 + merkez": {
+  "durum": "ok",
+  "kütle kapanışı": 0.0,
+  "kalan kesit farkı": 0.0,
+  "ilk web sonu s": 5.723662241884723,
+  "son web sonu s": 7.105643309409971,
+  "kalan yakıt payı": 0.2650019410106484,
+  "basınç düşümü artığı": 5.380129316838698e-12,
+  "port başına debi payı (t=0)": [
+   0.1601,
+   0.0396
+  ],
+  "G_ox (t=0)": [
+   152.2,
+   111.0
+  ]
+ },
+ "çift D": {
+  "durum": "ok",
+  "kütle kapanışı": 0.0,
+  "kalan kesit farkı": 9.126936069397143e-17,
+  "ilk web sonu s": 7.871936562301948,
+  "son web sonu s": 8.668698046865126,
+  "kalan yakıt payı": 0.4270757905569474,
+  "basınç düşümü artığı": 0.0,
+  "port başına debi payı (t=0)": [
+   0.5
+  ],
+  "G_ox (t=0)": [
+   150.0
+  ]
+ },
+ "yıldız 5": {
+  "durum": "ok",
+  "kütle kapanışı": 1.0076774073442657e-16,
+  "kalan kesit farkı": 1.363406499255623e-16,
+  "ilk web sonu s": 16.384958380813536,
+  "son web sonu s": 18.41636974903324,
+  "kalan yakıt payı": 0.23557580138086132,
+  "basınç düşümü artığı": 0.0,
+  "port başına debi payı (t=0)": [
+   1.0
+  ],
+  "G_ox (t=0)": [
+   150.0
+  ]
+ },
+ "helis": {
+  "durum": "ok",
+  "kütle kapanışı": 1.3753914485403161e-16,
+  "kalan kesit farkı": 0.0,
+  "ilk web sonu s": 27.47311959997366,
+  "son web sonu s": 32.56524264681372,
+  "kalan yakıt payı": 0.3556512142154748,
+  "basınç düşümü artığı": 0.0,
+  "port başına debi payı (t=0)": [
+   1.0
+  ],
+  "G_ox (t=0)": [
+   150.0
+  ]
+ }
+}

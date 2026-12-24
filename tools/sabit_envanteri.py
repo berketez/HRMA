@@ -89,17 +89,6 @@ MESRU = (
      'gerekce': "``gamma_coeffs`` polinom katsayısı (üçüncü terim); boyutsuz. "
                 "Havanın molar kütlesiyle (kg/mol) ilgisi yok, sayısal "
                 "yakınlık rastlantı."},
-    # ÖH D30 / fix-29a — ``ast.Pow`` kör bandı kapanınca PA_PER_PSI envantere
-    # girdi ve bu isabet ilk kez göründü. İkisi de gerçek: aşağıdaki sayı bir
-    # BASINÇ değil, ölçülmüş bir YİNELEME SAYISIdır.
-    {'dosya': 'hrma/cfd/steady.py', 'sabit': 'PA_PER_PSI',
-     'deger': 6897.0,
-     'gerekce': '``IMPLICIT_CALIBRATION[\'muscl_explicit_iters\']`` — ÖH D26 '
-                'fea-cfd a3 kalibrasyonunda ölçülen açık MUSCL yineleme '
-                'sayısı (birimsiz sayaç, 2026-09-07 M4 Max koşumu). Basınç '
-                'birimiyle ilgisi yok; 6894,757 Pa/psi ile 3,2e-4 bağıl '
-                'yakınlık rastlantıdır ve sayı bir ÖLÇÜM sonucudur, '
-                'merkezden okunamaz.'},
     # V307/KIRMIZI-C (16 Kas 2026) — SIVI-ORTAM (c7ac8fc92) USSA 1976
     # geopotansiyel dönüşüm yarıçapını merkeze taşıyınca
     # (``ISA_GEOPOTENTIAL_EARTH_RADIUS_M`` = 6 356 766 m) yakın-ıska bandı
@@ -136,7 +125,92 @@ MESRU = (
      'gerekce': 'R_EARTH_M — küre çiziminde ORTALAMA Dünya yarıçapı '
                 '(6371 km), six_dof_trajectory.R_EARTH ile aynı büyüklük '
                 '(dosyanın kendi yorumu). Geopotansiyel r0 DEĞİL.'},
+    # V310/E1 (23 Ara 2026) — 3.1.0 kulvarlarının getirdiği dış veri tabloları
+    # ve bağıntı katsayıları. Her satırda literalin NE olduğu yazar; aynı
+    # turda merkezî sabitin gerçek ikizleri muaf edilmedi, merkeze bağlandı.
+    {'dosya': 'hrma/analysis/liquid_boiling.py', 'sabit': 'P_SEA_LEVEL_PA',
+     'deger': 101000.0,
+     'gerekce': "KEROSENE_BOILING — Sutton & Biblarz 9. baskı Tablo 8-5'in "
+                'birinci kerosen satırındaki kaynama basıncı (0,101 MPa, '
+                '490 K). Kaynağın yuvarlattığı ölçüm noktası; standart '
+                'atmosferin tanımı değil.'},
+    {'dosya': 'hrma/analysis/liquid_channel_cht.py', 'sabit': 'M_AIR',
+     'deger': 0.029,
+     'gerekce': 'NASA SP-125 Eş. 4-25 süperkritik buhar filmi bağıntısının '
+                'boyutsuz katsayısı (h = 0,029 cp mu^0,2 / Pr^(2/3) ...). '
+                'Havanın molar kütlesi değil.'},
+    {'dosya': 'hrma/analysis/liquid_spray.py', 'sabit': 'M_AIR',
+     'deger': 0.0289,
+     'gerekce': 'NACA TN 4222 veri bandının alt delik çapı 0,029 in, kayan '
+                'nokta payıyla (0,0289). Birimi inç; havanın molar kütlesi '
+                'değil.'},
+    {'dosya': 'hrma/analysis/turbopump_design.py', 'sabit': 'R_MOLAR',
+     'deger': 8.33,
+     'gerekce': 'LR91-AJ-3 oksitleyici çarkının dış çapı D2 = 8,33 in '
+                '(NASA SP-8109 Tablo I): EXIT_WIDTH_CALIBRATION ve '
+                'PUBLISHED_PUMP_EFFICIENCY satırları. Gaz sabiti değil.'},
+    {'dosya': 'hrma/analysis/turbopump_design.py', 'sabit': 'T_TROPOPAUSE',
+     'deger': 216.0,
+     'gerekce': 'IMPELLER_AXIAL_CALIBRATION, MA-5 booster RP-1 satırı: göz '
+                'yarıçapının SP-8107 kesit çiziminden okunan piksel sayısı '
+                '(400 dpi). Sıcaklık değil.'},
+    {'dosya': 'hrma/data/fastener_tables.py', 'sabit': 'R_MOLAR',
+     'deger': 8.3,
+     'gerekce': 'DIN 472 iç segman tablosu, delik 98 mm satırı: segmanın '
+                'radyal genişliği b = 8,3 mm. Gaz sabiti değil.'},
+    {'dosya': 'hrma/data/fastener_tables.py', 'sabit': 'T_TROPOPAUSE',
+     'deger': 216.0,
+     'gerekce': 'DIN 472 iç segman tablosu, delik 210 mm satırı: yuva çapı '
+                'd2 = 216 mm. Sıcaklık değil.'},
+    {'dosya': 'hrma/data/manufacturing_rates.py', 'sabit': 'T_TROPOPAUSE',
+     'deger': 216.0,
+     'gerekce': 'Centravis içi boş çubuk kataloğu (2018), 236 x 216 mm '
+                'ölçüsünün anma iç çapı [mm]. Sıcaklık değil.'},
+    {'dosya': 'hrma/data/manufacturing_rates.py', 'sabit': 'PSIA_PER_BAR',
+     'deger': 14.475,
+     'gerekce': 'AS568 O-ring ölçü tablosu, 0,275 in kesit serisi: iç çap '
+                '14,475 in. Basınç çevrimi değil.'},
+    {'dosya': 'hrma/engines/electric_pump_cycle.py', 'sabit': 'R_MOLAR',
+     'deger': 8.3,
+     'gerekce': 'SP8107_TABLE_I, YLR91-AJ-7 satırı: turbopompanın özgül gücü '
+                '8,30 hp/lbm (NASA SP-8107 Tablo I). Gaz sabiti değil.'},
+    # Tek istisna: AYNI büyüklük, bilerek başka yazım. Merkezî değer CODATA
+    # gösterimidir (8,314462618); C++ kimya çekirdeği kesin SI değerini
+    # kullanır. Okuyucu merkeze bağlansaydı Ea/R çekirdeğin R'sinden 1,84e-11
+    # ayrışır, hız sabiti exp(-Ta/T) bunu 300 K'de 3,9e-9'a büyütürdü (ölçüldü:
+    # n2o_c2h4_gri30, Ta 63 708 K). Çekirdekle eşitlik bekçisi:
+    # test_d20_altyapi_a1::test_kimya_gaz_sabiti_CEKIRDEKLE_bit_ayni.
+    {'dosya': 'hrma/chemistry/reader.py', 'sabit': 'R_MOLAR',
+     'deger': 8.31446261815324,
+     'gerekce': 'Kesin R = N_A k_B (SI 2019): C++ kimya çekirdeğinin kRu '
+                'sabitiyle (native/cfd/src/chem_mechanism.hpp) bit-aynı '
+                'olmak zorunda; etkinleşme sıcaklığı Ea/R bu çekirdek için '
+                'hesaplanır. Merkezî değer aynı sabitin kesilmiş yazımıdır.'},
 )
+
+
+#: JS AYNALARI — tarayıcı kodu ``hrma/constants.py``yi ithal edemez. Yeni
+#: arayüzde (``static/ui/js``) her sabitin TEK bir aynası olur; öteki
+#: modüller onu buradaki dosyadan ithal eder. Ayna muafiyet değildir: yalnız
+#: ``const AD = <değer>`` tanımı, yalnız bir kez ve merkezle BİT-AYNI iken
+#: kabul edilir. Değer kayarsa ya da dosyada ikinci bir literal belirirse
+#: ihlal sayılır; tabloda yazılı olup kaynakta bulunmayan ayna da kırmızıdır.
+JS_AYNALARI = (
+    {'dosya': 'hrma/static/ui/js/ucus/model.js', 'sabit': 'G_0'},
+    {'dosya': 'hrma/static/ui/js/kati/form.js', 'sabit': 'R_UNIVERSAL'},
+)
+
+
+def olu_ayna(sonuc: dict, kok: pathlib.Path | str = KOK) -> list:
+    """Tabloda yazılı ama kaynakta merkezle bit-aynı tanımı OLMAYAN aynalar.
+
+    Dosyası taranan ağaçta yoksa satır sayılmaz (``hayalet_muafiyet`` ile
+    aynı kapsam sınırı: sentetik/kısmi ağaçta yalancı kırmızı üretilmez).
+    """
+    kok = pathlib.Path(kok).resolve()
+    bulunan = {(i['dosya'], i['sabit']) for i in sonuc['js_aynalari']}
+    return [a for a in JS_AYNALARI if (kok / a['dosya']).is_file()
+            and (a['dosya'], a['sabit']) not in bulunan]
 
 
 def _mesru_mu(dosya, sabit, deger):
@@ -519,6 +593,8 @@ def envanter(kok: pathlib.Path | str = KOK) -> dict:
     ayirt, belirsiz = merkez_sabitleri(kok)
     ihlaller = []
     mesru_isabetler = []
+    js_aynalari = []
+    ayna_tablosu = {(a['dosya'], a['sabit']) for a in JS_AYNALARI}
     taranan = 0
     for yol in _kaynak_dosyalari(kok):
         try:
@@ -538,6 +614,13 @@ def envanter(kok: pathlib.Path | str = KOK) -> dict:
                     continue
                 kayit = {'sabit': ad, 'dosya': bagil, 'satir': satir,
                          'deger': deger, 'bicim': bicim, 'tur': tur}
+                if (tur == 'ikiz' and (bagil, ad) in ayna_tablosu
+                        and re.match(r'\s*(?:export\s+)?const\s+%s\s*=\s*[\d.eE+-]+\s*;'
+                                     % re.escape(ad), metin.split('\n')[satir - 1])
+                        and not any((a['dosya'], a['sabit']) == (bagil, ad)
+                                    for a in js_aynalari)):
+                    js_aynalari.append(kayit)
+                    break
                 (mesru_isabetler if _mesru_mu(bagil, ad, deger)
                  else ihlaller).append(kayit)
                 break
@@ -550,6 +633,7 @@ def envanter(kok: pathlib.Path | str = KOK) -> dict:
         'belirsiz_deger': belirsiz,
         'ihlaller': ihlaller,
         'mesru_isabetler': mesru_isabetler,
+        'js_aynalari': js_aynalari,
         'ikiz': sum(1 for i in ihlaller if i['tur'] == 'ikiz'),
         'yakin_iska': sum(1 for i in ihlaller if i['tur'] == 'yakin_iska'),
     }
@@ -574,6 +658,8 @@ def main(argv=None):
     print(f"  ikiz          : {sonuc['ikiz']}")
     print(f"  meşru muafiyet: {len(sonuc['mesru_isabetler'])}")
     print(f"  yakın-ıska    : {sonuc['yakin_iska']}")
+    print(f"  JS aynası     : {len(sonuc['js_aynalari'])}/{len(JS_AYNALARI)} "
+          '(merkezle bit-aynı, tek tanım)')
     if sonuc['belirsiz_deger']:
         print('  KAPSAM SINIRI — ayırt edici olmayan (az anlamlı basamaklı) '
               'sabitler ikiz taramasına GİRMEZ: '
@@ -602,6 +688,11 @@ def main(argv=None):
         print(f"  hayalet muafiyet: {len(hayalet)} (tabloda yazılı ama "
               'kaynakta karşılığı yok)')
 
+    kayip = olu_ayna(sonuc, args.kok)
+    for a in kayip:
+        print(f"  ÖLÜ AYNA          {a['sabit']:26s} {a['dosya']} — merkezle "
+              'bit-aynı bir const tanımı yok')
+
     # --- ÖH D27 / OH-D25-01(c) ---------------------------------------------
     # "Bekçili" AD GEÇİŞİYLE sayılamaz: muafiyet listesinde adı geçen sabit
     # bekçili DEĞİL, kapsam dışı ilan edilmiştir. Kapsam üç kümeye bölünür,
@@ -617,7 +708,8 @@ def main(argv=None):
     for ad in kapsam['bekcisiz']:
         print(f"  BEKÇİSİZ SABİT    {ad} — ne adıyla sınanıyor ne kapsam "
               'mandalında')
-    return 1 if (sonuc['ihlaller'] or hayalet or kapsam['bekcisiz']) else 0
+    return 1 if (sonuc['ihlaller'] or hayalet or kayip
+                 or kapsam['bekcisiz']) else 0
 
 
 if __name__ == '__main__':

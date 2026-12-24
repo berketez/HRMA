@@ -1109,10 +1109,8 @@ _SG05_SITELER = [
     ('L8', LIQ_HTML, "'liq.js.trajectory_could_not_be_computed'", ['e']),
     ('L10', LIQ_HTML, "'liq.msg.export_failed'", ['error']),
     ('L11', LIQ_HTML, re.compile(_SG05_SARMAL + r"metin\)?$"), ['metin']),
-    ('L12', LIQ_HTML, "'liq.js.detailed_cad_generation_failed'",
-     ['errorData']),
-    ('L13', LIQ_HTML, re.compile(r'hd-red, #ff5d73\);">Error: \$\{'),
-     ['error']),
+    # L12, L13 (ayrıntılı CAD ret ve hata iletisi) 3.1.0'da düğmesiyle birlikte
+    # söküldü (A4); liquid.html'de o iki innerHTML yazımı artık yok.
     ('S1', SOLID_HTML, "'solid.msg.export_failed'", ['error']),
     ('S2', SOLID_HTML, "'solid.msg.trajectory_could_not_be_computed'", ['e']),
     ('S4', SOLID_HTML, "'solid.js.error_prefix'", ['error']),

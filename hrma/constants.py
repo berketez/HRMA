@@ -602,3 +602,51 @@ ORIFICE_D_BAND_SOURCE = (
     'rocket engine. The geometric ratio of orifice l/d lies between 2 and 4". '
     'Both verified against the primary texts on 2026-09-25. The band '
     '(0.5-2.5 mm) is a design band, not a shop tolerance')
+
+
+# ---------------------------------------------------------------------------
+# CAD montaj planı sayaç tavanları — TEK TANIM NOKTASI (CAD v2 B1 §2.9;
+# ÖH V308 CAD-CV1, 19 Kas 2026)
+# ---------------------------------------------------------------------------
+# Montaj planı (``hrma/export/motor_assembly.py``) motor sonucunu İSTEMCİDEN
+# alır (dışa aktarım uçlarının POST gövdesi); parça ya da delik ÜRETEN her
+# sayaç bu tablodaki tavanla sınanır. Aşım adlı rettir: kod
+# ``cad_limit_exceeded`` + alan yolu; istek değeri iletide YANSITILMAZ.
+#
+# Hiçbir satır yeni bir sayı icat etmez:
+#   * ``range_from``: aralık tanımlandığı yerden okunur (modül yolu + sözlük
+#     anahtarı; ``motor_assembly.cad_limit`` çözer). Burada ikinci kopya
+#     yazılmaz (CLAUDE.md §11).
+#   * ``max_from``: yalnız üst sınır tanımlandığı yerden okunur; alt sınır
+#     (en az 1 segment) çözümleyicinin kendi kuralıdır.
+#   * ``bound_field``: tavan, yanıtın KENDİ yayımladığı sınırdır (ör. kanal
+#     sayısı ≤ çözücünün yayımladığı ``n_max``).
+#
+# Süre, üçgen ve STEP bayt tavanları CV-2'de ölçülüp eklenecek (B3 CV-2
+# kalem 5); bu tabloda henüz YOKTUR (ölçülmemiş tavan yazılmaz).
+CAD_LIMITS = {
+    'grain_segment_count': {
+        'fields': ('grain_design.number_of_segments',),
+        'max_from': ('hrma.engines.solid_rocket_engine.SOLID_DESIGN_POINT',
+                     'max_segments'),
+        'basis': 'the solid solver accepts 1..max_segments BATES segments '
+                 '(grain_count / n_segments form fields)',
+    },
+    'bolt_count': {
+        'fields': ('closure_joint.bolt_count',
+                   'structural_analysis.closure_joint.bolt_count',
+                   'structural_analysis.assembly_integrity.closure_joint'
+                   '.bolt_count',
+                   'structural_analysis.fastener_analysis.num_bolts'),
+        'range_from': ('hrma.analysis.bolted_joint.CLOSURE_JOINT_DEFAULTS',
+                       'bolt_count_range'),
+        'basis': 'closure-joint bolt count range of the bolted-joint check '
+                 '(the same range the three solvers validate)',
+    },
+    'channel_count': {
+        'fields': ('cooling_system.cooling_channels',),
+        'bound_field': 'cooling_system.channel_count_fit.n_max',
+        'basis': 'regenerative channel count may not exceed the n_max the '
+                 'liquid solver publishes (regen_cooling.channel_fit_limit)',
+    },
+}
