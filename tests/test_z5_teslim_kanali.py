@@ -306,6 +306,24 @@ def sivi(client):
 
 
 @pytest.fixture(scope='module')
+def sivi_paket(client, sivi):
+    """İhraç edilebilen sıvı gövde + ince cidar koşumunun uyarı kayıtları.
+
+    ``Z5_SIVI_INCE_CIDAR`` paketi haklı olarak alamaz: film soğutmalı tek
+    cidarın hesaplanan sıcak yüzü Inconel 718'in erime noktasının (1533 K)
+    üstündedir ve imalat emniyet kapısı (``outside_model_validity``)
+    kapanır. Konu uyarının pakete TAŞINMASIDIR; gövde geçerli rejeneratif
+    örnektir (L-KABUK §7)."""
+    from tests.test_example_projects import calculate_payload, load_example_doc
+    alan = dict(load_example_doc('liquid')['inputs']['fields'],
+                chamber_material='cucrzr', chamber_wall_thickness=1.0,
+                mixture_ratio=2.0, chamber_pressure=50, feed_pressure=75)
+    r = client.post('/calculate_liquid', json=calculate_payload('liquid', alan))
+    assert r.status_code == 200, r.get_data(as_text=True)[:400]
+    return dict(r.get_json(), input_warnings=sivi['input_warnings'])
+
+
+@pytest.fixture(scope='module')
 def dom(hibrit):
     if not NODE:
         pytest.skip('node bulunamadı')
@@ -554,9 +572,10 @@ class TestA4GirdiUyarisiTasima:
         assert len(kodlar) == len(set(kodlar)), 'uyarı kayıtları çiftleniyor'
         assert len(satirlar) == len(sivi['input_warnings'])
 
-    def test_komple_paket_uyari_json_tasiyor(self, client, sivi):
+    def test_komple_paket_uyari_json_tasiyor(self, client, sivi_paket):
         """ZIP ihracı: paketi alan imalatçı uyarıyı dosyadan okuyabilmeli."""
-        r = client.post('/api/export-complete-zip', json={'motor_data': sivi})
+        r = client.post('/api/export-complete-zip', json={
+            'motor_data': sivi_paket, 'motor_type': 'liquid'})
         assert r.status_code == 200, r.get_data(as_text=True)[:300]
         zf = zipfile.ZipFile(BytesIO(r.data))
         assert 'warnings/solver_warnings.json' in zf.namelist(), (
@@ -573,12 +592,13 @@ class TestA4GirdiUyarisiTasima:
         man = zf.read('MANIFEST.txt').decode('utf-8')
         assert 'Solver warnings:' in man and 'CRITICAL' in man
 
-    def test_uyarisiz_yukte_uyari_dosyasi_konmaz(self, client, sivi):
+    def test_uyarisiz_yukte_uyari_dosyasi_konmaz(self, client, sivi_paket):
         """FAIL-CLOSED: uyarı yoksa boş dosya üretilmez."""
-        temiz = {k: v for k, v in sivi.items()
+        temiz = {k: v for k, v in sivi_paket.items()
                  if k not in ('input_warnings', 'warnings', 'design_warnings',
                               'validation')}
-        r = client.post('/api/export-complete-zip', json={'motor_data': temiz})
+        r = client.post('/api/export-complete-zip', json={
+            'motor_data': temiz, 'motor_type': 'liquid'})
         assert r.status_code == 200
         adlar = zipfile.ZipFile(BytesIO(r.data)).namelist()
         assert 'warnings/solver_warnings.json' not in adlar

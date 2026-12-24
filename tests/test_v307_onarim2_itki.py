@@ -437,17 +437,20 @@ def test_madde7_plaka_ipucu_sivi_hukmuyle_ayni_kapsam():
     assert sablon.count(en_kapsam) == 2      # ipucu + seçicinin title'ı
 
 
-def test_madde8_son_kutle_ipucu_alti_serbestlik_cift_sayim():
-    adv = (JS / 'i18n_advanced.js').read_text(encoding='utf-8')
+def test_madde8_yuk_alti_serbestlikte_iki_kez_sayilmaz():
+    """3.1.0: "Bitiş kütlesi" alanı gövde ve yük alanlarına ayrıldı; ipucunun
+    uyardığı çift sayımı artık tohum kendisi önler (davranış:
+    test_faz6_f3_hibrit.test_t12_alti_serbestlik_tohumu_yuku_iki_kez_saymaz)."""
+    ortak = (JS / 'i18n_common.js').read_text(encoding='utf-8')
     sablon = (KOK / 'hrma' / 'templates' / 'advanced.html').read_text(encoding='utf-8')
-    en = _sozluk_degeri(adv, 'adv.tip.finalMassKg', 'en')
-    tr = _sozluk_degeri(adv, 'adv.tip.finalMassKg', 'tr')
-    assert 'separate Payload Mass field, so do not enter the payload in both places' in en
-    assert 'faydalı yükü iki yere birden girmeyin' in tr
-    # Yedek metin = sözlüğün EN metni
-    m = re.search(r'data-i18n="adv\.tip\.finalMassKg">([^<]*)</span>', sablon)
-    assert m and m.group(1) == en
-    # İddia koddan: son kütle 6-DOF kuru kütlesine gider, panelde ayrı yük alanı var.
+    for ad in ('arac.airframeMassTip', 'arac.payloadMassTip', 'arac.dryTotalTip'):
+        en = _sozluk_degeri(ortak, ad, 'en')
+        assert _sozluk_degeri(ortak, ad, 'tr') != en
+        # Yedek metin = sözlüğün EN metni
+        m = re.search(r'data-i18n="%s">([^<]*)</span>' % re.escape(ad), sablon)
+        assert m and m.group(1) == en, ad
+    # Aviyonik ve kurtarma motorun kütlesinde yok: gövdeye yazılır.
+    assert 'recovery, avionics' in _sozluk_degeri(ortak, 'arac.airframeMassTip', 'en')
     assert "dry_mass_kg: 'final_mass'" in sablon
     sixdof = (JS / 'sixdof_panel.js').read_text(encoding='utf-8')
     assert "id: 'sd_payload_m'" in sixdof

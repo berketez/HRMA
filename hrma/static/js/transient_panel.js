@@ -285,8 +285,8 @@
             l_star: num('l_star', 1.0),
             expansion_ratio: Math.max(0, num('expansion_ratio', 0)),
             nozzle_type: str('nozzle_type', 'conical'),
-            regression_a: num('regression_a', 3.68e-5),
-            regression_n: num('regression_n', 0.555),
+            regression_a: num('regression_a', 1.876e-4),
+            regression_n: num('regression_n', 0.347),
             fuel_density: num('fuel_density', 920),
             chamber_diameter_input: num('chamber_diameter_input', 0),
             fuel_type: str('fuel_type', 'htpb'),
@@ -1226,6 +1226,11 @@
         beslemeKipiniEsle();
         if (window.I18N && window.I18N.applyTo) window.I18N.applyTo(panel);
         ipuclariniYaz();
+        // Sözlük parçası panelden sonra yüklendiyse ipuçları İngilizce
+        // yedekle yazılmıştır; bütün betikler gelince yeniden yazılır.
+        if (document.readyState !== 'complete' && window.addEventListener) {
+            window.addEventListener('load', ipuclariniYaz);
+        }
         // Dil değişince rozetler/grafik başlıkları saklanan sonuçla yeniden basılır
         if (window.I18N && window.I18N.onChange) {
             window.I18N.onChange(function () {

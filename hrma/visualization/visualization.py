@@ -2089,6 +2089,13 @@ def _perf_panel_regression(motor_data):
         time = np.asarray(t_ph, dtype=float)
         port_diameter = np.asarray(d_ph, dtype=float)  # m
         regression = np.gradient(port_diameter, time) / 2.0 * M_TO_MM  # mm/s
+        # V310 H8: port düzeninde çap hidroliktir, türevi gerileme değildir;
+        # hız ilk portun yanan kalınlığından okunur (motorun kendi serisi).
+        webs = ph.get('web_mm')
+        web = _perf_series(next(iter(webs.values()))) \
+            if isinstance(webs, dict) and webs else None
+        if web and len(web) == len(t_ph):
+            regression = np.gradient(np.asarray(web, dtype=float), time)
         reg_label = (f'Regression Rate (avg: '
                      f'{float(np.mean(regression)):.2f} mm/s)')
         port_mm = (port_diameter * M_TO_MM).tolist()
@@ -6868,6 +6875,16 @@ def _cross_section_final_port(motor_data, r_pf_mm, r_go_mm):
         yazılır.
     """
     gd = motor_data.get('grain_design') or {}
+    duzen = gd.get('port_layout')
+    if gd.get('grain_type') == 'port_layout' and isinstance(duzen, dict):
+        # V310 H8: port çapı alanı hidrolik çaptır; delik gibi çizilen tek
+        # daire bu kesitte gerçek bir delik değildir.
+        return (None, None,
+                'This motor has a selected fuel port layout '
+                f'({str(duzen.get("shape")).replace("_", " ")}, '
+                f'{duzen.get("port_count")} ports). The hole drawn in the '
+                'fuel is its hydraulic diameter at ignition; the real '
+                'section is in the 3D model and in the port layout view.')
     cfg = str(gd.get('inhibitor_config') or gd.get('inhibitor') or '').lower()
     outer_burns = bool(cfg) and 'outer_surface' not in cfg
     full_web = r_pf_mm is not None and r_pf_mm >= r_go_mm - 1e-6

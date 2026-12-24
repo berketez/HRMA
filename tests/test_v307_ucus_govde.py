@@ -334,8 +334,24 @@ class TestOrneklerdeBaglanma:
                         json={'motor_type': 'liquid', 'results': sivi})
         assert r.status_code == 200, r.get_json()
         g_uc = r.get_json()['vehicle']['airframe_resolved']
-        g = fv.normalize('liquid', sivi)['airframe_resolved']
+        # 3.1.0 (G1): uçuş uçları motoru çizilen montajının ağırlık merkezine
+        # koyar; karşılaştırma aynı çağrıyla yapılır (``assembly=True``).
+        g = fv.normalize('liquid', sivi, assembly=True)['airframe_resolved']
         assert g_uc == json.loads(json.dumps(g))
+        # motorun yeri parçalardan elle: Σ m·x / Σ m, çıkış düzleminden
+        from hrma.export.assembly_full import size_full_motor
+        from hrma.export.assembly_mass import mass_properties
+        from hrma.export.assembly_model import build_models
+        m = build_models(size_full_motor(sivi, 'liquid'), drop_invalid=True)
+        k = mass_properties(m, 'liquid', sivi)['parts']
+        l = [(k[q.id]['mass_kg'], k[q.id]['centroid_mm'][0]) for q in m.values()
+             if q.cls != 'propellant' and k[q.id]['mass_kg']]
+        x = sum(a * c for a, c in l) / sum(a for a, _c in l)
+        son = max(q.x_range[1] for q in m.values() if q.id in ('L07', 'L05'))
+        motor = next(q for q in g_uc['mass_layout']['inert']
+                     if q['key'] == 'engine_dry')
+        assert motor['x_from_tail_m'] == pytest.approx((son - x) / 1e3,
+                                                       abs=1e-6)
 
 
 # ===========================================================================
@@ -660,6 +676,14 @@ class TestK4Tablo:
             sayac['n'] += 1
             return asil(*a, **k)
         monkeypatch.setattr(sa, 'esdeger_model_tablosu', say)
+        # 3.1.0 A1 (CV-9): başlıklı motor tankının tablosu biçimden ölçeklenir.
+        from hrma.analysis import tank_mass_properties as tmp
+        hizli = tmp.slosh_table_for_profile
+
+        def say_profil(*a, **k):
+            sayac['n'] += 1
+            return hizli(*a, **k)
+        monkeypatch.setattr(tmp, 'slosh_table_for_profile', say_profil)
         gorunum, tablolar = ca.tank_modeli(
             {'motor_type': 'liquid', 'motor_sonucu': sivi})
         assert gorunum['durum'] == 'HESAPLANDI'

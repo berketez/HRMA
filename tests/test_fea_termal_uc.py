@@ -42,6 +42,7 @@ sabit bir sayıya bağlanmamıştır.
 """
 
 import contextlib
+import copy
 import io
 import json
 
@@ -210,8 +211,15 @@ class TestGercekKosu:
         assert kosu['scalars']['material_key'] == ag_malzemesi(
             motor, motor['structural_analysis']['design_parameters'][
                 'material'])
+        # 3.1.0 (G6): ısıl ağın eti nozulun tek parça çizimidir (STEP), hazne
+        # cidarı değil; ikisi bu motorda ayrıdır (5 mm ⟷ çizim kuralı).
+        from hrma.export.cad_visualization import nozzle_wall_profile
+        from hrma.export.motor_geometry import normalise_export_geometry
+        cad = nozzle_wall_profile(normalise_export_geometry(
+            copy.deepcopy(motor))[0], unit='m')['wall']
         assert kosu['scalars']['wall_thickness_m'] == pytest.approx(
-            ca['wall_thickness_used_mm'] / 1000.0, rel=1e-9)
+            cad, rel=1e-9)
+        assert abs(cad * 1000.0 - ca['wall_thickness_used_mm']) > 0.1
         assert kosu['scalars']['burn_time_s'] == pytest.approx(
             motor['burn_time'], rel=1e-9)
 
@@ -271,7 +279,7 @@ class TestProfilMotordanUydurulmuyor:
                        ambient_temperature_K=293.15)
         assert kod == RED_HTTP_KODU
         assert fea['status'] == 'NOT_MODELLED'
-        assert any('uyuşmuyor' in str(m) or 'ekseni' in str(m)
+        assert any('does not match' in str(m) or 'axis' in str(m)
                    for m in fea['missing']), fea['missing']
 
     def test_fiziksel_olmayan_profil_reddediliyor(self, client, motor,
@@ -304,7 +312,7 @@ class TestSinirKosullari:
         """``outer_ambient`` verilmedi: dışarı ısı ÇIKMAZ ve bu yazılır."""
         assert kosu['energy']['Q_outer_J'] == pytest.approx(0.0, abs=1e-6)
         dis = kosu['meta']['sinir_kosullari_koprusu']['dis_yuzey']
-        assert 'adyabat' in dis.lower(), (
+        assert 'adiabatic' in dis.lower(), (
             'Adyabatik dış yüzey varsayımı beyan edilmiyor: ' + str(dis))
         assert 'outer_ambient' in dis, (
             'Kullanıcıya gerçek dış koşulu nasıl vereceği söylenmiyor')

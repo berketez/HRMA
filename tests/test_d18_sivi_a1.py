@@ -362,10 +362,12 @@ class TestP3B210FilmCeketButcesi:
         y2 = _post(client, film_cooling_percent=20.0)
         film = y2['cooling_system']['film_cooling_flow']
         assert film > 0.0
+        # v3.1.0 A33: film marşa girdi; ceket ΔP'si (cidar viskozitesi) ve
+        # açık çevrimde türbin debisi onunla son basamaklarda oynar.
         assert y2['cooling_system']['coolant_flow_rate'] == pytest.approx(
-            y0['cooling_system']['coolant_flow_rate'], rel=1e-12)
+            y0['cooling_system']['coolant_flow_rate'], rel=1e-4)
         assert y2['fuel_flow'] == pytest.approx(y0['fuel_flow'] + film,
-                                                rel=1e-12)
+                                                rel=1e-4)
         assert film == pytest.approx(0.20 * y2['fuel_flow'], rel=1e-12)
 
     def test_ceket_debisinin_kunyesi_var(self, client):

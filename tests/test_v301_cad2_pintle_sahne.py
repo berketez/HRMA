@@ -125,27 +125,48 @@ def test_step_plaka_ve_direk(yanitlar, tmp_path):
 # ---------------------------------------------------------------------------
 # Kalem 3 — kütle
 # ---------------------------------------------------------------------------
-def test_kutle_direk_ve_plaka_secilen_malzemeyle(yanitlar):
+def _cizilen_plaka(y):
+    """Tam motorun yüz plakası: ``(hacim mm³, disk hacmi mm³, kayıt)``."""
+    from hrma.export.assembly_full import size_full_motor
+    from hrma.export.assembly_mass import part_moments
+    from hrma.export.assembly_model import build_models
+    plan = _sessiz(size_full_motor, y['motor'], 'hybrid',
+                   injector=y.get('injector'))
+    m = build_models(plan, drop_invalid=True)['H03']
+    d = {k: v['value'] for k, v in m.record['dims'].items()}
+    disk = math.pi / 4.0 * (d['outer_diameter_mm'] ** 2
+                            - d['centre_opening_mm'] ** 2) * d['thickness_mm']
+    assert [n['id'] for n in plan['not_modelled']
+            if n['name'] == 'pintle_post'] == ['H03-post']
+    return part_moments(m)[0].V, disk, m.record
+
+
+def test_kutle_plaka_secilen_malzemeyle_direk_eksik_yazilir(yanitlar):
+    """3.1.0 (SAYI 36): enjektör kütlesi tam motorda ÇİZİLEN plakadır. Direk
+    orada çizilmez; kütlede yoktur ve künye bunu hacmiyle söyler."""
     from hrma.data.materials_db import get_material
     from hrma.export.cad_visualization import pintle_post_volume_mm3
     y = yanitlar['malzemeli']
     _n, g = _geo(y['motor'])
-    rho = get_material(y['injector']['plate_structural']['material_key'])[
-        'density']
-    plaka = math.pi * (g['plate_r'] ** 2 - (g['bore'] / 2) ** 2) * g['plate_t']
+    key = y['injector']['plate_structural']['material_key']
+    V, disk, kayit = _cizilen_plaka(y)
+    assert kayit['material']['key'] == key and 0.8 * disk < V <= disk
     mb = y['cad_design']['performance_summary']['mass_breakdown']
-    # /calculate yolunun plakası plaka analizinin yuvarlanmış çapını
-    # (``plate_diameter_mm``, 3 ondalık) okur; dışa aktarım gövdesi kamara
-    # deliğini. Fark ≤ 5e-4 mm çap: bağıl ~1e-5.
     assert mb['injector_mass'] == pytest.approx(
-        (pintle_post_volume_mm3(g) + plaka) * 1e-9 * rho, rel=1e-4)
-    assert 'drawn post' in mb['injector_mass_basis']
+        V * 1e-9 * get_material(key)['density'], rel=1e-9)
+    kunye = mb['injector_mass_basis']
+    assert key in kunye and 'post' in kunye and 'NOT weighed' in kunye
+    assert f'{pintle_post_volume_mm3(g) / 1000.0:.3f} cm3' in kunye
 
 
-def test_malzemesiz_direk_tartilmaz_ve_soylenir(yanitlar):
-    mb = yanitlar['malzemesiz']['cad_design']['performance_summary'][
-        'mass_breakdown']
-    assert mb['injector_mass'] == 0.0
+def test_malzemesiz_plaka_bas_malzemesiyle_ve_soylenir(yanitlar):
+    from hrma.data.materials_db import get_material
+    y = yanitlar['malzemesiz']
+    V, _disk, kayit = _cizilen_plaka(y)
+    mb = y['cad_design']['performance_summary']['mass_breakdown']
+    assert mb['injector_mass'] == pytest.approx(V * 1e-9 * get_material(
+        kayit['material']['key'])['density'], rel=1e-9)
+    assert 'no injector material is selected' in mb['injector_mass_basis']
     assert 'NOT weighed' in mb['injector_mass_basis']
 
 

@@ -103,14 +103,16 @@
    "hrma_ai_goal": "",
    "mc_n_samples": 300,
    "grainfea_show_mesh": true,
-   "traj_initial_mass": 5.826,
-   "traj_final_mass": 3.42,
+   "traj_initial_mass": 17.767,
+   "traj_final_mass": 15.36,
    "traj_drag_coeff": 0.5,
-   "traj_ref_area": 0.00622,
+   "traj_ref_area": 0.02036,
    "traj_burn_time": 2.277,
    "parachute_area": "",
    "parachute_cd": "",
-   "parachute_deploy_delay": ""
+   "parachute_deploy_delay": "",
+   "airframe_mass": 3.5,
+   "payload_mass": 3.0
   },
   "dynamic": {
    "flight": {
@@ -118,8 +120,8 @@
     "sixdof": {
      "format": 1,
      "fields": {
-      "sd_body_d": "0.091",
-      "sd_body_l": "1.06",
+      "sd_body_d": "0.161",
+      "sd_body_l": "1.08",
       "sd_nose_l": "0.50",
       "sd_nose_type": "ogive",
       "sd_fin_count": "4",
@@ -128,10 +130,10 @@
       "sd_fin_span": "",
       "sd_fin_sweep": "",
       "sd_fin_pos": "",
-      "sd_dry_m": "3.420",
+      "sd_dry_m": "12.360",
       "sd_prop_m": "2.407",
-      "sd_payload_m": "",
-      "sd_payload_x": "",
+      "sd_payload_m": "3.0",
+      "sd_payload_x": "0.25",
       "sd_cd0": "0.45",
       "sd_wind": "5",
       "sd_wind_dir": "0",
@@ -141,7 +143,10 @@
       "sd_thrust": "1298.5",
       "sd_burn": "2.28"
      },
-     "user_typed": [],
+     "user_typed": [
+      "sd_payload_m",
+      "sd_payload_x"
+     ],
      "mass_mode": "simple",
      "components": [],
      "thrust_source": "auto",

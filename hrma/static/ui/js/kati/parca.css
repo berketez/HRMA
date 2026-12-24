@@ -1,0 +1,15 @@
+/* parca.js ile gelen biçem (bileşen kendisi yükler). Renkler temel.css değişkenleri. */
+.hks{display:inline-block;vertical-align:-3px;margin-right:9px}.hks svg{width:20px;height:20px;display:block}
+.hki{display:inline-block;vertical-align:-2px;margin-right:7px}.hki svg{width:14px;height:14px;display:block}.hkm{white-space:nowrap}
+.olcek{margin-top:18px}.pab{font:550 15px/1.4 var(--metin);margin-top:26px}
+.pbas p{max-width:92ch;line-height:1.45}.ikili.dort{gap:22px 40px}.ikili.dort .oku,.pgr .oku{margin:0}
+.ikili figure{min-width:0}.pgr{margin-top:20px;min-width:0}.ikili>.pgr{margin-top:0}.pgr>header{display:flex;justify-content:space-between;align-items:baseline;gap:14px;flex-wrap:wrap}.pgr h3{font:550 15px/1.4 var(--metin)}
+.ptk{overflow-x:auto;scrollbar-width:thin;margin-top:10px}.ptab{margin-top:6px}.ptab th{padding:0 0 8px 18px;white-space:nowrap}.ptab td{padding:8px 0 8px 18px;font-size:13.5px}.ptab :is(th,td):first-child{padding-left:0}.ptab td.met,.ptab th.met{text-align:left;font-family:var(--metin)}.ptab td.met{font-weight:400}.ptab td.met:first-child{font-weight:500}
+.pck{display:grid;gap:5px;margin-top:14px;max-width:900px}.pcr{display:grid;grid-template-columns:minmax(120px,210px) minmax(0,1fr) auto;gap:14px;align-items:center;min-height:26px;font-size:13.5px;line-height:1.3}.pcr .a{color:var(--kul)}.pcr .cz{height:12px;border-radius:3px;overflow:hidden;background:rgba(255,255,255,.05)}.pcr .cz i{display:block;height:100%;border-radius:3px;min-width:2px;background:#c2c5c9}.pcr b{font:500 13px var(--mono);min-width:76px;text-align:right}
+.mcn{margin-top:14px;padding:9px 13px;border-radius:9px;background:#1d1e0c;font-size:13.5px;line-height:1.45;max-width:92ch}.mcn.hata{background:#2a1210;color:#ffb4ab}
+.kosu{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:16px;font-size:13.5px;color:var(--kul)}.kosu output{font:500 13px var(--mono);color:var(--ay)}
+.mesh{position:relative;height:440px;margin-top:10px;cursor:crosshair}.mesh canvas,.mesh svg{position:absolute;inset:0;width:100%;height:100%;display:block}.mesh svg{pointer-events:none}.mesh text{font:400 12.5px var(--metin);fill:var(--kul)}
+.mduz{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px 40px;align-items:start}
+@media (max-width:1100px){.mduz{grid-template-columns:1fr}.mesh{height:380px}.pcr{grid-template-columns:minmax(90px,130px) minmax(0,1fr) auto}}
+.pyok{margin-top:7px;font-size:13px;line-height:1.55;color:var(--kul);list-style:disc;padding-left:18px}
+.ptab td.met:not(:first-child),.ptab th.met:not(:first-child){padding-left:34px}.ptab td.soz{font-family:var(--metin)}

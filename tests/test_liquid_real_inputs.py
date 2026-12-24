@@ -574,12 +574,16 @@ def test_engine_mass_comes_from_geometry_not_a_50_kg_floor():
 def test_engine_mass_beyond_the_jacket_model_is_withheld_by_name():
     """Model sınırı dışındaki motorda kütle SAYI UYDURMAZ: None + adlı neden.
 
-    V306/SIVI-ONARIM kalem 2 sözleşmesi: 200 kN gövdesinde motor kuru
-    kütlesi ve T/W yayımlanmaz (None); neden yanıtta adıyla
+    V306/SIVI-ONARIM kalem 2 sözleşmesi: 200 kN gövdesinde (SAYI 31'den beri
+    kapıya ancak 4 bar'lık enjektör düşümüyle girer) motor kuru kütlesi ve
+    T/W yayımlanmaz (None); neden yanıtta adıyla
     (cooling_circuit_publication + kritik uyarı kodu) durur ve ekran
     'hrmaFmt' ile '—' basar (sıfır değil).
     """
-    _, big = run_engine(dict(FORM_DEFAULTS), thrust=200000)
+    _, cozulen = run_engine(dict(FORM_DEFAULTS), thrust=200000)
+    assert cozulen['design_summary']['masses']['engine_mass_kg'] > 0
+    _, big = run_engine(dict(FORM_DEFAULTS, injector_pressure_drop=4.0),
+                        thrust=200000)
     m = big['design_summary']['masses']
     assert m['engine_mass_kg'] is None and m['thrust_to_weight'] is None
     pub = big['cooling_circuit_publication']

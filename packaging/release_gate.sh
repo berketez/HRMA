@@ -43,6 +43,14 @@
 #        exit_mach > 1 — alan yoksa AÇIK HATA, kapı durur.
 #   8/8  paket içerik manifesti + bir önceki yayına göre boyut sapması.
 #
+# 3.1.0 EKLERİ (A22, yayın güvenliği)
+# -----------------------------------
+#   3/10 BUILD_INFO'daki kod özeti paketin kendi kodundan yeniden hesaplanır.
+#   8/10 imzalı sürüm manifesti: imza programın kaynağındaki açık anahtarla
+#        tutmalı; sürüm, commit ve yayınlanacak HER dosya (DMG, EXE, SBOM'lar)
+#        manifesttekiyle aynı olmalı. HRMA_MANIFEST başka bir yol gösterebilir
+#        (publish_release.sh kuru koşuda geçici dizini verir).
+#
 # Kullanım:
 #   bash packaging/release_gate.sh            # tam kapı (yayın öncesi)
 #   TAKIMI_ATLA=1 bash packaging/release_gate.sh   # yalnız YEREL tam takım
@@ -259,10 +267,25 @@ koken_denetle() {   # $1 = BUILD_INFO.json yolu, $2 = insan okunur ad
     fi
 }
 
+# Program ilk hesapta ~390 dosya okumasın diye kod özeti derlemede kayda
+# yazılır (hrma/utils/build_info.py). Kayıt yanlışsa sonuç kimliği başka bir
+# kodu gösterir; bu yüzden özet paketin KENDİ dosyalarından yeniden çıkarılır.
+kod_ozeti_denetle() {   # $1 = app kökü, $2 = insan okunur ad
+    local cikti
+    [ -f "$1/BUILD_INFO.json" ] || return 0   # yokluğu koken_denetle söyledi
+    if cikti="$(PYTHONDONTWRITEBYTECODE=1 "$PY" "$SRC/hrma/utils/build_info.py" denetle \
+                --uygulama-koku "$1" 2>&1)"; then
+        basarili "$2: $cikti"
+    else
+        basarisiz "$2: BUILD_INFO kod özeti paketin koduyla aynı değil — $(printf '%s' "$cikti" | tail -1)"
+    fi
+}
+
 if [ "$(uname)" = "Darwin" ] && [ -f "$DMG_YOL" ]; then
     KOKEN_MNT="$(dmg_bagla "$DMG_YOL" || echo '')"
     if [ -n "$KOKEN_MNT" ]; then
         koken_denetle "$KOKEN_MNT/HRMA.app/Contents/Resources/app/BUILD_INFO.json" "DMG içeriği"
+        kod_ozeti_denetle "$KOKEN_MNT/HRMA.app/Contents/Resources/app" "DMG içeriği"
         dmg_coz "$KOKEN_MNT"
     else
         basarisiz "DMG mount edilemedi, köken kaydı okunamadı: $DMG_YOL"
@@ -271,6 +294,7 @@ elif [ "$(uname)" != "Darwin" ]; then
     atlandi "DMG köken kaydı yalnız macOS'ta okunabilir (hdiutil)"
 fi
 koken_denetle "packaging/win/payload/app/BUILD_INFO.json" "Windows payload (exe'nin derlendiği ağaç)"
+kod_ozeti_denetle "$SRC/packaging/win/payload/app" "Windows payload"
 
 # ---------------------------------------------------------------------------
 baslik "4/10  GitHub Actions (bu commit)"
@@ -932,6 +956,36 @@ boyut_karsilastir() {   # $1 = artefakt yolu, $2 = taban bayt, $3 = ad
 
 boyut_karsilastir "$DMG_YOL" "$DMG_TABAN" "DMG boyutu"
 boyut_karsilastir "$EXE_YOL" "$EXE_TABAN" "EXE boyutu"
+
+# --- İmzalı sürüm manifesti (3.1.0, G-5) -------------------------------------
+# FAIL-CLOSED: manifest, SBOM ya da kaynaktaki açık anahtar yoksa kapı KALIR.
+# Anahtarsız çıkan bir 3.1.0, kendinden sonraki hiçbir sürümün imzasını
+# denetleyemezdi; bu yüzden boş yuva da yayını durdurur.
+MANIFEST_YOL="${HRMA_MANIFEST:-dist/HRMA-release-manifest.json}"
+imzali_manifest_denetle() {   # $1 = manifest, sonrası: <platform>:<yol> …
+    local manifest="$1" cikti dosya secenek=()
+    shift
+    for dosya in "$@"; do
+        if [ ! -f "${dosya#*:}" ]; then
+            basarisiz "imzalı manifest: yayınlanacak dosya yok: ${dosya#*:}"
+            return
+        fi
+        secenek+=(--dosya "$dosya")
+    done
+    if [ ! -f "$manifest" ]; then
+        basarisiz "imzalı sürüm manifesti yok: $manifest — IMZA_ANAHTARI ile publish_release.sh çalıştırın ya da tools/manifest_imzala.py uret + imzala"
+        return
+    fi
+    if cikti="$("$PY" "$SRC/tools/manifest_imzala.py" denetle --manifest "$manifest" \
+                --surum "$VERSION" --commit "$YEREL" "${secenek[@]}" 2>&1)"; then
+        basarili "imzalı $cikti"
+    else
+        basarisiz "imzalı sürüm manifesti tutmuyor:"
+        printf '%s\n' "$cikti" | sed 's/^/      /'
+    fi
+}
+imzali_manifest_denetle "$MANIFEST_YOL" "macos:$DMG_YOL" "windows:$EXE_YOL" \
+    "any:dist/HRMA-${VERSION}-macOS.sbom.json" "any:dist/HRMA-${VERSION}-Windows.sbom.json"
 
 # ---------------------------------------------------------------------------
 baslik "9/10  Görsel tur (tarayıcı denetim turu)"

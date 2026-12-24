@@ -11,11 +11,13 @@ kapaklı toplam.
 import contextlib
 import copy
 import io
+import math
 
 import pytest
 
 from hrma.analysis import flight_vehicle as FV
 from hrma.engines.nozzle_design import sample_nozzle_inner_contour
+from hrma.export import cad_jacket as CJ
 from hrma.export import cad_visualization as CV
 from hrma.export.motor_geometry import normalise_export_geometry
 from tests.support import kabul
@@ -53,10 +55,40 @@ def _motor(mt, s):
     return s['motor'] if mt == 'hybrid' else s
 
 
-def _cizilen_lule_dis_cap_mm(motor):
+def _lule_profili(motor):
     md, _ = normalise_export_geometry(copy.deepcopy(motor))
-    prof = CV.nozzle_wall_profile(md, unit='mm', require_solved_length=True)
-    return 2.0 * max(r for _z, r in prof['outer'])
+    return CV.nozzle_wall_profile(md, unit='mm', require_solved_length=True)
+
+
+def _cizilen_lule_dis_cap_mm(motor):
+    """Çizilen lülenin en büyük dış çapı.
+
+    E8 (23 Ara), SAYI 12 (f0985d92f): kanallı ceketli motorda tam montaj
+    ceketi gaz yüzüne DİK kalınlıkla çizer; çap CAD'in ceket profilinden
+    (``cad_jacket.regen_wall_profiles``, STEP bu eğriyi döndürür) okunur."""
+    prof = _lule_profili(motor)
+    en_buyuk = max(r for _z, r in prof['outer'])
+    try:
+        olcu = CJ.read_regen_wall(motor)
+    except CJ.RegenGeometryError:
+        return 2.0 * en_buyuk                 # kanallı ceket çizilmiyor
+    gaz = [[float(z), float(r)] for z, r in prof['inner']]
+    ceket = CJ.regen_wall_profiles(gaz[0][0], gaz, olcu)['jacket']
+    return 2.0 * max(en_buyuk, max(
+        float(p[1]) for kenar in ceket for p in kenar['points']))
+
+
+def _cikista_dik_ceket_capi_mm(motor):
+    """Bağımsız: çıkışta cidara dik t, çıkış düzleminde t/cos θ olur.
+
+    θ gaz konturunun çıkış eğimidir (son üç noktanın ikinci mertebe tek
+    yanlı farkı); t = sıcak cidar + kanal derinliği + dış kabuk."""
+    ic = _lule_profili(motor)['inner'][-3:]
+    e1 = (ic[1][1] - ic[0][1]) / (ic[1][0] - ic[0][0])
+    e2 = (ic[2][1] - ic[1][1]) / (ic[2][0] - ic[1][0])
+    egim = e2 + 0.5 * (e2 - e1)
+    t = CJ.read_regen_wall(motor)['stack'][0]
+    return 2.0 * (ic[2][1] + t * math.hypot(1.0, egim))
 
 
 def _arac(client, mt, s):
@@ -72,7 +104,11 @@ def test_kati_boy_cizilen_lule_ve_kapak(sonuclar):
     kd = s['design_summary']['key_dimensions']
     md, _ = normalise_export_geometry(copy.deepcopy(s))
     _pts, meta = sample_nozzle_inner_contour(md)
-    kapak = CV._front_cap_design(md)['thickness_mm']
+    # Karar K5 (3.1.0): örnek katıda çizilen kapak bombelidir; motora kattığı
+    # boy kalınlığı değil iç derinliği (2:1 elips, D/4) + kalınlığıdır.
+    cap = CV._front_cap_design(md)
+    assert cap['type'] == 'dished'
+    kapak = md['chamber_diameter'] * 1000.0 / 4.0 + cap['thickness_mm']
     assert kd['nozzle_drawn_length_mm'] == pytest.approx(meta['z_exit'],
                                                          rel=1e-12)
     assert kd['total_length_mm'] == pytest.approx(
@@ -105,6 +141,12 @@ def test_arac_zarfi_cizilen_dis_zarf(client, sonuclar, mt):
     # Bu iki örnekte en geniş çizilen parça lüledir (STEP ölçümü:
     # k6_olcu_sonra.json) — araç zarfı onun çapıdır.
     assert v['engine_od_m'] * 1000.0 == pytest.approx(lule, rel=1e-12)
+    if mt == 'liquid':
+        # Eğim ayrık kontur noktalarından çıkarılır (ölçülen fark 0,13 µm).
+        assert v['engine_od_m'] * 1000.0 == pytest.approx(
+            _cikista_dik_ceket_capi_mm(s), abs=5e-3)
+        # Yarıçap yönünde eklenen kalınlık bunun altında kalırdı (eski kural).
+        assert lule > 2.0 * max(r for _z, r in _lule_profili(s)['outer'])
     assert v['engine_od_unit_source'].startswith(
         FV.DRAWN_NOZZLE_ENVELOPE_SOURCE)
 

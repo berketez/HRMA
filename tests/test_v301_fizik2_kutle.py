@@ -57,30 +57,36 @@ def cad(sivi):
     return out['performance_summary']['mass_breakdown']
 
 
-def _kesik_koni(r0, r1, dz):
-    return math.pi / 3.0 * abs(dz) * (r0 * r0 + r0 * r1 + r1 * r1)
-
-
 def _bagimsiz_lule(sivi):
-    """Kâhin: lüle ceketinin kesik koni hacmi × yoğunluk (orta yarıçap
-    yaklaşımı yok; yalnız kaburga payı parça ortasında)."""
+    """Kâhin: lüle ceketinin dik ofset hacmi × yoğunluk, Pappus-Guldinus.
+
+    SAYI/K13: katmanlar gaz konturuna DİK ölçülür (CAD'in çizdiği kesit);
+    parça hacmi 2π·(r + s·cosθ)·Δs·ds, kanallar N·w·h·ds. Köşede ofset
+    boyu Δθ·s kadar kısalır (iç bükeyde) ya da uzar: kama terimi. Ürünün
+    eğrisi kübik, buradaki çoklu doğrudur: fark %0,5'in içinde."""
     md, _ = normalise_export_geometry(copy.deepcopy(sivi))
     geo = CV.two_layer_wall_cad_geometry(md)
     pts = CV.nozzle_wall_profile(md, unit='mm')['inner']
     t_l, h, t_c = geo['liner_mm'], geo['channel_mm'], geo['closeout_mm']
     m = 0.0
+    onceki = 0.0
     for (z0, r0), (z1, r1) in zip(pts[:-1], pts[1:]):
         dz = z1 - z0
+        aci = math.atan2(r1 - r0, dz)
+        kose, onceki = aci - onceki, aci
         for a, b, rho, kab in ((0.0, t_l, geo['liner']['density'], False),
                                (t_l, t_l + h, geo['liner']['density'], True),
                                (t_l + h, t_l + h + t_c,
                                 geo['closeout']['density'], False)):
-            v = (_kesik_koni(r0 + b, r1 + b, dz)
-                 - _kesik_koni(r0 + a, r1 + a, dz)) * 1e-9
+            ds = math.hypot(dz, r1 - r0)
+            v = (2.0 * math.pi * ((r0 + r1) / 2.0 + (a + b) / 2.0 * dz / ds)
+                 * (b - a) * ds) * 1e-9
+            kama = kose * (b * b - a * a) / 2.0
+            v -= 2.0 * math.pi * (r0 * kama + math.cos(aci) * kose
+                                  * (b ** 3 - a ** 3) / 3.0) * 1e-9
             if kab:
-                d = 2.0 * ((r0 + r1) / 2.0 + t_l + h / 2.0)
-                v *= max(0.0, 1.0 - geo['n_channels'] * geo['channel_w_mm']
-                         / (math.pi * d))
+                v -= geo['n_channels'] * geo['channel_w_mm'] * (
+                    h * ds - kama) * 1e-9
             m += v * rho
     return m
 
@@ -99,7 +105,7 @@ def test_dokum_cad_ile_ayni(sivi, cad):
 def test_lule_kutlesi_hacim_x_yogunluk(sivi):
     cm = sivi['component_sizing']['component_masses']
     assert cm['nozzle_assembly'] == pytest.approx(_bagimsiz_lule(sivi),
-                                                  rel=1e-9)
+                                                  rel=5e-3)
 
 
 def test_toplam_ozet_uc_ve_ucus_ayni_sayi(client, sivi):
@@ -111,7 +117,8 @@ def test_toplam_ozet_uc_ve_ucus_ayni_sayi(client, sivi):
     # (None, ``not_weighed``ta adıyla); toplam tartılan bileşenlerindir.
     parca = sum(cm[k] for k in ('combustion_chamber', 'nozzle_assembly',
                                 'injector_assembly', 'turbopump_assembly',
-                                'feed_system') if cm[k] is not None)
+                                'feed_system', 'gimbal_assembly')
+                if cm[k] is not None)
     assert cm['total_dry_mass'] == pytest.approx(parca, rel=1e-12)
     assert sivi['design_summary']['masses']['engine_mass_kg'] == \
         cm['total_dry_mass']

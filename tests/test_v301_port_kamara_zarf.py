@@ -40,6 +40,11 @@ from hrma.engines.hybrid_rocket_engine import (
     max_port_diameter_in_envelope_m,
     resolve_residual_web_input,
 )
+from tests.support.sayi_kahinleri import (
+    HTPB_N2O_CIFTI,
+    eski_htpb_cifti,
+    tek_portlu_impuls_orani,
+)
 
 DEPO = Path(__file__).resolve().parents[1]
 TEMEL = dict(of_ratio=2.5, chamber_pressure=20, atmospheric_pressure=1.0,
@@ -82,6 +87,12 @@ def _regule(sonuc):
 @pytest.fixture(scope='module')
 def varsayilan():
     return _kos(thrust=1000, burn_time=10)
+
+
+@pytest.fixture(scope='module')
+def varsayilan_eski_cift():
+    """``port_kamara_once_ozet.json`` ölçümünün gerileme çiftiyle motor."""
+    return _kos(thrust=1000, burn_time=10, **eski_htpb_cifti())
 
 
 @pytest.fixture(scope='module')
@@ -223,7 +234,7 @@ def test_kutle_denkligi(ad, request):
 
 @pytest.mark.parametrize('ad', ['varsayilan', 'artik_et_3mm', 'dort_port'])
 def test_itki_ve_sure_degismez(ad, request):
-    _motor, sonuc = request.getfixturevalue(ad)
+    motor, sonuc = request.getfixturevalue(ad)
     assert sonuc['thrust'] == 1000.0
     assert _regule(sonuc)['burn_time'] == 10.0
     assert sonuc['burn_time_clipped'] is False
@@ -240,10 +251,40 @@ def test_itki_ve_sure_degismez(ad, request):
     # konusu (port/kamara değişikliği itkiyi/süreyi bozmasın) yukarıdaki
     # birebir itki/süre eşitlikleriyle ve aşağıdaki önce-ölçümü testiyle
     # korunur. Kanıt: docs/scofield/raw/OH/V301/makale1/B7/hibrit_capa.json
-    assert _regule(sonuc)['total_impulse'] == pytest.approx(1e4, rel=5e-3)
+    #
+    # E8 (23 Ara), SAYI 1 (b5218eccc, karar K1): HTPB çifti 0,132·G^0,555 →
+    # 0,417·G^0,347. Tane boyu t = 0 karışımı için kurulur; n < 0,5'te yakıt
+    # debisi port büyüdükçe ARTAR (bir portta +%9,1), O/F 2,5 → 2,15'e iner ve
+    # itki hedefi t = 0'da tutup sonra %1–2 aşar. Bu bir kusur değil, yeni
+    # üssün sonucudur: eski çift açıkça verilince impuls 9976,0370 N·s'ye bit
+    # düzeyinde döner (aşağıdaki test). Beklenti artık F·t_b değil, port
+    # yasasının kapalı çözümü + CEA c*'tır; tolerans %0,5'ten %0,1'e DARALDI.
+    oran = tek_portlu_impuls_orani(
+        motor.port_count, cift=HTPB_N2O_CIFTI, g0=350.0, of0=2.5, sure=10.0,
+        mdot_ox=motor.mdot_ox, pc_bar=20.0)
+    assert _regule(sonuc)['total_impulse'] == pytest.approx(1e4 * oran,
+                                                            rel=1e-3)
 
 
-def test_once_olcumune_karsi_impuls_ve_debi_sapmasi_kucuk(varsayilan):
+def test_itki_asimi_gerileme_ussunden_gelir(varsayilan, varsayilan_eski_cift):
+    """n < 0,5'te yakıt debisi artar, n > 0,5'te azalır (1 − 2n'nin işareti);
+    itki hedefi yalnız t = 0'da tutar. Program iki yönü de vermeli."""
+    for (motor, sonuc), cift in ((varsayilan, HTPB_N2O_CIFTI),
+                                 (varsayilan_eski_cift, (0.132, 0.555))):
+        n = cift[1]
+        assert motor.n == pytest.approx(n, rel=1e-12)
+        ortalama = sonuc['fuel_mass'] / (motor.mdot_f * 10.0)
+        assert (ortalama > 1.0) == (n < 0.5), (n, ortalama)
+        oran = tek_portlu_impuls_orani(1, cift=cift, g0=350.0, of0=2.5,
+                                       sure=10.0, mdot_ox=motor.mdot_ox,
+                                       pc_bar=20.0)
+        assert (oran > 1.0) == (n < 0.5), (n, oran)
+        assert _regule(sonuc)['total_impulse'] == pytest.approx(
+            1e4 * oran, rel=1e-3)
+
+
+def test_once_olcumune_karsi_impuls_ve_debi_sapmasi_kucuk(
+        varsayilan_eski_cift):
     """Grain dış çapı yalnız kinetik verim zinciri (gerçekleşen L*) yoluyla
     Isp'ye dokunur; ölçülen sapma %0,01 mertebesinde kalmalı."""
     # T-ÇAPA-C2 (27 Eki): 2,26 MB'lık önce ölçümünün bekçinin okuduğu alt
@@ -252,7 +293,9 @@ def test_once_olcumune_karsi_impuls_ve_debi_sapmasi_kucuk(varsayilan):
     once = json.loads((DEPO / 'tests' / 'fikstur' / 'v301' /
                        'port_kamara_once_ozet.json').read_text(encoding='utf-8'))
     o = once['tasarimlar']['A_varsayilan_1kN']['ozet']
-    _m, sonuc = varsayilan
+    # E8 (23 Ara), SAYI 1: önce ölçümü 0,132·G^0,555 çiftiyle alınmıştı.
+    # Aynı motor aynı çiftle kıyaslanır; çift artık açık girdidir.
+    _m, sonuc = varsayilan_eski_cift
     # V301/B7 (21 Eki, ÖNEMLİ, Berke onaylı): port-kamara önce ölçümü
     # gaz-yalnız dengeyle alınmıştı. Dengeye katı karbon C(gr) girince bu
     # O/F 2,5 tasarımının sayıları B7 kanıtıyla değişti; port-kamara
@@ -306,14 +349,19 @@ def test_kullanici_kamara_kucukse_adli_ret_ve_onerilen_cap_gecer():
     assert motor.D_port_final <= motor.D_ch
 
 
-def test_eski_sekiz_onda_kirpmasi_geri_donmez():
-    """Eski kural port <= 0,8·D_ch/√N'de kırpıyordu. N = 4, D_ch = 80 mm:
-    0,8·80/2 = 32 mm < D_son ≈ 32,8 mm -> eskiden kırpılırdı (yanma
-    10 s'den kısa, TARGET_NOT_MET). Tek halka zarfı 32,8 mm portu 80 mm'ye
-    sığdırır (k·D = 79,2 mm): tasarım tam süreyle yayımlanır."""
+def test_eski_sekiz_onda_kirpmasi_geri_donmez(dort_port):
+    """Eski kural port <= 0,8·D_ch/√N'de kırpıyordu. N = 4'te halka
+    katsayısı 1 + √2 = 2,414 < 2/0,8 = 2,5: zarfın hemen üstündeki her gövde
+    portu taşır ama eski kuralda kırpılırdı (yanma 10 s'den kısa,
+    TARGET_NOT_MET). Tasarım artık tam süreyle yayımlanır.
+
+    E8 (23 Ara), SAYI 1: gövde elle 80 mm'ydi; yeni HTPB çiftiyle zarf 96,1
+    mm. Gövde artık aynı motorun kendi zarfından kurulur (bir üst tam mm)."""
+    otomatik, _ = dort_port
+    govde_mm = math.ceil(otomatik.D_ch * 1e3)
     motor, sonuc = _kos(thrust=1000, burn_time=10, port_count=4,
-                        chamber_diameter_input=80)
-    assert motor.D_port_final > 0.8 * 0.080 / 2.0
+                        chamber_diameter_input=govde_mm)
+    assert motor.D_port_final > 0.8 * govde_mm / 1e3 / 2.0
     assert _regule(sonuc)['burn_time'] == 10.0
     assert sonuc['burn_time_clipped'] is False
     assert sonuc['design_summary']['status'] != 'TARGET_NOT_MET'
@@ -329,13 +377,17 @@ def test_dort_port_halka_kapisi_sinirin_iki_yaninda():
         kunye['final_port_diameter_mm'] * (1 + math.sqrt(2)), abs=0.11)
 
 
-def test_artik_et_kapiyi_daraltir():
+def test_artik_et_kapiyi_daraltir(varsayilan):
     """Port gövdeye sığsa bile beyan edilen artık ete giriyorsa ret."""
-    motor, _ = _kos(thrust=1000, burn_time=10, chamber_diameter_input=60)
+    # E8 (23 Ara), SAYI 1: gövde elle 60 mm'ydi, yeni çiftin portu 61,1 mm.
+    # Gövde artık otomatik motorun son portundan 7 mm geniş (eskisi kadar).
+    govde_mm = math.ceil(varsayilan[0].D_port_final * 1e3) + 7
+    motor, _ = _kos(thrust=1000, burn_time=10,
+                    chamber_diameter_input=govde_mm)
     d_son_mm = motor.D_port_final * 1e3
-    t = (60.0 - d_son_mm) / 2.0 + 0.5           # zarfı 1 mm aşan artık et
+    t = (govde_mm - d_son_mm) / 2.0 + 0.5       # zarfı 1 mm aşan artık et
     with pytest.raises(GrainEnvelopeError) as e:
-        _kos(thrust=1000, burn_time=10, chamber_diameter_input=60,
+        _kos(thrust=1000, burn_time=10, chamber_diameter_input=govde_mm,
              residual_web_thickness=t)
     assert 'residual web you declared' in str(e.value)
 

@@ -522,7 +522,7 @@ def test_fea_rozeti_istasyonu_adiyla_soyler(fea_kosum, lang):
     manset = '%.2f' % k['motor_headline_min_safety_factor']
     if lang == 'tr':
         assert 'MOTORUN KENDİ EMNİYET KATSAYISI' in h
-        assert 'istasyon: kamara çevresel gerilmesi' in h, h
+        assert 'istasyon: oda çevresel gerilmesi' in h, h
         assert 'PERFORMANS ÖZETİ ASGARİSİ' in h, h
         assert 'nozul' in h and 'uç kapak' in h
         # Yarı İngilizce kalıntı yok.

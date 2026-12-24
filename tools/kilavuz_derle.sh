@@ -2,6 +2,7 @@
 # kilavuz_derle.sh — kullanım kılavuzlarını TEK KAYNAKTAN (docs/user_guide/*.tex) üretir ve
 # uygulamanın açtığı ikizleri (hrma/static/docs/) aynı baytlarla yeniler (ÖH kılavuz dalgası, OH-D31-03 / OH-D21-07).
 #   tools/kilavuz_derle.sh            # TR + EN derle, ikizleri kopyala, md5 eşitliğini doğrula
+#   tools/kilavuz_derle.sh --deneme DİZİN  # DİZİN'e derler, depodaki PDF'lere dokunmaz
 #   tools/kilavuz_derle.sh --kontrol  # derlemeden yalnız ikizlerin eşit olup olmadığını raporla (yayın kapısı)
 # Gereksinim: xelatex (MacTeX/TeX Live). CI'da koşmaz (xelatex yok); yerel yayın kapısı adımıdır.
 set -euo pipefail
@@ -20,7 +21,10 @@ kontrol() {
 }
 if [ "${1:-}" = "--kontrol" ]; then kontrol; exit $?; fi
 command -v xelatex >/dev/null || { echo "xelatex yok"; exit 2; }
-CIKTI="$(mktemp -d -t kilavuz-derle)"
+DENEME=""
+if [ "${1:-}" = "--deneme" ]; then DENEME="${2:?--deneme bir dizin ister}"; mkdir -p "$DENEME"; CIKTI="$(cd "$DENEME" && pwd)"
+else CIKTI="$(mktemp -d -t kilavuz-derle)"; fi
+kusur=0
 for d in "${DOSYALAR[@]}"; do
   echo "== $d"
   # Geçişler: içindekiler + çapraz başvurular. En az 2; "Rerun" uyarısı
@@ -36,10 +40,18 @@ for d in "${DOSYALAR[@]}"; do
     if [ "$gecis" -ge 4 ]; then echo "UYARI ($d): 4 geçişten sonra hâlâ 'Rerun' uyarısı"; break; fi
   done
   # sayfa sayısı (bilgi)
-  n=$(grep -o 'Output written on .* ([0-9]* pages' "$CIKTI/$d.$gecis.log" | grep -o '[0-9]* pages' || true)
-  echo "   geçiş: $gecis"
+  n=$(tr -d '\n' < "$CIKTI/$d.$gecis.log" | grep -oE '\([0-9]+ pages' | tail -1 | tr -d '(' || true)
+  # dizgi kapısı: taşan satır, kopuk başvuru, yazı tipinde olmayan harf, eksik görüntü
+  g="$CIKTI/$d.$gecis.log"
+  tasan=$(grep -c '^Overfull' "$g" || true); kopuk=$(grep -c 'Warning: Reference.*undefined' "$g" || true)
+  harf=$(grep -c 'Missing character' "$g" || true); goruntu=$(grep -c 'File .* not found' "$g" || true)
+  echo "   geçiş: $gecis; taşan satır $tasan, kopuk başvuru $kopuk, eksik harf $harf, eksik görüntü $goruntu"
+  [ "$tasan$kopuk$harf$goruntu" = 0000 ] || { kusur=1; grep -E '^Overfull|undefined|Missing character|not found' "$g" | head -20; }
+  if [ -n "$DENEME" ]; then echo "   deneme: $CIKTI/$d.pdf ($(stat -f %z "$CIKTI/$d.pdf") B, $n)"; continue; fi
+  [ "$kusur" = 0 ] || { echo "   dizgi kusuru var; PDF depoya yazılmadı"; exit 4; }
   cp "$CIKTI/$d.pdf" "$KAYNAK/$d.pdf"; cp "$CIKTI/$d.pdf" "$IKIZ/$d.pdf"
   echo "   yazıldı: $KAYNAK/$d.pdf + $IKIZ/$d.pdf ($n)"
 done
+if [ -n "$DENEME" ]; then exit "$kusur"; fi
 kontrol
 echo "geçici dizin: $CIKTI (log'lar)"

@@ -43,6 +43,7 @@ print("build123d OK:", build123d.__version__)
 from hrma.export.step_export import BUILD123D_AVAILABLE
 print("BUILD123D_AVAILABLE:", BUILD123D_AVAILABLE)
 assert BUILD123D_AVAILABLE, "STEP export devre dışı kalırdı!"
+from hrma.export.cad_solids import build_solids, KIND_BUILDERS; from math import pi; _k = KIND_BUILDERS["revolve"]({"name": "smoke_ring", "role": "case", "geometry": {"kind": "revolve", "profile_axes": ["x", "r"], "profile_rz_mm": [[0, 10], [5, 10], [5, 12], [0, 12]], "edge_tags": [[], [], [], []]}}); assert abs(_k.volume - pi * 44 * 5) < 1e-9 * pi * 44 * 5, _k.volume; print("cad_solids (CAD v2) revolve OK:", round(_k.volume, 6))
 
 from hrma.analysis.tank_blowdown import COOLPROP_AVAILABLE
 print("COOLPROP_AVAILABLE:", COOLPROP_AVAILABLE)
@@ -56,6 +57,23 @@ except Exception as e:
 
 from hrma.app import app
 print("hrma.app OK, route sayısı:", len(list(app.url_map.iter_rules())))
+
+# Yerel C++ çekirdekleri (3.1.0): kapıdan yükle + 2B, 3B, tank tek adım; kalıntı
+# sonlu ve > 0 olmalı. Çekirdeksiz paket yalnız BUILD_INFO bunu BEYAN ediyorsa geçer.
+import json
+from hrma.cfd_native import status
+from hrma.cfd_native.vakalar import smoke
+beyan = json.load(open(os.path.join(res, "app", "BUILD_INFO.json"), encoding="utf-8")).get("native_cores")
+assert beyan, "BUILD_INFO.json native_cores taşımıyor"
+if all(b["status"] == "absent" for b in beyan.values()):
+    print("YEREL ÇEKİRDEK YOK (BUILD_INFO beyanı):", {c: s["reason_tr"] for c, s in status().items()})
+else:
+    durum = status()
+    for c, b in beyan.items():
+        assert durum[c]["status"] == "ok", (c, durum[c].get("reason_tr"))
+        assert durum[c]["path"].startswith(res), ("paket dışından yüklendi", durum[c]["path"])
+        assert durum[c]["source_digest"] == b["source_digest"], c
+    print("yerel çekirdek OK, tek adım kalıntıları:", smoke())
 EOF
 
 echo "== 3) Sunucu ucu testi (launcher üzerinden) =="

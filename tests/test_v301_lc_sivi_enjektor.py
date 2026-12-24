@@ -15,6 +15,7 @@ import tempfile
 
 import pytest
 
+from tests.support.kimlik import kimliksiz
 from hrma.app import app
 
 KOK = pathlib.Path(__file__).resolve().parents[1]
@@ -94,7 +95,8 @@ def test_sv06_eski_deger_kanonik_ile_BIT_AYNI(ist):
     st2, y2, raw2 = _cagir(ist, injector_type='unlike_impinging')
     assert st1 == st2 == 200
     assert y1['injection_system']['injector_type'] == 'unlike_impinging'
-    assert raw1 == raw2
+    # Eski değer girdide başka yazıldığı için yalnız girdi özeti ayrılır.
+    assert json.dumps(kimliksiz(y1)) == json.dumps(kimliksiz(y2))
 
 
 def test_sv06_benzer_akiskan_cift_her_devrede_cift_sayida_delik(ist):
@@ -373,12 +375,22 @@ def test_sv12_cozulemeyen_ad_422(ist):
     assert y['invalid_fields'][0]['field'] == 'injector_material'
 
 
-@pytest.mark.parametrize('tip', ['unlike_impinging', 'showerhead',
-                                 'like_impinging'])
+def test_sv12_sigmayan_desende_plaka_yayimlanmaz(ist):
+    """V310 (B3): benzer çiftlerin planı bu 66,7 mm yüze sığmıyor. Eski kare
+    adımlı hesap yerleşime bakmadan 12 mm levha yayımlıyordu; plaka artık
+    adıyla boş, o hesap kıyas olarak durur."""
+    st, y, _ = _cagir(ist, injector_material='stainless_steel',
+                      injector_type='like_impinging', injector_elements=None)
+    assert st == 200, y
+    b = y['injector_plate_structural']
+    assert b['status'] == 'not_analyzed' and b['reason_code'] == 'fit_failed'
+    assert 'do not fit' in b['reason'] and 'plate_thickness_mm' not in b
+    assert b['square_pitch_check']['plate_thickness_mm'] > 0
+
+
+@pytest.mark.parametrize('tip', ['unlike_impinging', 'showerhead'])
 def test_sv12_delikli_yuzde_plaka_boyutlandirilir(ist, tip):
     ez = {'injector_material': 'stainless_steel', 'injector_type': tip}
-    if tip == 'like_impinging':
-        ez['injector_elements'] = None
     st, y, _ = _cagir(ist, **ez)
     assert st == 200, y
     b = y['injector_plate_structural']
@@ -394,17 +406,23 @@ def test_sv12_delikli_yuzde_plaka_boyutlandirilir(ist, tip):
         max(oxc['orifice_d_mm'], fc['orifice_d_mm']), abs=1e-4)
     assert b['load_cases']['operating']['delta_P_bar'] == pytest.approx(
         max(oxc['delta_p_bar'], fc['delta_p_bar']), rel=1e-4)
-    assert b['delta_P_bar'] == b['load_cases'][b['governing_load_case']][
-        'delta_P_bar']
+    # Açılış koçu yönetebilir; iki yarı-statik durumun dışında ayrı kayıttır.
+    c = dict(b['load_cases'], start_ram=b['start_ram_case'])[
+        b['governing_load_case']]
+    assert b['delta_P_bar'] == c['delta_P_bar']
     assert b['plate_diameter_mm'] == pytest.approx(
         y['chamber_diameter_mm'], rel=1e-4)
-    # Kâhin: Roark 11.2 / 10b, t = sqrt(0,75 q a² SF / (σ_y η)).
+    # Kâhin: t = sqrt(k q a² SF / (σ_y η)) + galeri katmanı; k deliksiz
+    # plakada 0,75 (Roark 11.2 / 10b), ateşleyici ağzı varken halka plakanın
+    # (V310, B3; katsayı ``tests/test_cv_h9b2.py``de sonlu farkla sınanır).
     import math
-    q = b['delta_P_bar'] * 1e5
+    q = c['delta_P_bar'] * 1e5
     a = b['plate_diameter_mm'] / 2000.0
-    t = math.sqrt(0.75 * q * a ** 2 * b['required_safety_factor']
-                  / (b['yield_strength_MPa'] * 1e6 * b['ligament_efficiency']))
-    assert b['required_thickness_mm'] == pytest.approx(t * 1000, rel=2e-3)
+    t = math.sqrt(b['plate_coefficient'] * q * a ** 2
+                  * c['target_safety_factor']
+                  / (c['yield_strength_MPa'] * 1e6 * b['ligament_efficiency']))
+    assert b['required_thickness_mm'] == pytest.approx(
+        t * 1000 + (b['fuel_gallery_layer_mm'] or 0.0), rel=2e-3)
 
 
 def test_sv12_pintle_plakasi_adli_not_analyzed(ist):

@@ -11,6 +11,7 @@ from scipy.optimize import fsolve, newton
 from scipy.interpolate import interp1d
 from typing import Dict
 import json
+import math
 import re
 import warnings
 
@@ -190,7 +191,7 @@ def _cached_slot_quads(r_port, n_slots, width, depth):
 from hrma.constants import (G_0, ISA_LAYERS, M_AIR,
                             R_STAR_ICAO, R_UNIVERSAL,
                             ISA_TABLE_TOP_M, isa_temperature, isa_pressure,
-                            geometric_to_geopotential)
+                            geometric_to_geopotential, PSIA_PER_BAR)
 # Yayımlanan eğrinin seyreltmesi: katı ve hibrit AYNI algoritmayı kullanır,
 # tanımı ortak modüldedir (bkz. SOLID_THRUST_CURVE_MAX_POINTS yorumu).
 from hrma.analysis.curve_sampling import (
@@ -528,7 +529,10 @@ SOLID_CASE_DESIGN = {
     'relief_fraction_of_design': 0.85,
 }
 
-# Ön + arka kapak kütlesinin kasa kabuğu kütlesine oranı — TEK tanım noktası.
+# Kapağı BOYUTLANDIRILAMAYAN kasada (kompozit; düz plaka bağıntısı izotrop
+# malzeme ister) kapak kütlesinin kestirimi: kasa kabuğunun oranı. Karar K5'ten
+# (3.1.0) beri boyutlandırılan kapakta kullanılmaz; orada kütle çizilen
+# kapağındır (``_closure_mass``). Oranın kaynağı yoktur.
 # Hem kuru kütle zinciri (`_calculate_dry_mass`) hem maliyet modeli
 # (`_calculate_cost_analysis`) bunu kullanır; daha önce ikisi ayrı ayrı
 # (0.30 ve 1.15) yazılıydı ve aynı kasa iki farklı kütleyle fiyatlanıyordu.
@@ -913,6 +917,8 @@ _SUGAR_GRAIN_MECHANICS = {
     'poisson_ratio': 0.35,
     'thermal_expansion_1k': 8.0e-5,
     'cure_temperature_k': 398.0,      # ~125 C eriyik dökümden soğuma referansı
+    # V310/H4: şeker yakıtı kürlenmez, eriyik dökülür; 398 K döküm sıcaklığıdır.
+    'cast_from_melt': True,
     'strain_capability': 0.02,        # kopma uzaması bandı %2-5, alt (konservatif) uç
     'source': ('Nakka amateur sugar-propellant material notes (brittle cast '
                'band); strain capability band 2-5%, the conservative low end '
@@ -1076,6 +1082,23 @@ TWO_PHASE_STATUS_OUT_OF_ENVELOPE = 'outside_anchor_envelope_unverified'
 #: KAYNAK_nasa_sp8039_sekil7_8.md. "Doğrulandı" DENMEZ: sağlama AN ağırlıklı
 #: iticilerdendir, AP/HTPB/Al için bağımsız ateşleme kaydı yoktur.
 TWO_PHASE_STATUS_MODULE_APPLIED = 'module_estimate_applied'
+
+# ---------------------------------------------------------------------------
+# V310 / A11 — etki süresi modelinin sabitleri (bkz. _action_time_model)
+# ---------------------------------------------------------------------------
+#: Eşik: tepe basıncın kesri. AEDC-TR-74-83 Tablo 4 dipnotu (%10).
+SOLID_ACTION_TIME_PRESSURE_FRACTION = 0.10
+#: Web dağınıklığı δ = e/W (kuyruk modeli). AYARLANMIŞ sayılardır: ölçüm ve
+#: bırak-bir-itici sınaması docs/scofield/raw/OH/V310/kati-dogruluk/
+#: etki_suresi.json. Ortanca: NASA-CR-158815'in 12 BATES koşusu (0,0155 …
+#: 0,0495); en büyük: Kappa KDX-002 (63 mm KN-şeker motoru). Bırak-bir-itici:
+#: etki/web oranı ortalama %1,7, en çok %4,5 sapar; KDX-002'de ortanca δ
+#: etki süresini %13 kısa verir (küçük motorda üst uç geçerlidir).
+SOLID_WEB_NONUNIFORMITY_MEDIAN = 0.0255
+SOLID_WEB_NONUNIFORMITY_MAX = 0.117
+#: Damlacıklı nozulun hız istasyonu sayısı. 210 ⟷ 840 farkı 0,03 puan
+#: (docs/.../damla_nozul.json 'ag'); motor yanıtına ~10 ms'lik çözüm.
+PARTICLE_NOZZLE_STATIONS = 210
 
 
 def _two_phase_anchor_envelope():
@@ -1268,7 +1291,13 @@ SOLID_IGNITER = {
 # testler aynı sözlükten okur (magic number yasağı).
 # ---------------------------------------------------------------------------
 SOLID_DESIGN_POINT = {
-    'tolerance': 0.10,            # kabul edilen bağıl hata (itki ve süre)
+    # Kabul edilen bağıl hata (itki ve süre). 3.1.0 (G4): 0,10 -> 0,01. %10
+    # bandı ilk turlarda duruyordu: 600 N istenen motor 565,4 N verip
+    # "tutturuldu" sayılıyordu. Döngü zaten monoton yakınsıyor; %1 band 5
+    # yakıt x 2 basınç x 6 itki x 3 sürelik taramada zarf içindeki 129
+    # hedefin 129'unda en çok 15 turda tutuyor (kanıt: G4 olcum/).
+    'tolerance': 0.01,
+    'end_burner_tolerance': 1e-10,  # kapalı çözümlü ailede sabit nokta payı
     'max_iterations': 40,         # dış sabit-nokta tur sayısı
     'max_step_ratio': 2.0,        # tur başına en büyük hedef ölçekleme
     # Sönümleme üssü: düzeltme oranı ratio**relaxation olarak uygulanır.
@@ -1373,6 +1402,13 @@ SOLID_SIMULATION_TIME_LIMIT_S = 1000.0
 # tek boyutlu CF bağıntısı geçerliliğini yitirir.
 # Kaynak: Sutton & Biblarz, Rocket Propulsion Elements 9. baskı, Böl. 3 ve 5.
 SUMMERFIELD_SEPARATION_RATIO = 0.4
+#: Ortam basıncı sıfırken P_e/P_a'nın yerine yazılan durum ve ölçüt metni.
+VACUUM_RATIO_STATUS = (
+    'not applicable: the ambient pressure is zero (vacuum), so Pe/Pa is '
+    'undefined')
+VACUUM_SEPARATION_CRITERION = (
+    'not applicable in vacuum: flow separation needs an ambient back '
+    'pressure')
 
 # ---------------------------------------------------------------------------
 # Boğaz boyutlandırma taraması (v2.6.27, A1-1)
@@ -1658,6 +1694,22 @@ SOLID_NOZZLE_REFERENCE_HALF_ANGLE_DEG = 15.0
 #: sayı ``_estimate_expansion_ratio`` içinde satır içi yazılıydı ve
 #: bağlandığı yerde BEYANSIZ uygulanıyordu.
 SOLID_MIN_DESIGN_EXPANSION_RATIO = 2.5
+
+#: Motorun kabul ettiği ortam basıncı bandı (``atm_pressure``) [kPa]. 0 =
+#: vakum. E6 (23 Ara 2026): alt sınır 1,0 idi; altındaki değer reddediliyor,
+#: motoru doğrudan çağıran (tasarım uzayı, Monte Carlo) deniz seviyesinde
+#: çözülmüş bir motor alıyordu.
+SOLID_AMBIENT_PRESSURE_BAND_KPA = (0.0, 200.0)
+
+#: Lülenin tam genişletildiği en düşük çıkış basıncı [bar]. Tasarım oranı
+#: P_e = P_ortam'dan çözülür; ortam sıfıra giderken bu oran sonsuza gider
+#: (vakumda "tam genişleme" yoktur). Ortam bunun altındaysa lüle bu basınca
+#: genişletilir, itki GERÇEK ortam basıncında hesaplanır. Yeni bir fizik
+#: sayısı değildir: motorun 1 kPa olan eski alt sınırıdır, böylece 1 kPa ve
+#: üstündeki hiçbir sonuç değişmez ve 1 kPa'nın iki yanı süreklidir. Vakum
+#: motoru için en uygun oran OLMADIĞI yanıtta ``expansion_ratio_bound`` ile
+#: söylenir.
+SOLID_NOZZLE_DESIGN_PRESSURE_FLOOR_BAR = 0.01
 
 #: Eq. 3-32 kimliğinin "tutarlı" sayılacağı bağıl bant [%]. Kayıtlar dört
 #: haneli yazıldığı için yuvarlama artığı bu mertebededir (ölçülen: apcp
@@ -2545,6 +2597,18 @@ def _izin_sicakligi_kunyesi(anahtar, kayit, sinirlar):
     return (f"materials_db record '{anahtar}': allowable temperature is "
             + ilk + (f'. Record source: {kaynak}' if kaynak else
                      '. The record names no source.'))
+
+#: Zarf sınırının boyutlandırma döngüsüyle daraltılması: bağıl çözünürlük ve
+#: en çok adım (yöntem ayarı; ölçüt duyurulan değerin çözülmesidir).
+SOLID_ENVELOPE_REFINE_TOL = 0.005
+SOLID_ENVELOPE_REFINE_STEPS = 8
+
+#: Çizilen montajın uçuşa giden ölçüleri (``assembly_envelope``), kütle
+#: dökümünde aynen yayımlanır.
+DRAWN_STATION_FIELDS = (
+    'envelope_diameter_mm', 'envelope_part', 'aft_end_mm',
+    'drawn_dry_mass_kg', 'propellant_cg_mm')
+
 
 class SolidRocketEngine:
     """Solid rocket motor analysis module"""
@@ -3678,7 +3742,8 @@ class SolidRocketEngine:
             # yörüngeyle aynı okuma: USSA 1976'ya geopotansiyele çevrilerek).
             from hrma.constants import isa_pressure_geometric
             self.ambient_pressure_bar = float(isa_pressure_geometric(m)) / 1e5
-        m = self._override_val('atm_pressure', 1.0, 200.0)       # kPa
+        m = self._override_val('atm_pressure',
+                               *SOLID_AMBIENT_PRESSURE_BAND_KPA)   # kPa
         if m is not None:
             self.ambient_pressure_bar = m / 100.0
         self.ambient_temperature = SOLID_THERMAL['ambient_temperature_k']
@@ -4054,6 +4119,17 @@ class SolidRocketEngine:
         return solid_cea_solution(self._cea_composition_key(), float(pc_bar),
                                   float(pa_bar))
 
+    def _nozzle_design_pressure_bar(self):
+        """Lülenin tam genişletildiği basınç [bar] — TEK tanım noktası.
+
+        Tasarım/test ortamının basıncıdır; ortam
+        ``SOLID_NOZZLE_DESIGN_PRESSURE_FLOOR_BAR`` altındaysa o tabandır
+        (vakumda P_e = P_ortam veren sonlu bir lüle yoktur).
+        """
+        return max(float(getattr(self, 'ambient_pressure_bar',
+                                 SEA_LEVEL_PRESSURE_BAR)),
+                   SOLID_NOZZLE_DESIGN_PRESSURE_FLOOR_BAR)
+
     def _cea_nozzle_state(self):
         """K2: tasarım Pc ve ortamında CEA kayan denge lülesi + eşdeğer üs.
 
@@ -4074,8 +4150,7 @@ class SolidRocketEngine:
         """
         if not self._cea_active():
             return None
-        p_amb = float(getattr(self, 'ambient_pressure_bar',
-                              SEA_LEVEL_PRESSURE_BAR))
+        p_amb = self._nozzle_design_pressure_bar()
         anahtar = (round(float(self.P_c), 12), round(p_amb, 12))
         onb = getattr(self, '_cea_nozzle_cache', None)
         if onb is not None and onb[0] == anahtar:
@@ -4325,7 +4400,8 @@ class SolidRocketEngine:
             float(getattr(self, '_burn_rate_lot_scale', 1.0)),
             float(getattr(self, '_burn_rate_lot_exponent_shift', 0.0)),
             self.overrides.get('grain_count'), self.overrides.get('n_segments'),
-            str(getattr(self, 'propellant_type', '')))
+            str(getattr(self, 'propellant_type', '')),
+            bool(getattr(self, '_particle_band_wanted', False)))
         onbellek = getattr(self, '_two_phase_module_cache', None)
         if onbellek is not None and onbellek[0] == anahtar:
             return onbellek[1]
@@ -4340,9 +4416,45 @@ class SolidRocketEngine:
                 'loss_percent': float(kayip),
                 'band_percent': blok.get('two_phase_loss_band_pct'),
                 'efficiency': float(1.0 - float(kayip) / 100.0),
+                'model': 'sp8039_correlation',
             }
+        else:
+            durum = self._small_throat_particle_estimate(blok)
         self._two_phase_module_cache = (anahtar, durum)
         return durum
+
+    def _small_throat_particle_estimate(self, blok):
+        """Boğaz 25,4 mm'nin altındaki ALÜMİNYUMLU motorda iki faz kaybı.
+
+        V310/A11 (KARAR, ayrı commit). SP-8039 bağıntısının boğaz penceresi
+        1-60 inçtir; altında bağıntı sayı üretmiyor ve kayıp SIFIR
+        sayılıyordu (küçük motor en çok kaybeden motordur). Burada aynı
+        kaybı gecikmeli damlacıklı nozul akışı verir. Al2O3 için sınandı:
+        SP-8039 Şekil 7 (R_t 12 mm, 2,8 µm: %3-5) ve 10 BATES koşusu
+        (0,985·(1 − kayıp) ⟷ ölçülen nozul verimi, ortalama fark +0,1 puan;
+        docs/scofield/raw/OH/V310/kati-dogruluk/damla_nozul.json). K2CO3 (KN-
+        şeker) KDX-002 sınamasını tutmadığı için BU YOLA GİRMEZ.
+        Tek ihlal boğaz çapı değilse None (öteki pencereler geçerli kalır).
+        """
+        if (not isinstance(blok, dict)
+                or blok.get('status') != 'OUT_OF_PUBLISHED_RANGE'
+                or self._condensed_species_key() != 'al2o3'):
+            return None
+        ihlal = (blok.get('validity') or {}).get('violations') or []
+        alt = float(self._estimate_throat_diameter())
+        if (len(ihlal) != 1 or not str(ihlal[0]).startswith('throat_diameter_m=')
+                or alt >= 0.0254):
+            return None
+        r = self._particle_nozzle_report(
+            alt, self._estimate_expansion_ratio(),
+            with_band=bool(getattr(self, '_particle_band_wanted', False)))
+        k = r.get('isp_loss_percent')
+        if r.get('status') != 'ok' or not 0.0 < float(k) < 100.0:
+            return None
+        return {'loss_percent': float(k),
+                'band_percent': r.get('isp_loss_band_percent'),
+                'efficiency': float(1.0 - float(k) / 100.0),
+                'model': 'particle_nozzle'}
 
     def _two_phase_applied_efficiency(self):
         """İtki katsayısına FİİLEN giren iki fazlı verim çarpanı.
@@ -5393,7 +5505,8 @@ class SolidRocketEngine:
         p_bar = float(getattr(self, 'ambient_pressure_bar',
                               SEA_LEVEL_PRESSURE_BAR))
         irtifa = self._override_val('test_altitude', 0.0, 30000.0)
-        atm = self._override_val('atm_pressure', 1.0, 200.0)
+        atm = self._override_val('atm_pressure',
+                                 *SOLID_AMBIENT_PRESSURE_BAND_KPA)
         if atm is not None:
             kaynak = 'atm_pressure'
         elif irtifa is not None and irtifa > 0:
@@ -5410,6 +5523,23 @@ class SolidRocketEngine:
             'isp_design_ambient_s': float(isp_design_ambient),
             'isp_sea_level_s': float(isp_sea_level),
             'total_impulse_sea_level_ns': float(total_impulse_sea_level),
+            # V310/A11 (T3): itki, impuls ve Isp HER ortam için üçlü olarak
+            # yayımlanır; I_t = Isp·m_p·g0 ve F_ort = I_t/t_b her üçlüde
+            # ayrı ayrı sağlanır. Üst düzey average_thrust / total_impulse /
+            # specific_impulse TASARIM ortamındadır, isp_sea_level değildir.
+            'average_thrust_sea_level_n': (
+                float(total_impulse_sea_level / self._last_burn_time)
+                if getattr(self, '_last_burn_time', 0.0) > 0.0 else None),
+            'fields_at_design_ambient': [
+                'average_thrust', 'max_thrust', 'total_impulse',
+                'specific_impulse', 'isp_design_ambient', 'thrust_curve'],
+            'fields_at_sea_level': [
+                'isp_sea_level', 'design_ambient.isp_sea_level_s',
+                'design_ambient.total_impulse_sea_level_ns',
+                'design_ambient.average_thrust_sea_level_n'],
+            'fields_in_vacuum': [
+                'isp_vacuum', 'total_impulse_vacuum',
+                'thrust_coefficient_vacuum'],
             'sea_level_flow_separated': bool(sea_level_separated),
             'basis': (
                 'The thrust curve, specific_impulse and isp_design_ambient '
@@ -5490,14 +5620,21 @@ class SolidRocketEngine:
             'criterion': (f'Summerfield: separation expected below '
                           f'Pe/Pa = {SUMMERFIELD_SEPARATION_RATIO:g}'),
         }
-        if P_c_bar <= 0 or p_amb <= 0:
+        if P_c_bar <= 0 or p_amb < 0:
             return durum
 
         epsilon = float(self._estimate_expansion_ratio())
         pe_ratio = float(self._exit_pressure_ratio(epsilon))
         pe_bar = pe_ratio * P_c_bar
         durum['pe_bar'] = float(pe_bar)
-        durum['pe_over_pa'] = float(pe_bar / p_amb)
+        # Vakumda oran tanımsızdır: sayı yok, nedeni yanında. Ayrılma da
+        # yoktur (ölçüt P_e < 0,4·P_a = 0 hiçbir zaman sağlanmaz).
+        if p_amb > 0.0:
+            durum['pe_over_pa'] = float(pe_bar / p_amb)
+        else:
+            durum['pe_over_pa'] = None
+            durum['pe_over_pa_status'] = VACUUM_RATIO_STATUS
+            durum['criterion'] = VACUUM_SEPARATION_CRITERION
 
         _cf_momentum = self._cf_momentum_term
 
@@ -5557,7 +5694,7 @@ class SolidRocketEngine:
         return {
             'separated': bool(durum['separated']),
             'pe_bar': float(durum['pe_bar']),
-            'pe_over_pa': float(durum['pe_over_pa']),
+            'pe_over_pa': durum['pe_over_pa'],
             'separation_area_ratio': durum['separation_area_ratio'],
             'choked': bool(durum['choked']),
             'criterion': durum['criterion'],
@@ -6166,6 +6303,78 @@ class SolidRocketEngine:
                             'used_mm': b * 1000.0})
         return degisen
 
+    def _size_to_target(self, thrust_target, time_target, locked_segments):
+        """Boyutlandırma döngüsü: ``(sapma, geometri, itki, süre, tepe)`` ya da
+        ``None`` (bu tane ailesiyle çözüm yok). Denenen son geometri motorda
+        takılı kalır; çağıran seçileni takar ya da eskisine döner."""
+        lim = SOLID_DESIGN_POINT
+        solver = (self._bates_geometry_for if self.grain_type == 'bates'
+                  else lambda f, t, n=None: self._end_burner_geometry_for(f, t))
+
+        thrust_eff, time_eff = thrust_target, time_target
+        best = None
+        for _ in range(lim['max_iterations']):
+            geom = solver(thrust_eff, time_eff, locked_segments)
+            # V301/K-D: port kapısı SONUCUN kısıtıdır, keşfin değil. Kapalı
+            # form etkin hedefi ölçülen eğriyle düzeltir; ilk turdaki aday
+            # kapıdan geçmese de düzeltilmiş hedefte geçen tasarım vardır.
+            # Ölçüldü (D32 gövdesi, double_base 5000 N / 5 s): 1. tur çekirdek
+            # 29,55 mm (kapı oranı 0,93), 2. tur (5840,2 N, 4,369 s) çekirdek
+            # 51,33 mm (oran 2,48) — eski döngü buraya ulaşıyordu; ilk turda
+            # durmak yanlış bir zarf reddi üretirdi. Kapıdan geçen aday yoksa
+            # tur yalnız KEŞİF olarak ölçülür (eski seçim), sonuç olamaz.
+            uygun = geom is not None
+            if geom is None and self.grain_type == 'bates':
+                geom = self._bates_geometry_for(thrust_eff, time_eff,
+                                                locked_segments, kapi=False)
+            if geom is None:
+                break
+            self._install_geometry(geom)
+            thrust_avg, burn_time, thrust_peak = self._measure_curve()
+            if thrust_avg <= 0 or burn_time <= 0:
+                break
+            err = max(abs(thrust_avg / thrust_target - 1.0),
+                      abs(burn_time / time_target - 1.0))
+            if uygun and (best is None or err < best[0]):
+                best = (err, geom, thrust_avg, burn_time, thrust_peak)
+            # Uç yanmalıda kapalı çözüm TAMdır (nötr eğri); sapma yalnız iki
+            # faz kaybının boğaz çapına bağlılığından gelir (küçük boğaz,
+            # V310/A11). Boğaz kaybı kendi çapıyla yeniden kurulunca kapanır:
+            # sönümsüz birkaç tur. BATES'te bant ve sönüm değişmedi.
+            tam = self.grain_type != 'bates'
+            if err <= (lim['end_burner_tolerance'] if tam
+                       else lim['tolerance']):
+                break
+            step = lim['max_step_ratio']
+            relax = 1.0 if tam else lim['relaxation']
+            thrust_eff *= float(np.clip(
+                (thrust_target / thrust_avg) ** relax, 1.0 / step, step))
+            time_eff *= float(np.clip(
+                (time_target / burn_time) ** relax, 1.0 / step, step))
+        return best
+
+    def _reachable_bound(self, solves, target, bound):
+        """Zarf sınırını boyutlandırma döngüsünün KENDİSİYLE daraltır.
+
+        ``_bates_envelope_bounds`` kapalı formu bir kez dener; döngü ise ilk
+        turda kapıdan geçmeyen hedefi ölçülen eğriyle düzeltip çözebilir. Bu
+        yüzden "en az 326 N" yazan yanıtın yanında 300 N çözülüyordu. İstenen
+        (çözülmeyen) değer ile kapalı form sınırı arasında ikiye bölünür;
+        dönen sınır döngüyle ÇÖZÜLMÜŞ bir değerdir.
+        """
+        if not np.isfinite(bound):
+            return bound
+        kotu, iyi = float(target), float(bound)
+        for _ in range(SOLID_ENVELOPE_REFINE_STEPS):
+            if abs(iyi / kotu - 1.0) <= SOLID_ENVELOPE_REFINE_TOL:
+                break
+            orta = (kotu * iyi) ** 0.5
+            if solves(orta):
+                iyi = orta
+            else:
+                kotu = orta
+        return iyi
+
     def _apply_design_point_sizing(self):
         """Hedef ortalama itki / yanma süresi verildiyse grain'i boyutlandırır.
 
@@ -6288,43 +6497,8 @@ class SolidRocketEngine:
                            if user_segments is not None
                            and self.grain_type == 'bates' else None)
 
-        solver = (self._bates_geometry_for if self.grain_type == 'bates'
-                  else lambda f, t, n=None: self._end_burner_geometry_for(f, t))
-
-        thrust_eff, time_eff = thrust_target, time_target
-        best = None
-        for _ in range(lim['max_iterations']):
-            geom = solver(thrust_eff, time_eff, locked_segments)
-            # V301/K-D: port kapısı SONUCUN kısıtıdır, keşfin değil. Kapalı
-            # form etkin hedefi ölçülen eğriyle düzeltir; ilk turdaki aday
-            # kapıdan geçmese de düzeltilmiş hedefte geçen tasarım vardır.
-            # Ölçüldü (D32 gövdesi, double_base 5000 N / 5 s): 1. tur çekirdek
-            # 29,55 mm (kapı oranı 0,93), 2. tur (5840,2 N, 4,369 s) çekirdek
-            # 51,33 mm (oran 2,48) — eski döngü buraya ulaşıyordu; ilk turda
-            # durmak yanlış bir zarf reddi üretirdi. Kapıdan geçen aday yoksa
-            # tur yalnız KEŞİF olarak ölçülür (eski seçim), sonuç olamaz.
-            uygun = geom is not None
-            if geom is None and self.grain_type == 'bates':
-                geom = self._bates_geometry_for(thrust_eff, time_eff,
-                                                locked_segments, kapi=False)
-            if geom is None:
-                break
-            self._install_geometry(geom)
-            thrust_avg, burn_time, thrust_peak = self._measure_curve()
-            if thrust_avg <= 0 or burn_time <= 0:
-                break
-            err = max(abs(thrust_avg / thrust_target - 1.0),
-                      abs(burn_time / time_target - 1.0))
-            if uygun and (best is None or err < best[0]):
-                best = (err, geom, thrust_avg, burn_time, thrust_peak)
-            if err <= lim['tolerance']:
-                break
-            step = lim['max_step_ratio']
-            relax = lim['relaxation']
-            thrust_eff *= float(np.clip(
-                (thrust_target / thrust_avg) ** relax, 1.0 / step, step))
-            time_eff *= float(np.clip(
-                (time_target / burn_time) ** relax, 1.0 / step, step))
+        best = self._size_to_target(thrust_target, time_target,
+                                    locked_segments)
 
         if best is None:
             # Hedef bu grain ailesiyle ulaşılamıyor: geometri girdisine DÖN,
@@ -6340,6 +6514,28 @@ class SolidRocketEngine:
             if self.grain_type == 'bates':
                 _f_min, _t_max = self._bates_envelope_bounds(
                     thrust_target, time_target, locked_segments)
+                if not getattr(self, '_skip_diagnostic_models', False):
+                    def _basa_don():
+                        self.D_chamber = geom_0['D_chamber']
+                        self.D_core = geom_0['D_core']
+                        self.L_grain = geom_0['L_grain']
+                        if user_segments is None:
+                            self.overrides.pop('grain_count', None)
+
+                    def _cozulur(f, t):
+                        # Yeni istek gibi: girilen geometrinin eğrisi ölçülür
+                        # (boğaz kaybı gibi taşınan ara değerler oradan başlar).
+                        _basa_don()
+                        self._measure_curve()
+                        b = self._size_to_target(f, t, locked_segments)
+                        return b is not None and b[0] <= lim['tolerance']
+                    _f_min = self._reachable_bound(
+                        lambda f: _cozulur(f, time_target),
+                        thrust_target, _f_min)
+                    _t_max = self._reachable_bound(
+                        lambda t: _cozulur(thrust_target, t),
+                        time_target, _t_max)
+                    _basa_don()
                 # ``_bates_envelope_bounds`` yalnız TEK yönü arar (en küçük
                 # itki / en uzun süre). Aşım öteki yöndeyse (istenen itki
                 # zarfın ÜSTÜNDE) sınır ``nan`` döner; o eksende genel
@@ -6559,6 +6755,21 @@ class SolidRocketEngine:
         if curve.get('termination_reason') == 'safety_limit':
             notes.append(_w(
                 'warn.solid.safety_limit_termination', 'critical'))
+
+        # --- Ön kapak (karar K5, B29) ---------------------------------------
+        # Kapak imalat asgarisinden ince çizilmez; gereken et sonuçta yazar.
+        _malz, _akma, _sf, _t = self._case_design()
+        kapak = self._end_cap_analysis(_akma, _sf)
+        if (kapak.get('closure_junction') or {}).get('ok') is False:
+            notes.append(_w(
+                'warn.solid.closure_junction_overstressed', 'warning',
+                stress_mpa=round(kapak['closure_junction']['surface_mpa'], 0),
+                limit_mpa=round(
+                    kapak['closure_junction']['secondary_limit_mpa'], 0)))
+        if kapak.get('closure_type_rejected') is not None:
+            notes.append(_w(
+                'warn.solid.closure_type_not_recognised', 'warning',
+                submitted=kapak['closure_type_rejected']))
 
         # --- Boğaz gövdeyi aşıyor (ÖH D18 + D20 / P2B3-13) -----------------
         # D18 ÜRÜN yarısını kapattı: yakınsak bölüm ve toplam kontur boyu
@@ -7752,7 +7963,12 @@ class SolidRocketEngine:
             # sürtünmeyi İKİNCİ kez uyguluyordu → irtifa Isp'i ~%1.7 düşük çıkıyor,
             # headline deniz-seviyesi Isp (yalnız nozzle_efficiency kullanır) ile
             # tutarsız oluyordu. Diverjans tek yerde (nozzle_efficiency) uygulanır.
-            eta_nozzle = self.nozzle_efficiency
+            # V310/A11 (KARAR, ayrı commit): başlık Isp'siyle TEK tanım.
+            # Başlık ``_total_nozzle_efficiency`` kullanır (taban × yarı açı
+            # × kinetik × iki faz); bu tablo yalnız tabanı kullanıyordu.
+            # ÖLÇÜLDÜ (örnek KNDX): 0 km satırı 131,20 s ⟷ kart 125,28 s;
+            # kinetik verim 0,97 tabloya hiç girmiyordu.
+            eta_nozzle = self._total_nozzle_efficiency()
             
             CF_actual = CF_ideal * eta_nozzle
             
@@ -8466,9 +8682,15 @@ class SolidRocketEngine:
             'applied_efficiency': (float(_uygulanan['efficiency'])
                                    if _uygulanan else None),
             'applied_source': (
+                None if not _uygulanan else
+                'hrma.analysis.two_phase_loss.solve_particle_nozzle: gas-'
+                'droplet nozzle flow with lag (throat below the 25.4 mm '
+                'window of the SP-8039 correlation; cross-checked against '
+                'NASA SP-8039 Fig. 7 and NASA-CR-158815 BATES firings)'
+                if _uygulanan.get('model') == 'particle_nozzle' else
                 'hrma.analysis.two_phase_loss size-corrected estimate '
                 '(NASA SP-8039 Fig. 8 anchors; cross-checked against '
-                'NASA-CR-158815 BATES firings)' if _uygulanan else None),
+                'NASA-CR-158815 BATES firings)'),
             **_durum,
             'inputs_used': {
                 'condensed_mass_fraction': float(beta),
@@ -8575,7 +8797,176 @@ class SolidRocketEngine:
         })
         return blok
 
-    def _acoustic_mode_report(self):
+    @staticmethod
+    def _aft_gas_surface(bore_m, port_m, nozzle_points, aft_m):
+        """Tanenin arkasındaki gaz yüzü: (yarıçap [m], nozul hattı [m]).
+
+        Yalıtım yakınsağa uzanır; gaz yüzü yalıtım ile nozul hattının içte
+        olanıdır. Yalıtım çizilmediyse (``None``) kasa çıplaktır.
+        """
+        if aft_m is None:
+            return bore_m, nozzle_points
+        if not port_m < aft_m <= bore_m:
+            raise ValueError('the aft insulation must lie between the port '
+                             'and the case bore.')
+        return aft_m, [[q[0], min(float(q[1]), aft_m)]
+                       for q in nozzle_points or ()]
+
+    @staticmethod
+    def _first_longitudinal_mode(contour, sound_speed_m_s):
+        """En düşük boyuna kip (tek eksenel düğüm, enine düğüm yok);
+        1T ile aynı hat eğrisi ve aynı ağ."""
+        from hrma.stability.chamber_acoustics_fem import solve_chamber_modes
+        from hrma.stability.solid_cavity import _MESH, _monotone_contour
+        out = solve_chamber_modes(_monotone_contour(*contour),
+                                  sound_speed_m_s, azimuthal_m=0, n_modes=4,
+                                  **_MESH)
+        for q in out['modes']:
+            if q['radial_nodes'] == 0 and q['axial_nodes'] == 1 \
+                    and np.isfinite(q['frequency_hz']) \
+                    and q['frequency_hz'] > 0.0:
+                return {'frequency_hz': q['frequency_hz'],
+                        'basis': out['basis']}
+        raise ValueError('no first longitudinal mode was found.')
+
+    def _cavity_mode(self, sound_speed_m_s, nozzle_points, cylinder_hz,
+                     label='1T'):
+        """1T ya da 1L kipi GERÇEK boşluktan (3.1.0, K4 ve B29); yedek yok.
+
+        Tanenin arkasındaki boşluk çizilen arka yalıtımın iç yüzüyle sınırlıdır
+        (``assembly_weights``: ``aft_gas_radius_mm``); motor çizilemediyse
+        çıplak kasayla.
+
+        Eşdeğer silindirin 1T'si (``cylinder_hz``) yalnız adıyla yan bilgidir:
+        serbest hacmin çoğu tanenin arkasındaki geniş boşluktadır ve kip orada
+        oturur (örnek motor: silindir 7916 Hz, boşluk 4336 Hz). Boşluğun
+        kuruluşu ve kabulleri ``hrma.stability.solid_cavity``dedir.
+        """
+        from hrma.analysis.acoustic_modes import _frequency_band
+        blok = {'label': label, 'frequency_hz': None,
+                'equivalent_cylinder_frequency_hz': (
+                    None if cylinder_hz is None else float(cylinder_hz)),
+                'source': 'hrma.stability.solid_cavity'}
+        if getattr(self, '_skip_diagnostic_models', False):
+            blok.update(status='NOT_EVALUATED', reason=(
+                'diagnostic models are switched off in sampling runs.'))
+            return blok
+        try:
+            from hrma.stability.solid_cavity import (
+                equivalent_port_radius, first_tangential_mode,
+                solid_cavity_contour)
+            delik = equivalent_port_radius(
+                float(self.D_chamber) / 2.0, float(self.L_grain),
+                float(self._propellant_volume()))
+            arka = (getattr(self, '_drawn_assembly', None) or {}).get(
+                'aft_gas_radius_mm')
+            arka = None if arka is None else arka / 1000.0
+            arka_yaricap, noktalar = self._aft_gas_surface(
+                float(self._case_inner_diameter()) / 2.0, delik,
+                nozzle_points, arka)
+            hat = solid_cavity_contour(
+                arka_yaricap, float(self._case_inner_length()),
+                float(self.L_grain), delik, noktalar)
+            kip = (first_tangential_mode if label == '1T' else
+                   self._first_longitudinal_mode)(hat, float(sound_speed_m_s))
+        except Exception as exc:  # noqa: BLE001 — nedeni alana yazılır
+            blok.update(status='NOT_EVALUATED', reason=(
+                f'the real gas cavity could not be solved, so no {label} '
+                f'frequency is given: {exc}'))
+            return blok
+        blok.update(
+            status='computed', frequency_hz=float(kip['frequency_hz']),
+            band=_frequency_band(kip['frequency_hz']),
+            cavity={
+                'case_bore_radius_m': float(self._case_inner_diameter()) / 2.0,
+                'case_inner_length_m': float(self._case_inner_length()),
+                'grain_length_m': float(self.L_grain),
+                'port_equivalent_radius_m': float(delik),
+                'throat_radius_m': float(hat[1][-1]),
+                'aft_gas_radius_m': (float(self._case_inner_diameter()) / 2.0
+                                     if arka is None else arka),
+                'aft_surface': ('bare_case_bore' if arka is None
+                                else 'drawn_aft_insulation'),
+                'contour_m': [[float(u), float(v)] for u, v in zip(*hat)],
+                'grain_axial_position': 'against_forward_closure'},
+            basis=(
+                ('First tangential' if label == '1T' else
+                 'First longitudinal')
+                + ' mode of the REAL stepped gas cavity at '
+                'ignition: grain port, free space behind the grain ('
+                + ('bare case bore' if arka is None else
+                   'inside the drawn aft insulation')
+                + ') and the convergent of the published nozzle contour, '
+                'closed at the throat. ' + kip['basis'] + ' The port radius '
+                'is area-equivalent (from the propellant volume); it is the '
+                'port itself for a circular port. The solver does not '
+                'publish where the grain sits along the case, so the grain '
+                'is placed against the forward closure. The equivalent '
+                'cylinder value is side information only: it smears the wide '
+                'aft space over the whole length and puts the mode too '
+                'high.'))
+        return blok
+
+    @staticmethod
+    def _publish_cavity_modes(blok, kip, boyuna):
+        """Boşluktan çözülen 1T ve 1L'yi akustik bloğun okunan yerlerine yazar.
+
+        Mod tablosu eşdeğer silindirindir; 1T ve 1L satırı çıkar, boşluğun
+        1T'si ve 1L'si frekans sırasına girer (``boyuna``: 1L bloğu). Tablonun üst sınırının üstündeyse satır
+        eklenmez, ``lowest_transverse_mode`` yine onu taşır. Boşluk
+        çözülemediyse 1T hiçbir yerde silindir değeriyle durmaz.
+        """
+        satirlar = [dict(m, frequency_basis='equivalent_cylinder')
+                    for m in blok.get('modes') or []
+                    if m.get('label') != '1T']
+        # 1L boşluktan çözülemezse silindirin değeri kendi adıyla kalır
+        # (``frequency_basis``); 1T'nin yedeği yoktur (karar K4).
+        f1 = boyuna.get('frequency_hz')
+        if f1 is not None:
+            satirlar = [m for m in satirlar if m.get('label') != '1L']
+            satirlar.append({
+                'label': '1L', 'type': 'longitudinal', 'alpha': None,
+                'indices': {'tangential_m': 0, 'radial_n': 0,
+                            'longitudinal_q': 1},
+                'frequency_hz': f1, 'band': boyuna['band'],
+                'frequency_basis': 'cavity_contour'})
+            satirlar.sort(key=lambda m: m['frequency_hz'])
+        havuz = dict(blok.get('mode_pool') or {})
+        rapor = dict(blok.get('stability_report') or {})
+        yuksek = dict(rapor.get('high_frequency') or {})
+        f = kip.get('frequency_hz')
+        enine = None
+        if f is not None:
+            tavan = havuz.get('complete_below_hz')
+            tabloda = bool(satirlar) and (tavan is None or f <= tavan)
+            if tabloda:
+                satirlar.append({
+                    'label': '1T', 'type': 'tangential', 'alpha': None,
+                    'indices': {'tangential_m': 1, 'radial_n': 0,
+                                'longitudinal_q': 0},
+                    'frequency_hz': f, 'band': kip['band'],
+                    'frequency_basis': 'cavity_contour'})
+                satirlar.sort(key=lambda m: m['frequency_hz'])
+            enine = {'label': '1T', 'frequency_hz': f, 'band': kip['band'],
+                     'in_mode_table': tabloda,
+                     'frequency_basis': 'cavity_contour'}
+        alt = yuksek.get('screech_band_min_hz')
+        if alt is not None:
+            yuksek['modes_in_screech_band'] = [
+                m['label'] for m in satirlar if m['frequency_hz'] >= alt]
+            yuksek['transverse_modes_below_screech_band'] = [
+                m['label'] for m in satirlar if m['frequency_hz'] < alt
+                and m.get('type') != 'longitudinal']
+        yuksek['lowest_transverse_mode'] = dict(enine) if enine else None
+        havuz['lowest_transverse_mode'] = enine
+        havuz['returned_n_modes'] = len(satirlar)
+        rapor['high_frequency'] = yuksek
+        blok.update(modes=satirlar, mode_pool=havuz, stability_report=rapor,
+                    first_tangential_mode=kip,
+                    first_longitudinal_mode=boyuna)
+        return blok
+
+    def _acoustic_mode_report(self, nozzle_points=None):
         """Kamara akustik modları — hrma.analysis.acoustic_modes.
 
         Katı motorun gaz kavitesi rijit cidarlı bir rezonatördür; modül bu
@@ -8595,6 +8986,12 @@ class SolidRocketEngine:
         gerçek kavite boyuna dayanır — katı motorda baskın kararsızlık
         sınıfı budur; enine (T/R) modlar ise ortalama kesitin göstergesidir
         ve gerçek kademeli kesitte kayar.
+
+        1T VE 1L KİPİ (3.1.0, karar K4 ve B29): ilk teğetsel ve ilk boyuna kip
+        eşdeğer silindirden DEĞİL, gerçek kademeli boşluktan gelir
+        (``_cavity_mode``; hattın nozul bölümü yayımlanan
+        ``nozzle_points``tır, arka boşluk çizilen yalıtımın içidir). Karışık ve daha yüksek kipler silindirindir;
+        satırdaki ``frequency_basis`` hangisi olduğunu söyler.
 
         CHUG YOK: katıda enjektör ve besleme sistemi FİZİKSEL OLARAK yoktur,
         dolayısıyla klasik chug marjının (enjektör basınç düşümü oranıyla
@@ -8699,7 +9096,9 @@ class SolidRocketEngine:
                     'mode frequencies rest on the true length while the '
                     'transverse (tangential/radial) frequencies represent a '
                     'mean cross-section and shift in the real stepped '
-                    'cavity.'),
+                    'cavity. The first tangential and the first longitudinal '
+                    'mode are therefore solved on the real cavity instead '
+                    '(first_tangential_mode, first_longitudinal_mode).'),
             },
             'cavity_state_basis': (
                 'Only the t = 0 (ignition) cavity is analysed. The gas cavity '
@@ -8739,7 +9138,18 @@ class SolidRocketEngine:
                 'mode table is a list of CANDIDATE resonances and is not fed '
                 'back into any performance or structural result.'),
         })
-        return blok
+        silindir_1t = (blok.get('mode_pool') or {}).get(
+            'lowest_transverse_mode') or {}
+        kip = self._cavity_mode(
+            blok['sound_speed_m_s'], nozzle_points,
+            silindir_1t.get('frequency_hz')
+            if silindir_1t.get('label') == '1T' else None)
+        silindir_1l = next((m.get('frequency_hz') for m in
+                            blok.get('modes') or [] if m.get('label') == '1L'),
+                           None)
+        boyuna = self._cavity_mode(blok['sound_speed_m_s'], nozzle_points,
+                                   silindir_1l, label='1L')
+        return self._publish_cavity_modes(blok, kip, boyuna)
 
     # ------------------------------------------------------------------
     # F2b-1 — yanma kararlılığı bağlaması (hrma/stability çekirdeği)
@@ -10152,7 +10562,159 @@ class SolidRocketEngine:
         blok['poisson_ratio'] = float(nu)
         blok['design_pressure_bar'] = float(self.P_c)
         blok['_basis'] = basis
+        self._select_closure(blok, mat_props)
         return blok
+
+    def _select_closure(self, blok, mat_props):
+        """Çizilen, tartılan ve sınanan TEK kapağı seçer (karar K5).
+
+        Varsayılan hesabın önerdiği tiptir; kullanıcı ``closure_type`` ile
+        ('dished' | 'flat') değiştirebilir. Seçilen tip önerilenden ayrıysa
+        bloğun hüküm alanları (gerilme, emniyet, değerlendirilen kalınlık)
+        SEÇİLEN tipe taşınır: ekranın okuduğu emniyet çizilen parçanındır.
+        Biçim ve hacim ``hrma.export.solid_closure``dadır.
+
+        B29 (karar 2): kapak kasanın imalat asgarisinden ince ÇİZİLMEZ
+        (``SOLID_CASE_DESIGN['min_wall_thickness_m']``); hesabın istediği et
+        ``closure_required_thickness_mm``dadır. Kullanıcı cıvata sayısı
+        girdiyse ve kapak tipini seçmediyse kapak düz ve cıvatalıdır: bombeli
+        kapak kasaya kaynaklanır, cıvatası yoktur.
+        """
+        from hrma.export.solid_closure import CLOSURE_TYPES, closure_geometry
+        istek = self.overrides.get('closure_type')
+        istek = istek.strip().lower() if isinstance(istek, str) else istek
+        kullanici = istek in CLOSURE_TYPES
+        civata = self._override_val(
+            'closure_bolt_count',
+            *self.SOLID_CLOSURE_JOINT_DEFAULTS['bolt_count_range'])
+        civatali = (not kullanici and civata is not None
+                    and int(civata) >= 1)
+        tip = (istek if kullanici else 'flat' if civatali
+               else blok['recommended_type'])
+        # Asgarinin sayısı kasanınkidir ve orada yayımlanır
+        # (``case_analysis.wall_thickness_manufacturing_floor_mm``).
+        taban = SOLID_CASE_DESIGN['min_wall_thickness_m'] * 1000.0
+        gereken = float(blok[blok['head_thickness_field_by_type'][tip]])
+        t_mm = max(gereken, taban)
+        if tip != blok['recommended_type'] or t_mm > gereken:
+            from hrma.analysis.structural_analysis import StructuralAnalyzer
+            ikinci = StructuralAnalyzer()._analyze_end_caps(
+                float(self.P_c) * 1e5, float(self._case_inner_diameter()),
+                mat_props, derating=None,
+                design_safety_factor=mat_props['safety_factor'],
+                actual_thickness=t_mm / 1000.0)
+            sf = ikinci['head_safety_factor_by_type'][tip]
+            ger = ikinci['head_stress_by_type_MPa'][tip]
+            blok.update({
+                'head_thickness_used_mm': t_mm,
+                'head_thickness_used_type': tip,
+                'head_stress': ger, 'bolt_circle_stress': ger,
+                'head_stress_model': (
+                    'flat circular plate bending, simply supported '
+                    '(Roark Table 11.2)' if tip == 'flat' else
+                    '2:1 ellipsoidal head membrane, inverse of '
+                    'ASME VIII-1 UG-32(d)'),
+                'head_safety_factor': sf, 'earned_safety_factor': sf,
+                'head_stress_by_type_MPa': ikinci['head_stress_by_type_MPa'],
+                'head_safety_factor_by_type':
+                    ikinci['head_safety_factor_by_type']})
+        r_ic = float(self._case_inner_diameter()) * 500.0
+        olcu = closure_geometry(
+            tip, r_ic, r_ic + self._case_design()[3] * 1000.0, t_mm)
+        blok.update({
+            'closure_type': tip,
+            'closure_type_source': ('user_input' if kullanici
+                                    else 'bolt_count_given' if civatali
+                                    else 'solver_recommendation'),
+            'closure_thickness_mm': t_mm,
+            'closure_required_thickness_mm': gereken,
+            'closure_yield_mpa': float(mat_props['yield_strength']) / 1e6,
+            'closure_thickness_governed_by': (
+                'manufacturing_minimum' if t_mm > gereken else 'stress'),
+            'governing_condition': ('minimum_thickness' if t_mm > gereken
+                                    else blok.get('governing_condition')),
+            'closure_length_mm': olcu['length_mm'],
+            'closure_depth_mm': olcu['depth_mm'],
+            'closure_volume_mm3': olcu['volume_mm3'],
+            'closure_mass_kg': (olcu['volume_mm3'] * 1e-9
+                                * self._case_density()),
+            'head_thickness_used_basis': (
+                'head_thickness_used_mm is the thickness of the closure that '
+                'is drawn, weighed and checked (closure_type, '
+                'closure_thickness_mm); head_thickness_used_type names its '
+                'type. flat_head_thickness and dished_head_thickness are what '
+                'each type needs at this pressure.'),
+            'closure_basis': (
+                'The one forward closure of this motor: it is drawn (STEP, '
+                'STL, drawing), weighed and checked with this type and '
+                'thickness. Type: '
+                + ('your choice (closure_type).' if kullanici else
+                   'flat, because a closure bolt count was entered and only '
+                   'the flat closure is bolted.' if civatali else
+                   'the thinner of the two sized types, as recommended by '
+                   'the analysis; send closure_type = "flat" for a flat '
+                   'plate.')
+                + (' The dished closure is a 2:1 ellipsoidal shell of '
+                   'constant thickness on the case bore, butt-welded to the '
+                   'case tube.' if tip == 'dished' else
+                   ' The flat closure is a disc of the case outer '
+                   'diameter.')
+                + (f' The pressure needs {gereken:.2f} mm; the closure is '
+                   f'drawn at the {taban:g} mm manufacturing minimum of the '
+                   'case.' if t_mm > gereken else '')),
+        })
+        if tip == 'dished':
+            blok['closure_junction'] = self._closure_junction(
+                r_ic, t_mm, mat_props)
+        if istek not in (None, '', 'auto') and not kullanici:
+            blok['closure_type_rejected'] = str(istek)[:40]
+
+    def _closure_junction(self, r_ic_mm, t_mm, mat_props):
+        """Bombeli kapak–kasa kavşağındaki yerel gerilme (ikincil; B29)."""
+        from hrma.analysis.closure_junction import BASIS, junction_verdict
+        try:
+            from hrma.data.materials_db import get_material
+            kopma = float(get_material(str(getattr(
+                self, 'case_material', SOLID_CASE_DESIGN['material'])).strip())[
+                    'ultimate_strength']) / 1e6
+            return junction_verdict(
+                float(self.P_c) / 10.0, r_ic_mm, t_mm,
+                self._case_design()[3] * 1000.0, mat_props['poisson_ratio'],
+                float(mat_props['yield_strength']) / 1e6, kopma)
+        except (KeyError, TypeError, ValueError, ArithmeticError) as e:
+            return {'status': 'not_evaluated', 'basis': BASIS,
+                    'reason': f'{type(e).__name__}: {e}'}
+
+    #: Kapak kütlesinin dayanağı (``_dry_mass_breakdown``).
+    CLOSURE_MASS_BASIS = (
+        'the one forward closure that is drawn and checked '
+        '(structural_analysis.end_cap_analysis: closure_type, '
+        'closure_thickness_mm), volume x case material density. The aft end '
+        'is closed by the nozzle, which has its own item; the aft joint '
+        '(end ring or flange, retainer, retaining ring or bolts) is the '
+        'joint_kg item')
+    #: Çizilen motorda nozul kalemi (``_dry_mass_breakdown``).
+    NOZZLE_MASS_BASIS = (
+        'all drawn nozzle parts: housing, throat insert and its insulator, '
+        'entry and exit cone liners (parts list: inert_breakdown.parts)')
+    CLOSURE_MASS_ESTIMATE_BASIS = (
+        'ESTIMATE: no closure could be sized for this case material, so the '
+        'closures are taken as a fixed fraction of the case shell')
+
+    def _closure_mass(self, case_shell_mass):
+        """Kapak kütlesi [kg] ve dayanağı — kütle, maliyet ve CAD tek kaynak.
+
+        3.0.x kabuğun sabit bir oranını (%30) yazıyordu: kapağın kendisinden
+        gelmiyor, tipini ve kalınlığını görmüyordu (A36: 0,584 ⟷ CAD 0,461
+        kg). Kapak boyutlandırılamayan kasada (kompozit) o kestirim adıyla
+        kalır.
+        """
+        _malz, sigma_y, sf, _t = self._case_design()
+        kutle = self._end_cap_analysis(sigma_y, sf).get('closure_mass_kg')
+        if kutle is None:
+            return (case_shell_mass * SOLID_CASE_CLOSURE_MASS_FRACTION,
+                    self.CLOSURE_MASS_ESTIMATE_BASIS)
+        return float(kutle), self.CLOSURE_MASS_BASIS
 
     #: Kapak cıvata birleşiminin varsayılan kabulleri.
     #: Bunlar HESAP DEĞİL, kullanıcı girdisi verilmediğinde kullanılan
@@ -10412,7 +10974,7 @@ class SolidRocketEngine:
         # --- Termal (iç enerji dönüşüm) verimi: jet kinetik enerjisinin
         # reaksiyon ısısına oranı (Sutton & Biblarz 9. baskı Böl. 2, enerji
         # dönüşüm verimi). Sabit 85.2 yerine gerçek termokimyadan gelir.
-        p_amb = getattr(self, 'ambient_pressure_bar', SEA_LEVEL_PRESSURE_BAR)
+        p_amb = self._nozzle_design_pressure_bar()
         pe_pc = min(max(p_amb / self.P_c, 1e-6), 0.999) if self.P_c > 0 else 0.999
         # Jet hızı izantropik GENLEŞMEDİR (Sutton & Biblarz Eş. 3-16): cp ve
         # üs aynı (denge) gamma'dan — motorun Isp'siyle aynı fizik.
@@ -10727,10 +11289,21 @@ class SolidRocketEngine:
                     # çevrilmesine gerek kalmaz.
                     'temperature_c': float(
                         self._grain_mechanics()['cure_temperature_k']) - 273.15,
-                    'time_hours': 24,
+                    # V310/H4: "125 °C, 24 saat" yazıyordu; bu, oksitleyicili
+                    # eriyiği bir gün o sıcaklıkta bekletmek demektir.
+                    'process': ('melt_cast' if self._grain_mechanics().get(
+                        'cast_from_melt') else 'cure'),
+                    'time_hours': (None if self._grain_mechanics().get(
+                        'cast_from_melt') else 24),
                     'pressure_kpa': 101.325,
                     'humidity_control': 'Required',
-                    'basis': ('Cure temperature is the value used by the grain '
+                    'basis': ('Melt-cast propellant: there is no cure. The '
+                              'temperature is the casting temperature of the '
+                              'melt; the grain hardens while it cools to room '
+                              'temperature. Do not hold the melt at this '
+                              'temperature.'
+                              if self._grain_mechanics().get('cast_from_melt')
+                              else 'Cure temperature is the value used by the grain '
                               'structural chain (propellant mechanical '
                               'record); dwell time and humidity are typical '
                               'practice - follow your binder supplier data '
@@ -10920,8 +11493,13 @@ class SolidRocketEngine:
             try:
                 sample_engine = SolidRocketEngine(
                     overrides=ov, propellant_lot=parti, **args)
+                # V310/A11: teşhis blokları örneklerde okunmaz.
+                sample_engine._skip_diagnostic_models = True
                 if nom_throat_area is not None:
                     sample_engine.pin_throat_area(nom_throat_area)
+                # E7 (3.1.0): girilen genişleme oranı da donanımdır.
+                sample_engine.pin_expansion_ratio(
+                    getattr(self, '_pinned_expansion_ratio', None))
                 # ÖH D15 a2 (P2B3-02): parçalı rejim yasası etkinse a/n
                 # ctor argümanları ÖLÜdür; aynı tolerans taban hıza
                 # (1+eps_a)*P^d_n çarpanı olarak uygulanır (özdeş form).
@@ -11070,11 +11648,25 @@ class SolidRocketEngine:
         #   malzeme + cidar  -> _case_design()
         #   yoğunluk         -> _case_density()
         #   kasa geometrisi  -> _case_inner_diameter() / _case_inner_length()
-        #   kapak payı       -> SOLID_CASE_CLOSURE_MASS_FRACTION
+        #   kabuk + kapak    -> _dry_mass_breakdown() (karar K5: kapak
+        #                       çizilen kapaktır; kabuk halka kesitidir)
         case_material, _sy_cost, _sf_cost, wall = self._case_design()
         rho_case = self._case_density()
-        m_case = (np.pi * self._case_inner_diameter() * self._case_inner_length()
-                  * wall * rho_case) * (1.0 + SOLID_CASE_CLOSURE_MASS_FRACTION)
+        _dokum = self._dry_mass_breakdown()
+        m_case = _dokum['case_kg'] + _dokum['closure_kg']
+        # 3.1.0 (B29): çizilen motorda flanş halkası, tutucu ve kasa
+        # malzemesinden nozul gövdesi de kasa malzemesinin fiyatıyla; cıvata,
+        # somun, pul ve segman aşağıdaki %15 "hardware" kaleminin içindedir
+        # (ikinci kez fiyatlanmaz). Nozul kaleminde ek ve astarlar kalır.
+        _parca = _dokum.get('parts') or []
+        _celik = {p['id']: p['mass_kg'] for p in _parca
+                  if p['material'] == case_material
+                  and (p['item'] == 'nozzle' or (
+                      p['item'] == 'joints' and 'bolt' not in p['name']
+                      and 'retaining_ring' not in p['name']
+                      and 'nuts' not in p['name']
+                      and 'washers' not in p['name']))}
+        m_case += sum(_celik.values())
         cost_family = SOLID_CASE_COST_FAMILY.get(
             str(case_material or '').strip().lower())
         # ÖH D21 a1 (P2B1-12): tablo artık doğrudan USD/kg taşır; eskiden
@@ -11087,6 +11679,9 @@ class SolidRocketEngine:
         # üçüncü bir lüle kütlesi uyduruyordu: 0,8 x (d_boğaz/0,05)^2,
         # 0,2-60 kg'a kırpılmış. Lüle çizilemediyse kalem fiyatlanmaz.
         m_nozzle = self._nozzle_drawn_mass()[0]
+        if _parca:
+            m_nozzle = sum(p['mass_kg'] for p in _parca
+                           if p['item'] == 'nozzle' and p['id'] not in _celik)
         # ÖH D16/kati (P2B3-05): yalıtım kütlesi de kuru-kütle zincirinin
         # TEK kaynağından okunur. Eski satır kalınlığı 3 mm'ye, yoğunluğu
         # 1200 kg/m3'e ÇIPLAK sabitliyordu; kullanıcının
@@ -11096,7 +11691,7 @@ class SolidRocketEngine:
         # zinciri ise 0,0000 / 0,6989 / 3,0401 kg. Yani 12 mm yalıtım
         # seçen kullanıcı yalıtımını 5,4 kat eksik fiyatlandırılmış
         # görüyordu ve 0 mm'de olmayan yalıtımın parasını ödüyordu.
-        m_insul = float(self._dry_mass_breakdown()['insulation_kg'])
+        m_insul = float(_dokum['insulation_kg'])
 
         # ÖH D15 a2 (P2B1-05): yakıt fiyatı da kasa malzemesiyle AYNI desenle
         # çözülür — aile eşlemesi yoksa kalem fiyatlanmaz, sessiz 'default'a
@@ -11149,11 +11744,13 @@ class SolidRocketEngine:
             'NOT substitute another propellant' % self.propellant_type)
         mat['case_mass_kg'] = round(float(m_case), 4)
         mat['case_cost_basis'] = (
-            'case shell + closures from the SAME source as the dry-mass chain '
-            '(_case_design wall %.2f mm, _case_density %.0f kg/m3, closures '
-            '%.0f%%); unit price from the "%s" family'
-            % (wall * 1000.0, rho_case,
-               SOLID_CASE_CLOSURE_MASS_FRACTION * 100.0, cost_family)
+            'case shell + forward closure + every drawn part of the case '
+            'material (flange, retainer, nozzle housing; %.3f kg) from the '
+            'SAME source as the '
+            'dry-mass chain (_case_design wall %.2f mm, _case_density %.0f '
+            'kg/m3, closure %.3f kg); unit price from the "%s" family'
+            % (sum(_celik.values()), wall * 1000.0, rho_case,
+               _dokum['closure_kg'], cost_family)
             if cost_family else
             'not_priced: case material "%s" has no unit price in '
             'SOLID_COST_PARAMS[\'case_materials\'] and the model does NOT '
@@ -11870,7 +12467,12 @@ class SolidRocketEngine:
                 self, '_expansion_ratio_bound', None),
             'expansion_ratio_basis': (
                 'Fully expanded area ratio at the run ambient pressure '
-                '(P_e = P_ambient, isentropic area-ratio relation). No '
+                '(P_e = P_ambient, isentropic area-ratio relation)'
+                + ('; below 1 kPa ambient the nozzle is expanded to P_e = '
+                   '1 kPa, see expansion_ratio_bound'
+                   if (getattr(self, '_expansion_ratio_bound', None) or {}
+                       ).get('bound') == 'design_pressure_floor' else '')
+                + '. No '
                 'upper clamp is applied: the previous fixed ceiling of 25 '
                 'was not derived from anything and silently reported 25.0 '
                 'where the optimum is 103.06 at 25 km (measured). Any lower '
@@ -13800,8 +14402,7 @@ class SolidRocketEngine:
             self._expansion_ratio_bound = None
             return sabit
         gamma = self._nozzle_gamma()
-        P_atm = float(getattr(self, 'ambient_pressure_bar',
-                              SEA_LEVEL_PRESSURE_BAR))  # bar
+        P_atm = self._nozzle_design_pressure_bar()  # bar
         # İtki eğrisi her adımda çağırır; ε yalnız (gamma, Pc, P_ortam)
         # fonksiyonudur ve koşu boyunca sabittir → örnek üstünde önbelleklenir.
         cache_key = (round(gamma, 12), round(float(self.P_c), 12),
@@ -13894,6 +14495,22 @@ class SolidRocketEngine:
                     f'substituted.'),
             }
             epsilon = alt_sinir
+        elif float(getattr(self, 'ambient_pressure_bar',
+                           SEA_LEVEL_PRESSURE_BAR)) < P_atm:
+            self._expansion_ratio_bound = {
+                'bound': 'design_pressure_floor',
+                'unbounded_value': None,
+                'applied_value': float(epsilon),
+                'basis': (
+                    f'The ambient pressure '
+                    f'({float(self.ambient_pressure_bar):.5g} bar) is below '
+                    f'{P_atm:g} bar. A fully expanded nozzle (P_e = '
+                    f'P_ambient) grows without limit as the ambient pressure '
+                    f'goes to zero and does not exist in vacuum, so the '
+                    f'nozzle is expanded to P_e = {P_atm:g} bar and its '
+                    f'thrust is evaluated at the real ambient pressure. This '
+                    f'is a method choice, not an optimum for vacuum.'),
+            }
         else:
             self._expansion_ratio_bound = None
         self._epsilon_cache = (cache_key, float(epsilon))
@@ -14128,14 +14745,48 @@ class SolidRocketEngine:
 
         Dönüş: {'case_kg', 'closure_kg', 'nozzle_kg', 'insulation_kg',
                 'igniter_misc_kg', 'total_kg', 'basis'}.
+
+        3.1.0 (B29): yayımlanan yanıtta kalemler ÇİZİLEN motorun
+        parçalarıdır (``assembly_weights``; ``joint_kg`` = flanş, tutucu,
+        cıvata, somun, pul, kaynak). Aşağıdaki kestirim yalnız montajın
+        kurulmadığı yerde (Monte Carlo örneği, çizilemeyen motor) kullanılır
+        ve ``source`` alanı hangisi olduğunu söyler.
         """
+        cizilen = getattr(self, '_drawn_assembly', None)
+        if (cizilen or {}).get('status') == 'drawn':
+            k = cizilen['items_kg']
+            return {
+                'case_kg': k['case'], 'closure_kg': k['closure'],
+                'closure_basis': self.CLOSURE_MASS_BASIS,
+                'joint_kg': (None if cizilen['joint_missing_reason']
+                             and not k['joints'] > 0.0 else k['joints']),
+                'joint_missing_reason': cizilen['joint_missing_reason'],
+                'nozzle_kg': k['nozzle'],
+                'nozzle_basis': dict(
+                    self._nozzle_drawn_mass()[1], basis=self.NOZZLE_MASS_BASIS),
+                'insulation_kg': k['insulation'], 'liner_kg': k['liner'],
+                'igniter_misc_kg': k['igniter'] + k['other'],
+                'total_kg': cizilen['dry_mass_kg'],
+                'source': 'drawn_assembly', 'basis': cizilen['basis'],
+                'center_of_gravity_mm': cizilen['center_of_gravity_mm'],
+                # H9: uçuş bu ölçüleri buradan okur (flight_vehicle.
+                # drawn_stations); montaj ikinci kez kurulmaz.
+                **{k: cizilen[k] for k in DRAWN_STATION_FIELDS
+                   if k in cizilen},
+                'parts': cizilen['parts'],
+                'not_weighed': cizilen['not_weighed']}
         material, sigma_y, SF, t_wall = self._case_design()
         rho_case = self._case_density()
         L_case = self._case_inner_length()
         d_case = self._case_inner_diameter()
 
-        case_shell_mass = np.pi * d_case * L_case * t_wall * rho_case
-        closure_mass = case_shell_mass * SOLID_CASE_CLOSURE_MASS_FRACTION
+        # V310/A36: halkanın kesit alanı pi*(d_iç + t)*t'dir. İç çapla
+        # hesap (pi*d_iç*t) cidarı t/d_iç kadar hafif tartıyordu; CAD aynı
+        # kasayı 1,991 kg, bu satır 1,945 kg veriyordu (KNDX BATES 75 mm).
+        case_shell_mass = (np.pi * (d_case + t_wall) * L_case * t_wall
+                           * rho_case)
+        # Karar K5 (3.1.0): kapak çizilen ve sınanan kapağın kendisidir.
+        closure_mass, closure_kunye = self._closure_mass(case_shell_mass)
         structural_mass = case_shell_mass + closure_mass
         # V306/KATI-MODEL (M-KATI-19): lüle ÇİZİLEN katının kontur
         # integralidir (_nozzle_drawn_mass), kasa kütlesinin oranı DEĞİL.
@@ -14154,6 +14805,7 @@ class SolidRocketEngine:
         return {
             'case_kg': float(case_shell_mass),
             'closure_kg': float(closure_mass),
+            'closure_basis': closure_kunye,
             'nozzle_kg': (None if nozzle_mass is None
                           else float(nozzle_mass)),
             'nozzle_basis': nozzle_kunye,
@@ -14168,10 +14820,15 @@ class SolidRocketEngine:
             # zinciri buradan besleniyor). Artık kendi kaleminde durur.
             'liner_kg': float(liner_mass),
             'igniter_misc_kg': float(igniter_misc_mass),
+            'joint_kg': None,
             'total_kg': float(total),
+            'source': 'estimate',
+            'source_reason': (cizilen or {}).get('reason'),
             'basis': (
+                'ESTIMATE, the complete motor was not assembled: '
                 'case shell from the hoop-stress wall thickness and the case '
-                'material density; closures as a fixed fraction of the shell; '
+                'material density; closure from the drawn forward closure '
+                '(closure_basis); '
                 'nozzle from the drawn nozzle contour, wall and material '
                 '(nozzle_basis); igniter/misc as a fraction of the structural '
                 'mass; '
@@ -14257,14 +14914,19 @@ class SolidRocketEngine:
         Components:
         - Case: cylindrical shell, AISI 4130 steel (rho=7800 kg/m3)
           wall thickness from hoop stress: t = P_c * r / (sigma_y / SF)
-        - Forward + aft closures: ~30% of case mass
+        - Forward closure: the drawn closure (_closure_mass)
         - Nozzle: the drawn nozzle (contour integral, _nozzle_drawn_mass)
         - Igniter + misc: ~5% of the structural mass
 
         Bileşen dökümü ``_dry_mass_breakdown`` ile AYNI formüllerden gelir
         (T03); bu metodun döndürdüğü toplam orada da ``total_kg`` olarak
         yayımlanır — iki yol ayrışırsa test yakalar.
+
+        3.1.0 (B29): çizilen motor tartıldıysa sayı odur.
         """
+        cizilen = getattr(self, '_drawn_assembly', None)
+        if (cizilen or {}).get('status') == 'drawn':
+            return cizilen['dry_mass_kg']
         # Case wall thickness — TEK kaynak (_case_design); kullanıcının
         # yield_strength / safety_factor / case_thickness / case_material
         # girdileri buraya işler.
@@ -14277,12 +14939,12 @@ class SolidRocketEngine:
         d_case = self._case_inner_diameter()
 
         # Cylindrical shell mass
-        case_shell_mass = np.pi * d_case * L_case * t_wall * rho_case
+        case_shell_mass = (np.pi * (d_case + t_wall) * L_case * t_wall
+                           * rho_case)   # halka kesiti (V310/A36)
 
-        # Forward + aft closure mass (~30% of shell mass, simplified)
-        # H4-8: oran TEK tanım noktasından gelir; maliyet modeli de aynı
-        # sabiti kullanır (daha önce orada 1.15 yazılıydı).
-        closure_mass = case_shell_mass * SOLID_CASE_CLOSURE_MASS_FRACTION
+        # Ön kapak: çizilen ve sınanan kapağın kendisi (karar K5); döküm ve
+        # maliyet modeli AYNI işlevi okur.
+        closure_mass, _kapak_kunye = self._closure_mass(case_shell_mass)
 
         # Subtotal structural mass
         structural_mass = case_shell_mass + closure_mass
@@ -14320,6 +14982,137 @@ class SolidRocketEngine:
         # çıkması bir hata değil, ölçümün kendisidir.
         return dry_mass
     
+    def _sync_bolted_closure(self, results):
+        """Cıvatalı düz kapağın yayımlanan ölçüsü çizilen kapaktır (B29).
+
+        Plaka hesabı (Roark, UG-34'ün basınç terimi) cıvata momentini bilmez;
+        birleşim onu ekler ve kapak kalınlaşır (örnek 9,44 → 15,0 mm). Ekran,
+        çizim ve kütle tek kalınlığı söyler.
+        """
+        k = (self._drawn_assembly or {}).get('forward_closure')
+        blok = (results.get('structural_analysis') or {}).get(
+            'end_cap_analysis') or {}
+        if not k or blok.get('closure_type') != 'flat':
+            return
+        t, sf = float(k['thickness_mm']), k['safety_factor']
+        blok.update({
+            'closure_thickness_mm': t, 'closure_length_mm': t,
+            'head_thickness_used_mm': t,
+            'closure_mass_kg': k['mass_kg'],
+            'closure_volume_mm3': (k['mass_kg'] / self._case_density() * 1e9),
+            'closure_outer_diameter_mm': 2.0 * k['outer_radius_mm'],
+            'closure_thickness_governed_by': 'bolt_moment',
+            'closure_bolts': k['designation'],
+            'closure_joint_ok': k['joint_ok'],
+            'closure_basis': blok['closure_basis'].replace(
+                'The flat closure is a disc of the case outer diameter.',
+                'The flat closure reaches out to the bolt circle and is '
+                'thicker than the pressure alone needs, because the bolts '
+                'bend it (UG-34 bolt moment).'),
+            'head_safety_factor': sf, 'earned_safety_factor': sf,
+            'head_stress': blok['closure_yield_mpa'] / sf,
+            'bolt_circle_stress': blok['closure_yield_mpa'] / sf,
+            'head_stress_model': (
+                'bolted flat head with the bolt-moment term '
+                '(ASME VIII-1 UG-34, C = 0.30)')})
+        blok['head_safety_factor_by_type'] = dict(
+            blok['head_safety_factor_by_type'], flat=sf)
+        blok['head_stress_by_type_MPa'] = dict(
+            blok['head_stress_by_type_MPa'], flat=blok['head_stress'])
+        # Toplam boy çizilen kapaktan (aynı tek tanım, yeni kalınlıkla).
+        self._cizilen_boy_tek_tanim(results)
+
+    def _requested_aft_joint(self):
+        """``aft_closure_joint`` girdisi: ``(tip, tanınmayan değer)``."""
+        from hrma.analysis.part_aft_ring import requested_type
+        istek = self.overrides.get('aft_closure_joint')
+        return requested_type(None, {'aft_closure_joint': (
+            istek.strip().lower() if isinstance(istek, str) else istek)})
+
+    def _sync_aft_joint(self, results, blok):
+        """Arka birleşimin uyarıları ve montaj adımı çizilen parçadan."""
+        uyari = results.get('warnings')
+        if isinstance(uyari, list):
+            if blok['request_not_recognised'] is not None:
+                uyari.append(_w('warn.solid.aft_joint_not_recognised',
+                                'warning',
+                                submitted=blok['request_not_recognised']))
+            if blok['request_rejected'] is not None:
+                uyari.append(_w({
+                    'retaining_ring':
+                    'warn.solid.aft_joint_request_rejected.retaining_ring',
+                    'bolted': 'warn.solid.aft_joint_request_rejected.bolted',
+                }[blok['requested_type']], 'warning'))
+        # Seçilen birleşimin kütlesi ÇİZİLEN parçalarınkidir (conta oluğu
+        # düşülmüş); öteki tipinki boyutlandırmanın hesabıdır.
+        parca = (self._drawn_assembly or {}).get('parts') or ()
+        kutle = sum(p['mass_kg'] for p in parca if p['id'].startswith(
+            ('S01-aft', 'S03', 'S04-aft', 'S14')) and not p['id'].startswith(
+                'S14-fwd'))
+        if blok['type'] and kutle > 0.0:
+            blok[blok['type'] + '_mass_kg'] = float(kutle)
+        if blok['type'] != 'retaining_ring':
+            return
+        plan = (results.get('cad_design') or {}).get(
+            'assembly_sequence') or {}
+        for adim in plan.get('sequence') or ():
+            if adim.get('operation') == 'Install nozzle assembly':
+                adim['requirement'] = ('Retaining ring '
+                                       f"{blok['designation']} fully seated "
+                                       'in its groove')
+
+    def _apply_drawn_assembly_mass(self, results, curve):
+        """Kuru kütleyi çizilen motordan tartar ve okuyan blokları yeniler.
+
+        Kuru kütleyi okuyan dört blok vardır (ölçüldü: kütleye +1 kg
+        eklenince yalnız bunlar değişti): kütle özeti, CAD özeti, kütle
+        kesirleri ve maliyet. İtki, basınç ve geometri kütleden bağımsızdır.
+        Monte Carlo örneğinde koşmaz (yalnız itki/Isp/süre okunur).
+        """
+        if getattr(self, '_skip_diagnostic_models', False):
+            return
+        from hrma.analysis.part_aft_ring import \
+            REPORT_KEY as AFT_REPORT_KEY
+        from hrma.analysis.part_aft_ring import published_block
+        from hrma.export.assembly_weights import drawn_motor_mass
+        from hrma.export.motor_geometry import solid_results_to_motor_geometry
+        # Montajın geometri sözlüğünü uç ``/calculate_solid`` yanıta sonradan
+        # ekler; burada aynı işlevle, aynı nozul malzemesiyle kurulur.
+        geo = solid_results_to_motor_geometry(results)
+        malzeme = (self._nozzle_drawn_mass()[1] or {}).get('material_key')
+        if malzeme:
+            geo['nozzle_material'] = malzeme
+        # Arka birleşimin seçimi ve emniyeti çizimle AYNI koşudan gelir (G4).
+        istek, taninmayan = self._requested_aft_joint()
+        yapi, birlesim = results['structural_analysis'], []
+        yapi['aft_closure_joint'] = {'requested_type': istek}
+        self._drawn_assembly = drawn_motor_mass(
+            dict(results, motor_geometry=geo, **{AFT_REPORT_KEY: birlesim}),
+            'solid')
+        yapi['aft_closure_joint'] = blok = published_block(
+            birlesim[-1] if birlesim else {}, istek, taninmayan)
+        self._sync_aft_joint(results, blok)
+        self._sync_bolted_closure(results)
+        if self._drawn_assembly.get('joint_missing_reason') and isinstance(
+                results.get('warnings'), list):
+            results['warnings'].append(_w(
+                'warn.motor.joint_not_in_dry_mass', 'warning'))
+        masses = results['design_summary']['masses']
+        kuru, yakit = self._calculate_dry_mass(), masses['propellant_mass_kg']
+        toplam = kuru + yakit
+        ozet = results['design_summary']
+        ozet['recommendation'] = ozet['recommendation'].replace(
+            f"{masses['mass_fraction']:.1%}",
+            f'{yakit / toplam if toplam > 0 else 0.0:.1%}')
+        masses.update(dry_mass_kg=kuru, total_mass_kg=toplam,
+                      mass_fraction=yakit / toplam if toplam > 0 else 0.0,
+                      inert_breakdown=self._dry_mass_breakdown())
+        results['cad_design']['motor_assembly'].update(
+            dry_mass_kg=kuru, wet_mass_kg=self._calculate_wet_mass())
+        results['cost_analysis'] = self._calculate_cost_analysis()
+        results['advanced_performance'] = \
+            self._calculate_advanced_performance(curve)
+
     def _calculate_wet_mass(self):
         """Calculate wet mass with propellant"""
         # DENETİM DÜZELTMESİ (#1459): grain hacmi tek kaynaktan (_propellant_volume)
@@ -14387,6 +15180,29 @@ class SolidRocketEngine:
                 # V301/K-B (KT-05): KULLANILAN σp sayı olarak da yayımlanır;
                 # sayfanın 'katalog' kipindeki salt okur alan bunu basar.
                 'sigma_p_per_k': float(sigma_p),
+                # V310/A11: basınç duyarlılığı π_K = σ_p/(1 − n) (SP-8039
+                # eş. 54; Sutton 9 s. 449-451) — aynı bloktaki n ile. Rejim
+                # yasalı iticide (KNDX/KNSB) tek üs yoktur: sayı verilmez.
+                'pi_k_per_k': (
+                    float(sigma_p / (1.0 - n_exp))
+                    if n_exp < 1.0
+                    and not getattr(self, 'burn_rate_law_key', None)
+                    else None),
+                # V310/A11: biçim kaynaklı (SP-8039 eş. 53), SAYI değil.
+                'sigma_p_verified': False,
+                'sigma_p_verification_basis': (
+                    'the exponential form is NASA SP-8039 (1971) eq. (53); '
+                    'the sigma_p VALUE of this propellant table has no '
+                    'primary source in this program (source not verified). '
+                    'It lies inside the general sigma_p range given by '
+                    'Sutton & Biblarz (9th ed., p. 450), but compare '
+                    'pi_k_per_k with a motor measurement. It only acts when '
+                    'the grain temperature differs from the reference; enter '
+                    'a measured value to replace it'
+                    if str(getattr(self, 'temp_coeff_source',
+                                   'propellant table')).startswith(
+                                       'propellant table') else
+                    'entered by the user; not checked by this program'),
                 'basis': (
                     f'Computed from this motor: sigma_p={sigma_p:.5f} 1/K, '
                     f'T_ref={t_ref:.2f} K, n={n_exp:.3f}. Burn rate follows '
@@ -14689,7 +15505,7 @@ class SolidRocketEngine:
         else:
             vessel_status_basis = (
                 _boyutlandirma_cumlesi
-                + " Supply 'case_thickness' (mm) to obtain one."
+                + ' Enter the case wall thickness to obtain one.'
                 + _uyari_cumlesi)
 
         if burst_status is not None:
@@ -15219,11 +16035,23 @@ class SolidRocketEngine:
         P_ref = chamber_pressure_bar if (chamber_pressure_bar and chamber_pressure_bar > 0) else self.P_c
         # Optimal genişleme: Pe = Pa (ortam basıncı; kullanıcı irtifa/atm
         # basıncı verdiyse o kullanılır)
-        Pe_Pc = getattr(self, 'ambient_pressure_bar', SEA_LEVEL_PRESSURE_BAR) / P_ref
+        # E6: ortam lüle tasarım tabanının altındaysa (vakum dahil) lüle
+        # tabana genişler; kalan P_e - P_ortam farkı basınç itkisidir.
+        P_amb = float(getattr(self, 'ambient_pressure_bar',
+                              SEA_LEVEL_PRESSURE_BAR))
+        P_tasarim = self._nozzle_design_pressure_bar()
+        Pe_Pc = P_tasarim / P_ref
         if not np.isfinite(Pe_Pc) or Pe_Pc >= 1.0:
             # Ortam >= hazne: optimal genişleme tanımsız. Sayı UYDURULMAZ.
             return None
         Pe_Pc = max(Pe_Pc, 1e-6)
+
+        def basinc_itkisi(eps):
+            """C_F'ün (P_e - P_ortam) terimi; ortam tabanda ya da üstündeyse
+            tam genişlemede sıfırdır ve sayı değişmez."""
+            if P_amb >= P_tasarim:
+                return 0.0
+            return float(eps) * (P_tasarim - P_amb) / P_ref
 
         # V301/N-CEA-2 (K2): bileşimi bilinen iticide optimum C_F NASA
         # CEA'nın o basınçtaki kayan denge genişlemesidir (P_e = P_a). CEA
@@ -15235,15 +16063,18 @@ class SolidRocketEngine:
             lule = sol.get('nozzle') if sol.get('status') == 'available' \
                 else None
             if lule is not None:
-                return float(float(lule['cf_optimum'])
+                return float((float(lule['cf_optimum'])
+                              + basinc_itkisi(lule['expansion_ratio']))
                              * self._c_star_theoretical() / self.g0)
-            return float(self._cf_momentum_term(Pe_Pc)
+            return float((self._cf_momentum_term(Pe_Pc) + basinc_itkisi(
+                self._expansion_ratio_from_pressure_ratio(Pe_Pc)))
                          * self._c_star_theoretical() / self.g0)
 
         gamma_term = 2 * gamma**2 / (gamma - 1)
         stagnation_term = (2 / (gamma + 1)) ** ((gamma + 1) / (gamma - 1))
         expansion_term = 1 - Pe_Pc ** ((gamma - 1) / gamma)
-        CF_ideal = np.sqrt(gamma_term * stagnation_term * expansion_term)
+        CF_ideal = np.sqrt(gamma_term * stagnation_term * expansion_term) \
+            + basinc_itkisi(self._expansion_ratio_from_pressure_ratio(Pe_Pc))
 
         return float(CF_ideal * self._c_star_theoretical() / self.g0)
 
@@ -15332,6 +16163,15 @@ class SolidRocketEngine:
             # form varsayılanı mı olduğu buradan okunur.
             'erosive_coefficient_k_source': str(getattr(
                 self, 'erosive_coefficient_source', 'propellant table')),
+            # V310/A11: varsayılan (tablo katsayısı, bayraksız) DEĞİŞMEDİ.
+            'erosive_coefficient_verified': False,
+            'erosive_coefficient_verification_basis': (
+                'no static firing calibrates this coefficient. NASA SP-8039 '
+                '(1971) sec. 3.1.2.1.2 requires an erosive burning relation '
+                'demonstrated for the particular propellant; until such data '
+                'exist treat the erosive part of the result as indicative '
+                '(erosive_k = 0 with erosive_k_override = true gives the '
+                'result without it)'),
             'erosive_exponent': float(getattr(self, 'erosive_exponent', 0.8)),
             # 'Moderate' sabit metni yerine hesaplanmış geometrik çarpan
             'port_diameter_factor_initial': float(
@@ -17248,6 +18088,381 @@ class SolidRocketEngine:
             'regime_boundary_hold': self._curve_boundary_hold_windows(curve),
         }
 
+    # ------------------------------------------------------------------
+    # V310 / A11 — DAMLACIKLI NOZUL (gecikmeli iki faz akışı)
+    # ------------------------------------------------------------------
+    def _condensed_species_key(self):
+        """Egzozdaki yoğun fazın malzemesi: 'k2co3' | 'al2o3' | None.
+
+        KN-şeker ailesinde K2CO3, alüminyumlu kompozitte Al2O3. Siyah barut
+        (K2CO3/K2S/K2SO4 karışımı) ve bilinmeyen itici: None (özellik yok,
+        sayı uydurulmaz).
+        """
+        if getattr(self, '_pinned_condensed_fraction', None) is not None:
+            return 'al2o3'  # yalnız doğrulama kaydının egzoz Al2O3 kesri
+        if _propellant_family(self.propellant_type) == 'sugar':
+            return 'k2co3'
+        kesir = _metal_mass_fraction_from_formulation(self.propellant_type)
+        if isinstance(kesir, tuple):
+            kesir = kesir[0]
+        return 'al2o3' if kesir else None
+
+    def _particle_nozzle_report(self, throat_diameter_m, expansion_ratio,
+                                with_band=True):
+        """``particle_nozzle`` yanıt bloğu — gecikmeli gaz + damla nozul akışı.
+
+        ``two_phase_loss`` (SP-8039 bağıntısı) %40'ın üstünde yoğun fazda ve
+        25,4 mm'nin altındaki boğazda sayı üretmez; burada akış çözülür
+        (``hrma.analysis.two_phase_loss.solve_particle_nozzle``). Sonuç Isp'ye
+        UYGULANMAZ: KDX-002 sınaması kabul ölçütünü tutmadı
+        (docs/scofield/raw/OH/V310/kati-dogruluk/RAPOR.md, S4).
+        """
+        from hrma.analysis import two_phase_loss as _tp
+        kaynak = (
+            'quasi-1-D gas + single-size droplet flow with velocity and '
+            'temperature lag; drag and heat transfer: Carlson & Hoglund 1964 '
+            '(NASA SP-8039 eq. (59), Tables I and II); droplet diameter: '
+            'Hermsen 1981 via AIAA 96-2779')
+
+        def yok(neden):
+            return {'status': 'not_evaluated', 'isp_loss_percent': None,
+                    'isp_loss_band_percent': None, 'applied_to_isp': False,
+                    'basis': 'not evaluated: ' + neden, 'source': kaynak,
+                    'warnings': []}
+        beta, _k, _kunye = self._two_phase_condensed_fraction()
+        if not beta:
+            return yok('the exhaust carries no condensed phase (or its '
+                       'fraction is not known)')
+        tur = self._condensed_species_key()
+        if tur is None:
+            return yok('the condensed phase of this propellant is not one of '
+                       'the species with known droplet properties '
+                       '(K2CO3, Al2O3)')
+        faz = _tp.CONDENSED_PHASE_PROPERTIES[tur]
+        tau_ms = self._chamber_gas_residence_time_ms()
+        try:
+            beta = float(beta)
+            d_t = float(throat_diameter_m)
+            m_mix = float(self.mw_exhaust)
+            m_gaz = getattr(self, 'mw_gas_only', None)
+            m_gaz = float(m_gaz) if m_gaz else (1.0 - beta) * m_mix
+            r_mix = R_UNIVERSAL / m_mix
+            g_mix = float(self.gamma)
+            cs = faz['specific_heat_j_kg_k']
+            cp_g = ((g_mix / (g_mix - 1.0) * r_mix) - beta * cs) / (1.0 - beta)
+            g_gaz = cp_g / (cp_g - R_UNIVERSAL / m_gaz)
+            if not (tau_ms and cp_g > 0.0 and 1.0 < g_gaz < 1.67):
+                return yok('no gas-only specific heat follows from the '
+                           'mixture gamma and molecular weight')
+            zeta = 100.0 * beta / faz['molar_mass_kg_kmol']
+            doygun = 1.0 - np.exp(-_tp.TwoPhaseLoss.HERMSEN_EXP_COEFF * zeta
+                                  * float(self.P_c) * PSIA_PER_BAR * tau_ms)
+            d43 = float(_tp.TwoPhaseLoss.HERMSEN_COEFF
+                        * (d_t / 0.0254) ** _tp.TwoPhaseLoss.HERMSEN_DT_EXP
+                        * doygun)
+            yak, irak = self._nozzle_half_angles()
+            p_amb = float(getattr(self, 'ambient_pressure_bar',
+                                  SEA_LEVEL_PRESSURE_BAR))
+
+            def coz(cap):
+                return _tp.solve_particle_nozzle(
+                    chamber_pressure_pa=float(self.P_c) * 1e5,
+                    chamber_temperature_k=float(self.T_c),
+                    condensed_mass_fraction=beta, particle_diameter_um=cap,
+                    throat_diameter_m=d_t,
+                    expansion_ratio=float(expansion_ratio),
+                    gamma_gas=g_gaz, molecular_weight_gas=m_gaz,
+                    particle_density_kg_m3=faz['density_kg_m3'],
+                    particle_specific_heat=cs,
+                    ambient_pressure_pa=p_amb * 1e5,
+                    inlet_area_ratio=float(
+                        max((self.D_chamber / d_t) ** 2, 1.5)),
+                    stations=PARTICLE_NOZZLE_STATIONS,
+                    upstream_radius_ratio=1.0, downstream_radius_ratio=1.0,
+                    convergent_half_angle_deg=yak,
+                    divergent_half_angle_deg=irak)
+            carpan = _tp.PARTICLE_DIAMETER_BAND_FACTORS
+            merkez = coz(d43)
+            if with_band:
+                alt, ust = coz(d43 * carpan[0]), coz(d43 * carpan[1])
+        except _tp.ParticleNozzleError as exc:
+            return {**yok(str(exc)), 'status': 'not_converged'}
+        except (TypeError, ValueError, ZeroDivisionError, OverflowError) as exc:
+            return yok(f'solver state rejected ({type(exc).__name__})')
+        return {
+            'status': 'ok',
+            'isp_loss_percent': float(merkez['isp_loss_pct']),
+            'isp_loss_band_percent': (sorted(
+                [float(alt['isp_loss_pct']), float(ust['isp_loss_pct'])])
+                if with_band else None),
+            'c_star_loss_percent': float(merkez['c_star_loss_pct']),
+            'thrust_coefficient_loss_percent': float(merkez['cf_loss_pct']),
+            'exit_velocity_ratio': float(merkez['exit_velocity_ratio']),
+            'condensed_species': tur,
+            'condensed_mass_fraction': beta,
+            'particle_diameter_um': d43,
+            'particle_diameter_band_um': [d43 * carpan[0], d43 * carpan[1]],
+            'particle_diameter_basis': (
+                'Hermsen (1981) correlation, built on Al2O3 data; its use for '
+                'K2CO3 droplets is an ASSUMPTION (no measured K2CO3 droplet '
+                'size was found). Band: 0.5 to 2 times this diameter'
+                if tur == 'k2co3' else
+                'Hermsen (1981) correlation for Al2O3; band 0.5 to 2 times'),
+            'particle_density_kg_m3': faz['density_kg_m3'],
+            'particle_density_basis': faz['density_source'],
+            # Uygulanan durum yayım yerinde yazılır (burada sorulursa tahmin
+            # kendi kendini çağırırdı).
+            'applied_to_isp': False,
+            'verified': False,
+            'basis': (
+                'loss of delivered Isp against the same mixture without lag, '
+                'same nozzle and pressures. Published as a band, NOT applied '
+                'to Isp, thrust or impulse: for the KN-sugar static firing '
+                'KDX-002 it closes only part of the measured gap, and the '
+                'measured split between c* and thrust coefficient does not '
+                'match a pure lag loss'
+                if tur == 'k2co3' else
+                'loss of delivered Isp against the same mixture without lag, '
+                'same nozzle and pressures. A flow-solution cross-check of '
+                'the two_phase_loss correlation; applied to the thrust '
+                'coefficient only where the throat is smaller than the 25.4 '
+                'mm window of that correlation (see applied_to_isp)'),
+            'source': kaynak,
+            'warnings': [],
+        }
+
+    # ------------------------------------------------------------------
+    # V310 / A11 — ETKİ SÜRESİ (action time): web süresinden AYRI büyüklük
+    # ------------------------------------------------------------------
+    def _burn_rate_table(self, p_low_bar, p_high_bar, mass_flux, port_ratio,
+                         points=48):
+        """r(P) çizelgesi [(ln P, r)] — verilen (dondurulmuş) port akısında.
+
+        Geçiş rejimi yürüyüşü adım başına ``burn_rate`` çağırmasın diye.
+        ``mass_flux`` özniteliği çağrıdan sonra eski hâline döner.
+        """
+        eski = getattr(self, 'mass_flux', 0.0)
+        try:
+            self.mass_flux = float(mass_flux)
+            lo, hi = np.log(max(p_low_bar, 0.11)), np.log(p_high_bar)
+            ekseni = [lo + (hi - lo) * i / (points - 1) for i in range(points)]
+            return ekseni, [float(self.burn_rate(float(np.exp(v)),
+                                                 self.temp_ref, port_ratio))
+                            for v in ekseni]
+        finally:
+            self.mass_flux = eski
+
+    def _action_time_model(self, curve, web_nonuniformity):
+        """Dolma + web + kuyruk geçişinden etki süresi (tek δ için).
+
+        Oda dengesi (NASA SP-8039 eş. (47)-(49), s. 57-58; hacim büyümesi
+        terimi ihmal): dP/dt = (P_üretim − P)/τ, P_üretim = ρ_p A_b r(P) c*/A_t,
+        τ = V c*/(R T_c A_t). Dolma: yüzey t = 0'da TAM tutuşmuş (ateşleyici
+        ve alev yayılması modellenmez → alt sınır). Kuyruk: web çevrede eş
+        değildir; W − e·cosθ dağılımı (eksantrik port), w derinliğinde hâlâ
+        yanan pay arccos((w − W)/e)/π; e = δ·W. δ = 0: yalnız oda boşalması.
+
+        Eşik: tepe basıncın %10'u, yükselişte ve kuyrukta (AEDC-TR-74-83
+        Tablo 4 dipnotu). Kuyruk dizi ``knee`` (plato teğeti ile en dik iniş
+        teğetinin kesişimi) kayıtlardaki web süresi tanımının karşılığıdır.
+        Üretilemiyorsa None.
+        """
+        t = np.asarray(curve.get('time', []), dtype=float)
+        p = np.asarray(curve.get('pressure', []), dtype=float)
+        r = np.asarray(curve.get('burn_rate', []), dtype=float)
+        son = curve.get('termination_reason')
+        # Yıldız/finocyl gibi tanede kuyruk ÇÖZÜLEN eğrinin içindedir (yanan
+        # alan sıfıra iner, basınç söner): eşik geçişi eğriden okunur, web
+        # dağınıklığı eklenmez.
+        cozulen_kuyruk = son in ('pressure_collapse', 'burn_rate_zero')
+        if t.size < 3 or not (cozulen_kuyruk or son in (
+                'web_exhausted', 'burn_area_vanished')):
+            return None
+        v0 = self._case_free_volume()
+        v1 = v0 + self._propellant_volume()
+        r_gas = R_UNIVERSAL / float(self.mw_exhaust)
+        a0 = float(curve['throat_area_series'][0])
+        a1 = float(curve['throat_area_series'][-1])
+        if min(v0, v1, a0, a1, self.T_c, self.c_star, r_gas) <= 0.0:
+            return None
+        tau0 = v0 * self.c_star / (r_gas * self.T_c * a0)
+        tau1 = v1 * self.c_star / (r_gas * self.T_c * a1)
+        p_tepe = float(p.max())
+        esik = SOLID_ACTION_TIME_PRESSURE_FRACTION * p_tepe
+        p_amb = float(getattr(self, 'ambient_pressure_bar',
+                              SEA_LEVEL_PRESSURE_BAR))
+        p_bas = max(p_amb, 0.12)
+        if esik <= p_bas:
+            return None
+
+        def yurut(p_ilk, p_denge, r_denge, tau, eksen, hizlar, kesir_f, dur):
+            """RK2 yürüyüşü: (t, P, w) örnekleri. kesir_f(w) yanan pay."""
+            # Çizelge ln P'de eşit aralıklı: dizin doğrudan bulunur (adım
+            # başına np.interp çağrısı koşuyu 3 kat yavaşlatıyordu).
+            e0, adim, son_i = eksen[0], eksen[1] - eksen[0], len(eksen) - 2
+
+            def hiz(pb):
+                x = (math.log(pb if pb > 0.12 else 0.12) - e0) / adim
+                i = min(max(int(x), 0), son_i)
+                return hizlar[i] + (x - i) * (hizlar[i + 1] - hizlar[i])
+
+            def turev(pb, w):
+                rr = hiz(pb)
+                uretim = p_denge * rr / r_denge * kesir_f(w)
+                return (uretim - pb) / tau, rr
+            dt = tau / 20.0
+            z, pb, w = 0.0, float(p_ilk), 0.0
+            kayit = [(z, pb, w)]
+            for _ in range(20000):
+                k1, r1 = turev(pb, w)
+                k2, r2 = turev(pb + k1 * dt, w + r1 * dt)
+                pb += 0.5 * (k1 + k2) * dt
+                w += 0.5 * (r1 + r2) * dt
+                z += dt
+                kayit.append((z, pb, w))
+                if dur(z, pb, w):
+                    return kayit
+            return None
+
+        akis = np.asarray(curve.get('mass_flux', [0.0]), dtype=float)
+        p_b, r_b = float(p[-1]), float(r[-1])
+        # --- Dolma ---------------------------------------------------------
+        oran0 = self.D_core / self.D_chamber
+        eks0, hiz0 = self._burn_rate_table(p_bas, 1.3 * p_tepe, akis[0], oran0)
+        p0, r0 = float(p[0]), float(r[0])
+        dolma = yurut(p_bas, p0, r0, tau0, eks0, hiz0, lambda w: 1.0,
+                      lambda z, pb, w: pb >= 0.995 * p0 or z > 60.0 * tau0)
+        if dolma is None or dolma[-1][1] < 0.9 * p0:
+            return None
+        t_yuk = next(z for z, pb, _web in dolma if pb >= esik)
+        # Dolmada yanan web, denge hızındakinden az: yanma o kadar uzar.
+        gecikme = dolma[-1][0] - dolma[-1][2] / r0
+        # --- Kuyruk --------------------------------------------------------
+        if cozulen_kuyruk:
+            i = int(np.nonzero(p >= esik)[0][-1])
+            if i + 1 >= t.size:
+                return None
+            t_in = float(t[i] + (p[i] - esik) / (p[i] - p[i + 1])
+                         * (t[i + 1] - t[i])) + gecikme
+            return {
+                'action_time_s': float(t_in - t_yuk),
+                'ignition_fill_time_s': float(t_yuk),
+                'fill_delay_s': float(gecikme),
+                'knee_time_s': None,
+                'tail_off_duration_s': None,
+                'tail_off_pressure_integral_bar_s': None,
+                'chamber_time_constant_initial_s': float(tau0),
+                'chamber_time_constant_burnout_s': float(tau1),
+                'threshold_pressure_bar': float(esik),
+                'web_nonuniformity_fraction': None,
+            }
+        web = float(self._max_web_thickness())
+        e = float(web_nonuniformity) * web
+        eks1, hiz1 = self._burn_rate_table(p_bas, 1.3 * p_tepe, akis[-1], 1.0)
+
+        def pay(w):
+            if e <= 0.0:
+                return 0.0
+            c = (w - e) / e
+            return 0.0 if c >= 1.0 else (1.0 if c <= -1.0
+                                         else math.acos(c) / math.pi)
+        kuyruk = yurut(p_b, p_b, r_b, tau1, eks1, hiz1, pay,
+                       lambda z, pb, w: pb < esik)
+        if kuyruk is None:
+            return None
+        # t = 0: kuyruk yürüyüşünün başı = web (1 − δ) tükendiği an.
+        z1, p1, _ = kuyruk[-2]
+        z2, p2, _ = kuyruk[-1]
+        t_in = z1 + (p1 - esik) / (p1 - p2) * (z2 - z1)
+        t_bas = float(t[-1]) + gecikme - e / r_b
+        egim = max((-(b[1] - a[1]) / (b[0] - a[0]), a)
+                   for a, b in zip(kuyruk, kuyruk[1:]))
+        t_diz = egim[1][0] - (p_b - egim[1][1]) / egim[0]
+        i_kuyruk = 0.0
+        for a, b in zip(kuyruk, kuyruk[1:]):
+            if b[0] > t_diz:
+                i_kuyruk += 0.5 * (a[1] + b[1]) * (b[0] - max(a[0], t_diz))
+        return {
+            'action_time_s': float(t_bas + t_in - t_yuk),
+            'ignition_fill_time_s': float(t_yuk),
+            'fill_delay_s': float(gecikme),
+            'knee_time_s': float(t_bas + t_diz - t_yuk),
+            'tail_off_duration_s': float(t_in - t_diz),
+            'tail_off_pressure_integral_bar_s': float(i_kuyruk),
+            'chamber_time_constant_initial_s': float(tau0),
+            'chamber_time_constant_burnout_s': float(tau1),
+            'threshold_pressure_bar': float(esik),
+            'web_nonuniformity_fraction': float(web_nonuniformity),
+        }
+
+    def _action_time_report(self, curve):
+        """``action_time`` yanıt bloğu: etki süresi, bandı ve tanımı.
+
+        ``burn_time`` (web tükenme süresi) DEĞİŞMEZ; bu blok ondan ayrı bir
+        büyüklüktür. Merkez: δ'nın BATES ortancası; bant: yalnız oda
+        boşalması (δ = 0) … kayıtlarda görülen en büyük δ.
+        """
+        tanim = (
+            'action time: from the first crossing to the last crossing of '
+            f'{100 * SOLID_ACTION_TIME_PRESSURE_FRACTION:g} % of the peak '
+            'chamber pressure (AEDC-TR-74-83, Table 4 footnote). burn_time '
+            'is a DIFFERENT quantity: the web burnout time with instant '
+            'ignition and simultaneous burnout')
+        try:
+            m = self._action_time_model(curve, SOLID_WEB_NONUNIFORMITY_MEDIAN)
+            alt = self._action_time_model(curve, 0.0)
+            ust = self._action_time_model(curve, SOLID_WEB_NONUNIFORMITY_MAX)
+        except (ValueError, ZeroDivisionError, FloatingPointError,
+                StopIteration, TypeError):
+            m = alt = ust = None
+        if m is None or alt is None or ust is None:
+            return {
+                'status': 'not_evaluated', 'action_time_s': None,
+                'action_time_band_s': None,
+                'web_burn_time_s': float(curve['time'][-1]),
+                'definition': tanim,
+                'basis': ('not evaluated: the burn did not end by web '
+                          'exhaustion, the threshold pressure is below '
+                          'ambient, or a chamber volume is not available'),
+                'source': 'NASA SP-8039 (1971) eqs. (47)-(49)',
+                'warnings': [],
+            }
+        t_web = float(curve['time'][-1])
+        cozulen = m['web_nonuniformity_fraction'] is None
+        uclar = [float(x['action_time_s']) for x in (alt, m, ust)]
+        return {
+            'status': 'ok',
+            **m,
+            'web_burn_time_s': t_web,
+            'action_to_web_ratio': float(m['action_time_s'] / t_web),
+            # Basıncı web sonunda zaten düşmüş (azalan) motorda eşik, ortalama
+            # web bitmeden geçilebilir: bant δ ile azalır, uçlar sıralanır.
+            'action_time_band_s': (None if cozulen
+                                   else [min(uclar), max(uclar)]),
+            'definition': tanim,
+            'basis': (
+                'chamber fill with a fully ignited surface, then the solved '
+                'burn: the tail-off of this grain is part of the solved '
+                'curve (the burning area vanishes gradually), so the '
+                'threshold crossing is read from it and no web spread is '
+                'added. Igniter output and flame spreading are not modelled. '
+                'Not used by thrust, impulse or flight calculations'
+                if cozulen else
+                'chamber fill with a fully ignited surface, the solved web '
+                'burn, then tail-off: chamber bleed-down plus the web that '
+                'burns out unevenly (web spread as in an off-centre port). '
+                'Igniter output and flame spreading are not modelled. '
+                'Centre: median web spread of the NASA 70-lb BATES firings; '
+                'band: bleed-down only ... largest spread seen in the '
+                'records (a 63 mm KN-sugar motor). Not used by thrust, '
+                'impulse or flight calculations'),
+            'source': ('NASA SP-8039 (1971) eqs. (47)-(49); web spread '
+                       'calibrated on NASA-CR-158815 (JPL 79-29) BATES '
+                       'firings; definition AEDC-TR-74-83'),
+            'verified': False,
+            'warnings': [],
+        }
+
     @staticmethod
     def _curve_burnout_end(curve):
         """Tükenişte itkinin sıfıra inişi (yarı-durağan modelin ifadesi).
@@ -17563,6 +18778,8 @@ class SolidRocketEngine:
 
     def calculate_performance(self):
         """Calculate overall motor performance with comprehensive analysis"""
+        # B29: önceki koşunun montaj kütlesi bu koşuya taşınmaz.
+        self._drawn_assembly = None
         # V301/K-A (KT-23): port boğazdan küçükse eğri hiç koşmaz (RET).
         #
         # V301/K-D (T-çapa-A DEVİR 4 + T-çapa-B DEVİR 1) — KAPI SIRASI.
@@ -17595,6 +18812,10 @@ class SolidRocketEngine:
         _n_denge_yok = float(self.n) >= 1.0
         if not _tohum_geometri and not _n_denge_yok:
             self._check_port_throat()
+        # V310/A11: yayım koşusunda iki faz tahmini bandıyla (Monte Carlo
+        # örneklerinde yalnız merkez; merkez sayı iki yolda aynıdır).
+        self._particle_band_wanted = not getattr(
+            self, '_skip_diagnostic_models', False)
         # Get thrust curve
         curve = self.calculate_thrust_curve()
 
@@ -19087,7 +20308,8 @@ class SolidRocketEngine:
                 'not_applied_estimate_percent': (
                     float(_tp_tutulan['loss_percent'])
                     if _tp_tutulan else None),
-                'calculable': bool(isinstance(_tp_kayip, (int, float))),
+                'calculable': bool(isinstance(_tp_kayip, (int, float))
+                                   or _tp_modul_uyg),
                 'status': _tp_status,
                 'condensed_mass_fraction': _tp_x,
                 'published_window': (list(_tp_pencere)
@@ -19101,6 +20323,16 @@ class SolidRocketEngine:
                     'to the thrust coefficient; it replaces the built-in '
                     'estimate (the two are never multiplied).'
                     if _tp_kullanici else
+                    'INCLUDED: the two-phase (particle-lag) loss of a gas-'
+                    'droplet nozzle flow solution is applied to the thrust '
+                    'coefficient, so the published Isp, thrust and total '
+                    'impulse carry it. The throat is below the 25.4 mm '
+                    'window of the NASA SP-8039 correlation; the flow '
+                    'solution was checked against SP-8039 Fig. 7 and ten '
+                    'BATES firings of NASA-CR-158815. An engineering '
+                    'estimate, not a verified value for this propellant.'
+                    if (_tp_modul_uyg or {}).get('model')
+                    == 'particle_nozzle' else
                     'INCLUDED: the size-corrected two-phase (particle-lag) '
                     'loss estimate is applied to the thrust coefficient, so '
                     'the published Isp, thrust and total impulse carry it. '
@@ -19160,18 +20392,6 @@ class SolidRocketEngine:
                     'values. The combustion efficiency is also the assumed '
                     'default unless you entered one.')))
 
-        # 2) Kamara akustik modları. Katıda enjektör yok: chug marjı yerine
-        #    yalnız mod tablosu + tehlike bandı, uygulanabilirlik beyanıyla.
-        results['acoustic_modes'] = self._acoustic_mode_report()
-
-        # 2b) F2b-1 — yanma kararlılığı (hrma/stability). Akustik bloktan
-        #     SONRA: kritik tepki eşiği onun mod tablosunu ve eşdeğer
-        #     kavitesini okur (ikinci bir mod tablosu üretilmez). Bulk mod
-        #     hükmü çözücünün n >= 1 kapısıyla çapraz denetlenir. Rapor
-        #     katmanıdır: itki/basınç/geometri sonucuna geri BESLENMEZ.
-        results['combustion_stability'] = self._combustion_stability_block(
-            results, curve)
-
         # 3) Lüle iç akışı (rejim, şok konumu) + ayrılma. Alan profili, bir
         #    satır yukarıda YAYIMLANAN konturdan kurulur — kontur
         #    üretilemediyse iki blok da NOT_MODELLED döner.
@@ -19186,6 +20406,17 @@ class SolidRocketEngine:
         # düşük çıkar; kullanıcı değişikliği burada görür ve ölçülen tepe
         # basıncının tasarım basıncına oranı da burada yazılıdır.
         results['throat_sizing'] = self._throat_sizing_report(curve)
+
+        # V310 / A11 — iki yeni TEŞHİS bloğu (hiçbir sayıya geri beslenmez):
+        # etki süresi (web süresinden ayrı) ve gecikmeli damlacıklı nozul.
+        # Monte Carlo örneklerinde koşmaz (yalnız itki/Isp/süre okunur).
+        if not getattr(self, '_skip_diagnostic_models', False):
+            results['action_time'] = self._action_time_report(curve)
+            results['particle_nozzle'] = self._particle_nozzle_report(
+                d_throat, epsilon_sea_level)
+            results['particle_nozzle']['applied_to_isp'] = bool(
+                (self._two_phase_module_state() or {}).get('model')
+                == 'particle_nozzle')
 
         # --- v2.6.27 (A1-2): itki eğrisindeki ayrılma bölgesinin beyanı ----
         # Bu blok, teşhis amaçlı nozzle_flow_separation bloğundan FARKLIDIR:
@@ -19216,6 +20447,26 @@ class SolidRocketEngine:
         # V301/FİZİK-2 (kalem 6, KABUL 13): toplam boy ÇİZİLEN geometriden —
         # CAD-2'nin hibrit tek tanımı (kasa + çizilen lüle + çizilen ön kapak).
         self._cizilen_boy_tek_tanim(results)
+
+        # B29: kuru kütle çizilen bütün parçalardan. Montaj yanıtın kendi
+        # ölçülerinden kurulur, o yüzden en sonda.
+        self._apply_drawn_assembly_mass(results, curve)
+
+        # 2) Kamara akustik modları. Katıda enjektör yok: chug marjı yerine
+        #    yalnız mod tablosu + tehlike bandı, uygulanabilirlik beyanıyla.
+        #    1T ve 1L gerçek boşluktan (karar K4, B29): hattın nozul bölümü
+        #    yayımlanan kontur, arka boşluğu ÇİZİLEN yalıtımdır; bu yüzden
+        #    montajdan sonra.
+        results['acoustic_modes'] = self._acoustic_mode_report(
+            (results.get('nozzle_contour') or {}).get('points'))
+
+        # 2b) F2b-1 — yanma kararlılığı (hrma/stability). Akustik bloktan
+        #     SONRA: kritik tepki eşiği onun mod tablosunu ve eşdeğer
+        #     kavitesini okur (ikinci bir mod tablosu üretilmez). Bulk mod
+        #     hükmü çözücünün n >= 1 kapısıyla çapraz denetlenir. Rapor
+        #     katmanıdır: itki/basınç/geometri sonucuna geri BESLENMEZ.
+        results['combustion_stability'] = self._combustion_stability_block(
+            results, curve)
 
         return results
 
@@ -19263,7 +20514,9 @@ class SolidRocketEngine:
                 raise ValueError('the sampled exit station is not a '
                                  'positive finite number')
             kapak = _front_cap_design(md)
-            kapak_mm = (float(kapak['thickness_mm'])
+            # Kapağın motora kattığı boy: düzde kalınlık, bombelide kubbe
+            # derinliği + kalınlık (karar K5).
+            kapak_mm = (float(kapak.get('length_mm', kapak['thickness_mm']))
                         if isinstance(kapak, dict)
                         and kapak.get('thickness_mm') is not None else None)
         except Exception as hata:  # noqa: BLE001 — künyeye adıyla yazılır
@@ -19284,7 +20537,7 @@ class SolidRocketEngine:
             'of the one contour sampler the STEP/STL/DXF and the Motor '
             'Cross-Section use; for a conical nozzle the throat arc moves '
             'the exit plane beyond the solver nozzle sections). '
-            'total_length_with_closure_mm adds the flat forward closure the '
+            'total_length_with_closure_mm adds the forward closure the '
             'manufacturing STEP draws at x < 0 (forward_closure_length_mm, '
             'the same function the exporter reads). It is THE total motor '
             'length, the same definition as the hybrid '

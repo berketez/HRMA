@@ -464,14 +464,22 @@ def hibrit_kopru_ayrisan_tekil():
     0,0016475914767941924, min SF 38,4509 — d27 hibrit fea-yuk çapası
     38,45093 ile aynı sayı). Diğer d25 bekçileri varsayılan ``hibrit_motor``
     fikstüründe kalır.
+
+    E8 (23 Ara), SAYI 1 (karar K1): HTPB/N2O çifti değişince tane kısaldı,
+    oda boyu ve kontur kaydı (kontur toplamı 2,188805 → 2,483367), tekil tepe
+    yine kayboldu (ham rel %0,0237 ⟷ yayımlanan %0,3194). Ölçüm koşuluna eski
+    çift de eklendi; yukarıdaki sayılar aynen geri gelir (ölçüldü: ham
+    0,0116323, yayımlanan 0,00164797, min SF 38,4499).
     """
     from hrma.app import app
     from hrma.fea import bridge
     from tests.fea.yuk_modeli_araci import ARAC_BIRINCIL_KIP, izantropik_yukte
+    from tests.support.sayi_kahinleri import eski_htpb_cifti
     app.config['TESTING'] = True
     cli = app.test_client()
     r = cli.post('/calculate', json={
         'motor_name': 'D25A2-HIBRIT-TEKIL', 'thrust': 2000.0,
+        **eski_htpb_cifti(),
         'chamber_pressure': 30.0, 'burn_time': 10.0,
         'fuel_type': 'htpb', 'oxidizer_type': 'n2o',
         'of_ratio': 6.0, 'expansion_ratio': 8.0,

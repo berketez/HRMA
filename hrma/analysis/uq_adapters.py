@@ -532,6 +532,12 @@ def make_hybrid_factory(inputs, track_performance=False):
     # V306/HİBRİT-NOZUL: başlangıç akısı /calculate kuralıyla (0/boş = yok).
     if data.get('mass_flux_chamber'):
         ctor['initial_gox'] = data.get('mass_flux_chamber')
+    # V310 G3: belirsizlik, ekrandaki motorun tanesiyle örneklenir.
+    from hrma.analysis.hybrid_port_layout import from_request
+    for ad, deger in (('port_count', data.get('port_count')),
+                      ('port_layout', from_request(data))):
+        if deger not in (None, ''):
+            ctor[ad] = deger
     # --- Kitap uyum B16, 2. tur (denetçi şartı Ş-4) · GİRİŞ DURUMU ------
     # ÖLÇÜLDÜ (p1a denetimi, 6 Eki): bu sözlükte tank sıcaklığı ve faz
     # YOKTU; varsayılan, oxidizer_temp/tank_temperature = 273,15 K ve
