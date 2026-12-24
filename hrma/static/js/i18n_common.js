@@ -524,6 +524,7 @@
             'panel.cfd.traceWallLine': 'Nozzle wall (the contour sent to the solver)',
             'panel.cfd.turbNone': 'None (laminar)',
             'panel.cfd.turbSaNeg': 'Spalart-Allmaras (negative variant)',
+            'panel.cfd.verdictDiagnostic': 'FOR DIAGNOSIS ONLY — {why}',
             'panel.cfd.verdictConverged': 'CONVERGED ({iters} iterations)',
             'panel.cfd.verdictConvergedSeparated': 'CONVERGED ({iters} iterations) — but FLOW SEPARATION IS PREDICTED over {frac}% of the divergent length',
             'panel.cfd.verdictNotConverged': 'NOT CONVERGED — residual {res} after {iters} iterations',
@@ -850,6 +851,7 @@
             'app.rep.plateGoverning': 'Plate Governing Load Case',
             'app.rep.plateCaseStartup': 'start/shutdown',
             'app.rep.plateCaseOperating': 'operating',
+            'app.rep.plateCaseRam': 'start ram',
             'app.rep.plateLoadStartup': 'Plate Load, Start/Shutdown (feed pressure against vacuum)',
             'app.rep.plateLoadOperating': 'Plate Load, Operating (injector pressure drop)',
             'app.rep.plateSfStartup': 'Plate Safety Factor (on yield), Start/Shutdown',
@@ -865,6 +867,9 @@
             'app.rep.plateScopeText': 'Start/shutdown load: quasi-static upper bound, pressure surges excluded. Water hammer, dynamic amplification, thermal stress and fatigue are not modelled.',
             'app.rep.throatDia': 'Throat Diameter',
             'app.rep.totalImpulse': 'Total Impulse',
+            'app.rep.liquidFeed': 'Liquid Feed Time',
+            'app.rep.gasTail': 'Gas Tail',
+            'app.rep.totalBurn': 'Total Burn Time',
             'app.rep.totalLengthChamberNozzle': 'Total Length — chamber + nozzle (forward closure excluded)',
             'app.rep.totalLengthWithCaps': 'Total Length incl. forward closure (structural end cap)',
             'app.rep.totalMass': 'Total Mass (estimate)',
@@ -934,6 +939,7 @@
             'panel.structural.reasonSolverNoVerdict': 'The liquid-engine solver publishes no structural verdict for its chamber, so there is no motor verdict to carry here.',
             'panel.structural.modelValidityReasons': 'Why the result is outside the model',
             'panel.structural.mvReasonMelting': 'The wall temperature is at or above the melting point of its material.',
+            'panel.structural.mvReasonNotSolved': 'The temperature of the load-carrying wall was not solved, so no strength verdict is given.',
             'panel.structural.mvReasonDerating': 'The wall temperature is above the end of the strength-derating data of its material.',
             // V307/DİL-SON kalem 3: motor künye satırı (makine yolu yerine okunur ad).
             'panel.structural.mvMotorWhere': 'Motor result outside the model',
@@ -1064,11 +1070,14 @@
             'out.cad.twoLayerWall.massBasis': 'Two-layer regenerative wall (chamber and jacketed nozzle): liner and the channel/rib layer weighed with {liner_material} ({liner_density} kg/m3), the rib share of the channel layer = 1 - N*w/(pi*d) at each station (N = {n_channels}, w = {channel_w_mm} mm), closeout with {closeout_material} ({closeout_density} kg/m3).',
             'liq.wall.model.two_layer_basis': 'Two-layer regenerative wall (NASA SP-8087 p. 26 and sec. 3.1.3.1.2): the liner is the channelled hot-gas wall, checked for the coolant-to-gas pressure difference across the channel span plus the thermal stress through its thickness; the closeout covers the channels and carries the coolant pressure as a hoop shell. The drawn chamber wall is liner + channel depth + closeout; the governing safety factor is the smaller of the two layers.',
             'out.export.sfGate.part.nozzle': 'Nozzle',
+            'out.export.sfGate.part.forward_closure': 'Forward closure',
+            'out.export.sfGate.part.injector_plate': 'Injector plate',
             'out.export.sfGate.part.fuel_tank': 'Fuel tank',
             'out.export.sfGate.part.oxidizer_tank': 'Oxidizer tank',
             /* ÖH V31 CV-0 — tank düz kapağı (cad_visualization.py
                TANK_HEAD_GATE_REASON_KEYS / TANK_HEAD_PART_KEYS). */
             'out.export.sfGate.reason.head_sf_below_one': '{part} ({tank}): safety factor {safety_factor} is below 1.0 for the drawn {drawn_head_mm} mm flat head (simply supported flat circular plate, Roark Table 11.2 case 10a: {head_stress_mpa} MPa at the {qualification_pressure_bar} bar qualification pressure against the {yield_strength_mpa} MPa yield strength); a flat head of this radius needs at least {required_head_thickness_mm} mm.',
+            'out.export.sfGate.reason.formed_head_sf_below_one': '{part} ({tank}): safety factor {safety_factor} is below 1.0 for the drawn {drawn_head_mm} mm head (ASME VIII-1 UG-32: {head_stress_mpa} MPa at the {qualification_pressure_bar} bar qualification pressure against the {yield_strength_mpa} MPa yield strength); this head needs at least {required_head_thickness_mm} mm.',
             'out.export.sfGate.reason.head_sf_not_computable': '{part} ({tank}): the structural adequacy of the drawn flat head cannot be computed because {head_input_field} is {head_input_problem}.',
             'out.export.sfGate.part.fuel_tank_head': 'Fuel tank head',
             'out.export.sfGate.part.oxidizer_tank_head': 'Oxidizer tank head',
@@ -1322,6 +1331,15 @@
             'warn.fea.thermal_discrete_max_principle_violated': 'Thermal FEA: the temperature field left the physically admissible band - it reached {t_min_K} K to {t_max_K} K, outside the band set by the initial and boundary temperatures (the accepted bounds are published in the result under aralik_denetimi). The discrete maximum principle is violated, so the field carries mesh/time-step artefacts.',
             'warn.fea.thermal_wall_over_allowable': 'Thermal FEA: peak wall temperature {peak_wall_T_K} K exceeds the allowable {allowable_K} K for {material} (melting point {melting_K} K).',
             'warn.hybrid.regression_coeff_user_override': 'You overrode the built-in {fuel} regression coefficients: a differs from the catalogue value by {a_pct}% and n by {n_pct}%. Your own static-fire data may well be better than the catalogue, so nothing is corrected — the deviation is reported only so the source of the regression rate stays visible.',
+            'warn.chamber.gas_jet_equivalent': 'Liquid jets are replaced by gas jets with the same mass flow and axial momentum; spray and evaporation are not solved.',
+            'warn.chamber.no_cea_table': 'No equilibrium table could be built for this propellant pair ({reason}); the equilibrium temperature and the c* share stay empty. The flow and the mixing are not affected.',
+            'warn.hybrid.flux_outside_tested_band': 'The oxidizer flux runs from {g0} to {g1} kg/(m²·s); the regression law was tested between {lo} and {hi}. Outside that range it is an extrapolation.',
+            'warn.hybrid.flux_outside_tested_band_htpb': 'The oxidizer flux runs from {g0} to {g1} kg/(m²·s); the regression law was tested between {lo} and {hi}. Outside that range it is an extrapolation. With the exponent of the other published HTPB/N₂O fit the initial rate would differ by {spread} %.',
+            'warn.hybrid.eta_outside_mixing_band': 'The c* efficiency {eta} is outside the range {lo}-{hi} that the measured firings ({n}) give for a motor with this port and post-chamber.',
+            'warn.hybrid.flux_above_ceiling': 'The initial oxidizer flux {g0} kg/(m²·s) is above {limit}. Regression there is limited by chemistry and no published coefficient exists, so HRMA gives no regression rate. Use a larger port.',
+            'warn.hybrid.htpb_retired_pair': 'This design uses the regression pair HRMA listed for HTPB before version {replaced_in}: a = {a_used}, n = {n_used}. That pair was copied wrongly; it is not the one in the source it cited, and it misses {retired_bias_points} published HTPB/N2O firings by {retired_bias_pct}% on average (rate too low). Your stored numbers were kept and this result uses them. The catalogue pair is now a = {a_catalogue}, n = {n_catalogue}; at G_ox = {flux_kg_m2_s} kg/m²·s it changes the regression rate by {rate_change_pct}%, so the fuel grain comes out shorter. Enter those two numbers to use it. If this pair is your own measurement, keep it.',
+            'warn.hybrid.abs_retired_pair': 'This design uses the regression pair HRMA listed for ABS before version {replaced_in}: a = {a_used}, n = {n_used}. That pair was borrowed from HTPB and rests on no ABS measurement. Your stored numbers were kept and this result uses them. The catalogue pair is now a = {a_catalogue}, n = {n_catalogue} ({citation}); at G_ox = {flux_kg_m2_s} kg/m²·s it changes the regression rate by {rate_change_pct}%, and the fuel grain length with it. Enter those two numbers to use it. If this pair is your own measurement, keep it.',
+            'warn.hybrid.regression_coeff_secondary_source': 'The {fuel} regression pair (a = {a_used}, n = {n_used}) comes from a secondary compilation: {citation}. The table reprints the authors’ earlier N2O/ABS work; that work was not read, and the table gives no flux range for this fit. The fit was measured with {fit_oxidizer}; this run uses {run_oxidizer}. HRMA holds no N2O/ABS firing to test it against. Since version {replaced_in} it replaces a pair borrowed from HTPB; at G_ox = {flux_kg_m2_s} kg/m²·s the regression rate differs from that pair by {previous_rate_diff_pct}%. If you have fired this fuel, enter your own a and n.',
             'warn.hybrid.regression_coeff_borrowed': 'The regression coefficients used for {fuel} are BORROWED: the (a, n) pair is the published fit of {borrowed_from}, not an independent {fuel} fit ({citation}; independent_fit={independent_fit}). Regression rate, fuel flow, burn time and O/F shift are therefore {borrowed_from} predictions carried over to {fuel}; do not report them as an {fuel} measurement. Supply your own a and n if you have fired this fuel. (Source note: {basis})',
             'warn.hybrid.nozzle_flow_separation': 'The nozzle is over-expanded at the design ambient: at an expansion ratio of {eps} the exit pressure is {pe_bar} bar against {pa_bar} bar ambient, below the Summerfield separation threshold ({factor} x ambient). The boundary layer is expected to separate near an area ratio of {eps_separation_limit}; the divergent section beyond that station adds mass but no thrust. The thrust coefficient is floored at its separation-station value, because the attached-flow number would be below what the hardware can physically deliver.',
             'warn.hybrid.burn_time_overridden_by_impulse': 'You supplied thrust, burn time and total impulse together, but I = F x t_b lets only two of them be independent. The burn time of {submitted_s} s was overridden: at {thrust_N} N of thrust a total impulse of {total_impulse_Ns} N.s lasts {used_s} s. Leave one of the three inputs empty if you want to set the burn time directly.',
@@ -1641,6 +1659,7 @@
             'viz3d.chip.noAssemblyPlan': 'no assembly plan — {n} parts not drawn (layout rule, not a dimension)',
             'viz3d.chip.pintleNotDrawn': 'pintle not drawn — no drawable pintle geometry was published (reason in the declaration)',
             'viz3d.chip.boltCircle': 'bolt circle',
+            'warn.fea.cfd_diagnostic_only': 'Thermal FEA did not run: the CFD wall heat flux is for diagnosis only and does not enter another calculation. Use the Bartz profile.',
             'warn.fea.bridge_thermal_profile_missing': 'Thermal FEA could not run: the axial gas-side profile (x, h_g, T_recovery) was not supplied; it is not fabricated from the throat scalar.',
             'warn.fea.bridge_thermal_profile_material_mismatch': 'Thermal FEA did not run: the axial gas-side profile was computed for {profile_material}, but the wall mesh is solved for {mesh_material}. The two ends of the chain would describe two different walls; no material was substituted. Recompute the profile for {mesh_material}.',
             'warn.fea.bridge_thermal_solver_unavailable': 'Thermal FEA solver is not available in this build; structural inputs were extracted but no thermal field was computed.',
@@ -1736,6 +1755,8 @@
             'warn.hybrid.gas_phase_feed_not_modelled': 'Gaseous oxidizer feed: the hybrid injector circuit and oxidizer tank are liquid-feed models (incompressible / two-phase liquid orifice flow, liquid-filled tank). A gaseous feed needs a compressible (choked) orifice model and the storage state of the supply, which are not modelled, so the orifice plan, tank volume, slosh, tank vessel and blowdown history are not reported. The combustion uses the gaseous oxidizer inlet enthalpy; performance, grain, chamber and nozzle results are reported.',
             'warn.hybrid.safety_factor_invalid': 'The safety factor input could not be read ({requested}); the material default was used instead. Enter a number.',
             'warn.hybrid.safety_factor_out_of_range': 'Safety factor {requested} is outside the accepted {min_value}-{max_value} range; the material default was used instead. Below 1.05 there is effectively no margin, above 10 the mass penalty is not meaningful.',
+            'warn.hybrid.n2o_tank_liquid_full': 'The N₂O tank fills completely with liquid at {full_c} °C, below the highest tank temperature you gave ({max_c} °C). Filled to {fill_pct}% at {fill_c} °C, no vapour space is left and the pressure climbs to {pressure_bar} bar. At this filling temperature do not fill above {max_fill_pct}%, or keep the tank cooler.',
+            'warn.hybrid.n2o_tank_max_temperature_not_given': 'An N₂O tank filled to {fill_pct}% at {fill_c} °C is completely full of liquid at {full_c} °C; above that its pressure rises steeply. Enter the highest temperature the tank can reach so this is checked.',
             'warn.hybrid.tank_pressure_not_used': 'Tank pressure {tank_pressure_bar} bar was not used: in self-pressurised N₂O mode the injector circuit takes its feed pressure from the N₂O saturation pressure at the tank temperature, P_sat(T_tank) = {feed_pressure_bar} bar (relative difference {deviation_pct} percent, outside the {tol_pct} percent HRMA tolerance). Results are computed with P_sat. To change the feed pressure, change the oxidizer temperature, or set Tank Pressure Source to User-supplied tank pressure (supercharged He/N₂ tank) so that this value feeds the injector.',
             'warn.hybrid.chamber_length_override_invalid': 'The chamber length override could not be read ({requested}); the length derived from L* was used instead.',
             'warn.hybrid.chamber_length_override_out_of_range': 'Chamber length override {requested_m} m exceeds the accepted {max_m} m limit; the length derived from L* was used instead. Values this large usually indicate a unit mix-up.',
@@ -1765,6 +1786,7 @@
             'panelwarn.solid.nozzle_thermal_not_evaluated': 'The throat over-temperature check did NOT run for nozzle material {material} (status: {status}). No thermal margin and no over-temperature verdict is published for this material: {reason}',
             'warn.hybrid.flux_mode_double_count': 'Total flux G_total already contains the fuel contribution; adding it again would count the fuel twice, so the requested mode was overridden.',
             'warn.hybrid.fuel_flux_exit_station': 'Fuel flux is evaluated at the exit station, which represents a single point rather than the grain average.',
+            'warn.hybrid.regression_model_out_of_band': '{out_pct}% of the burning surface is outside the validity band of the regression model ({model}): {reasons}. Numbers from outside the band are not design values.',
             'warn.hybrid.regression_not_converged': 'Regression-rate iteration did not converge within {max_iter} steps (exponent n={n}, fuel share of total flux {fuel_flux_fraction}); the reported rate is the last iterate, not a converged solution.',
             'warn.validation.cstar_outside_eta_band': 'Characteristic velocity c* {cstar} m/s (c* efficiency {eta}) is outside the {lo}-{hi} m/s range that the measured c* efficiencies of this propellant pair ({eta_lo}-{eta_hi}, {n} firings in HRMA\u2019s validation records) give at this operating point.',
             'warn.validation.of_out_of_range': 'Oxidiser/fuel ratio {of} is outside the usable {lo}-{hi} band for this propellant combination.',
@@ -1834,6 +1856,13 @@
             'warn.combustion.flame_temperature_empirical': 'Equilibrium flame temperature could not be solved at O/F {of_ratio} ({reason}); the chamber temperature comes from an empirical envelope model and c*/Isp inherit it.',
             'warn.combustion.rocketcea_call_failed': 'RocketCEA is installed but the combustion call failed ({error}); combustion data comes from the static Pc=100 bar anchor table (no chamber-pressure dependence).',
             'warn.cycle.coolprop_state_failed': 'CoolProp could not evaluate the coolant state ({error}); the expander power balance is not modelled.',
+            'warn.cycle.electric_drive_inputs_missing': 'Motor and inverter efficiency are required for the electric pump cycle. Missing: {missing}.',
+            'warn.cycle.expander_bleed_chamber_over_stoichiometric': 'The bleed leaves the main chamber at a mixture ratio of {mr}, above the stoichiometric value {limit}. The chamber runs oxidizer-rich and hot.',
+            'warn.cycle.expander_bleed_heat_out_of_window': 'With {regen_heat_kw} kW of jacket heat the expander bleed cycle has no solution inside the property range ({side}). No power balance is published.',
+            'warn.cycle.expander_bleed_heat_short': 'The cooling jacket supplies {available_kw} kW, but the turbine inlet temperature needs {required_kw} kW.',
+            'warn.cycle.expander_bleed_inputs_missing': 'The expander bleed cycle needs these inputs; no default is assumed: {missing}.',
+            'warn.cycle.expander_bleed_not_converged': 'The bleed flow did not settle within {iterations} iterations. No power balance is published.',
+            'warn.cycle.expander_bleed_turbine_pressure': 'The turbine inlet pressure {p_turbine_bar} bar must be above zero and below the upstream pressure {p_discharge_bar} bar.',
             'warn.cycle.expander_fuel_unsupported': 'Expander cycle with {fuel} is not supported: no real-gas property source is available for it (CoolProp), and RP-1 expander engines have no flight precedent.',
             'warn.cycle.expander_inlet_pressure_iterated': 'Turbine inlet pressure was iterated together with the pump discharge: {iterations} outer passes, converged inlet {p_in_bar} bar.',
             'warn.cycle.expander_power_balance_infeasible': 'Expander power balance does not close: the {regen_heat_kw} kW regenerative heat pickup cannot supply the {pump_power_mw} MW pump power at any turbine pressure ratio up to {pr_max} (deficit {deficit_mw} MW). This is the natural expander power limit — the cycle suits small engines (Sutton Ch. 6).',
@@ -1843,6 +1872,7 @@
             'warn.cycle.ffsc_cross_feed_boost': 'Cross feeds (fuel to the ox-rich preburner, oxidizer to the fuel-rich preburner) are raised by dedicated boost stages: {boost_fuel_mw} MW on the fuel shaft and {boost_ox_mw} MW on the ox shaft.',
             'warn.cycle.ffsc_fuel_rich_exceeds_uncooled': 'Fuel-rich preburner temperature {tit_fuel} K exceeds the {limit} K uncooled-blade limit (Sutton Ch. 10 / NASA SP-8110).',
             'warn.cycle.ffsc_hot_gas_injector_drop': 'Both turbine exhausts feed the main injector as gas with a hot-gas injector drop of {frac} x Pc (assumption; Huzel & Huang Ch. 4).',
+            'warn.cycle.ox_rich_real_gas_missing': 'The real-gas correction of the oxidizer-rich turbine could not be evaluated, so its work comes from the perfect-gas relation. At preburner pressures of 250 bar and above this makes the pump discharge pressures too high.',
             'warn.cycle.ffsc_ox_rich_exceeds_limit': 'Ox-rich preburner temperature {tit_ox} K exceeds the {limit} K practical limit: oxidizer-rich hot gas ignites metals above it (RD-170 practice; Sutton 9th ed. Ch. 6).',
             'warn.cycle.ffsc_preburner_temps_assumed': 'Preburner temperatures assumed {tit_fuel} K (fuel-rich shaft) and {tit_ox} K (ox-rich shaft); RS-25 / RD-170 class practice.',
             'warn.cycle.ffsc_shaft_balance_infeasible': 'FFSC {side} shaft power balance does not close for any turbine pressure ratio in [{pr_min}, {pr_max}]. Its {mdot_turb} kg/s turbine flow at the preburner temperature limit leaves a {deficit_mw} MW power shortfall against the pump even at the most favourable pressure ratio (PR={best_pr}); a higher pressure ratio only widens the gap.',
@@ -1878,8 +1908,7 @@
             'warn.cycle.turbine_exit_below_ambient': 'Turbine exit pressure {p_exit} bar is not above the ambient {ambient} bar; the requested pressure ratio cannot be realised and no exhaust thrust is credited.',
             'warn.cycle.turbine_pr_exceeds_single_body': 'Turbine pressure ratio {pr} exceeds the practical {limit} single-body limit (Huzel & Huang Ch. 6); a multi-stage unit is implied.',
             'warn.hybrid.grain_length_not_converged': 'Grain length and regression rate are mutually dependent in total-flux mode (L drives fuel flux, which drives regression, which drives L). The fixed-point iteration did not settle within {max_iter} passes at n={n} — the last relative change was {rel_change}. Reported length and initial regression rate may be inconsistent with each other.',
-            'warn.hybrid.htpb_coeff_bias': 'The built-in HTPB/ABS regression coefficients are biased against this project\u2019s validation database: median bias {bias_pct}%, median absolute error {medape_pct}% over {own_pool_points} of its own records. An independent cross-check over {independent_pool_points} published points gives {independent_pool_bias_pct}% bias and {independent_pool_medape_pct}% median absolute error; the per-campaign band spans {independent_campaign_bias_band_pct}% across these campaigns: {independent_campaigns}. The two determinations were NOT reconciled (reconciled: {reconciled}); the measured reasons are: {unreconciled_reasons}. Those campaigns cover the oxidizer scope {campaign_oxidizer_scope}; this run uses {run_oxidizer}, scope match: {campaign_scope_match}. {campaign_scope_reason} The coefficients were deliberately NOT retuned \u2014 recalibrating them without new static-fire data would replace a measured disagreement with an unmeasured one. Enter your own a and n if you have fired this propellant. Bias body: {source}.',
-            'warn.hybrid.htpb_bias_unreconciled_pools': 'the two record pools are not the same set ({own_pool_points} of the product\u2019s own points vs {independent_pool_points} independent points)',
+            'warn.hybrid.htpb_coeff_bias': 'The built-in HTPB regression pair predicts a somewhat higher regression rate than published HTPB/N2O firings: mean error {bias_pct}%, median absolute error {medape_pct}% over {own_pool_points} of this project’s own records; {independent_pool_bias_pct}% and {independent_pool_medape_pct}% over {independent_pool_points} points once every campaign is included. Campaign means span {independent_campaign_bias_band_pct}%: {independent_campaigns}. A single firing can be much further off: {test_error_range_pct}%. When the rate is over-predicted, the grain is sized too short and the motor runs at a higher O/F than designed. Another published HTPB/N2O fit ({second_fit_citation}) differs from this pair by {second_fit_rate_diff_pct}% at G_ox = {flux_kg_m2_s} kg/m²·s, and by more at lower flux. The pair is the Doran et al. (2007) curve read from a figure in Rezaei et al. (2018); the original paper was not read. The campaigns used {campaign_oxidizer_scope}; this run uses {run_oxidizer}, scope match: {campaign_scope_match}. {campaign_scope_reason} Enter your own a and n if you have fired this propellant. Evidence: {source}.',
             'warn.hybrid.htpb_bias_unreconciled_flux_closure': 'this run uses the total-flux regression mode: a G_ox-fitted coefficient under a G_total flux closure, which lifts the predicted regression by {lift_low_pct}-{lift_high_pct}% ({source})',
             'warn.hybrid.htpb_campaign_entry': '{campaign} ({oxidizer}, points: {points}): {bias_pct}% bias, {medape_pct}% median absolute error',
             'warn.hybrid.htpb_campaign_entry_no_medape': '{campaign} ({oxidizer}, points: {points}): {bias_pct}% bias, median absolute error not published',
@@ -1935,7 +1964,7 @@
             'warn.injector.vapor_pressure_assumed_fuel': 'Fuel circuit: vapour pressure assumed {p_v_bar} bar for the cavitation number K_c (storable liquid, no saturation data).',
             'warn.injector.vapor_pressure_assumed_ox': 'Oxidizer circuit: vapour pressure assumed {p_v_bar} bar for the cavitation number K_c (storable liquid, no saturation data).',
             'warn.solid.input_out_of_range': 'Input {field} = {value} is outside the accepted range [{lo}, {hi}]. The value was ignored and the built-in catalog value was used instead - your entry did NOT reach the solver.',
-            'warn.solid.rigid_throat_assumption': 'Throat erosion is NOT modelled in this run: with {material} at {erosion_rate_mm_s} mm/s over {burn_time_s} s the {throat_diameter_mm} mm throat would grow by about {estimated_area_growth_percent}% in area (threshold {threshold_percent}%), which would lower chamber pressure and thrust.',
+            'warn.solid.rigid_throat_assumption': 'Throat erosion is NOT modelled in this run: with {material} at {erosion_rate_mm_s} mm/s (rate at the mean chamber pressure) over {burn_time_s} s the effective throat of {throat_diameter_mm} mm (flow area, smaller than the machined diameter) would grow by about {estimated_area_growth_percent}% in area (threshold {threshold_percent}%), which would lower chamber pressure and thrust.',
             'warn.solid.grain_strain_exceeds_capability': 'Grain bore strain {strain_percent}% exceeds the strain capability {capability_percent}% (strain safety factor {safety_factor} < 1): the model predicts bore cracking risk. The capability is a literature-band input, not measured on your batch; measure your propellant before accepting this grain.',
             'warn.solid.grain_circular_strain_exceeds_capability': 'Grain bore strain exceeds the strain capability even without the port corners: at a circular port of the same radius and loads the bore strain is {strain_percent}%, above the {capability_percent}% capability, and the port corners only raise it. The model predicts bore cracking risk. The capability is a literature-band input, not a measurement of your batch.',
             'warn.solid.throat_exceeds_case': 'The design throat diameter {throat_diameter_mm} mm is not smaller than the {chamber_diameter_mm} mm case ({ratio}x): there is no converging section, so the convergent and total nozzle lengths are reported as unavailable rather than as the negative numbers the cone formula would give. Reduce the burning area or raise the chamber pressure until the throat fits inside the case.',
@@ -1968,6 +1997,10 @@
             'warn.project.missing_stamp': 'Project file is missing the \'{stamp}\' stamp',
             'warn.project.solid_legacy_case_bore': 'This solid project was saved with app version {saved_version}: its Chamber Diameter ({chamber_diameter_mm} mm) is not larger than the grain outer diameter ({outer_diameter_mm} mm). Versions before 3.0.5 read that field as the grain diameter; from 3.0.5 on it is the case inner diameter, which must hold the grain, liner and insulation. The field was left empty, so the case is derived from the grain, liner and insulation. Enter your own case inner diameter if you have one.',
             'warn.project.solid_retired_star_fillet': 'This solid project stores a value for the star valley fillet radius. No calculation read that input, so no saved result depended on it, and the box has been removed from the solid page. The stored value is ignored and is not written back when you save the project.',
+            'warn.project.hybrid_htpb_pair_stored': 'This hybrid project was saved with app version {saved_version} and stores the HTPB regression pair that version listed. The pair had been copied wrongly and was corrected in {changed_in}. Your stored values were kept, so the results do not change. After you calculate, the warnings show the corrected pair and what it would change.',
+            'warn.project.hybrid_htpb_pair_missing': 'This hybrid project was saved with app version {saved_version} and stores no regression pair for HTPB. The current catalogue pair is used; it was corrected in {changed_in}, so the fuel grain comes out shorter than in the earlier version.',
+            'warn.project.hybrid_abs_pair_stored': 'This hybrid project was saved with app version {saved_version} and stores the ABS regression pair that version listed. The pair was borrowed from HTPB; since {changed_in} the catalogue lists a published N2O/ABS fit. Your stored values were kept, so the regression rate does not change. After you calculate, the warnings show the new pair and what it would change.',
+            'warn.project.hybrid_abs_pair_missing': 'This hybrid project was saved with app version {saved_version} and stores no regression pair for ABS. The current catalogue pair is used; it was replaced in {changed_in}, so the fuel grain length differs from the earlier version.',
             'warn.liquid.turbine_tip_speed_exceeded': 'Single-stage turbine blade tip speed {tip_speed_ms} m/s exceeds the {limit_ms} m/s practical limit at this pressure ratio and inlet temperature; a multi-stage turbine would be required.',
             'warn.liquid.wall_thickness_below_required': 'Chamber wall thickness {t_used_mm} mm is below the {t_required_mm} mm required for {material} at safety factor {safety_factor}; the reported stress margin is negative.',
             'warn.liquid.cea_ambient_isp_failed': 'CEA ambient-Isp estimate failed; the sea-level Isp reference falls back to the static table value.',
@@ -1976,7 +2009,7 @@
             'warn.liquid.combustion_reference_refresh_failed': 'Combustion reference could not be refreshed at the design expansion ratio ({detail}); the initial CEA solution is kept.',
             'warn.liquid.contraction_ratio_out_of_band': 'Chamber diameter {d_c_mm} mm gives a contraction ratio of {cr} against the {d_t_mm} mm throat, outside the {cr_min}-{cr_max} band; the solver default sizing is used instead.',
             'warn.liquid.coolant_exit_above_boiling': 'Coolant exit temperature {t_exit} K exceeds the entered fuel boiling point {t_boil} K; the single-phase cooling model no longer applies at the channel outlet.',
-            'warn.liquid.coolant_boiling_check_not_evaluated': 'Coolant boiling check not run: no fuel boiling point was entered (fuel_boiling_point). The regenerative coolant exit temperature is {t_exit} K; enter the boiling point to compare it.',
+            'warn.liquid.coolant_boiling_check_not_evaluated': 'Coolant boiling check not run: no fuel boiling point was entered. The regenerative coolant exit temperature is {t_exit} K; enter the boiling point to compare it.',
             'warn.liquid.coolant_pressure_drop_high': 'Coolant pressure drop {dp_bar} bar is {pct}% of the chamber pressure; the feed system would have to supply it on top of the injector drop.',
             'warn.liquid.coolant_velocity_above_limit': 'Coolant channel velocity {v_coolant} m/s exceeds the {limit} m/s practical limit for {n_channels} channels of {width_mm} x {height_mm} mm; increase the channel count or the channel section.',
             'warn.liquid.cooling_channels_exceed_fit_limit': '{n} cooling channels of {width_mm} mm width with {land_mm} mm lands need {need_mm} mm of circumference, but the channel-base circumference at the throat, 2π × (throat radius + hot-wall thickness), is {c_ref_mm} mm; at most {n_max} channels fit. The hydraulic numbers are for the count as entered.',
@@ -2013,7 +2046,7 @@
             'warn.liquid.isp_sea_level_out_of_band': 'The sea-level specific impulse {isp_s} s is outside the {lo_s}-{hi_s} s band this model treats as physical; treat the performance block with caution and check the propellant pair, chamber pressure and expansion ratio.',
             'warn.liquid.isp_vacuum_out_of_band': 'The vacuum specific impulse {isp_s} s is outside the {lo_s}-{hi_s} s band this model treats as physical; treat the performance block with caution and check the propellant pair, chamber pressure and expansion ratio.',
             // ÖH D23 / OH-D18-10: besleme hattı sözleşme beyanları.
-            'panelwarn.liquid.valve_regime_not_verified': 'Feed line {line}: the valve sizing regime could NOT be verified (capacity.regime_verified = false), so the published cv_required = {cv_required} is a LOWER BOUND, not a verified valve size. Supply the missing line/fluid data so the choking check can run before you select a valve.',
+            'panelwarn.liquid.valve_regime_not_verified': 'Feed line {line}: the valve sizing regime could NOT be verified, so the published required Cv = {cv_required} is a LOWER BOUND, not a verified valve size. Supply the missing line/fluid data so the choking check can run before you select a valve.',
             'panelwarn.liquid.roughness_provenance_undeclared': 'Feed line {line}: an absolute pipe roughness was supplied but its origin was NOT declared (pipe_materials.roughness_provenance = null). The friction factor is computed from a number this program cannot certify as measured; pass roughness_provenance (measured / handbook_table / assumed) to put the origin on the record.',
             /* ÖH D36 · kulvar onemli2-sivi (LU-1 / LU-2): sıvı sayfasının
                nesne alanı (title / note) üzerinden okunan iki kapsam metni
@@ -2033,6 +2066,8 @@
             'warn.liquid.expansion_ratio_clamped': 'The solved optimum expansion ratio {eps_unclamped} was clamped at the {edge} of the accepted band {lo}-{hi}; the design uses {eps_clamped} instead, so the nozzle is no longer matched to the design altitude.',
             'warn.liquid.input_out_of_range': 'Input {field_label_en} ({field}) value {value}{unit} is outside the accepted range {lo}-{hi}{unit} and was ignored; the solver default is used instead.',
             'warn.liquid.of_scan_band_invalid': 'O/F minimum must be smaller than O/F maximum; the entered scan band was ignored.',
+            'warn.liquid.nitrogen_pressurant_freezes': 'Nitrogen was selected as the tank pressurization gas and is used as entered, but it freezes on {propellant} ({liquid_k} K; nitrogen solidifies below {triple_k} K). Use helium.',
+            'warn.liquid.nitrogen_pressurant_dissolves': 'Nitrogen was selected as the tank pressurization gas and is used as entered, but it dissolves in {propellant} ({liquid_k} K) and condenses on it above {n2_sat_bar} bar (tank: {tank_bar} bar). More gas than calculated is needed; helium is the preferred gas.',
             'warn.liquid.option_not_recognised': 'Input {field_label_en} ({field}): the option {raw} is not recognised by the solver and was ignored.',
             'warn.liquid.propellant_pair_not_in_database': 'Propellant pair {fuel}/{oxidizer} is not in the combustion database and could not be solved with CEA; conservative placeholder performance values are used.',
             'warn.liquid.propellant_density_not_available': 'No liquid density is available for the {role} "{propellant}": it is not covered by any built-in propellant-table pair and no density override was supplied. Tank volume, feed-line diameter, injector orifice area and pump power are all sized from it, so no design is produced.',
@@ -2051,19 +2086,34 @@
             'warn.liquid.solved_wall_above_allowable': 'The 1D station march solves a peak hot-wall temperature of {solved_K} K, above the {allowable_K} K allowable temperature of {material}: the wall is not safe at this operating point. The structural assessment uses the solved temperature.',
             'warn.liquid.radiative_wall_above_melting': 'The radiation equilibrium of the radiatively cooled wall is {solved_K} K, above the {melting_K} K melting point of {material}: the chamber wall fails. The structural verdict of the chamber wall is withheld at that temperature.',
             'warn.liquid.radiative_wall_above_allowable': 'The radiation equilibrium of the radiatively cooled wall is {solved_K} K, above the {allowable_K} K service limit of {material}: the wall is not safe at this operating point. The structural assessment uses the solved temperature.',
-            'warn.liquid.wall_temperature_assumed_target': 'The hot-wall temperature is not solved for this cooling type (only regenerative cooling has a wall march and radiative cooling a radiation balance). The structural verdict (allowable stress, stress margin, hoop safety factor) and the heat flux are evaluated at your maximum wall temperature target {temp_K} K; they hold only if the real wall stays at or below it.',
-            'warn.liquid.wall_temperature_assumed_default': 'The hot-wall temperature is not solved for this cooling type and no maximum wall temperature was entered. The structural verdict (allowable stress, stress margin, hoop safety factor) and the heat flux are evaluated at {temp_K} K, an unsourced cooling-type default, not a solved value; enter your maximum wall temperature to evaluate them at your design limit.',
+            'warn.liquid.wall_temperature_assumed_target': 'The temperature of the structural wall is not solved for this cooling type: behind an ablative liner only the liner surface is resolved, and dump cooling has no coolant-fraction model. The structural verdict (allowable stress, stress margin, hoop safety factor), and in dump cooling the heat flux too, is evaluated at your maximum wall temperature target {temp_K} K; it holds only if the real wall stays at or below it.',
+            'warn.liquid.wall_temperature_assumed_default': 'The temperature of the structural wall is not solved for this cooling type (behind an ablative liner only the liner surface is resolved; dump cooling has no coolant-fraction model) and no maximum wall temperature was entered. The structural verdict (allowable stress, stress margin, hoop safety factor), and in dump cooling the heat flux too, is evaluated at {temp_K} K, an unsourced cooling-type default, not a solved value; enter your maximum wall temperature to evaluate it at your design limit.',
             'warn.liquid.solved_coolant_side_coking': 'The coolant-side wall reaches {cold_K} K in the 1D station march, above the {threshold_K} K RP-1 deposit-risk warning level. This is a software warning based on experimental findings (NASA CR-168277: deposits in copper tubes at 560-750 K) and must be validated for your conditions; it is below the {limit_K} K NASA SP-8087 design criterion, which does not mean the wall stays free of deposits.',
             'warn.liquid.coolant_wall_above_rp1_limit': 'NASA SP-8087 RP-1 wall temperature design criterion exceeded: the coolant-side wall reaches {cold_K} K in the 1D station march, above the {limit_K} K limit for RP-1 liquid-wall temperature (SP-8087 sec. 3.1.1.5.4). The design does not meet this criterion.',
-            'warn.liquid.liner_below_target': 'Liner (hot-gas wall, {material}) safety factor {safety_factor} is below your target {target}: stress {stress_MPa} MPa against yield {yield_MPa} MPa at the liner mean temperature (pressure difference across the channel span plus thermal stress). Use a thinner or stronger liner, narrower channels or a lower coolant pressure.',
+            'warn.liquid.liner_yields_every_firing': 'The liner yields on every firing (strain range {strain_pct}%). Estimated cycle life: {low} to {high} firings.',
+            'warn.liquid.liner_cycle_life_analog_data': 'No fatigue tests of {alloy} itself were available; tests of close copper alloys were used, so the band is wide.',
+            'warn.liquid.liner_cycle_life_below_requirement': 'You asked for {required} firings; the estimated life is {low} to {high}.',
+            'warn.liquid.liner_cycle_life_not_evaluated': 'The firing life of the liner was not evaluated.',
+            'warn.liquid.liner_below_target': 'Liner (hot-gas wall, {material}): pressure strength is below your target. Safety factor {safety_factor}, target {target}; stress {stress_MPa} MPa against yield {yield_MPa} MPa at the liner mean temperature. The gas and coolant pressure stretch the liner together with the closeout and bend it over the channels. Use a thicker closeout, narrower channels or a smaller contraction ratio.',
             'warn.liquid.closeout_below_target': 'Closeout ({material}) safety factor {safety_factor} is below your target {target}: coolant-pressure hoop stress {stress_MPa} MPa against yield {yield_MPa} MPa at the closeout temperature. Enter a thicker closeout or a stronger closeout material.',
             'warn.liquid.liner_wall_assumption_inconsistent': 'Liner ({material}) verdict withheld: no wall temperature could be solved on this run (missing: {missing}) and the design hot-wall assumption is physically inconsistent. The conduction drop across the liner, q·t/k = {drop_K} K, exceeds the room between the assumed hot wall and the coolant, T_hot − T_coolant = {room_K} K ({t_hot_K} K − {t_coolant_K} K): the liner cannot carry this heat flux at the assumed hot-wall temperature. No temperature, stress or safety factor is published for it. Use a thinner or more conductive liner, or a fuel whose coolant properties HRMA carries.',
             'warn.liquid.liner_outside_validity': 'Liner ({material}) verdict withheld: its hot wall is evaluated at {temperature_K} K; melting point {melting_K} K, last point of its strength-derating data {curve_last_K} K. Its strength there is outside the data of the structural model, so its safety factor is not a design verdict. Use a thinner or more conductive liner, or more coolant-side cooling.',
             'warn.liquid.closeout_outside_validity': 'Closeout ({material}) verdict withheld: its temperature is {temperature_K} K; melting point {melting_K} K, last point of its strength-derating data {curve_last_K} K. Its strength there is outside the data of the structural model, so its safety factor is not a design verdict. Choose a closeout material rated for this temperature.',
             'warn.liquid.closeout_cannot_be_sized': 'The closeout ({material}) cannot be sized: the jacket coolant pressure {pressure_bar} bar reaches its allowable stress {allowable_MPa} MPa at {temperature_K} K, so no shell thickness holds it. Choose a stronger closeout material.',
+            'warn.liquid.closeout_raised_for_liner': 'The closeout was left empty and HRMA chose {chosen_mm} mm instead of {hoop_mm} mm. The thinner plate holds the coolant pressure, but the liner under it would only reach a pressure safety factor of {hoop_safety_factor}; with {chosen_mm} mm it is {safety_factor} against your target of {target}. The liner needs at least {required_mm} mm; you can enter any value from there up.',
+            'warn.liquid.liner_target_beyond_closeout': 'A thicker closeout alone does not bring the liner to your safety factor target of {target}: the best value up to {max_mm} mm is {best}. HRMA kept {chosen_mm} mm, which holds the coolant pressure. Use narrower channels, a thicker liner or a smaller contraction ratio.',
             'warn.liquid.real_gas_regime': 'Chamber pressure {pc_bar} bar is in the real-gas regime (300 bar and above): the CEA solution is ideal-gas (no fugacity / real-gas correction); treat c*, Tc and Isp as upper-bound estimates.',
             'warn.liquid.regen_march_failed': 'Supercritical {fuel} regenerative march could not be solved ({detail}); the lumped normal-boiling-point property estimate is reported instead and the wall temperature remains an assumption.',
             'warn.liquid.regen_march_note': 'Regenerative march: {detail}',
+            'warn.design_space.no_feasible_candidate': 'No design met every constraint. The list shows which constraint removed how many.',
+            'warn.turbocad.bearing_span': 'The drawn bearing span is {drawn_mm} mm, the rotor layout has {design_mm} mm. Critical speeds were computed with the layout span.',
+            'warn.turbocad.interference': '{pairs} pairs of drawn parts overlap. Do not manufacture from this model.',
+            'warn.turbocad.interstage_length': 'The suction chamber between stages lengthens the shaft by {added_mm} mm.',
+            'warn.turbocad.shaft_extended': 'The shaft was lengthened by {added_mm} mm so that the turbine manifold clears the housing flange.',
+            'warn.turbocad.shaft_seal_leakage': 'Shaft seal radial clearance is {clearance_um} µm, the smallest NASA SP-8121 gives data for. Up to {percent_max} % of the pump flow can leak past it; this is not in the pump flow balance.',
+            'warn.turbocad.wear_ring_clearance': 'The wear ring clearance rule gives {clearance_um} µm; the smallest flown impeller in NASA SP-8109 has {published_min_um} µm. The ring may not be makeable at this size and leakage will be higher than assumed.',
+            'warn.liquid.film_verdict_hot_end': 'The film-cooling efficiency is not calculated. The wall is {nominal_K} K at the nominal efficiency {nominal_efficiency}; the safety verdict uses {verdict_K} K, the hot end of the band (efficiency {efficiency}).',
+            'warn.liquid.carbon_deposit_estimate': 'The carbon deposit is outside its measured range. Shown wall {estimate_K} K is an estimate with the deposit resistance held at the edge value; the safety verdict uses the wall without deposit, {verdict_K} K.',
             'warn.liquid.deposit_spall_above_melting': 'CRITICAL: where the carbon deposit spalls the hot wall reaches {spall_K} K, above the {material} melting point {melting_K} K — local liner failure (NASA SP-8087 sec. 3.4.1: spalling shall not cause failure).',
             'warn.liquid.station_march_not_run': 'The 1D {fuel} regenerative station march did NOT run ({detail}). No solved wall temperature and no thermal verdict (melting / allowable limit) is published for this cooling circuit; the cooling values shown come from the Bartz chain evaluated at the design wall temperature, which is a requirement, not a solved equilibrium.',
             // V306/SIVI-SOĞUTMA (M-SIVI-24/11/21/22): soğutma devresinin adlı çöküş nedenleri ve yayım kapısı
@@ -2077,8 +2127,6 @@
             'warn.liquid.jacket_cycle_not_converged': 'Cooling circuit NOT solved: in this cycle the regenerative jacket feeds the preburner or the turbine, and the jacket inlet pressure (the fuel pump discharge of the cycle) and the cycle solved with the jacket pressure drop at that inlet did not settle to a relative {tol} within {iterations} passes. Values that depend on the cooling circuit are not published.',
             'warn.liquid.slosh_baffle_width_out_of_range': 'Slosh baffle damping not evaluated: the ring baffle nearest below the free surface is {width_mm} mm wide in a {radius_mm} mm radius tank (width/radius {ratio}), outside the 0-1 range of the Miles (1958) single flat ring relation. The ratio is not clipped; no baffle damping is published.',
             'warn.liquid.cooling_dependent_values_withheld': 'The regenerative cooling jacket has no valid solution, so every value that rests on it is NOT published: the jacket pressure drop in the feed budget, fuel pump discharge, pumps, turbine, cycle solution, feed pressure feasibility, the closeout shell checks and the engine masses and thrust-to-weight ratio; in an open cycle whose throat is sized from the turbine flow also the engine geometry, engine thrust and engine specific impulse. A flight built from this result carries no engine mass.',
-            'warn.liquid.film_not_in_station_march': 'Film cooling ({pct}% of the fuel) is charged to the performance (lower delivered Isp) and is modelled as a liquid heat sink over the first {covered_mm} mm of the chamber ({coverage_pct}% of its length); the solved wall temperatures of the station march do not include it. The peak hot wall lies {peak_mm} mm from the injector face, downstream of the film, so the peak wall temperature and the throat verdicts are the same with and without the film.',
-            'warn.liquid.film_not_in_station_march_peak_covered': 'Film cooling ({pct}% of the fuel) is charged to the performance (lower delivered Isp) and is modelled as a liquid heat sink over the first {covered_mm} mm of the chamber ({coverage_pct}% of its length); the solved wall temperatures of the station march do not include it. The peak hot wall lies {peak_mm} mm from the injector face, inside the film-covered length, so the published peak wall temperature is an upper bound for this film.',
             'warn.liquid.rocketcea_unavailable': 'RocketCEA is unavailable; combustion data comes from the static Pc=100 bar anchor table (no chamber-pressure dependence).',
             'warn.liquid.throat_diameter_is_output': 'Throat diameter is a solver OUTPUT: it is sized from the mass balance for the commanded thrust and chamber pressure, so the entered value is reported for comparison only.',
             'warn.liquid.vacuum_isp_capped': 'Expansion ratio {eps} would exceed the CEA vacuum reference for this propellant pair; vacuum Isp is capped at {isp_vac} s.',
@@ -2089,6 +2137,9 @@
             'warn.solid.case_generic_allowable': 'Case material {material} uses the HRMA generic allowable of {yield_strength_mpa} MPa and {density_kg_m3} kg/m³. Composite allowables depend on the lay-up, fibre fraction and winding process, so enter the measured hoop allowable in the yield strength field before trusting the wall thickness, dry mass or safety margin.',
             'warn.solid.case_thermal_not_evaluated': 'Case thermal verdict NOT evaluated: case material {material} has no temperature limit on record (no sourced resin glass-transition or service temperature in HRMA). No steel value was substituted, so no case thermal margin or protection rating is published. Check the case wall temperature against the limit of your own resin system.',
             'warn.solid.case_temperature_not_solved': 'Case wall temperature NOT solved (the chamber gas-side heat transfer could not be evaluated, or no burn was solved): HRMA does not substitute the ambient temperature, so no case thermal margin or protection rating is published and the pressure vessel verdict is withheld. Check the chamber heat-transfer inputs and calculate again.',
+            'warn.motor.joint_not_in_dry_mass': 'The aft joint (flange, nozzle retainer, bolts) could not be drawn for this nozzle, so its mass is not in the dry mass: the dry mass is a lower bound. The parts list gives the reason.',
+            'warn.solid.closure_junction_overstressed': 'The dished closure meets the case tube with a local stress of {stress_mpa} MPa, above the {limit_mpa} MPa limit for this self-limiting (secondary) stress. Thicken the case wall or choose the flat closure.',
+            'warn.solid.closure_type_not_recognised': 'Forward closure type “{submitted}” is not recognised; the type the analysis recommends is used. Accepted: dished, flat.',
             'warn.solid.case_yield_differs_from_material': 'Yield strength entered by hand ({user_mpa} MPa) differs from the {material} record ({record_mpa} MPa). The wall was sized with your value; the burst pressure is computed from the material record. Switch the yield source to "from material" to use one value for both.',
             'warn.solid.core_diameter_exceeds_chamber': 'Core diameter cannot be larger than the chamber diameter.',
             'warn.solid.end_burner_envelope': 'Design point is outside the end-burner envelope for the chamber-diameter and grain-length limits of this tool.',
@@ -2376,6 +2427,7 @@
             'panel.correlation.q.thrust_vac': 'Vacuum thrust',
             'panel.correlation.q.total_impulse': 'Total impulse',
             'panel.correlation.q.web_burn_time': 'Web burn time',
+            'panel.correlation.q.action_time': 'Action time (10 % of peak pressure)',
             'panel.correlation.q.web_burn_time_vs_action_time': 'Web burn time vs measured action time',
             'panel.correlation.skippedRecords': 'Records not in the table (reason → records)',
             'panel.correlation.skippedScores': 'Measured quantities not scored (reason → quantities)',
@@ -2411,7 +2463,7 @@
             'panel.feed.cardAdia': 'ADIABATIC BOUND',
             'panel.feed.cardAdiaTip': 'Fast (cold-gas) maximum mass',
             'panel.feed.cardApplied': 'APPLIED RISE',
-            'panel.feed.cardAppliedTip': 'Rise for the actual closure time (Michaud reduction if slow)',
+            'panel.feed.cardAppliedTip': 'Rise for the actual closure time. If the closure is slow, it follows the valve opening (orifice law)',
             'panel.feed.cardBdRatio': 'BLOWDOWN RATIO',
             'panel.feed.cardBdRatioTip': 'P_initial / P_final — engine must tolerate this pressure range',
             'panel.feed.cardBottleCount': 'BOTTLE COUNT',
@@ -2792,6 +2844,8 @@
             'panel.regen.cdStatusNotEvaluated': 'NOT EVALUATED',
             'panel.regen.cdBandHead': 'Band from the engine station march: nominal (with the deposit, SP-125 Fig. 4-25) ⟷ spalled (no deposit at the same coolant state, SP-8087 sec. 3.4.1).',
             'panel.regen.cdPeakHot': 'Peak hot wall',
+            'panel.regen.cdShownEst': 'Shown wall (estimate: deposit held at the edge of its measured range)',
+            'panel.regen.cdVerdictWall': 'Wall used for the safety verdict (no deposit outside the measured range)',
             'panel.regen.cdPeakCold': 'Peak coolant-side wall',
             'panel.regen.cdPeakFlux': 'Peak heat flux (coupled wall balance)',
             'panel.regen.cdSpallMelt': 'WHERE THE DEPOSIT SPALLS THE WALL EXCEEDS MELTING',
@@ -2958,6 +3012,7 @@
             'panel.structural.knockdown': 'Knockdown factor γ',
             'panel.structural.longitudinal': 'Longitudinal (axial)',
             'panel.structural.massBreakdown': 'chamber {chamber} · nozzle {nozzle} · end caps {caps} kg',
+            'panel.structural.massJoints': 'flanges, retainer and bolts {joints} kg',
             'panel.structural.massEstimate': 'Estimated structure mass',
             'panel.structural.minRequired': 'Minimum required',
             'panel.structural.modeBuckling': 'Axial buckling',
@@ -3762,7 +3817,7 @@
             'sixdof.useCurve': 'Use computed thrust curve (transient / motor solution) instead of constant thrust',
             'sixdof.useEmbeddedMotor': 'Use the motor embedded in the .ork file as thrust source',
             'sixdof.usingMotor': 'Using imported motor: {name} ({n} points)',
-            'sixdof.help.bodyD': 'Outer body diameter (m). Sets the reference area πd²/4 and scales the fin normal force (span/diameter)² in the Barrowman CP. Must be > 0. Empty or invalid: the field turns red and Run is blocked. Filled from the page vehicle definition when the page publishes one. Otherwise, after each engine calculation a body narrower than the engine envelope (case/chamber outer diameter or nozzle exit, whichever is larger) is raised to the envelope, rounded up to 1 mm (HRMA choice, not a design rule); a wider body is kept. A value you type is kept; a body narrower than the engine envelope is refused by name when you run. When the engine has propellant tanks outside the motor case (liquid, hybrid), the field is filled with the derived airframe that carries the engine and its tanks: the larger of the engine envelope and the widest tank outer diameter (inner diameter + 2 × the published wall), rounded up to 1 mm (HRMA choice, not a design rule); a body that cannot carry a tank leaves that tank uncoupled from the slosh model, by name. A solid motor (no tanks) gets the derived airframe of the engine envelope itself, the same airframe as the Launch Site.',
+            'sixdof.help.bodyD': 'Outer body diameter (m). Sets the reference area πd²/4 and scales the fin normal force (span/diameter)² in the Barrowman CP. Must be > 0. Empty or invalid: the field turns red and Run is blocked. Filled from the page vehicle definition when the page publishes one. Otherwise, after each engine calculation a body narrower than the engine envelope (its widest drawn part, flanges included) is raised to the envelope, rounded up to 1 mm (HRMA choice, not a design rule); a wider body is kept. A value you type is kept; a body narrower than the engine envelope is refused by name when you run. When the engine has propellant tanks outside the motor case (liquid, hybrid), the field is filled with the derived airframe that carries the engine and its tanks: the larger of the engine envelope and the widest tank outer diameter (inner diameter + 2 × the published wall), rounded up to 1 mm (HRMA choice, not a design rule); a body that cannot carry a tank leaves that tank uncoupled from the slosh model, by name. A solid motor (no tanks) gets the derived airframe of the engine envelope itself, the same airframe as the Launch Site.',
             'sixdof.help.bodyL': 'Total vehicle length from nose tip (m). Must be > 0 and longer than the nose; fin root LE + root chord must fit inside it. Used for the CP/CG diagram and the default fin position. Empty or invalid: the field turns red and Run is blocked. When the engine has propellant tanks outside the motor case, the field is filled after each engine calculation with the derived airframe length: nose + the tanks stacked ahead of the engine (inner length + end closures) + engine, rounded up to 10 mm (HRMA choice); a value you type is kept. A solid motor (no tanks) gets nose + engine, the same airframe as the Launch Site.',
             'sixdof.help.noseL': 'Nose cone length (m). The nose CP sits at (nose-type factor × this length) from the tip. Must be > 0 and shorter than the total length. Empty or invalid: the field turns red and Run is blocked. With the derived airframe the field is filled with that airframe\'s nose (0.50 m ogive, HRMA choice: the fixed nose of the Launch Site view); a value you type is kept.',
             'sixdof.help.noseType': 'Nose shape. Only changes the nose CP factor: ogive 0.466, conical 2/3, parabolic 0.5 (× nose length); the nose normal-force slope stays CN_α = 2.',
@@ -4131,7 +4186,7 @@
             'panel.calkanti.btnRun': 'Compute tank model',
             'panel.calkanti.secGeo': 'Tank geometry from a file (optional)',
             'panel.calkanti.fGeoTank': 'Tank to replace',
-            'panel.calkanti.help.geo_tank': 'Which of this motor\'s tanks the uploaded inner geometry replaces. Without an upload the motor\'s own flat-capped upright cylinder (diameter and length from the motor design) is used.',
+            'panel.calkanti.help.geo_tank': 'Which of this motor\'s tanks the uploaded inner geometry replaces. Without an upload the motor\'s own tank is used: barrel and heads as the motor design sized them.',
             'panel.calkanti.fGeoFile': 'Tank inner geometry file',
             'panel.calkanti.help.geo_file': 'Inner surface of the tank: point cloud CSV (header x,y,z), XYZ, PLY or STL mesh, STEP solid (the tank interior volume as one solid), or an (r,z) profile CSV from the bottom pole to the top pole. Size limit 32 MB per upload (STEP 16 MB). A tank that is not axisymmetric is rejected by name and not solved in this version; no approximate result is given. Blank: the motor\'s own cylinder is used.',
             'panel.calkanti.fGeoUnit': 'Length unit of the file',
@@ -4200,7 +4255,7 @@
             'panel.calkanti.kViskoziteKaynak': 'ν = μ/ρ with μ of the motor\'s feed-line model',
             'panel.calkanti.kGeometri': 'Tank geometry',
             'panel.calkanti.kGeoDosya': 'from the uploaded file {file} (sha256 {sha}…)',
-            'panel.calkanti.kGeoMotor': 'motor design: flat-capped upright cylinder, V = π/4·D²·L',
+            'panel.calkanti.kGeoMotor': 'motor design: barrel and heads as sized, the same shape as the CAD tank',
             'panel.calkanti.kMotorBafl': 'Motor\'s own baffle damping, full fill',
             'panel.calkanti.kMotorBaflGeoNot': 'the motor card\'s number for the motor\'s own cylinder; it does not belong to the uploaded tank geometry',
             'panel.calkanti.axDoluluk': 'Fill fraction V_liquid/V_tank',
@@ -4453,7 +4508,7 @@
             'panel.calkanti.hk.anaNotKismi': 'Slosh: {tanklar} is not coupled to the 6-DOF; this flight does not contain the slosh of that tank and no slosh-stability verdict is given. The flight verdict in the badges below is a different check (static margin and angle of attack).',
             'panel.calkanti.kod.TANK_YOK': 'A solid motor has no liquid propellant tank; slosh does not apply.',
             'panel.calkanti.kod.TANK_GEOMETRISI_YAYIMLANMADI': 'The motor result does not publish the diameter and length of this tank; no table can be built.',
-            'panel.calkanti.kod.TANK_GEOMETRISI_DIK_SILINDIR_DEGIL': 'The published tank volume does not satisfy V = π/4·D²·L; the motor\'s tank cannot be taken as a flat-capped upright cylinder.',
+            'panel.calkanti.kod.TANK_GEOMETRISI_DIK_SILINDIR_DEGIL': 'The published tank volume does not match the published diameter, length and head shape; the tank is not used.',
             'panel.calkanti.kod.YOGUNLUK_YAYIMLANMADI': 'The motor does not publish the liquid density of this tank.',
             'panel.calkanti.kod.YUKLENEN_KUTLE_YAYIMLANMADI': 'The motor does not publish the liquid mass loaded into this tank.',
             'panel.calkanti.kod.TUKETIM_YAYIMLANMADI': 'The motor does not publish the consumption of this tank (flow rate or blowdown history); no fill history.',
@@ -4750,7 +4805,237 @@
             'panel.vessel.help.meop_bar': 'Maximum expected operating pressure (MEOP), bar. Design pressure of the vessel: drives required thickness and burst margins. Must be positive and finite. Filled after a calculation, unless you edit it: with the motor\'s chamber pressure; on a two-layer regenerative liquid wall with the closeout\'s maximum design pressure (MDP: the highest coolant pressure in the jacket). Blank: the request is not sent and the field is named.',
             'panel.vessel.help.temperature_K': 'Design temperature, K. Derates the material allowable stress. Must be positive and within the repository\'s physical temperature band. On a two-layer regenerative liquid wall it is filled with the closeout temperature of the engine (the hottest coolant), unless you edit it; otherwise it is not filled from the motor result. Blank: the request is not sent and the field is named.',
             'panel.vessel.help.wall_thickness_mm': 'Actual wall thickness, mm. Given: burst pressure and margins are computed for this wall (must be positive). Filled after a calculation, unless you edit it: with the motor\'s wall (the same wall as the safety tab; on a two-layer regenerative liquid wall the closeout, the layer that carries the coolant pressure). Blank: not sent and this tab sizes its own proposed wall to the code minimum and the burst margin; the result then says it is a proposed wall, not the motor\'s wall.',
-            'panel.vessel.help.weld_efficiency': 'Weld joint efficiency E (ASME VIII Table UW-12): 1.00, 0.85 or 0.70. Multiplies the allowable stress in the thickness equation; other values are rejected. Not filled from the motor result.'
+            'panel.vessel.help.weld_efficiency': 'Weld joint efficiency E (ASME VIII Table UW-12): 1.00, 0.85 or 0.70. Multiplies the allowable stress in the thickness equation; other values are rejected. Not filled from the motor result.',
+            /* Excel çalışma kitabı (ui/js/aktarim/excel.js) */
+            'xls.col.parameter': 'Parameter',
+            'xls.col.value': 'Value',
+            'xls.sheet.performance': 'Performance',
+            'xls.sheet.geometry': 'Geometry',
+            'xls.sheet.injector': 'Injector',
+            'xls.sheet.port_history': 'Port history',
+            'xls.sheet.grain': 'Grain',
+            'xls.sheet.thrust_curve': 'Thrust curve',
+            'xls.sheet.feed_system': 'Feed system',
+            'xls.sheet.warnings': 'Warnings',
+            'xls.col.severity': 'Severity',
+            'xls.col.warning': 'Warning',
+            'xls.hyb.motor_name': 'Motor name',
+            'xls.hyb.thrust': 'Thrust (N)',
+            'xls.hyb.burn_time': 'Burn time (s)',
+            'xls.hyb.total_impulse': 'Total impulse (N.s)',
+            'xls.hyb.isp': 'Isp (design point, at design-altitude ambient) (s)',
+            'xls.hyb.c_star': 'c* (m/s)',
+            'xls.hyb.cf': 'Thrust coefficient',
+            'xls.hyb.chamber_pressure': 'Chamber pressure (bar)',
+            'xls.hyb.of': 'O/F ratio',
+            'xls.hyb.mdot_ox': 'Oxidizer flow (kg/s)',
+            'xls.hyb.mdot_f': 'Fuel flow (kg/s)',
+            'xls.hyb.mdot_total': 'Total flow (kg/s)',
+            'xls.hyb.throat_diameter': 'Throat diameter (mm)',
+            'xls.hyb.exit_diameter': 'Exit diameter (mm)',
+            'xls.hyb.expansion_ratio': 'Expansion ratio',
+            'xls.hyb.chamber_diameter': 'Chamber diameter (mm)',
+            'xls.hyb.chamber_length': 'Chamber length (mm)',
+            'xls.hyb.l_star_requested': 'L* requested (m)',
+            'xls.hyb.l_star_achieved': 'L* achieved (m)',
+            'xls.hyb.l_star_note': 'L* note',
+            'xls.hyb.port_initial': 'Initial port diameter (mm)',
+            'xls.hyb.port_final': 'Final port diameter (mm)',
+            'xls.hyb.grain_length': 'Grain length (mm)',
+            'xls.hyb.fuel_mass': 'Fuel mass (kg)',
+            'xls.hyb.oxidizer_mass': 'Oxidizer mass (kg)',
+            'xls.hyb.propellant_mass': 'Propellant mass (kg)',
+            'xls.hyb.time': 'Time (s)',
+            'xls.hyb.port_diameter': 'Port diameter (mm)',
+            'xls.hyb.source_block': '(source block)',
+            'xls.hyb.source_main': 'motor.injector — the same block the STEP / DXF / technical-drawing chain is built from',
+            'xls.hyb.source_backup': 'motor.injector is NOT published in this response; the rows below come from motor.injector_design, which is NOT the block the STEP / DXF / drawing chain is built from',
+            'xls.solid.propellant': 'Propellant',
+            'xls.solid.segments': 'Segments',
+            'xls.solid.not_published': 'not published - see "Burn rate basis" below',
+            'xls.solid.burn_rate_basis': 'Burn rate basis',
+            'xls.solid.burn_rate_law': 'Burn rate law',
+            'xls.solid.a_entered': 'Burn rate a entered (unused when a law is active)',
+            'xls.solid.n_entered': 'Burn rate n entered (unused when a law is active)',
+            'xls.inj.L_D_ratio': 'L D ratio',
+            'xls.inj.air_core_ratio_X': 'air core ratio X',
+            'xls.inj.annular_area': 'annular area',
+            'xls.inj.annulus_bore_diameter': 'annulus bore diameter',
+            'xls.inj.annulus_gap': 'annulus gap',
+            'xls.inj.annulus_inner_diameter': 'annulus inner diameter',
+            'xls.inj.annulus_outer_diameter': 'annulus outer diameter',
+            'xls.inj.atomizer_constant_K': 'atomizer constant K',
+            'xls.inj.axial_velocity': 'axial velocity',
+            'xls.inj.body_wall_thickness': 'body wall thickness',
+            'xls.inj.delivered_mdot': 'delivered mdot',
+            'xls.inj.density_source': 'density source',
+            'xls.inj.discharge_coefficient': 'discharge coefficient',
+            'xls.inj.discharge_coefficient_basis': 'discharge coefficient basis',
+            'xls.inj.discharge_coefficient_input': 'discharge coefficient input',
+            'xls.inj.effective_area': 'effective area',
+            'xls.inj.element_count': 'element count',
+            'xls.inj.element_count_basis': 'element count basis',
+            'xls.inj.element_pattern': 'element pattern',
+            'xls.inj.element_pattern_basis': 'element pattern basis',
+            'xls.inj.exit_orifice_area': 'exit orifice area',
+            'xls.inj.exit_orifice_diameter': 'exit orifice diameter',
+            'xls.inj.exit_velocity': 'exit velocity',
+            'xls.inj.exit_velocity_basis': 'exit velocity basis',
+            'xls.inj.feed_pressure_bar': 'feed pressure bar',
+            'xls.inj.feed_pressure_basis': 'feed pressure basis',
+            'xls.inj.feed_pressure_source': 'feed pressure source',
+            'xls.inj.film_thickness_mm': 'film thickness mm',
+            'xls.inj.gap': 'gap',
+            'xls.inj.hole_count_basis': 'hole count basis',
+            'xls.inj.hole_diameter': 'hole diameter',
+            'xls.inj.hole_diameter_requested': 'hole diameter requested',
+            'xls.inj.impingement_angle_basis': 'impingement angle basis',
+            'xls.inj.impingement_angle_deg': 'impingement angle deg',
+            'xls.inj.impingement_distance': 'impingement distance',
+            'xls.inj.impingement_distance_basis': 'impingement distance basis',
+            'xls.inj.impingement_plan_source': 'impingement plan source',
+            'xls.inj.injection_area': 'injection area',
+            'xls.inj.injection_pressure_drop_bar': 'injection pressure drop bar',
+            'xls.inj.injection_velocity_m_s': 'injection velocity m s',
+            'xls.inj.injector_inlet_pressure_bar': 'injector inlet pressure bar',
+            'xls.inj.injector_type': 'injector type',
+            'xls.inj.inner_flow_fraction': 'inner flow fraction',
+            'xls.inj.inner_flow_fraction_source': 'inner flow fraction source',
+            'xls.inj.inner_jet_diameter': 'inner jet diameter',
+            'xls.inj.l_d_ratio': 'l d ratio',
+            'xls.inj.l_d_ratio_basis': 'l d ratio basis',
+            'xls.inj.manifold_diameter_mm': 'manifold diameter mm',
+            'xls.inj.mixing_note': 'mixing note',
+            'xls.inj.model_injector_type': 'model injector type',
+            'xls.inj.n_elements': 'n elements',
+            'xls.inj.n_holes': 'n holes',
+            'xls.inj.n_pairs': 'n pairs',
+            'xls.inj.n_pairs_requested': 'n pairs requested',
+            'xls.inj.n_slots': 'n slots',
+            'xls.inj.number_of_orifices': 'number of orifices',
+            'xls.inj.orifice_diameter_mm': 'orifice diameter mm',
+            'xls.inj.orifice_mean_velocity': 'orifice mean velocity',
+            'xls.inj.orifice_plan_source': 'orifice plan source',
+            'xls.inj.outer_diameter': 'outer diameter',
+            'xls.inj.oxidizer_flow_rate_kg_s': 'oxidizer flow rate kg s',
+            'xls.inj.oxidizer_phase': 'oxidizer phase',
+            'xls.inj.oxidizer_type': 'oxidizer type',
+            'xls.inj.pintle_diameter': 'pintle diameter',
+            'xls.inj.pintle_geometry_source': 'pintle geometry source',
+            'xls.inj.plate_thickness': 'plate thickness',
+            'xls.inj.plate_thickness_basis': 'plate thickness basis',
+            'xls.inj.plate_thickness_mm': 'plate thickness mm',
+            'xls.inj.plate_thickness_source': 'plate thickness source',
+            'xls.inj.pressure_drop': 'pressure drop',
+            'xls.inj.pressure_drop_bar': 'pressure drop bar',
+            'xls.inj.pressure_drop_for_target_velocity_bar': 'pressure drop for target velocity bar',
+            'xls.inj.pressure_drop_source': 'pressure drop source',
+            'xls.inj.reason': 'reason',
+            'xls.inj.reason_code': 'reason code',
+            'xls.inj.recess_length': 'recess length',
+            'xls.inj.recess_length_basis': 'recess length basis',
+            'xls.inj.reynolds_number': 'reynolds number',
+            'xls.inj.slot_height': 'slot height',
+            'xls.inj.slot_size_source': 'slot size source',
+            'xls.inj.slot_velocity': 'slot velocity',
+            'xls.inj.slot_width': 'slot width',
+            'xls.inj.spray_angle': 'spray angle',
+            'xls.inj.spray_half_angle_deg': 'spray half angle deg',
+            'xls.inj.spray_half_angle_target_deg': 'spray half angle target deg',
+            'xls.inj.status': 'status',
+            'xls.inj.surface_tension': 'surface tension',
+            'xls.inj.surface_tension_basis': 'surface tension basis',
+            'xls.inj.swirl_chamber_d_source': 'swirl chamber d source',
+            'xls.inj.swirl_chamber_diameter': 'swirl chamber diameter',
+            'xls.inj.swirl_k_source': 'swirl k source',
+            'xls.inj.swirl_plan_source': 'swirl plan source',
+            'xls.inj.target_velocity': 'target velocity',
+            'xls.inj.total_injector_area_mm2': 'total injector area mm2',
+            'xls.inj.total_slot_area': 'total slot area',
+            'xls.inj.type': 'type',
+            'xls.inj.vapor_pressure_bar': 'vapor pressure bar',
+            'xls.inj.vapor_pressure_basis': 'vapor pressure basis',
+            'xls.inj.viscosity_basis': 'viscosity basis',
+            'xls.inj.weber_number': 'weber number',
+            'xls.val.user input': 'user input',
+            'xls.val.user override': 'user override',
+            'xls.val.NIST WebBook': 'NIST WebBook',
+            'xls.val.local fallback': 'local fallback',
+            'xls.inj.orifice_length_mm': 'orifice length mm',
+            'xls.val.regenerative': 'regenerative',
+            'xls.val.film_cooling': 'film_cooling',
+            'xls.val.dump_cooling': 'dump_cooling',
+            'xls.val.slotted': 'slotted',
+            'xls.val.ablative': 'ablative',
+            'xls.val.radiative': 'radiative',
+            'xls.val.turbopump': 'turbopump',
+            'xls.val.pressure_fed': 'pressure_fed',
+            'xls.val.unlike_impinging': 'unlike_impinging',
+            'xls.val.like_impinging': 'like_impinging',
+            'xls.val.impinging': 'impinging',
+            'xls.val.impingement': 'impingement',
+            'xls.val.coax_swirl': 'coax_swirl',
+            'xls.val.coaxial': 'coaxial',
+            'xls.val.swirl': 'swirl',
+            'xls.val.showerhead': 'showerhead',
+            'xls.val.pintle': 'pintle',
+            'xls.val.bates': 'bates',
+            'xls.val.star': 'star',
+            'xls.val.wagon_wheel': 'wagon_wheel',
+            'xls.val.finocyl': 'finocyl',
+            'xls.val.end_burner': 'end_burner',
+            'xls.val.liquid': 'liquid',
+            'xls.val.gas': 'gas',
+            'xls.val.user': 'user',
+            'xls.val.default_ratio': 'default_ratio',
+            'xls.val.request_value': 'request_value',
+            'xls.val.n2o_saturation_at_tank_temperature': 'n2o_saturation_at_tank_temperature',
+            'xls.val.not_analyzed': 'not_analyzed',
+            'xls.val.gas_phase_feed_not_modelled': 'gas_phase_feed_not_modelled',
+            /* kulvar G1 */
+            'arac.airframeMass': 'Airframe mass (kg)',
+            'arac.airframeMassTip': 'Everything on the rocket except the engine, its tank and the payload: body tube, nose, fins, recovery, avionics. HRMA computes the engine and the tank; it does not assume an airframe mass. Empty: the engine flies alone and the result says so.',
+            'arac.payloadMass': 'Payload (kg)',
+            'arac.payloadMassTip': 'Mass the rocket carries. It is added to the vehicle dry mass. Its position along the body is entered on the Flight screen.',
+            'arac.dryTotal': 'Vehicle dry mass (kg)',
+            'arac.dryTotalTip': 'Computed after the engine is calculated: engine + tank + airframe + payload, without propellant. A project saved before 3.1.0 stores this number itself, engine included; it is kept until you enter an airframe mass.',
+            'arac.ledger': 'engine {m} + tank {t} + airframe {a} + payload {p} = {s} kg',
+            'arac.ledgerNoTank': 'engine {m} + airframe {a} + payload {p} = {s} kg',
+            'arac.engineOnlyNote': 'Engine only, no airframe: {s} kg. Enter the airframe mass to fly your rocket.',
+            'arac.enterAirframe': 'The engine flies alone; enter the airframe mass to fly your rocket.',
+            'arac.legacyTotal': 'Saved as a total, engine included. Enter an airframe mass to use engine + airframe + payload.',
+            'arac.belowEngine': 'The vehicle dry mass is {d} kg, but the engine alone weighs {m} kg. No flight was solved. Enter at least {m} kg plus the airframe and the payload.',
+            'arac.notEntered': 'not entered',
+            'arac.referenceNarrow': 'The reference area gives a {d} mm body; the widest part of the engine is {m} mm. The drag is lower than that of a body that holds the engine.',
+            'arac.apogeeBand': 'Apogee {n} km; {lo} to {hi} km over the published engine mass range ({m0} to {m1} kg).',
+            'arac.referenceAuto': 'Empty: the body that holds the engine and its tank.',
+            /* kulvar G2 */
+            'warn.cycle.expander_bleed_needs_jacket': 'The expander bleed cycle drives its turbine with fuel heated in the cooling jacket, so it needs regenerative cooling.',
+            'warn.cycle.pump_discharge_below_need': 'The pump discharge pressure you entered ({entered_bar} bar) is below the {needed_bar} bar the injector, the lines and the jacket need.',
+            'warn.cycle.electric_mass_inputs_missing': 'The mass of the pumps, motors and battery is not in the engine mass; these inputs are missing: {missing}.',
+            'warn.cycle.expander_bleed_heat_surplus': 'The jacket gives {pct}% more heat than the {temp_k} K you entered at the turbine needs; the fuel would arrive hotter.',
+            /* kulvar G3 */
+            'warn.hybrid.wall_between_ports_gone': 'No fuel is left between the {port_count} ports at the end of the burn: the walls between them burn through, and {mass_kg} kg of fuel loses its hold on the case and can break loose into the nozzle. Leave a fuel wall between the ports (residual web, mm).',
+            'warn.hybrid.tank_mass_missing_altitude': 'Tank mass is missing, so the altitude is optimistic: no tank pressure source was given, the oxidizer tank was not sized and its shell is not in the mass of the rocket. Enter the tank pressure to size the tank.',
+            /* kulvar G4 */
+            'warn.solid.aft_joint_not_recognised': 'Aft joint “{submitted}” is not recognised; the lighter joint that meets every limit is used. Accepted: retaining_ring, bolted.',
+            'warn.solid.aft_joint_request_rejected.retaining_ring': 'The retaining-ring aft joint you asked for does not meet its limits on this motor. The bolted joint is drawn, weighed and checked instead; the reason is in the aft joint list.',
+            'warn.solid.aft_joint_request_rejected.bolted': 'The bolted aft joint you asked for does not fit this motor. The retaining-ring joint is drawn, weighed and checked instead; the reason is in the aft joint list.',
+            /* kulvar G5 */
+            /* kulvar G6 */
+            /* kulvar G7 */
+            /* kulvar G8 */
+            /* kulvar G9 */
+            /* kulvar G10 */
+            /* kulvar H1 */
+            /* kulvar H2 */
+            /* kulvar H3 */
+            /* kulvar H4 */
+            /* kulvar H5 */
+            /* kulvar H6 */
+            /* kulvar H7 */
+            /* kulvar H8 */
+            /* kulvar H9 */
         },
         tr: {
             /* ÖH D27 · P12aB1-02 + OH-B3-02 — bkz. EN bloğundaki not. */
@@ -4797,11 +5082,11 @@
             'ac.motor.hybrid': 'hibrit',
             'ac.motor.solid': 'katı',
             'ac.motor.liquid': 'sıvı',
-            'ac.comp.wall': 'Kamara + nozul cidarı',
+            'ac.comp.wall': 'Oda + nozul cidarı',
             'ac.comp.grain': 'Katı tane kesiti',
             'ac.comp.nozzleFlow': 'Nozul iç akışı',
             'ac.comp.feedStructure': 'Tank / cıvatalı birleşim / hat',
-            'ac.comp.acoustics': 'Kamara akustiği',
+            'ac.comp.acoustics': 'Oda akustiği',
             'ac.an.structural': 'Yapısal (lineer statik, eksenel simetrik)',
             'ac.an.thermal': 'Termal (geçici iletim, Bartz sınır koşulu)',
             'ac.an.planarGrain': 'Düzlemsel gerinim (SP-8073 kabul ölçütü)',
@@ -4829,7 +5114,7 @@
             'panel.stab.badgeUnconditional': 'BU J DEĞERİNDE NÖTR NOKTA YOK (kazanç 1/(2J) <= 1)',
             'panel.stab.chartDamping': 'Boyuna mod başına sönüm bütçesi',
             'panel.stab.chartLocus': 'Chug kök yer eğrisi (sigma-frekans düzlemi)',
-            'panel.stab.chartModeMap': 'Frekans ekseni üstünde kamara mod haritası',
+            'panel.stab.chartModeMap': 'Frekans ekseni üstünde oda mod haritası',
             'panel.stab.chartNeutral': 'Chug nötr eğrisi ve işletme noktası',
             'panel.stab.declAssumptions': 'VARSAYIMLAR',
             'panel.stab.declFeedLine': 'BESLEME HATTI YANKISI (tau_f türetme girdileri)',
@@ -4873,9 +5158,9 @@
             'panel.stab.help.chamberLength': 'Akustik boşluğun boyu (m); boyuna kip frekanslarını belirler. Motor sonucundan doldurulur; boşsa istek gönderilmez.',
             'panel.stab.help.gamma': 'Hazne gazının özgül ısılar oranı (boyutsuz). Motor sonucundan doldurulur; boşsa istek gönderilmez.',
             'panel.stab.help.machN': 'Nozul girişindeki ortalama akış Mach sayısı (boyutsuz); akustik kiplerin nozul sönümünde kullanılır. Motor sonucundan doldurulur; boşsa istek gönderilmez.',
-            'panel.stab.fieldSoundSpeed': 'Kamara ses hızı a [m/s]',
+            'panel.stab.fieldSoundSpeed': 'Oda ses hızı a [m/s]',
             'panel.stab.fieldTau': 'Duyarlı zaman gecikmesi tau [s]',
-            'panel.stab.fieldTauC': 'Kamara zaman sabiti tau_c [s]',
+            'panel.stab.fieldTauC': 'Oda zaman sabiti tau_c [s]',
             'panel.stab.fieldTauF': 'Besleme atalet zaman sabiti tau_f [s] — isteğe bağlı',
             'panel.stab.greyBarsDeclared': 'Mod başına sönüm çubukları çizilmedi; çözücü nedenini kendisi beyan ediyor: {reason}',
             'panel.stab.greyBarsMismatch': 'Mod başına sönüm çubukları çizilmedi: saklanan koşum eldeki motor sonucuyla ölçülebilir biçimde eşleşmiyor (mod haritasıyla aynı kural).',
@@ -4884,7 +5169,7 @@
             'panel.stab.greyModeMap': 'Mod haritası çizilmedi: saklanan koşumun yankıladığı ses hızı / kavite boyu eldeki akustik mod tablosuyla ölçülebilir biçimde eşleşmiyor; modlar bu koşuma ait sayılamaz. Bağlamak için önerilen değerlerle yeniden çalıştırın.',
             'panel.stab.greyNeutral': 'Yanıt neutral_curve dizileri taşımıyor; eğri çizilmedi ve yerine eğri uydurulmadı.',
             'panel.stab.missingInputs': 'Şu girdilerin değeri yok ve hiçbirinin varsayılanı yok: {fields}. İstek GÖNDERİLMEDİ — hesap, her biri için bir değer gerektirir.',
-            'panel.stab.needsModes': 'Bu sonuç çözülmüş bir akustik mod tablosu yayımlamıyor (modes listesi ve ses hızı taşıyan acoustic_modes): mod haritası ve sönüm koşumu kamara durumunu oradan okur ve tablo olmadan koşulmaz. Bu sayfadaki motor hesabını yeniden çalıştırın.',
+            'panel.stab.needsModes': 'Bu sonuç çözülmüş bir akustik mod tablosu yayımlamıyor (modes listesi ve ses hızı taşıyan acoustic_modes): mod haritası ve sönüm koşumu oda durumunu oradan okur ve tablo olmadan koşulmaz. Bu sayfadaki motor hesabını yeniden çalıştırın.',
             'panel.stab.noChugBlock': 'Yanıt mode="chug" sözleşme bloklarını (assessment + eğriler) taşımıyor; hiçbir şey çizilmedi ve yerine bir şey çıkarsanmadı.',
             'panel.stab.noChugMarker': 'chug çevrimi imi yok: bu sonuç pozitif salınım frekanslı, modelled bir chug_loop yayımlamıyor (sıfır frekans salınımsız kök demektir ve logaritmik frekans eksenine oturtulamaz)',
             'panel.stab.noDampingBlock': 'Yanıt mode="damping" sözleşme bloklarını (nozzle + budget) taşımıyor; hiçbir şey çizilmedi ve yerine bir şey çıkarsanmadı.',
@@ -5048,12 +5333,12 @@
             'panel.cfd.fieldGamma': 'Özgül ısı oranı gamma [-]',
             'panel.cfd.fieldK': 'Summerfield k [-] — isteğe bağlı',
             'panel.cfd.fieldMissing': 'Bu yanıt alan bloğu taşımıyor, bu yüzden alan haritası çizilmedi.',
-            'panel.cfd.fieldP0': 'Kamara durma basıncı P0 [Pa]',
+            'panel.cfd.fieldP0': 'Oda durma basıncı P0 [Pa]',
             'panel.cfd.fieldPamb': 'Ortam basıncı [Pa]',
             'panel.cfd.fieldPb': 'Geri basınç Pb [Pa] — isteğe bağlı',
             'panel.cfd.fieldR': 'Özgül gaz sabiti R [J/(kg K)]',
             'panel.cfd.fieldResolution': 'Izgara çözünürlüğü',
-            'panel.cfd.fieldT0': 'Kamara durma sıcaklığı T0 [K]',
+            'panel.cfd.fieldT0': 'Oda durma sıcaklığı T0 [K]',
             'panel.cfd.fieldTurbulence': 'Türbülans modeli',
             'panel.cfd.fieldTwall': 'Duvar sıcaklığı T_w [K] — yalnız izotermal duvarda',
             'panel.cfd.help.P0': 'Hazne durma basıncı (Pa), nozul CFD\'sinin giriş koşulu. Motor sonucundan doldurulur; zorunlu — boşsa istek gönderilmez ve alan adıyla bildirilir.',
@@ -5217,6 +5502,7 @@
             'panel.cfd.traceWallLine': 'Nozul duvarı (çözücüye gönderilen kontur)',
             'panel.cfd.turbNone': 'Yok (laminer)',
             'panel.cfd.turbSaNeg': 'Spalart-Allmaras (negatif değişke)',
+            'panel.cfd.verdictDiagnostic': 'YALNIZ TANI İÇİN — {why}',
             'panel.cfd.verdictConverged': 'YAKINSADI ({iters} iterasyon)',
             'panel.cfd.verdictConvergedSeparated': 'YAKINSADI ({iters} iterasyon) — ama IRAKSAK BOYUN %{frac} kesiminde AKIŞ AYRILMASI ÖNGÖRÜLÜYOR',
             'panel.cfd.verdictNotConverged': 'YAKINSAMADI — {iters} iterasyon sonunda kalıntı {res}',
@@ -5248,7 +5534,7 @@
             'panel.safety.complianceNotEvaluated': 'Bu yazılım mevzuat uygunluğunu değerlendirmez. NFPA, OSHA, DOT ve yerel gereklilikler; sahanıza, iticinize ve yapacağınız işleme özgü olarak yetkili bir İSG / proses güvenliği uzmanınca değerlendirilmelidir.',
             'panel.safety.secCompliance': 'Mevzuat uygunluğu',
             // --- D-track uyarı/öneri kodları (v2.6.2) -------------------
-            'warn.fea.chamber_extension_implausible': 'Kamara silindiri eklenmedi ve FEA koşulmadı: kamara uzunluğu en büyük kontur yarıçapının {ratio} katı, {layout} yerleşimi için {limit} kat sınırının üstünde. Bu büyüklükte bir oran tipik olarak motor tipi imzasının yanlış okunmasından ve uzunluğun yanlış birimde gelmesinden doğar; bu yüzden geometri kurulmaz.',
+            'warn.fea.chamber_extension_implausible': 'Oda silindiri eklenmedi ve FEA koşulmadı: oda uzunluğu en büyük kontur yarıçapının {ratio} katı, {layout} yerleşimi için {limit} kat sınırının üstünde. Bu büyüklükte bir oran tipik olarak motor tipi imzasının yanlış okunmasından ve uzunluğun yanlış birimde gelmesinden doğar; bu yüzden geometri kurulmaz.',
             'warn.fea.planar_grain_small_strain_exceeded': 'Düzlemsel tane FEA: en yüksek port lif gerinimi %{strain_pct}, küçük-gerinim hüküm eşiği %{limit_pct} değerinin üstünde. Yer değiştirme ve gerilme alanları çözücünün çıktısıdır ve korunur, ancak bunlardan tane için kabul/ret hükmü çıkarılmaz - büyük yer değiştirme ve takip eden basınç yükü içeren bir çözüm gerekir.',
             'warn.fea.planar_grain_small_strain_warn': 'Düzlemsel tane FEA: en yüksek port lif gerinimi %{strain_pct}, uyarı bandı %{warn_pct} değerinin üstünde. Küçük-gerinim varsayımı hâlâ geçerli, ancak mühendislik ile logaritmik gerinim farkı artık ihmal edilebilir değil.',
             'warn.fea.thermal_discrete_max_principle_violated': 'Termal FEA: sıcaklık alanı fiziksel kabul bandının dışına çıktı - {t_min_K} K ile {t_max_K} K değerlerine ulaştı; bant başlangıç ve sınır sıcaklıklarından kurulur (kabul edilen uçlar sonuçta aralik_denetimi altında yayımlanır). Ayrık maksimum ilkesi ihlal edildi, yani alan ağ/zaman adımı kaynaklı yapaylık taşıyor.',
@@ -5283,6 +5569,7 @@
             'panel.structural.reasonSolverNoVerdict': 'Sıvı motor çözücüsü odası için bir yapısal hüküm yayımlamıyor; bu yüzden burada taşınacak bir motor hükmü yok.',
             'panel.structural.modelValidityReasons': 'Sonucun model dışında kalma nedeni',
             'panel.structural.mvReasonMelting': 'Cidar sıcaklığı, malzemesinin erime noktasında ya da üstünde.',
+            'panel.structural.mvReasonNotSolved': 'Taşıyıcı cidarın sıcaklığı çözülmedi; dayanım hükmü verilmiyor.',
             'panel.structural.mvReasonDerating': 'Cidar sıcaklığı, malzemesinin dayanım düşürme verisinin sonunun üstünde.',
             // V307/DİL-SON kalem 3: motor künye satırı (makine yolu yerine okunur ad).
             'panel.structural.mvMotorWhere': 'Model dışında kalan motor sonucu',
@@ -5380,6 +5667,15 @@
             'panel.structural.lbl.evaluatedWall': 'Değerlendirilen cidar kalınlığı (mm)',
             'panel.structural.runMotorSolve': 'Bu sayfada henüz motor sonucu yok — önce motor hesabını çalıştırın.',
             'warn.hybrid.regression_coeff_user_override': 'Yerleşik {fuel} regresyon katsayılarını ezdiniz: a katalog değerinden %{a_pct}, n ise %{n_pct} farklı. Kendi statik ateşleme verinizin katalogdan iyi olması beklenir, bu yüzden hiçbir düzeltme yapılmaz — sapma yalnızca regresyon hızının kaynağı görünür kalsın diye bildirilir.',
+            'warn.chamber.gas_jet_equivalent': 'Sıvı jetlerin yerini aynı debi ve aynı eksenel momentumlu gaz jetleri alır; püskürtü ve buharlaşma çözülmez.',
+            'warn.chamber.no_cea_table': 'Bu itici çifti için denge tablosu kurulamadı ({reason}); denge sıcaklığı ve c* payı boş kalır. Akış ve karışım bundan etkilenmez.',
+            'warn.hybrid.flux_outside_tested_band': 'Oksitleyici akısı {g0} kg/(m²·s) ile başlayıp {g1} ile bitiyor; regresyon yasası {lo}–{hi} arasında sınandı. Bu aralığın dışındaki hız bir uzatmadır.',
+            'warn.hybrid.flux_outside_tested_band_htpb': 'Oksitleyici akısı {g0} kg/(m²·s) ile başlayıp {g1} ile bitiyor; regresyon yasası {lo}–{hi} arasında sınandı. Bu aralığın dışındaki hız bir uzatmadır. Yayımlanmış öteki HTPB/N₂O uyarlamasının üssüyle başlangıç hızı %{spread} farklı çıkardı.',
+            'warn.hybrid.eta_outside_mixing_band': 'c* verimi {eta}, ölçülmüş {n} ateşlemenin bu port ve art oda ölçüsündeki bir motor için verdiği {lo}–{hi} aralığının dışında.',
+            'warn.hybrid.flux_above_ceiling': 'Başlangıç oksitleyici akısı {g0} kg/(m²·s), {limit} sınırının üstünde. Orada hızı kimya belirler ve yayımlanmış katsayı yoktur; HRMA bu yüzden regresyon hızı vermez. Portu büyütün.',
+            'warn.hybrid.htpb_retired_pair': 'Bu tasarım, HRMA’nın {replaced_in} sürümünden önce HTPB için verdiği regresyon çiftini kullanıyor: a = {a_used}, n = {n_used}. O çift yanlış aktarılmıştı; atıf verdiği kaynağın sayısı değil ve yayımlanmış {retired_bias_points} HTPB/N2O ateşlemesinden ortalama %{retired_bias_pct} sapıyor (hız düşük kalıyor). Kayıtlı sayılarınız korundu, bu sonuç onlarla hesaplandı. Katalog çifti artık a = {a_catalogue}, n = {n_catalogue}; G_ox = {flux_kg_m2_s} kg/m²·s akıda regresyon hızını %{rate_change_pct} değiştirir, yakıt bloğu kısalır. Kullanmak için bu iki sayıyı girin. Bu çift sizin kendi ölçümünüzse olduğu gibi bırakın.',
+            'warn.hybrid.abs_retired_pair': 'Bu tasarım, HRMA’nın {replaced_in} sürümünden önce ABS için verdiği regresyon çiftini kullanıyor: a = {a_used}, n = {n_used}. O çift HTPB’den ödünç alınmıştı, bir ABS ölçümüne dayanmıyor. Kayıtlı sayılarınız korundu, bu sonuç onlarla hesaplandı. Katalog çifti artık a = {a_catalogue}, n = {n_catalogue} ({citation}); G_ox = {flux_kg_m2_s} kg/m²·s akıda regresyon hızını %{rate_change_pct}, onunla birlikte yakıt bloğunun boyunu değiştirir. Kullanmak için bu iki sayıyı girin. Bu çift sizin kendi ölçümünüzse olduğu gibi bırakın.',
+            'warn.hybrid.regression_coeff_secondary_source': '{fuel} regresyon çifti (a = {a_used}, n = {n_used}) ikincil bir derlemeden alındı: {citation}. Tablo, yazarların önceki N2O/ABS çalışmasını yeniden basıyor; o çalışma okunmadı ve tablo bu uyarlama için akı aralığı vermiyor. Uyarlama {fit_oxidizer} ile ölçüldü; bu hesap {run_oxidizer} kullanıyor. HRMA’da bu çifti sınayacak bir N2O/ABS ateşlemesi yok. {replaced_in} sürümünden beri HTPB’den ödünç alınan çiftin yerinde; G_ox = {flux_kg_m2_s} kg/m²·s akıda regresyon hızı o çiftten %{previous_rate_diff_pct} farklı. Bu yakıtı ateşlediyseniz kendi a ve n değerlerinizi girin.',
             'warn.hybrid.regression_coeff_borrowed': '{fuel} için kullanılan regresyon katsayıları ÖDÜNÇ: (a, n) çifti {borrowed_from} yakıtının yayımlanmış uyarlamasıdır, bağımsız bir {fuel} uyarlaması değildir ({citation}; independent_fit={independent_fit}). Bu yüzden regresyon hızı, yakıt debisi, yanma süresi ve O/F kayması bağımsız bir {fuel} ölçümü değil, {borrowed_from} yakıtından taşınmış bir öngörüdür; bunları {fuel} ölçümü diye bildirmeyin. Bu yakıtı ateşlediyseniz kendi a ve n değerlerinizi girin. (Künye: {basis})',
             'warn.hybrid.nozzle_flow_separation': 'Nozul tasarım ortam basıncında aşırı genişlemiş: {eps} genişleme oranında çıkış basıncı {pe_bar} bar, ortam basıncı {pa_bar} bar — Summerfield ayrılma eşiğinin (ortamın {factor} katı) altında. Sınır tabakanın yaklaşık {eps_separation_limit} alan oranında ayrılması beklenir; bu istasyondan sonraki genişleyen kısım itki üretmez, yalnızca ağırlık ekler. İtki katsayısı ayrılma istasyonundaki değerine tabanlanmıştır; ekli akış değeri donanımın fiilen verebileceğinin altında kalırdı.',
             'warn.hybrid.burn_time_overridden_by_impulse': 'İtki, yanma süresi ve toplam impulsu birlikte girdiniz; oysa I = F · t_b bağıntısında bunların yalnız ikisi bağımsız olabilir. Girdiğiniz {submitted_s} s\'lik yanma süresi ezildi: {thrust_N} N itkide {total_impulse_Ns} N·s toplam impuls {used_s} s sürer. Yanma süresini doğrudan siz belirlemek istiyorsanız üç girdiden birini boş bırakın.',
@@ -5394,7 +5690,7 @@
             'warn.safety.medical_guidance_requires_physician': 'Tıbbi maddeler acil durum planlama notudur, TIBBİ TAVSİYE DEĞİLDİR. Güvenilmeden önce iş yeri hekimine doğrulatılmalıdır.',
             'warn.safety.toxic_distance_basis_unverified': 'Toksik emniyet mesafesi genel kütle-ölçekli katsayılarla bulunur, DOT ERG koruyucu eylem mesafesi değildir. ERG ve güvenlik bilgi formuyla doğrulayın.',
             'warn.safety.compliance_not_evaluated': 'Bu yazılım mevzuat uygunluğunu değerlendirmez. NFPA, OSHA, DOT ve yerel gereklilikler yetkili bir İSG / proses güvenliği uzmanınca değerlendirilmelidir.',
-            'warn.hybrid.grain_slenderness_high': 'Yakıt bloğu L/D = {grain_ld} ve kamara L/D = {chamber_ld}, tek-port tasarım pratiği eşiği {threshold} değerini aşıyor: motor alışılmadık ölçüde uzun ve ince bir boruya dönüşüyor. Yakıt bloğu boyunu kısaltmak için port sayısını artırın ya da port çapını büyütün (tasarım G_ox değerini düşürün).',
+            'warn.hybrid.grain_slenderness_high': 'Yakıt bloğu L/D = {grain_ld} ve oda L/D = {chamber_ld}, tek-port tasarım pratiği eşiği {threshold} değerini aşıyor: motor alışılmadık ölçüde uzun ve ince bir boruya dönüşüyor. Yakıt bloğu boyunu kısaltmak için port sayısını artırın ya da port çapını büyütün (tasarım G_ox değerini düşürün).',
             'dock.layout.label': 'YERLEŞİM',
             'dock.layout.tabs': 'Sekme',
             'dock.layout.grid': 'Izgara',
@@ -5486,7 +5782,7 @@
             'fea.badgeEngineSfTautological': 'motor cidarı, DEĞERLENDİRDİĞİ gerilme modeliyle BOYUTLANDIRDI; dolayısıyla bu sayı da bağımsız bir doğrulama değildir',
             'fea.badgeEngineSfStation': 'MOTORUN KENDİ EMNİYET KATSAYISI {v} — istasyon: {station} (bu ağla aynı cidar; kıyaslanan istasyonlar: {set}). Bu koşumun en küçüğü {fea}, bunun {ratio} katı; tasarımı KÜÇÜK olan sayı yönetir',
             'fea.badgeHeadlineStations': 'PERFORMANS ÖZETİ ASGARİSİ {v} başka istasyonlarındır — {reasons}; bu koşumla kıyaslanmaz',
-            'fea.outside.separateNozzlePart': 'kendi kalınlığı ve dayanımı olan ayrı nozul parçası; bu ağ nozul boyunca kamara cidarını taşır',
+            'fea.outside.separateNozzlePart': 'kendi kalınlığı ve dayanımı olan ayrı nozul parçası; bu ağ nozul boyunca oda cidarını taşır',
             'fea.outside.endCapNotMeshed': 'bu ağda yok (kapalı uç kuvveti olarak uygulanır)',
             'fea.outside.bucklingNotModelled': 'bu lineer statik koşum modellemez',
             'fea.outside.notInMesh': 'bu ağda yok',
@@ -5500,7 +5796,7 @@
             'fea.inYield': 'akma',
             'fea.inputsLine': 'Bu koşum şunlarla çözüldü: {list}.',
             'fea.title': 'Yapısal FEA — Gerilme Alanı, Ağ ve Yakınsama',
-            'fea.intro': 'BU sonucun kamara/nozul cidarı üstünde koşan eksenel simetrik sonlu eleman analizi: çözücü, tepe von Mises gerilmesi değişmez olana kadar ağı inceltir. Ağı siz ayarlamazsınız — ama görebilirsiniz: tel-kafes, eleman kalite haritası ve yakınsama geçmişi koşunun kendisinden çizilir. Bir girdi eksikse hiçbir şey çizilmez ve eksik olan adlandırılır.',
+            'fea.intro': 'BU sonucun oda/nozul cidarı üstünde koşan eksenel simetrik sonlu eleman analizi: çözücü, tepe von Mises gerilmesi değişmez olana kadar ağı inceltir. Ağı siz ayarlamazsınız — ama görebilirsiniz: tel-kafes, eleman kalite haritası ve yakınsama geçmişi koşunun kendisinden çizilir. Bir girdi eksikse hiçbir şey çizilmez ve eksik olan adlandırılır.',
             // A2 termal +k ↓
             'feaT.badgeMeshConverged': 'AĞ YAKINSADI (3 seviyeli merdiven, GCI) — p = {p}, GCI %{gci} · yayımlanan seviye {lvl}',
             'feaT.badgeMeshNotConvergedGci': 'AĞ YAKINSAMADI — {reason} · yayımlanan seviye {lvl}; tepe sıcaklık hâlâ ağa duyarlı',
@@ -5552,8 +5848,8 @@
             'fea.badgeLayerRibs': '{layer}: basınç + ısıl yükte kaburga gerilmesi {pq} MPa (akma {y} MPa) — yalnız bilgi: yayılı model kaburgaların ortalamasını alır, kaburga kökündeki yığılmayı çözmez',
             'fea.badgeSupport': 'MESNET: basınç gövdesinin ön ucu, itkinin alındığı yer; itki gövdenin arka ucundan alınsa hüküm %{d} değişir (sınır %{lim})',
             'fea.badgeSupportNozzleExit': 'yalnız kıyas: nozul çıkışından mesnetlense (itki bağlantısı değil, hükme girmez) emniyet katsayısı {sf} olurdu',
-            'fea.badgeNozzleWallPublished': 'NOZUL CİDARI: bu ağ kamara cidarını ({fea} mm) nozul boyunca taşır; bu koşum {cad} mm nozul cidarı yayımlıyor (CAD onu çizer), bu ağ onu kullanmaz',
-            'fea.badgeNozzleWallRule': 'NOZUL CİDARI: bu ağ kamara cidarını ({fea} mm) nozul boyunca taşır (motor nozul cidar kalınlığı yayımlamaz); CAD nozulu {cad} mm çizer, çizim kuralı max({min} mm; {frac} × boğaz çapı), bir analizden gelmez',
+            'fea.badgeNozzleWallPublished': 'NOZUL CİDARI: bu ağ oda cidarını ({fea} mm) nozul boyunca taşır; bu koşum {cad} mm nozul cidarı yayımlıyor (CAD onu çizer), bu ağ onu kullanmaz',
+            'fea.badgeNozzleWallRule': 'NOZUL CİDARI: bu ağ oda cidarını ({fea} mm) nozul boyunca taşır (motor nozul cidar kalınlığı yayımlamaz); CAD nozulu {cad} mm çizer, çizim kuralı max({min} mm; {frac} × boğaz çapı), bir analizden gelmez',
             'fea.engineWhyNoThermal': 'bu koşum termal gerilme modellemez (yalnız basınç yükleri); akma iki sayıda da cidar sıcaklığına düşürülmüştür',
             'fea.engineWhyNoThermalNoDerate': 'bu koşum termal gerilme modellemez ve oda sıcaklığı akmasını kullanır',
             'fea.badgeTwoLayerNotSolved': 'İKİ KATMANLI CİDAR iki katman olarak ÇÖZÜLEMEDİ: motor bütün katman verisini yayımlamadı; yalnız dış kabuk çözümü gösteriliyor',
@@ -5654,12 +5950,12 @@
             'feaT.withheldNumerical': 'sayısal yakınsama sağlanmadı',
             'feaT.withheldGas': 'gaz özellikleri varsayıldı (modül varsayılanı: {fields})',
             'feaT.withheldGasUndeclared': 'h(z) profili gaz özelliklerini beyan etmiyor',
-            'feaT.withheldHgAnchorMaterial': 'nozul cidarında h(z) mertebe denetimi yapılamadı (motor boğaz katsayısını yalnız kamara malzemesi {chamber} için yayımlıyor; bu cidar {mesh})',
+            'feaT.withheldHgAnchorMaterial': 'nozul cidarında h(z) mertebe denetimi yapılamadı (motor boğaz katsayısını yalnız oda malzemesi {chamber} için yayımlıyor; bu cidar {mesh})',
             'feaT.badgeWithheldOnExceedance': 'AYRICA: {reasons} — yukarıdaki aşım hükmü geçerli (yalnız olumlu hüküm geri çekilir)',
             'feaT.gasBasisTitle': 'h(z) profilinin gaz özellikleri (modül varsayılanı: {assumed}):',
             'feaT.badgeAllowMissing': 'İZİN SINIRI YAYIMLANMAMIŞ — erime noktası {melt} K altında',
             'feaT.badgeLimitsMissing': 'MALZEME SINIRLARI YAYIMLANMAMIŞ (malzeme kaydında sıcaklık sınırı yok)',
-            'feaT.badgeNozzleMaterialNotUsed': 'TÜM CİDAR TEK MALZEME: {chamber} (kamara malzemesi). Seçtiğiniz nozul malzemesi ({nozzle}) burada KULLANILMAZ; yukarıdaki erime hükmü nozula değil {chamber} malzemesine aittir. Nozulun kendi hükmü ana sonuçtaki Nozul Malzemesi Analizi\'ndedir.',
+            'feaT.badgeNozzleMaterialNotUsed': 'TÜM CİDAR TEK MALZEME: {chamber} (oda malzemesi). Seçtiğiniz nozul malzemesi ({nozzle}) burada KULLANILMAZ; yukarıdaki erime hükmü nozula değil {chamber} malzemesine aittir. Nozulun kendi hükmü ana sonuçtaki Nozul Malzemesi Analizi\'ndedir.',
             'feaT.badgeNozzleMaterialUsed': 'CİDAR MALZEMESİ: {nozzle} — motorun nozul malzemesi (bu alan yalnız nozul cidarını kapsar)',
             'feaT.badgeEnergy': 'ENERJİ ARTIĞI {v} (göreli)',
             'feaT.badgeStepOk': 'ZAMAN ADIMI YAKINSADI (yalnız zaman ekseni)',
@@ -5700,14 +5996,15 @@
             'warn.fea.bridge_inputs_missing': 'Yapısal FEA koşturulamadı: çözücü sonucunda zorunlu girdiler eksik ({missing}). Varsayılan değerden hiçbir sonuç çizilmez veya raporlanmaz.',
             'warn.fea.planar_grain_unsupported_type': 'Düzlemsel tane FEA\'sı {grain_type} kesitini kapsamıyor; hiçbir şey hesaplanmadı.',
             'warn.fea.planar_grain_shapely_missing': 'Düzlemsel tane FEA\'sı {grain_type} kesiti için motorun shapely tabanlı port poligonuna ihtiyaç duyar; shapely kurulu değil.',
+            'warn.fea.cfd_diagnostic_only': 'Isıl FEA koşturulmadı: CFD duvar ısısı yalnız tanı içindir, başka hesaba girmez. Bartz profilini kullanın.',
             'warn.fea.bridge_thermal_profile_missing': 'Termal FEA koşturulamadı: eksenel gaz tarafı profili (x, h_g, T_recovery) verilmedi; profil tek bir boğaz değerinden türetilmez.',
             'warn.fea.bridge_thermal_profile_material_mismatch': 'Termal FEA koşturulmadı: eksenel gaz tarafı profili {profile_material} için hesaplanmış, cidar ağı ise {mesh_material} ile çözülecekti. Zincirin iki ucu iki ayrı cidarı anlatırdı; malzeme ikame edilmedi. Profili {mesh_material} için yeniden hesaplayın.',
             'warn.fea.bridge_thermal_solver_unavailable': 'Termal FEA çözücüsü bu derlemede yok; yapısal girdiler çıkarıldı ama sıcaklık alanı hesaplanmadı.',
-            'warn.fea.thin_wall_violated': 'Yapısal FEA: ince cidar (membran) öncülü kırıldı - en yüksek t/r oranı {t_over_r}, {limit} sınırının üstünde ({thickness_mm} mm cidar, {r_inner_mm} mm iç yarıçap). Motor tek bir KAMARA cidarı kalınlığı yayımlar ve köprü onu nozul boyunca da uygular; nozul için ayrı bir kalınlık girdisi yoktur. Köprünün 2B eksenel simetrik elastisite çözümü bundan geçersiz olmaz; kurulamayan iddia, bu geometrinin gerçek nozulu temsil ettiğidir.',
+            'warn.fea.thin_wall_violated': 'Yapısal FEA: ince cidar (membran) öncülü kırıldı - en yüksek t/r oranı {t_over_r}, {limit} sınırının üstünde ({thickness_mm} mm cidar, {r_inner_mm} mm iç yarıçap). Motor tek bir ODA cidarı kalınlığı yayımlar ve köprü onu nozul boyunca da uygular; nozul için ayrı bir kalınlık girdisi yoktur. Köprünün 2B eksenel simetrik elastisite çözümü bundan geçersiz olmaz; kurulamayan iddia, bu geometrinin gerçek nozulu temsil ettiğidir.',
             'warn.liquid.tank_vessel_fail': '{tank} basınçlı kap analizi BAŞARISIZ: patlama emniyet payı {burst_margin}, 1 değerinin altında (AIAA S-080 zinciri) — cidar kalınlığını artırın ya da tank basıncını düşürün.',
             'warn.liquid.water_hammer_unsafe': '{line} hattında su koçu geçici rejimi: tasarım tepe basıncı {peak_bar} bar, borunun çember akma basıncı {yield_bar} bar değerini aşıyor — kalıcı şekil değiştirme veya patlama riski; vana kapanmasını yavaşlatın ya da hattı güçlendirin.',
             'warn.liquid.vacuum_isp_improvement_out_of_band': 'Vakum Isp değeri deniz seviyesi değerinin % {improvement_pct} üstünde ({isp_sl_s} s → {isp_vac_s} s); bu, itki katsayısının ortam basıncı teriminden beklenen % {lo_pct}-{hi_pct} bandının dışında (CF_vak − CF_DS = ε·p_a/P_c, Sutton & Biblarz 9. bs. Eş. 3-30/3-31). Bu iki sayıyı kullanmadan önce girdiğiniz genişleme oranını ve ortam basıncını denetleyin.',
-            'warn.solid.pressure_exceeds_design': 'Tepe kamara basıncı {peak_bar} bar, tasarım basıncı {design_bar} bar değerini %{exceed_percent} aşıyor (tolerans %{tolerance_percent}). Boğaz, yanmanın gerektirdiği en büyük alana göre boyutlandırıldığı için bu normalde olmamalıdır: tanecik geometrisini gözden geçirin ya da durumu bildirin.',
+            'warn.solid.pressure_exceeds_design': 'Tepe oda basıncı {peak_bar} bar, tasarım basıncı {design_bar} bar değerini %{exceed_percent} aşıyor (tolerans %{tolerance_percent}). Boğaz, yanmanın gerektirdiği en büyük alana göre boyutlandırıldığı için bu normalde olmamalıdır: tanecik geometrisini gözden geçirin ya da durumu bildirin.',
             'warn.solid.nozzle_unchoked': 't = {from_t_s} s\'den itibaren boğaz artık boğulmuş değil (yanmanın %{fraction_percent}\'i, ortam {ambient_bar} bar). Boğulma sınırının altında ne mdot = Pc*A_t/c* boşalma yasası ne de itki katsayısı bağıntıları geçerlidir; itki orada modelin üretemeyeceği bir sayıyla doldurulmak yerine sıfır olarak raporlanır.',
             'warn.solid.flow_separation': 't = {from_t_s} s\'den itibaren akış ayrılması: nozul yanmanın %{fraction_percent}\'inde aşırı genişlemiş durumda (en düşük çıkış basıncı {exit_pressure_min_bar} bar, ortam {ambient_bar} bar; Summerfield ölçütü Pe/Pa < {criterion_ratio}). O bölgede itki katsayısı, ekli tek boyutlu akış yerine ayrılma alan oranında KESİLMİŞ nozul olarak değerlendirilir; yani eğrinin o kısmı bir model tahminidir.',
             'warn.solid.propellant_type_derived': 'Bu istek propellant_type göndermedi (katı sayfası katalog seçicisini gönderir; v3.0.5 öncesi kaydedilmiş bir proje ya da API çağrısı göndermeyebilir); bu yüzden yakıt kimliği \'{field}\' = \'{value}\' alanından türetildi ve \'{propellant}\' olarak çözüldü. Yakıt bloğu mekaniği, iki fazlı kayıp ve yayımlanan karışım o kayıttan gelir.',
@@ -5744,7 +6041,7 @@
             'solidgeo.wall_sized': 'HRMA boyutlandırdı (çember gerilmesi {hoop} mm gerektirir)',
             'solidgeo.wall_sized_nohoop': 'HRMA boyutlandırdı',
             'solidgeo.wall_source': 'kaynak: {source}',
-            'solidgeo.wall_user': 'kullanıcı girdi',
+            'solidgeo.wall_user': 'kullanıcı girdisi',
             'solidtp.basis': 'çözücü künyesi (çevrilmez)',
             'solidtp.eta_applied': 'İtki katsayısına uygulanan iki-faz verimi: η = {eta}',
             'solidtp.eta_missing': 'uygulanan iki-faz verimi: çözücü yayımlamadı',
@@ -5790,6 +6087,8 @@
             'warn.hybrid.gas_phase_feed_not_modelled': 'Gaz fazlı oksitleyici beslemesi: hibrit enjektör devresi ve oksitleyici tankı sıvı besleme modelleridir (sıkıştırılamaz / iki fazlı sıvı orifis akışı, sıvı dolu tank). Gaz besleme sıkıştırılabilir (boğulmalı) bir orifis modeli ve besleme deposunun hâlini ister; bunlar modellenmediği için delik planı, tank hacmi, çalkantı, tank kabı ve boşalma geçmişi verilmiyor. Yanma gaz hâlindeki oksitleyicinin giriş entalpisiyle hesaplanır; performans, yakıt bloğu, yanma odası ve nozul sonuçları verilir.',
             'warn.hybrid.safety_factor_invalid': 'Emniyet katsayısı girdisi okunamadı ({requested}); yerine malzeme varsayılanı kullanıldı. Sayı giriniz.',
             'warn.hybrid.safety_factor_out_of_range': 'Emniyet katsayısı {requested}, kabul edilen {min_value}-{max_value} aralığının dışında; yerine malzeme varsayılanı kullanıldı. 1,05 altında fiilen emniyet payı kalmaz, 10 üstünde kütle cezası anlamsızdır.',
+            'warn.hybrid.n2o_tank_liquid_full': 'N₂O tankı {full_c} °C sıcaklıkta tamamen sıvıyla doluyor; bu, girdiğiniz en yüksek tank sıcaklığının ({max_c} °C) altında. {fill_c} °C sıcaklıkta %{fill_pct} doldurulan tankta buhar boşluğu kalmaz ve basınç {pressure_bar} bar değerine çıkar. Bu dolum sıcaklığında en çok %{max_fill_pct} doldurun ya da tankı daha serin tutun.',
+            'warn.hybrid.n2o_tank_max_temperature_not_given': '{fill_c} °C sıcaklıkta %{fill_pct} doldurulan N₂O tankı {full_c} °C sıcaklıkta tamamen sıvıyla dolar; üstünde basınç hızla yükselir. Denetlenebilmesi için tankın çıkabileceği en yüksek sıcaklığı girin.',
             'warn.hybrid.tank_pressure_not_used': 'Tank basıncı {tank_pressure_bar} bar kullanılmadı: kendinden basınçlı N₂O kipinde enjektör devresi besleme basıncını tank sıcaklığındaki N₂O doyma basıncından alır, P_sat(T_tank) = {feed_pressure_bar} bar (bağıl fark yüzde {deviation_pct}; HRMA toleransı olan yüzde {tol_pct} dışında). Sonuçlar P_sat ile hesaplandı. Besleme basıncını değiştirmek için oksitleyici sıcaklığını değiştirin ya da bu değerin enjektörü beslemesi için Tank Basıncı Kaynağı seçimini Kullanıcının verdiği tank basıncı (He/N₂ takviyeli tank) yapın.',
             'warn.hybrid.chamber_length_override_invalid': 'Yanma odası boyu ezmesi okunamadı ({requested}); yerine L* ile türetilen boy kullanıldı.',
             'warn.hybrid.chamber_length_override_out_of_range': 'Yanma odası boyu ezmesi {requested_m} m, kabul edilen {max_m} m sınırını aşıyor; yerine L* ile türetilen boy kullanıldı. Bu büyüklükteki değerler genellikle birim karışıklığına işaret eder.',
@@ -5805,6 +6104,7 @@
             'panelwarn.solid.nozzle_thermal_not_evaluated': '{material} nozul malzemesi için boğaz aşırı-sıcaklık denetimi KOŞMADI (durum: {status}). Bu malzeme için termal marj ve aşırı-sıcaklık hükmü yayımlanmıyor: {reason}',
             'warn.hybrid.flux_mode_double_count': 'Toplam akı G_total yakıt katkısını zaten içeriyor; tekrar eklemek yakıtı iki kez saymak olurdu, bu yüzden istenen mod geçersiz kılındı.',
             'warn.hybrid.fuel_flux_exit_station': 'Yakıt akısı çıkış istasyonunda hesaplanıyor; bu, tanenin ortalaması değil tek bir noktayı temsil eder.',
+            'warn.hybrid.regression_model_out_of_band': 'Yanan yüzeyin %{out_pct}\'i regresyon modelinin ({model}) geçerlilik bandı dışında: {reasons}. Band dışındaki sayılar tasarım değeri değildir.',
             'warn.hybrid.regression_not_converged': 'Regresyon hızı iterasyonu {max_iter} adımda yakınsamadı (üs n={n}, toplam akıdaki yakıt payı {fuel_flux_fraction}); raporlanan hız yakınsamış bir çözüm değil, son iterasyondur.',
             'warn.validation.cstar_outside_eta_band': 'Karakteristik hız c* {cstar} m/s (c* verimi {eta}), bu itici çiftinin ölçülmüş c* verimlerinin ({eta_lo}-{eta_hi}, HRMA doğrulama kayıtlarında {n} ateşleme) bu çalışma noktasında verdiği {lo}-{hi} m/s aralığının dışında.',
             'warn.validation.of_out_of_range': 'Oksitleyici/yakıt oranı {of}, bu itici bileşimi için kullanılabilir {lo}-{hi} aralığının dışında.',
@@ -5868,9 +6168,16 @@
             // --- Motor uyarı/varsayım kodları (v2.6.2, hrma/engines modülleri) ---
             // EN blokla birebir aynı anahtar kümesi; yer tutucular da aynı.
             'warn.combustion.equilibrium_fallback': '{station} istasyonunda denge çözümü elde edilemedi; özellikler atom dengesi + su-gaz kayması yaklaşımından geliyor (ayrışma modellenmiyor, molekül ağırlığı yaklaşık %2 yüksek).',
-            'warn.combustion.flame_temperature_empirical': 'Denge alev sıcaklığı O/F {of_ratio} için çözülemedi ({reason}); kamara sıcaklığı ampirik zarf modelinden geliyor, c*/Isp bunu miras alır.',
+            'warn.combustion.flame_temperature_empirical': 'Denge alev sıcaklığı O/F {of_ratio} için çözülemedi ({reason}); yanma odası sıcaklığı ampirik zarf modelinden geliyor, c*/Isp bunu miras alır.',
             'warn.combustion.rocketcea_call_failed': 'RocketCEA kurulu ama yanma çağrısı başarısız oldu ({error}); yanma verileri statik Pc=100 bar çapa tablosundan geliyor (oda basıncı bağımlılığı yok).',
             'warn.cycle.coolprop_state_failed': 'CoolProp soğutucu durumunu hesaplayamadı ({error}); expander güç dengesi modellenmedi.',
+            'warn.cycle.electric_drive_inputs_missing': 'Elektrikli pompa çevrimi için motor ve sürücü verimi gerekli. Eksik: {missing}.',
+            'warn.cycle.expander_bleed_chamber_over_stoichiometric': 'Sızdırılan yakıt yüzünden ana oda {mr} karışım oranında yanıyor; stokiyometrik değer {limit}. Oda oksitleyicice zengin ve sıcak çalışır.',
+            'warn.cycle.expander_bleed_heat_out_of_window': '{regen_heat_kw} kW ceket ısısıyla açık genleştirici çevrimin özellik aralığında çözümü yok ({side}). Güç dengesi yayımlanmıyor.',
+            'warn.cycle.expander_bleed_heat_short': 'Soğutma ceketi {available_kw} kW veriyor, türbin giriş sıcaklığı için {required_kw} kW gerekiyor.',
+            'warn.cycle.expander_bleed_inputs_missing': 'Açık genleştirici çevrim şu girdileri istiyor, varsayılan kullanılmaz: {missing}.',
+            'warn.cycle.expander_bleed_not_converged': 'Sızdırma debisi {iterations} yinelemede oturmadı. Güç dengesi yayımlanmıyor.',
+            'warn.cycle.expander_bleed_turbine_pressure': 'Türbin giriş basıncı {p_turbine_bar} bar, sıfırdan büyük ve önündeki {p_discharge_bar} bar basınçtan küçük olmalı.',
             'warn.cycle.expander_fuel_unsupported': '{fuel} ile expander çevrimi desteklenmiyor: bu yakıt için gerçek gaz özellik kaynağı (CoolProp) yok ve RP-1 expander motorlarının uçuş örneği bulunmuyor.',
             'warn.cycle.expander_inlet_pressure_iterated': 'Türbin giriş basıncı pompa çıkışıyla birlikte iterasyonla çözüldü: {iterations} dış geçiş, yakınsanan giriş {p_in_bar} bar.',
             'warn.cycle.expander_power_balance_infeasible': 'Expander güç dengesi kapanmıyor: {regen_heat_kw} kW rejeneratif ısı alımı, {pr_max} değerine kadarki hiçbir türbin basınç oranında {pump_power_mw} MW pompa gücünü karşılayamıyor (açık {deficit_mw} MW). Bu, expander çevriminin doğal güç sınırıdır — çevrim küçük motorlara uygundur (Sutton Böl. 6).',
@@ -5880,6 +6187,7 @@
             'warn.cycle.ffsc_cross_feed_boost': 'Çapraz beslemeler (oksitleyici-zengin ön yakıcıya yakıt, yakıt-zengin ön yakıcıya oksitleyici) ayrı boost kademeleriyle basılıyor: yakıt milinde {boost_fuel_mw} MW, oksitleyici milinde {boost_ox_mw} MW.',
             'warn.cycle.ffsc_fuel_rich_exceeds_uncooled': 'Yakıt-zengin ön yakıcı sıcaklığı {tit_fuel} K, soğutmasız kanat sınırı {limit} K değerini aşıyor (Sutton Böl. 10 / NASA SP-8110).',
             'warn.cycle.ffsc_hot_gas_injector_drop': 'Her iki türbin egzozu da ana enjektöre gaz olarak giriyor; sıcak gaz enjektör düşümü Pc değerinin {frac} katı kabul edildi (varsayım; Huzel & Huang Böl. 4).',
+            'warn.cycle.ox_rich_real_gas_missing': 'Oksitleyicice zengin türbinin gerçek gaz düzeltmesi hesaplanamadı; türbin işi mükemmel gaz bağıntısından geliyor. Ön yakıcı basıncı 250 bar ve üstündeyken pompa basma basınçları gerçekte olduğundan yüksek çıkar.',
             'warn.cycle.ffsc_ox_rich_exceeds_limit': 'Oksitleyici-zengin ön yakıcı sıcaklığı {tit_ox} K, pratik sınır {limit} K değerini aşıyor: bu sıcaklığın üstünde oksitleyici-zengin sıcak gaz metalleri tutuşturur (RD-170 pratiği; Sutton 9. baskı Böl. 6).',
             'warn.cycle.ffsc_preburner_temps_assumed': 'Ön yakıcı sıcaklıkları {tit_fuel} K (yakıt-zengin mil) ve {tit_ox} K (oksitleyici-zengin mil) kabul edildi; RS-25 / RD-170 sınıfı pratik.',
             'warn.cycle.ffsc_shaft_balance_infeasible': 'FFSC {side} mili güç dengesi [{pr_min}, {pr_max}] aralığındaki hiçbir türbin basınç oranında kapanmıyor. Ön yakıcı sıcaklık sınırında {mdot_turb} kg/s türbin debisi, en elverişli basınç oranında bile (PR={best_pr}) pompaya karşı {deficit_mw} MW güç açığı bırakıyor; basınç oranını yükseltmek açığı yalnızca büyütür.',
@@ -5915,8 +6223,7 @@
             'warn.cycle.turbine_exit_below_ambient': 'Türbin çıkış basıncı {p_exit} bar, ortam basıncı {ambient} bar değerinin üstünde değil; istenen basınç oranı gerçekleşemez ve egzoz itkisi hesaba katılmaz.',
             'warn.cycle.turbine_pr_exceeds_single_body': 'Türbin basınç oranı {pr}, pratik tek gövde sınırı {limit} değerini aşıyor (Huzel & Huang Böl. 6); çok kademeli bir ünite gerekir.',
             'warn.hybrid.grain_length_not_converged': 'Toplam-akı kipinde yakıt bloğu boyu ile regresyon hızı karşılıklı bağımlıdır (L yakıt akısını, o regresyonu, o da L\u2019yi belirler). Sabit-nokta iterasyonu n={n} için {max_iter} geçişte yakınsamadı; son bağıl değişim {rel_change}. Raporlanan boy ile başlangıç regresyon hızı birbiriyle tutarsız olabilir.',
-            'warn.hybrid.htpb_coeff_bias': 'Yerleşik HTPB/ABS regresyon katsayıları bu projenin doğrulama veritabanına göre yanlı: kendi {own_pool_points} kaydı üzerinde medyan sapma %{bias_pct}, medyan mutlak hata %{medape_pct}. Bağımsız çapraz denetim, yayımlanmış {independent_pool_points} nokta üzerinde %{independent_pool_bias_pct} sapma ve %{independent_pool_medape_pct} medyan mutlak hata veriyor; kampanya başına bant %{independent_campaign_bias_band_pct} ve gövdeyi kuran kampanyalar şunlar: {independent_campaigns}. İki belirleme UZLAŞTIRILMADI (uzlaştırıldı mı: {reconciled}); ölçülen gerekçeler: {unreconciled_reasons}. Bu kampanyaların oksitleyici zarfı {campaign_oxidizer_scope}; bu koşu {run_oxidizer} kullanıyor, zarf eşleşmesi: {campaign_scope_match}. {campaign_scope_reason} Katsayılar BİLEREK yeniden ayarlanmadı \u2014 yeni static-fire verisi olmadan kalibre etmek, ölçülmüş bir uyuşmazlığı uydurulmuş bir uyumla değiştirmek olurdu. Bu iticiyi ateşlediyseniz kendi a ve n değerlerinizi girin. Yanlılık gövdesi: {source}.',
-            'warn.hybrid.htpb_bias_unreconciled_pools': 'iki kayıt havuzu aynı küme değil (ürünün kendi {own_pool_points} noktasına karşılık {independent_pool_points} bağımsız nokta)',
+            'warn.hybrid.htpb_coeff_bias': 'Yerleşik HTPB regresyon çifti, yayımlanmış HTPB/N2O ateşlemelerinden biraz yüksek bir regresyon hızı veriyor: bu projenin kendi {own_pool_points} kaydında ortalama hata %{bias_pct}, medyan mutlak hata %{medape_pct}; bütün kampanyalarla {independent_pool_points} noktada %{independent_pool_bias_pct} ve %{independent_pool_medape_pct}. Kampanya ortalamaları (%) {independent_campaign_bias_band_pct} arasında: {independent_campaigns}. Tek bir ateşleme çok daha uzağa düşebilir; hata aralığı (%) {test_error_range_pct}. Hız fazla öngörülünce yakıt bloğu kısa boyutlandırılır ve motor tasarımdakinden yüksek O/F ile çalışır. Yayımlanmış başka bir HTPB/N2O uyarlaması ({second_fit_citation}), G_ox = {flux_kg_m2_s} kg/m²·s akıda bu çiftten %{second_fit_rate_diff_pct} ayrılıyor; akı düştükçe fark büyüyor. Çift, Doran ve ark. (2007) eğrisinin Rezaei ve ark. (2018) makalesindeki şekilden okunmuş hâlidir; asıl makale okunmadı. Kampanyaların oksitleyicisi {campaign_oxidizer_scope}; bu koşu {run_oxidizer} kullanıyor, zarf eşleşmesi: {campaign_scope_match}. {campaign_scope_reason} Bu iticiyi ateşlediyseniz kendi a ve n değerlerinizi girin. Kanıt: {source}.',
             'warn.hybrid.htpb_bias_unreconciled_flux_closure': 'bu koşu toplam akı regresyon kipinde: G_ox ile uyarlanmış bir katsayı G_total akı kapanışı altında kullanılıyor; bu da öngörülen regresyonu %{lift_low_pct}-{lift_high_pct} yükseltiyor ({source})',
             'warn.hybrid.htpb_campaign_entry': '{campaign} ({oxidizer}, nokta sayısı: {points}): %{bias_pct} sapma, %{medape_pct} medyan mutlak hata',
             'warn.hybrid.htpb_campaign_entry_no_medape': '{campaign} ({oxidizer}, nokta sayısı: {points}): %{bias_pct} sapma, medyan mutlak hata bildirilmedi',
@@ -5972,7 +6279,7 @@
             'warn.injector.vapor_pressure_assumed_fuel': 'Yakıt devresi: kavitasyon sayısı K_c hesabı için buhar basıncı {p_v_bar} bar varsayıldı (depolanabilir sıvı, doyma verisi yok).',
             'warn.injector.vapor_pressure_assumed_ox': 'Oksitleyici devresi: kavitasyon sayısı K_c hesabı için buhar basıncı {p_v_bar} bar varsayıldı (depolanabilir sıvı, doyma verisi yok).',
             'warn.solid.input_out_of_range': '{field} girdisi = {value}, kabul aralığının [{lo}, {hi}] dışında. Değer yok sayıldı, yerine yerleşik katalog değeri kullanıldı - girdiğiniz sayı çözücüye ULAŞMADI.',
-            'warn.solid.rigid_throat_assumption': 'Bu koşuda boğaz erozyonu MODELLENMEDİ: {material} malzemesinde {erosion_rate_mm_s} mm/s hızla {burn_time_s} s boyunca {throat_diameter_mm} mm boğazın alanı yaklaşık %{estimated_area_growth_percent} büyürdü (eşik %{threshold_percent}); bu da oda basıncını ve itkiyi düşürürdü.',
+            'warn.solid.rigid_throat_assumption': 'Bu koşuda boğaz erozyonu MODELLENMEDİ: {material} malzemesinde {erosion_rate_mm_s} mm/s hızla (ortalama oda basıncındaki hız) {burn_time_s} s boyunca {throat_diameter_mm} mm etkin boğazın (akış alanı; işlenen çaptan küçüktür) alanı yaklaşık %{estimated_area_growth_percent} büyürdü (eşik %{threshold_percent}); bu da oda basıncını ve itkiyi düşürürdü.',
             'warn.solid.grain_strain_exceeds_capability': 'Tane port gerinimi %{strain_percent}, gerinim kapasitesini (%{capability_percent}) aşıyor (gerinim emniyet katsayısı {safety_factor} < 1): model portta çatlama riski öngörüyor. Kapasite literatür bandından bir girdidir, sizin partinizde ölçülmemiştir; bu taneyi kabul etmeden önce iticinizi ölçün.',
             'warn.solid.grain_circular_strain_exceeds_capability': 'Tane port gerinimi, port köşeleri hesaba katılmadan bile gerinim kapasitesini aşıyor: aynı yarıçap ve yüklerle dairesel portta port gerinimi %{strain_percent}, kapasite %{capability_percent}; port köşeleri gerinimi yalnız büyütür. Model portta çatlama riski öngörüyor. Kapasite literatür bandından bir girdidir, partinizin ölçümü değildir.',
             'warn.solid.throat_exceeds_case': 'Tasarım boğaz çapı {throat_diameter_mm} mm, {chamber_diameter_mm} mm gövdeden küçük değil ({ratio} kat): yakınsak bölüm yoktur, bu yüzden yakınsak ve toplam nozul boyları koni formülünün üreteceği negatif sayılar yerine "hesaplanamadı" olarak bildirilir. Boğaz gövdenin içine sığana kadar yanma alanını küçültün ya da oda basıncını yükseltin.',
@@ -6004,6 +6311,10 @@
             'warn.project.missing_stamp': 'Proje dosyasında \'{stamp}\' damgası yok',
             'warn.project.solid_legacy_case_bore': 'Bu katı proje {saved_version} uygulama sürümüyle kaydedilmiş: Oda Çapı ({chamber_diameter_mm} mm) yakıt bloğu dış çapından ({outer_diameter_mm} mm) büyük değil. 3.0.5 öncesi sürümler bu alanı yakıt bloğu çapı olarak okuyordu; 3.0.5 ile birlikte alan kasa iç çapıdır ve yakıt bloğunu, astarı ve yalıtımı birlikte taşımalıdır. Alan boş bırakıldı; kasa iç çapı yakıt bloğu, astar ve yalıtımdan türetilecek. Kendi kasa iç çapınız varsa girin.',
             'warn.project.solid_retired_star_fillet': 'Bu katı projede yıldız vadisi kavis yarıçapı için bir değer kayıtlı. Bu girdiyi hiçbir hesap okumuyordu, yani kayıtlı hiçbir sonuç ona bağlı değildi; kutu katı sayfasından kaldırıldı. Kayıtlı değer yok sayılır ve projeyi kaydettiğinizde dosyaya yazılmaz.',
+            'warn.project.hybrid_htpb_pair_stored': 'Bu hibrit proje {saved_version} uygulama sürümüyle kaydedilmiş ve o sürümün HTPB için verdiği regresyon çiftini taşıyor. O çift yanlış aktarılmıştı ve {changed_in} sürümünde düzeltildi. Kayıtlı değerleriniz korundu, sonuçlar değişmez. Hesapladıktan sonra uyarılar düzeltilmiş çifti ve neyi değiştireceğini gösterir.',
+            'warn.project.hybrid_htpb_pair_missing': 'Bu hibrit proje {saved_version} uygulama sürümüyle kaydedilmiş ve HTPB için regresyon çifti taşımıyor. Güncel katalog çifti kullanılıyor; çift {changed_in} sürümünde düzeltildiği için yakıt bloğu önceki sürümdekinden kısa çıkar.',
+            'warn.project.hybrid_abs_pair_stored': 'Bu hibrit proje {saved_version} uygulama sürümüyle kaydedilmiş ve o sürümün ABS için verdiği regresyon çiftini taşıyor. O çift HTPB’den ödünç alınmıştı; {changed_in} sürümünden beri katalogda yayımlanmış bir N2O/ABS uyarlaması var. Kayıtlı değerleriniz korundu, regresyon hızı değişmez. Hesapladıktan sonra uyarılar yeni çifti ve neyi değiştireceğini gösterir.',
+            'warn.project.hybrid_abs_pair_missing': 'Bu hibrit proje {saved_version} uygulama sürümüyle kaydedilmiş ve ABS için regresyon çifti taşımıyor. Güncel katalog çifti kullanılıyor; çift {changed_in} sürümünde değiştiği için yakıt bloğunun boyu önceki sürümdekinden farklı çıkar.',
             'warn.liquid.turbine_tip_speed_exceeded': 'Tek kademeli türbin kanat uç hızı {tip_speed_ms} m/s, bu basınç oranı ve giriş sıcaklığındaki {limit_ms} m/s pratik sınırını aşıyor; çok kademeli türbin gerekir.',
             'warn.liquid.wall_thickness_below_required': 'Yanma odası cidar kalınlığı {t_used_mm} mm, {material} için {safety_factor} emniyet katsayısında gereken {t_required_mm} mm değerinin altında; raporlanan gerilme marjı negatiftir.',
             'warn.liquid.cea_ambient_isp_failed': 'CEA ortam Isp kestirimi başarısız oldu; deniz seviyesi Isp referansı statik tablo değerine düştü.',
@@ -6061,6 +6372,8 @@
             'warn.liquid.expansion_ratio_clamped': 'Çözülen eniyi genişleme oranı {eps_unclamped}, kabul edilen {lo}-{hi} bandının {edge} sınırında kırpıldı; tasarım onun yerine {eps_clamped} kullanıyor, yani nozul artık tasarım irtifasıyla eşlenik değildir.',
             'warn.liquid.input_out_of_range': '{field_label_en} ({field}) girdisi {value}{unit}, kabul edilen {lo}-{hi}{unit} aralığının dışında ve yok sayıldı; onun yerine çözücünün öntanımlı değeri kullanıldı.',
             'warn.liquid.of_scan_band_invalid': 'O/F alt sınırı üst sınırdan küçük olmalı; girilen tarama bandı yok sayıldı.',
+            'warn.liquid.nitrogen_pressurant_freezes': 'Tank basınçlandırma gazı olarak azot seçildi ve girildiği gibi kullanıldı; ancak azot {propellant} üstünde donar ({liquid_k} K; azot {triple_k} K altında katılaşır). Helyum kullanın.',
+            'warn.liquid.nitrogen_pressurant_dissolves': 'Tank basınçlandırma gazı olarak azot seçildi ve girildiği gibi kullanıldı; ancak azot {propellant} içinde çözünür ({liquid_k} K) ve {n2_sat_bar} bar üstünde yüzeyinde yoğuşur (tank: {tank_bar} bar). Hesaplanandan çok gaz gerekir; yeğlenen gaz helyumdur.',
             'warn.liquid.option_not_recognised': '{field_label_en} ({field}) girdisi: {raw} seçeneği çözücü tarafından tanınmıyor, yok sayıldı.',
             'warn.liquid.propellant_pair_not_in_database': '{fuel}/{oxidizer} propelan çifti yanma veri tabanında yok ve CEA ile çözülemedi; muhafazakâr yer tutucu performans değerleri kullanıldı.',
             'warn.liquid.propellant_density_not_available': '"{propellant}" ({role}) için sıvı yoğunluğu hiçbir kaynaktan çözülemedi: yerleşik itici tablosundaki hiçbir çiftte geçmiyor ve yoğunluk girdisi de verilmedi. Tank hacmi, besleme hattı çapı, enjektör orifisi ve pompa gücü doğrudan yoğunluktan boyutlandığı için tasarım üretilmedi.',
@@ -6079,19 +6392,34 @@
             'warn.liquid.solved_wall_above_allowable': '1B istasyon marşı tepe sıcak cidar sıcaklığını {solved_K} K buluyor; bu, {material} malzemesinin {allowable_K} K izin verilen sıcaklığının üstünde: cidar bu çalışma noktasında güvenli değil. Yapısal değerlendirme çözülen sıcaklığı kullanır.',
             'warn.liquid.radiative_wall_above_melting': 'Işınımla soğutulan cidarın ışınım dengesi {solved_K} K; bu, {material} malzemesinin {melting_K} K erime noktasının üstünde: hazne cidarı dayanmaz. Hazne cidarının yapısal hükmü bu sıcaklıkta geri çekilir.',
             'warn.liquid.radiative_wall_above_allowable': 'Işınımla soğutulan cidarın ışınım dengesi {solved_K} K; bu, {material} malzemesinin {allowable_K} K izin verilen sıcaklığının üstünde: cidar bu çalışma noktasında güvenli değil. Yapısal değerlendirme çözülen sıcaklığı kullanır.',
-            'warn.liquid.wall_temperature_assumed_target': 'Bu soğutma tipinde sıcak cidar sıcaklığı çözülmüyor (cidar marşı yalnız rejeneratif soğutmada, ışınım dengesi yalnız ışınımsal soğutmada var). Yapı hükmü (izin verilen gerilme, gerilme marjı, çember emniyet katsayısı) ve ısı akısı, girdiğiniz en yüksek cidar sıcaklığı hedefi {temp_K} K\'de değerlendirilir; gerçek cidar bu değerde ya da altında kalırsa geçerlidir.',
-            'warn.liquid.wall_temperature_assumed_default': 'Bu soğutma tipinde sıcak cidar sıcaklığı çözülmüyor ve en yüksek cidar sıcaklığı girilmedi. Yapı hükmü (izin verilen gerilme, gerilme marjı, çember emniyet katsayısı) ve ısı akısı {temp_K} K\'de değerlendirilir; bu, çözülmüş bir değer değil, kaynaksız bir soğutma tipi varsayılanıdır. Tasarım sınırınızda değerlendirmek için en yüksek cidar sıcaklığını girin.',
+            'warn.liquid.wall_temperature_assumed_target': 'Bu soğutma tipinde taşıyıcı cidarın sıcaklığı çözülmüyor: ablatif astarın arkasında yalnız astar yüzeyi bilinir, dump soğutmada soğutucu payı modeli yoktur. Yapı hükmü (izin verilen gerilme, gerilme marjı, çember emniyet katsayısı), dump soğutmada ısı akısı da, girdiğiniz en yüksek cidar sıcaklığı hedefi {temp_K} K\'de değerlendirilir; gerçek cidar bu değerde ya da altında kalırsa geçerlidir.',
+            'warn.liquid.wall_temperature_assumed_default': 'Bu soğutma tipinde taşıyıcı cidarın sıcaklığı çözülmüyor (ablatif astarın arkasında yalnız astar yüzeyi bilinir, dump soğutmada soğutucu payı modeli yoktur) ve en yüksek cidar sıcaklığı girilmedi. Yapı hükmü (izin verilen gerilme, gerilme marjı, çember emniyet katsayısı), dump soğutmada ısı akısı da, {temp_K} K\'de değerlendirilir; bu, çözülmüş bir değer değil, kaynaksız bir soğutma tipi varsayılanıdır. Tasarım sınırınızda değerlendirmek için en yüksek cidar sıcaklığını girin.',
             'warn.liquid.solved_coolant_side_coking': '1B istasyon marşında soğutucu tarafı cidar {cold_K} K sıcaklığa ulaşıyor; bu, {threshold_K} K RP-1 birikim riski uyarı düzeyinin üstünde. Bu, deneysel bulgulara (NASA CR-168277: bakır tüpte 560-750 K’de birikim) dayalı bir yazılım uyarısıdır ve sizin koşullarınızda doğrulanmalıdır; {limit_K} K NASA SP-8087 tasarım ölçütünün altındadır, ama bu cidarın birikimsiz kalacağı anlamına gelmez.',
             'warn.liquid.coolant_wall_above_rp1_limit': 'NASA SP-8087 RP-1 cidar sıcaklığı tasarım ölçütü aşıldı: 1B istasyon marşında soğutucu tarafı cidar {cold_K} K sıcaklığa ulaşıyor; RP-1 sıvı cidar sıcaklığı sınırı {limit_K} K (SP-8087 §3.1.1.5.4). Tasarım bu ölçütü karşılamıyor.',
-            'warn.liquid.liner_below_target': 'Astarın (sıcak gaz cidarı, {material}) emniyet katsayısı {safety_factor}, hedefiniz {target} değerinin altında: astar ortalama sıcaklığındaki {yield_MPa} MPa akmaya karşı {stress_MPa} MPa gerilme (kanal açıklığındaki basınç farkı + ısıl gerilme). Daha ince ya da daha dayanımlı astar, daha dar kanal ya da daha düşük soğutucu basıncı kullanın.',
+            'warn.liquid.liner_yields_every_firing': 'Astar her ateşlemede akıyor (birim uzama aralığı %{strain_pct}). Tahmini ömür: {low} ile {high} ateşleme arası.',
+            'warn.liquid.liner_cycle_life_analog_data': '{alloy} için yorulma deneyi bulunamadı; yakın bakır alaşımlarının deneyleri kullanıldı, bant bu yüzden geniş.',
+            'warn.liquid.liner_cycle_life_below_requirement': '{required} ateşleme istediniz; tahmini ömür {low} ile {high} arası.',
+            'warn.liquid.liner_cycle_life_not_evaluated': 'Astarın ateşleme ömrü değerlendirilmedi.',
+            'warn.liquid.liner_below_target': 'Astarın (sıcak gaz cidarı, {material}) basınca dayanımı hedefinizin altında. Emniyet katsayısı {safety_factor}, hedef {target}; astar ortalama sıcaklığındaki {yield_MPa} MPa akmaya karşı {stress_MPa} MPa gerilme. Gaz ve soğutucu basıncı astarı dış kabukla birlikte gerer, kanalların üstünde de eğer. Daha kalın dış kabuk, daha dar kanal ya da daha küçük daralma oranı kullanın.',
             'warn.liquid.closeout_below_target': 'Dış kabuğun ({material}) emniyet katsayısı {safety_factor}, hedefiniz {target} değerinin altında: kabuk sıcaklığındaki {yield_MPa} MPa akmaya karşı soğutucu basıncının {stress_MPa} MPa çember gerilmesi. Daha kalın dış kabuk ya da daha dayanımlı kabuk malzemesi girin.',
             'warn.liquid.liner_wall_assumption_inconsistent': 'Astarın ({material}) hükmü geri çekildi: bu koşuda cidar sıcaklığı çözülemedi (eksik, ayrıntı İngilizce: {missing}) ve tasarım sıcak cidar varsayımı fiziksel olarak tutarsız. Astar boyunca iletim düşümü q·t/k = {drop_K} K, varsayılan sıcak cidar ile soğutucu arasındaki aralığı (T_sıcak − T_soğutucu = {room_K} K; {t_hot_K} K − {t_coolant_K} K) aşıyor: astar bu ısı akısını varsayılan sıcak cidar sıcaklığında taşıyamaz. Astar için sıcaklık, gerilme ya da emniyet katsayısı yayımlanmaz. Daha ince ya da ısıyı daha iyi ileten bir astar ya da soğutucu özelliklerini HRMA’nın taşıdığı bir yakıt kullanın.',
             'warn.liquid.liner_outside_validity': 'Astarın ({material}) hükmü geri çekildi: sıcak cidarı {temperature_K} K’de değerlendiriliyor; erime noktası {melting_K} K, dayanım düşürme verisinin son noktası {curve_last_K} K. Orada dayanımı yapısal modelin verisi dışında kalıyor, bu yüzden emniyet katsayısı bir tasarım hükmü değildir. Daha ince ya da ısıyı daha iyi ileten bir astar ya da soğutucu tarafında daha güçlü soğutma kullanın.',
             'warn.liquid.closeout_outside_validity': 'Dış kabuğun ({material}) hükmü geri çekildi: sıcaklığı {temperature_K} K; erime noktası {melting_K} K, dayanım düşürme verisinin son noktası {curve_last_K} K. Orada dayanımı yapısal modelin verisi dışında kalıyor, bu yüzden emniyet katsayısı bir tasarım hükmü değildir. Bu sıcaklığa uygun bir kabuk malzemesi seçin.',
             'warn.liquid.closeout_cannot_be_sized': 'Dış kabuk ({material}) boyutlandırılamıyor: ceketteki {pressure_bar} bar soğutucu basıncı, {temperature_K} K’de kabuğun {allowable_MPa} MPa izin gerilmesine ulaşıyor; hiçbir kabuk kalınlığı bunu taşımaz. Daha dayanımlı bir kabuk malzemesi seçin.',
+            'warn.liquid.closeout_raised_for_liner': 'Dış kabuk alanı boştu; HRMA {hoop_mm} mm yerine {chosen_mm} mm seçti. İnce levha soğutucu basıncını taşıyor, ama altındaki astarın basınca dayanımı {hoop_safety_factor} emniyet katsayısında kalıyordu; {chosen_mm} mm ile {safety_factor} oluyor, hedefiniz {target}. Astara en az {required_mm} mm gerekiyor; bu değerden başlayarak kendi kalınlığınızı da girebilirsiniz.',
+            'warn.liquid.liner_target_beyond_closeout': 'Yalnız dış kabuğu kalınlaştırmak astarı {target} emniyet katsayısı hedefinize çıkarmıyor: {max_mm} mm kalınlığa kadar en iyi değer {best}. HRMA soğutucu basıncını taşıyan {chosen_mm} mm kalınlığı bıraktı. Daha dar kanal, daha kalın astar ya da daha küçük daralma oranı kullanın.',
             'warn.liquid.real_gas_regime': 'Oda basıncı {pc_bar} bar gerçek gaz rejiminde (300 bar ve üstü): CEA çözümü ideal gazdır (fugasite / gerçek gaz düzeltmesi yok); c*, Tc ve Isp değerlerini üst sınır kestirimi olarak değerlendirin.',
             'warn.liquid.regen_march_failed': 'Süperkritik {fuel} rejeneratif marşı çözülemedi ({detail}); onun yerine toplu normal kaynama noktası özellik kestirimi raporlanıyor ve cidar sıcaklığı varsayım olarak kalıyor.',
             'warn.liquid.regen_march_note': 'Rejeneratif marş: {detail}',
+            'warn.design_space.no_feasible_candidate': 'Hiçbir tasarım kısıtların hepsini sağlamadı. Listede hangi kısıtın kaç adayı elediği yazar.',
+            'warn.turbocad.bearing_span': 'Çizilen yatak aralığı {drawn_mm} mm, rotor yerleşiminde {design_mm} mm. Kritik devirler yerleşimdeki aralıkla hesaplandı.',
+            'warn.turbocad.interference': 'Çizilen {pairs} parça çifti iç içe geçiyor. Bu modelden imalat yapmayın.',
+            'warn.turbocad.interstage_length': 'Kademeler arasındaki emme odası mili {added_mm} mm uzatıyor.',
+            'warn.turbocad.shaft_extended': 'Türbin manifoldu gövde flanşına değmesin diye mil {added_mm} mm uzatıldı.',
+            'warn.turbocad.shaft_seal_leakage': 'Mil keçesinin radyal boşluğu {clearance_um} µm; NASA SP-8121 bundan küçüğü için veri vermiyor. Pompa debisinin en çok %{percent_max} kadarı buradan kaçabilir; bu kaçak pompa debi dengesinde sayılmaz.',
+            'warn.turbocad.wear_ring_clearance': 'Aşınma halkası kuralı {clearance_um} µm boşluk veriyor; NASA SP-8109 tablosundaki en küçük uçmuş çarkta {published_min_um} µm. Bu ölçüde halka imal edilemeyebilir ve kaçak varsayılandan fazla olur.',
+            'warn.liquid.film_verdict_hot_end': 'Film soğutma verimi hesaplanmıyor. Cidar {nominal_efficiency} anma verimiyle {nominal_K} K; emniyet hükmü bandın sıcak ucundaki {verdict_K} K ile verilir (verim {efficiency}).',
+            'warn.liquid.carbon_deposit_estimate': 'Karbon birikimi ölçüm aralığının dışında. Gösterilen {estimate_K} K cidar, direnç kenar değerinde tutularak bulunan bir tahmindir; emniyet hükmü birikimsiz cidardan verilir: {verdict_K} K.',
             'warn.liquid.deposit_spall_above_melting': 'KRİTİK: karbon birikiminin döküldüğü yerde sıcak cidar sıcaklığı {spall_K} K; bu, {material} erime noktasının ({melting_K} K) üstünde — yerel astar hasarı (NASA SP-8087 §3.4.1: dökülme hasara yol açmamalıdır).',
             'warn.liquid.station_march_not_run': '1B {fuel} rejeneratif istasyon marşı KOŞMADI ({detail}). Bu soğutma devresi için çözülmüş cidar sıcaklığı ve ısıl hüküm (erime / izin sınırı) yayımlanmıyor; gösterilen soğutma değerleri tasarım cidar sıcaklığında değerlendirilen Bartz zincirinden gelir — bu bir gereksinimdir, çözülmüş bir denge değildir.',
             // V306/SIVI-SOĞUTMA (M-SIVI-24/11/21/22): soğutma devresinin adlı çöküş nedenleri ve yayım kapısı
@@ -6105,8 +6433,6 @@
             'warn.liquid.jacket_cycle_not_converged': 'Soğutma devresi ÇÖZÜLEMEDİ: bu çevrimde rejeneratif ceket ön yakıcıyı ya da türbini besliyor; ceket giriş basıncı (çevrimin yakıt pompa çıkışı) ile bu girişteki ceket basınç düşümüyle çözülen çevrim {iterations} turda bağıl {tol} içinde birbirine oturmadı. Soğutma devresine bağlı değerler yayımlanmıyor.',
             'warn.liquid.slosh_baffle_width_out_of_range': 'Çalkantı bafl sönümü değerlendirilmedi: serbest yüzeyin altındaki en yakın halka bafl {radius_mm} mm yarıçaplı tankta {width_mm} mm genişliğinde (genişlik/yarıçap {ratio}); bu, Miles (1958) tek düz halka bağıntısının 0-1 aralığının dışında. Oran kırpılmaz; bafl sönümü yayımlanmaz.',
             'warn.liquid.cooling_dependent_values_withheld': 'Rejeneratif soğutma ceketinin geçerli çözümü yok; ona dayanan hiçbir değer YAYIMLANMIYOR: besleme bütçesindeki ceket basınç düşümü, yakıt pompası çıkışı, pompalar, türbin, çevrim çözümü, besleme basıncı fizibilitesi, dış kabuk denetimleri, motor kütleleri ve itki/ağırlık oranı; boğazı türbin debisinden boyutlanan açık çevrimde ayrıca motor geometrisi, motor itkisi ve motor özgül itkisi. Bu sonuçtan kurulan uçuşta motor kütlesi yoktur.',
-            'warn.liquid.film_not_in_station_march': 'Film soğutma (yakıtın %{pct} kadarı) performansa yansıtılır (teslim Isp düşer) ve odanın ilk {covered_mm} mm boyunca (boyunun %{coverage_pct} kadarı) sıvı ısı yutucu olarak modellenir; istasyon marşının çözdüğü cidar sıcaklıkları onu içermez. Tepe sıcak cidar enjektör yüzünden {peak_mm} mm uzakta, filmin aşağı akışındadır; bu yüzden tepe cidar sıcaklığı ve boğaz hükümleri filmle ve filmsiz aynıdır.',
-            'warn.liquid.film_not_in_station_march_peak_covered': 'Film soğutma (yakıtın %{pct} kadarı) performansa yansıtılır (teslim Isp düşer) ve odanın ilk {covered_mm} mm boyunca (boyunun %{coverage_pct} kadarı) sıvı ısı yutucu olarak modellenir; istasyon marşının çözdüğü cidar sıcaklıkları onu içermez. Tepe sıcak cidar enjektör yüzünden {peak_mm} mm uzakta, filmin kapladığı boyun içindedir; yayımlanan tepe cidar sıcaklığı bu film için üst sınırdır.',
             'warn.liquid.rocketcea_unavailable': 'RocketCEA kullanılamıyor; yanma verileri statik Pc=100 bar çapa tablosundan geliyor (oda basıncı bağımlılığı yok).',
             'warn.liquid.throat_diameter_is_output': 'Boğaz çapı çözücünün ÇIKTISIDIR: istenen itki ve oda basıncı için kütle dengesinden boyutlandırılır, bu yüzden girilen değer yalnız karşılaştırma amacıyla raporlanır.',
             'warn.liquid.vacuum_isp_capped': '{eps} genişleme oranı bu propelan çifti için CEA vakum referansını aşardı; vakum Isp değeri {isp_vac} s ile sınırlandı.',
@@ -6117,6 +6443,9 @@
             'warn.solid.case_generic_allowable': '{material} kasa malzemesi için HRMA jenerik dayanım değerleri kullanıldı: {yield_strength_mpa} MPa ve {density_kg_m3} kg/m³. Kompozit dayanımları katman dizilimine, elyaf oranına ve sarım sürecine bağlıdır; bu yüzden cidar kalınlığına, kuru kütleye veya emniyet marjına güvenmeden önce ölçülmüş çember dayanımını akma dayanımı alanına girin.',
             'warn.solid.case_thermal_not_evaluated': 'Kasa ısıl hükmü DEĞERLENDİRİLMEDİ: {material} kasa malzemesinin kayıtlı bir sıcaklık sınırı yok (HRMA\'da kaynaklı reçine camsı geçiş ya da servis sıcaklığı yok). Çelik değeri yerine konmadı; bu yüzden kasa ısıl payı ve koruma sınıfı yayımlanmadı. Kasa cidar sıcaklığını kendi reçine sisteminizin sınırıyla karşılaştırın.',
             'warn.solid.case_temperature_not_solved': 'Kasa cidar sıcaklığı ÇÖZÜLMEDİ (hazne gaz tarafı ısı aktarımı değerlendirilemedi ya da çözülmüş bir yanma yok): HRMA ortam sıcaklığını yerine koymaz; bu yüzden kasa ısıl payı ve koruma sınıfı yayımlanmadı, basınç kabı hükmü geri çekildi. Hazne ısı aktarımı girdilerini denetleyip yeniden hesaplayın.',
+            'warn.motor.joint_not_in_dry_mass': 'Bu nozulla arka birleşim (flanş, nozul tutucu, cıvatalar) çizilemedi; kütlesi kuru kütlede yok ve kuru kütle bir alt sınırdır. Nedeni parça listesinde yazar.',
+            'warn.solid.closure_junction_overstressed': 'Bombeli kapak ile kasanın kavşağındaki yerel gerilme {stress_mpa} MPa; bu kendini sınırlayan (ikincil) gerilmenin sınırı {limit_mpa} MPa. Kasa cidarını kalınlaştırın ya da düz kapağı seçin.',
+            'warn.solid.closure_type_not_recognised': 'Ön kapak tipi “{submitted}” tanınmadı; hesabın önerdiği tip kullanıldı. Kabul edilen: dished, flat.',
             'warn.solid.case_yield_differs_from_material': 'Elle girilen akma dayanımı ({user_mpa} MPa) {material} kaydından ({record_mpa} MPa) farklı. Cidar sizin değerinizle boyutlandırıldı; patlama basıncı malzeme kaydından hesaplandı. İkisinde tek değer kullanmak için akma kaynağını "malzemeden" yapın.',
             'warn.solid.core_diameter_exceeds_chamber': 'Çekirdek çapı oda çapından büyük olamaz.',
             'warn.solid.end_burner_envelope': 'Tasarım noktası, bu aracın oda çapı ve yakıt bloğu uzunluğu sınırlarıyla tanımlanan uç-yanmalı zarfın dışında.',
@@ -6283,8 +6612,8 @@
             'app.altprof.vacuumNote': 'motorun kendi vakum itkisi (p_a = 0)',
             'app.sfst.nozzle': 'nozul',
             'app.sfst.endCap': 'uç kapak',
-            'app.sfst.chamberHoop': 'kamara çevresel gerilmesi',
-            'app.sfst.chamberVonMises': 'kamara von Mises gerilmesi',
+            'app.sfst.chamberHoop': 'oda çevresel gerilmesi',
+            'app.sfst.chamberVonMises': 'oda von Mises gerilmesi',
             'app.sfst.bucklingAxial': 'eksenel burkulma',
             'app.metric.pc': 'Oda Basıncı',
             'app.metric.thrust': 'İtki',
@@ -6441,6 +6770,7 @@
             'app.rep.plateGoverning': 'Plakanın Belirleyici Yük Durumu',
             'app.rep.plateCaseStartup': 'marş/kesme',
             'app.rep.plateCaseOperating': 'çalışma',
+            'app.rep.plateCaseRam': 'açılış koçu',
             'app.rep.plateLoadStartup': 'Plaka Yükü, Marş/Kesme (vakuma karşı besleme basıncı)',
             'app.rep.plateLoadOperating': 'Plaka Yükü, Çalışma (enjektör basınç düşümü)',
             'app.rep.plateSfStartup': 'Plaka Emniyet Katsayısı (akmaya göre), Marş/Kesme',
@@ -6456,6 +6786,9 @@
             'app.rep.plateScopeText': 'Marş/kesme yükü: yarı-statik üst sınır, basınç darbeleri hariç. Su koçu, dinamik büyütme, ısıl gerilme ve yorulma modellenmez.',
             'app.rep.throatDia': 'Boğaz Çapı',
             'app.rep.totalImpulse': 'Toplam İmpuls',
+            'app.rep.liquidFeed': 'Sıvı Besleme Süresi',
+            'app.rep.gasTail': 'Gaz Kuyruğu',
+            'app.rep.totalBurn': 'Toplam Yanma Süresi',
             'app.rep.totalLengthChamberNozzle': 'Toplam Uzunluk — oda + nozul (ön kapak hariç)',
             'app.rep.totalLengthWithCaps': 'Ön Kapak Dahil Toplam Uzunluk (yapısal uç kapak)',
             'app.rep.totalMass': 'Toplam Kütle (tahmini)',
@@ -6503,17 +6836,20 @@
             'out.export.sfGate.reason.outside_model_validity': '{part}: yapısal sonuç model geçerlilik sınırının dışında ({validity_field}); bu yüzden {safety_factor} emniyet katsayısı geçerli bir tasarım çıktısı değil.',
             'out.export.sfGate.reason.sf_wall_mismatch': '{part}: {safety_factor} emniyet katsayısı {sf_wall_mm} mm cidara ait ({sf_wall_field}); oysa çizilen cidar {drawn_wall_mm} mm.',
             'out.export.sfGate.reason.sf_wall_not_established': '{part}: {safety_factor} emniyet katsayısının hesaplandığı cidar yayımlanmıyor ({sf_wall_field}); bu yüzden çizilen {drawn_wall_mm} mm cidarla eşleştirilemiyor.',
-            'out.export.sfGate.part.chamber': 'Kamara',
-            'out.export.sfGate.part.chamber_liner': 'Kamara astarı (sıcak gaz cidarı)',
-            'out.export.sfGate.part.chamber_closeout': 'Kamara dış kabuğu (soğutucu basıncı kabuğu)',
+            'out.export.sfGate.part.chamber': 'Oda',
+            'out.export.sfGate.part.chamber_liner': 'Oda astarı (sıcak gaz cidarı)',
+            'out.export.sfGate.part.chamber_closeout': 'Oda dış kabuğu (soğutucu basıncı kabuğu)',
             'out.cad.twoLayerWall.note': 'İki katmanlı rejeneratif cidar İKİ katı gövde olarak çizildi: astar {liner_mm} mm + kanal/kaburga katmanı {channel_mm} mm ({liner_material}) ve dış kabuk {closeout_mm} mm ({closeout_material}); {n_channels} kanal ({channel_w_mm} mm genişlik) KESİLMEDİ — kanal/kaburga katmanı zarfıyla çizildi, kaburga payıyla tartıldı.',
-            'out.cad.twoLayerWall.massBasis': 'İki katmanlı rejeneratif cidar (kamara ve ceketli nozul): astar ve kanal/kaburga katmanı {liner_material} ({liner_density} kg/m3) ile tartıldı; kanal katmanının kaburga payı her istasyonda 1 - N*w/(pi*d) (N = {n_channels}, w = {channel_w_mm} mm); dış kabuk {closeout_material} ({closeout_density} kg/m3) ile.',
+            'out.cad.twoLayerWall.massBasis': 'İki katmanlı rejeneratif cidar (oda ve ceketli nozul): astar ve kanal/kaburga katmanı {liner_material} ({liner_density} kg/m3) ile tartıldı; kanal katmanının kaburga payı her istasyonda 1 - N*w/(pi*d) (N = {n_channels}, w = {channel_w_mm} mm); dış kabuk {closeout_material} ({closeout_density} kg/m3) ile.',
             'liq.wall.model.two_layer_basis': 'İki katmanlı rejeneratif cidar (NASA SP-8087 s. 26 ve §3.1.3.1.2): astar kanallı sıcak gaz cidarıdır; kanal açıklığındaki soğutucu-gaz basınç farkı ve kalınlığı boyunca ısıl gerilmeyle denetlenir. Dış kabuk kanalları kapatır ve soğutucu basıncını çember kabuğu olarak taşır. Çizilen hazne cidarı astar + kanal derinliği + dış kabuktur; yönetici emniyet katsayısı iki katmanın küçüğüdür.',
             'out.export.sfGate.part.nozzle': 'Nozul',
+            'out.export.sfGate.part.forward_closure': 'Ön kapak',
+            'out.export.sfGate.part.injector_plate': 'Enjektör plakası',
             'out.export.sfGate.part.fuel_tank': 'Yakıt tankı',
             'out.export.sfGate.part.oxidizer_tank': 'Oksitleyici tankı',
             /* ÖH V31 CV-0 — bkz. EN bloğundaki not. */
             'out.export.sfGate.reason.head_sf_below_one': '{part} ({tank}): çizilen {drawn_head_mm} mm düz kapakta emniyet katsayısı {safety_factor}, 1,0 değerinin altında (basit mesnetli düz dairesel plaka, Roark Tablo 11.2 durum 10a: {qualification_pressure_bar} bar nitelendirme basıncında {head_stress_mpa} MPa gerilme, akma dayanımı {yield_strength_mpa} MPa); bu yarıçapta düz kapak en az {required_head_thickness_mm} mm olmalı.',
+            'out.export.sfGate.reason.formed_head_sf_below_one': '{part} ({tank}): çizilen {drawn_head_mm} mm başlıkta emniyet katsayısı {safety_factor}, 1,0 değerinin altında (ASME VIII-1 UG-32: {qualification_pressure_bar} bar nitelendirme basıncında {head_stress_mpa} MPa gerilme, akma dayanımı {yield_strength_mpa} MPa); bu başlık en az {required_head_thickness_mm} mm olmalı.',
             'out.export.sfGate.reason.head_sf_not_computable': '{part} ({tank}): çizilen düz kapağın yapısal yeterliliği hesaplanamıyor, çünkü {head_input_field} alanı kullanılamıyor ({head_input_problem}).',
             'out.export.sfGate.part.fuel_tank_head': 'Yakıt tankı kapağı',
             'out.export.sfGate.part.oxidizer_tank_head': 'Oksitleyici tankı kapağı',
@@ -6535,7 +6871,7 @@
             'out.export.contourGate.reason.contour_angle_not_finite': '{part}: yayımlanan bir nozul konturu açısı (nozzle_contour.divergent.throat_angle / exit_angle / half_angle ya da nozzle_angles.divergent_half_angle_deg / convergent_half_angle_deg) sonlu bir sayı değil; dışa aktarım varsayılan açıya düşmez.',
             'app.warn.critical': 'KRİTİK',
             'viz.heat.bareWallSuperseded': 'ÇIPLAK CİDAR (korumasız):',
-            'viz.heat.bareWallSupersededBy': 'Tasarım hükmünü kamara cidarı bölgeleri verir: yanma boyunca yakıt bloğu kasayı örter, açık bölgelere HRMA tarafından boyutlandırılan astar konur.',
+            'viz.heat.bareWallSupersededBy': 'Tasarım hükmünü oda cidarı bölgeleri verir: yanma boyunca yakıt bloğu kasayı örter, açık bölgelere HRMA tarafından boyutlandırılan astar konur.',
             'app.warn.validationStatus': 'Doğrulama durumu:',
             'app.warn.validationNotPublished': 'Sunucu bu koşu için doğrulama hükmü yayımlamadı.',
             'app.warn.warning': 'UYARI',
@@ -6793,8 +7129,8 @@
             'inj.inletRadiused': 'Yuvarlatılmış',
             'inj.inletSharp': 'Keskin kenar',
             'inj.intro': 'Delik boyutlandırma (mdot = Cd·A·sqrt(2·rho·dP)), N2O için Dyer NHNE iki fazlı modeli, elemana özgü geometri (çarpışma açısı ve momentumu, pintle TMR/BF, girdap K değerinden koni açısı), SMD atomizasyon tahmini, manifold boyutlandırma ve chug kararlılık kontrolleri. Kaynaklar: NASA SP-8089, Dyer 2007, Lefebvre.',
-            'inj.roleWhatIf': 'Bağımsız \'ya şöyle olsaydı\' hesaplayıcısı. Her ana hesaptan sonra o tasarımın enjektör devresiyle doldurulur (aynı tip, oksitleyici debisi, kamara basıncı, yoğunluk, tank sıcaklığı, L/D, basınç düşümü ve eleman girdileri) ve bir kez koşar; böylece yukarıdaki tasarımın devre sayılarını gösterir. Bir seçeneği denemek için herhangi bir alanı değiştirin; ana tasarım değişmez.',
-            'inj.roleWhatIfLiquid': 'Bağımsız \'ya şöyle olsaydı\' hesaplayıcısı. Her ana hesaptan sonra o tasarımın enjektör devresiyle doldurulur (aynı tip, yakıt ve oksitleyici debileri, kamara basıncı, yoğunluklar, basınç düşümü, boşaltma katsayısı, eleman sayısı ve pintle ölçüleri) ve bir kez koşar; böylece yukarıdaki tasarımın devre sayılarını gösterir. Bir seçeneği denemek için herhangi bir alanı değiştirin; ana tasarım değişmez.',
+            'inj.roleWhatIf': 'Bağımsız \'ya şöyle olsaydı\' hesaplayıcısı. Her ana hesaptan sonra o tasarımın enjektör devresiyle doldurulur (aynı tip, oksitleyici debisi, oda basıncı, yoğunluk, tank sıcaklığı, L/D, basınç düşümü ve eleman girdileri) ve bir kez koşar; böylece yukarıdaki tasarımın devre sayılarını gösterir. Bir seçeneği denemek için herhangi bir alanı değiştirin; ana tasarım değişmez.',
+            'inj.roleWhatIfLiquid': 'Bağımsız \'ya şöyle olsaydı\' hesaplayıcısı. Her ana hesaptan sonra o tasarımın enjektör devresiyle doldurulur (aynı tip, yakıt ve oksitleyici debileri, oda basıncı, yoğunluklar, basınç düşümü, boşaltma katsayısı, eleman sayısı ve pintle ölçüleri) ve bir kez koşar; böylece yukarıdaki tasarımın devre sayılarını gösterir. Bir seçeneği denemek için herhangi bir alanı değiştirin; ana tasarım değişmez.',
             'inj.syncedFromEngine': 'Ana tasarımın enjektör devresiyle dolduruldu (bu hesap): aşağıdaki sayılar o devreye aittir. Bir seçeneği denemek için herhangi bir alanı değiştirin.',
             'panel.performance.figChoice': 'Grafik',
             'panel.performance.solidOfNa': 'Katı motorda 3B performans yüzeyi (Isp – oda basıncı – O/F) çizilmez: önceden karıştırılmış katı iticide O/F bir tasarım değişkeni değildir — oksitleyici/yakıt oranı itici formülüyle sabittir. Bu figür istenmedi.',
@@ -6956,6 +7292,7 @@
             'panel.correlation.q.thrust_vac': 'Vakum itkisi',
             'panel.correlation.q.total_impulse': 'Toplam impuls',
             'panel.correlation.q.web_burn_time': 'Et tükenişi süresi',
+            'panel.correlation.q.action_time': 'Etkin yanma süresi (tepe basıncın %10 eşiği)',
             'panel.correlation.q.web_burn_time_vs_action_time': 'Et tükenişi süresi ile ölçülen etkin yanma süresi',
             'panel.correlation.skippedRecords': 'Tabloya girmeyen kayıtlar (neden → kayıt sayısı)',
             'panel.correlation.skippedScores': 'Puanlanmayan ölçülen büyüklükler (neden → büyüklük sayısı)',
@@ -6991,7 +7328,7 @@
             'panel.feed.cardAdia': 'ADYABATİK SINIR',
             'panel.feed.cardAdiaTip': 'Hızlı (soğuk gaz) azami kütle',
             'panel.feed.cardApplied': 'UYGULANAN ARTIŞ',
-            'panel.feed.cardAppliedTip': 'Gerçek kapanma süresi için basınç artışı (yavaşsa Michaud azaltması)',
+            'panel.feed.cardAppliedTip': 'Gerçek kapanma süresi için basınç artışı. Kapanma yavaşsa vananın açıklığından hesaplanır (orifis yasası)',
             'panel.feed.cardBdRatio': 'BLOWDOWN ORANI',
             'panel.feed.cardBdRatioTip': 'P_başlangıç / P_son — motor bu basınç aralığına dayanmalı',
             'panel.feed.cardBottleCount': 'TÜP SAYISI',
@@ -7335,8 +7672,8 @@
             'panel.regen.jdpTitle': 'Ceket basınç düşümü: motor çözümü ve bu güverte koşusu',
             'panel.regen.jdpEngine': 'MOTOR ÇÖZÜMÜ (besleme bütçesi, çevrim, Isıl Koruma, PDF): {x} bar',
             'panel.regen.jdpPanel': 'BU GÜVERTE KOŞUSU: {x} bar (fark {d} bar)',
-            'panel.regen.jdpNote': 'Bu güverte aynı istasyon marşını daha az motor bağlamıyla çözer: kamaranın silindirik gövdesi, kanal pürüzlülüğü, karbon birikimi ve CEA gaz özellik kümesi buraya aktarılmaz. Besleme bütçesi, çevrim ve raporun kullandığı değer motor çözümüdür.',
-            'panel.regen.jdpSame': 'Bu güverte koşusu motorun istasyon marşı girdilerini kullandı (kamaranın silindirik gövdesi, kanal pürüzlülüğü, karbon birikimi bağlamı ve CEA gaz özellik kümesi dahil) ve hiçbiri değiştirilmedi; sonuç motor çözümünün kendisidir.',
+            'panel.regen.jdpNote': 'Bu güverte aynı istasyon marşını daha az motor bağlamıyla çözer: odanın silindirik gövdesi, kanal pürüzlülüğü, karbon birikimi ve CEA gaz özellik kümesi buraya aktarılmaz. Besleme bütçesi, çevrim ve raporun kullandığı değer motor çözümüdür.',
+            'panel.regen.jdpSame': 'Bu güverte koşusu motorun istasyon marşı girdilerini kullandı (odanın silindirik gövdesi, kanal pürüzlülüğü, karbon birikimi bağlamı ve CEA gaz özellik kümesi dahil) ve hiçbiri değiştirilmedi; sonuç motor çözümünün kendisidir.',
             'panel.regen.jdpChanged': 'Motorun istasyon marşından değiştirdiğiniz girdiler: {fields}. Fark bu girdilerden gelir; besleme bütçesi, çevrim ve raporun kullandığı değer motor çözümüdür.',
             'panel.regen.cardExitT': 'SOĞUTUCU ÇIKIŞ T',
             'panel.regen.cardExitTip': 'Çıkıştaki soğutucu yığın sıcaklığı',
@@ -7364,6 +7701,8 @@
             'panel.regen.cdStatusNotEvaluated': 'DEĞERLENDİRİLMEDİ',
             'panel.regen.cdBandHead': 'Motor istasyon marşından bant: nominal (birikimli, SP-125 Şekil 4-25) ⟷ dökülmüş (aynı soğutucu durumunda birikimsiz, SP-8087 §3.4.1).',
             'panel.regen.cdPeakHot': 'Tepe sıcak cidar',
+            'panel.regen.cdShownEst': 'Gösterilen cidar (tahmin: birikim ölçüm aralığının kenar değerinde tutuldu)',
+            'panel.regen.cdVerdictWall': 'Emniyet hükmünde kullanılan cidar (ölçüm aralığı dışında birikimsiz)',
             'panel.regen.cdPeakCold': 'Tepe soğutucu tarafı cidar',
             'panel.regen.cdPeakFlux': 'Tepe ısı akısı (kuple cidar dengesi)',
             'panel.regen.cdSpallMelt': 'BİRİKİMİN DÖKÜLDÜĞÜ YERDE CİDAR ERİME SICAKLIĞINI AŞIYOR',
@@ -7465,7 +7804,7 @@
             'panel.safety.pMdp': 'MDP (değerlendirilen katman)',
             'panel.safety.pMdpTip': 'Değerlendirilen katmanın en yüksek tasarım basıncı: taşıdığı en büyük basınç farkı (iki katmanlı cidarın dış kabuğunda ceketteki en yüksek soğutucu basıncı). Test ve patlama gereksinimleri bundan kurulur.',
             'panel.safety.codeLabel': 'Test ve patlama gereksiniminin standardı',
-            'panel.safety.code5012': 'NASA-STD-5012C (2025-12-31), Tablo 1: sıvı motor donanımı (kamara katmanları). İtici tankları ve hatlar AIAA S-080A\'ya göre.',
+            'panel.safety.code5012': 'NASA-STD-5012C (2025-12-31), Tablo 1: sıvı motor donanımı (oda katmanları). İtici tankları ve hatlar AIAA S-080A\'ya göre.',
             'panel.safety.codeS080': 'AIAA S-080A-2018: metalik basınçlı kaplar',
             'panel.safety.pProofHydro': 'Deneme (proof) testi — hidrostatik',
             'panel.safety.pProofHydroTip': 'Kabul (proof) basınç testi = 1,5 × işletme basıncı (AIAA S-080A); hidrostatik test budur, ayrıca daha yüksek bir test basıncı tanımlanmaz',
@@ -7588,6 +7927,7 @@
             'panel.structural.knockdown': 'Düşürme katsayısı γ',
             'panel.structural.longitudinal': 'Boyuna (eksenel)',
             'panel.structural.massBreakdown': 'oda {chamber} · nozul {nozzle} · kapaklar {caps} kg',
+            'panel.structural.massJoints': 'flanş, tutucu ve cıvatalar {joints} kg',
             'panel.structural.massEstimate': 'Tahmini yapı kütlesi',
             'panel.structural.minRequired': 'Gereken asgari',
             'panel.structural.modeBuckling': 'Eksenel burkulma',
@@ -8357,7 +8697,7 @@
             'sixdof.useCurve': 'Sabit itki yerine hesaplanan itki eğrisini kullan (zaman çözümlü / motor çözümü)',
             'sixdof.useEmbeddedMotor': '.ork içindeki gömülü motoru itki kaynağı yap',
             'sixdof.usingMotor': 'Kullanılan motor: {name} ({n} nokta)',
-            'sixdof.help.bodyD': 'Gövde dış çapı (m). Referans alanı πd²/4\'ü belirler ve Barrowman CP\'sinde kanat normal kuvvetini (açıklık/çap)² ile ölçekler. 0\'dan büyük olmalı. Boş ya da geçersizse alan kırmızı olur ve Çalıştır engellenir. Sayfa bir araç tanımı yayımlıyorsa oradan doldurulur. Yayımlamıyorsa her motor hesabından sonra motor zarfından (kasa/kamara dış çapı ya da nozul çıkışı, hangisi büyükse) dar gövde zarfa yükseltilir, 1 mm\'ye yukarı yuvarlanır (HRMA seçimi, tasarım kuralı değil); daha geniş gövde korunur. Yazdığınız değer korunur; motor zarfından dar gövde çalıştırıldığında adıyla reddedilir. Motorun kasası dışında itici tankı varsa (sıvı, hibrit) alan, motoru ve tankları taşıyan türetilmiş gövdeyle dolar: motor zarfı ile en geniş tankın dış çapının (iç çap + 2 × yayımlanan cidar) büyüğü, 1 mm\'ye yukarı yuvarlanır (HRMA seçimi, tasarım kuralı değil); tankı taşıyamayan gövdede o tank çalkantı modeline bağlanmaz, nedeni adıyla yazılır. Katı motorda (tank yok) türetilmiş gövdenin çapı motor zarfının kendisidir; Fırlatma Sahası ile aynı gövde.',
+            'sixdof.help.bodyD': 'Gövde dış çapı (m). Referans alanı πd²/4\'ü belirler ve Barrowman CP\'sinde kanat normal kuvvetini (açıklık/çap)² ile ölçekler. 0\'dan büyük olmalı. Boş ya da geçersizse alan kırmızı olur ve Çalıştır engellenir. Sayfa bir araç tanımı yayımlıyorsa oradan doldurulur. Yayımlamıyorsa her motor hesabından sonra motor zarfından (çizilen en geniş parça, flanş dahil) dar gövde zarfa yükseltilir, 1 mm\'ye yukarı yuvarlanır (HRMA seçimi, tasarım kuralı değil); daha geniş gövde korunur. Yazdığınız değer korunur; motor zarfından dar gövde çalıştırıldığında adıyla reddedilir. Motorun kasası dışında itici tankı varsa (sıvı, hibrit) alan, motoru ve tankları taşıyan türetilmiş gövdeyle dolar: motor zarfı ile en geniş tankın dış çapının (iç çap + 2 × yayımlanan cidar) büyüğü, 1 mm\'ye yukarı yuvarlanır (HRMA seçimi, tasarım kuralı değil); tankı taşıyamayan gövdede o tank çalkantı modeline bağlanmaz, nedeni adıyla yazılır. Katı motorda (tank yok) türetilmiş gövdenin çapı motor zarfının kendisidir; Fırlatma Sahası ile aynı gövde.',
             'sixdof.help.bodyL': 'Burun ucundan toplam araç boyu (m). 0\'dan büyük ve burundan uzun olmalı; kanat kök hücum kenarı + kök veteri bu boyun içinde kalmalı. CP/CG çizimi ve varsayılan kanat konumu için kullanılır. Boş ya da geçersizse alan kırmızı olur ve Çalıştır engellenir. Motorun kasası dışında itici tankı varsa alan her motor hesabından sonra türetilmiş gövdenin boyuyla dolar: burun + motorun önüne dizilen tanklar (iç boy + baş kalınlıkları) + motor, 10 mm\'ye yukarı yuvarlanır (HRMA seçimi); yazdığınız değer korunur. Katı motorda (tank yok) burun + motor; Fırlatma Sahası ile aynı gövde.',
             'sixdof.help.noseL': 'Burun konisi boyu (m). Burun CP\'si uçtan (burun tipi katsayısı × bu boy) uzaklıktadır. 0\'dan büyük ve toplam boydan kısa olmalı. Boş ya da geçersizse alan kırmızı olur ve Çalıştır engellenir. Türetilmiş gövdede alan o gövdenin burnuyla dolar (0,50 m ogive, HRMA seçimi: Fırlatma Sahası görünümünün sabit burnu); yazdığınız değer korunur.',
             'sixdof.help.noseType': 'Burun biçimi. Yalnız burun CP katsayısını değiştirir: ogive 0,466, konik 2/3, parabolik 0,5 (× burun boyu); burun normal kuvvet eğimi CN_α = 2 kalır.',
@@ -8706,7 +9046,7 @@
             'panel.calkanti.btnRun': 'Tank modelini hesapla',
             'panel.calkanti.secGeo': 'Dosyadan tank geometrisi (isteğe bağlı)',
             'panel.calkanti.fGeoTank': 'Geometrisi değişecek tank',
-            'panel.calkanti.help.geo_tank': 'Yüklenen iç geometrinin bu motorun hangi tankının yerine geçeceği. Yükleme yoksa motorun kendi düz kapaklı dik silindiri (çap ve boy motor tasarımından) kullanılır.',
+            'panel.calkanti.help.geo_tank': 'Yüklenen iç geometrinin bu motorun hangi tankının yerine geçeceği. Yükleme yoksa motorun kendi tankı kullanılır: gövdesi ve başlıkları motor tasarımında boyutlandığı gibidir.',
             'panel.calkanti.fGeoFile': 'Tank iç geometrisi dosyası',
             'panel.calkanti.help.geo_file': 'Tankın iç yüzeyi: nokta bulutu CSV (başlık x,y,z), XYZ, PLY ya da STL ağı, STEP katısı (tankın iç hacmi tek katı olarak) ya da alt kutuptan üst kutba (r,z) profil CSV. Boyut sınırı yükleme başına 32 MB (STEP 16 MB). Eksenel simetrik olmayan tank adıyla reddedilir ve bu sürümde çözülmez; yaklaşık sonuç verilmez. Boşsa motorun kendi silindiri kullanılır.',
             'panel.calkanti.fGeoUnit': 'Dosyanın uzunluk birimi',
@@ -8775,7 +9115,7 @@
             'panel.calkanti.kViskoziteKaynak': 'ν = μ/ρ; μ motorun besleme hattı modelinden',
             'panel.calkanti.kGeometri': 'Tank geometrisi',
             'panel.calkanti.kGeoDosya': 'yüklenen {file} dosyasından (sha256 {sha}…)',
-            'panel.calkanti.kGeoMotor': 'motor tasarımı: düz kapaklı dik silindir, V = π/4·D²·L',
+            'panel.calkanti.kGeoMotor': 'motor tasarımı: boyutlandığı gibi gövde ve başlıklar, CAD tankıyla aynı biçim',
             'panel.calkanti.kMotorBafl': 'Motorun kendi halka perde sönümü, tam dolulukta',
             'panel.calkanti.kMotorBaflGeoNot': 'motor kartının, motorun kendi silindirine ait sayısı; yüklenen tank geometrisine ait değildir',
             'panel.calkanti.axDoluluk': 'Doluluk V_sıvı/V_iç',
@@ -9028,7 +9368,7 @@
             'panel.calkanti.hk.anaNotKismi': 'Çalkantı: {tanklar} 6-DOF\'a bağlanmadı; bu uçuş o tankın çalkantısını içermez ve çalkantı kararlılık hükmü verilmedi. Aşağıdaki rozetlerdeki uçuş hükmü ayrı bir denetimdir (statik marj ve hücum açısı).',
             'panel.calkanti.kod.TANK_YOK': 'Katı motorda sıvı itici tankı yoktur; çalkantı uygulanmaz.',
             'panel.calkanti.kod.TANK_GEOMETRISI_YAYIMLANMADI': 'Motor sonucu bu tankın çapını ve boyunu yayımlamıyor; tablo kurulamaz.',
-            'panel.calkanti.kod.TANK_GEOMETRISI_DIK_SILINDIR_DEGIL': 'Yayımlanan tank hacmi V = π/4·D²·L bağıntısını tutmuyor; motorun tankı düz kapaklı dik silindir sayılamaz.',
+            'panel.calkanti.kod.TANK_GEOMETRISI_DIK_SILINDIR_DEGIL': 'Yayımlanan tank hacmi; yayımlanan çap, boy ve başlık biçimiyle uyuşmuyor. Bu tank kullanılmaz.',
             'panel.calkanti.kod.YOGUNLUK_YAYIMLANMADI': 'Motor bu tankın sıvı yoğunluğunu yayımlamıyor.',
             'panel.calkanti.kod.YUKLENEN_KUTLE_YAYIMLANMADI': 'Motor bu tanka yüklenen sıvı kütlesini yayımlamıyor.',
             'panel.calkanti.kod.TUKETIM_YAYIMLANMADI': 'Motor bu tankın tüketimini (debi ya da boşalma geçmişi) yayımlamıyor; doluluk geçmişi yok.',
@@ -9043,7 +9383,7 @@
             'panel.calkanti.kod.TANK_BURUN_ICINDE': 'Tankın tepesi burun konisinin içinde.',
             'panel.calkanti.kod.TANK_GOVDEDEN_GENIS': 'Tankın dış çapı (iç çap + 2 × motorun yayımladığı cidar) gövde çapından büyük.',
             'panel.calkanti.kod.TANKLAR_CAKISIYOR': 'İki tank araç ekseninde üst üste biniyor.',
-            'panel.calkanti.kod.TUKETIM_SABIT_DEBI': 'Kararlı (regüle) besleme: tank sabit debiyle boşalır, m(t) = m0 − ṁ·t; sıvı motorda ṁ pompalanan debidir (ana kamara + türbin/gaz jeneratörü).',
+            'panel.calkanti.kod.TUKETIM_SABIT_DEBI': 'Kararlı (regüle) besleme: tank sabit debiyle boşalır, m(t) = m0 − ṁ·t; sıvı motorda ṁ pompalanan debidir (ana oda + türbin/gaz jeneratörü).',
             'panel.calkanti.kod.TUKETIM_BOSALMA_COZUMU': 'Kendinden basınçlı N₂O tankı: sıvı kütlesi motorun boşalma çözümünden (ullage\'ı doyma basıncında tutan buharlaşma dahil); buhar çalkantıya girmez.',
             'panel.calkanti.kod.YOGUNLUK_SABIT': 'Sıvı yoğunluğu yanma boyunca ateşleme anındaki değerinde sabit alındı; doluluk = m/(ρ·V_iç).',
             'panel.calkanti.kod.YOGUNLUK_BOSALMA_COZUMU': 'Kendinden basınçlı N₂O tankı: sıvı yoğunluğu boşalma çözümündeki tank sıcaklığından alınır (adım sınırlarında ρ_l(T)); doluluk = m(t)/(ρ(t)·V_iç) (tank soğudukça sıvı yoğunlaşır).',
@@ -9321,11 +9661,241 @@
             'panel.vessel.help.code_mode': 'Tasarım kodu: AIAA S-080 (metalik basınçlı kaplar: deneme 1,5 × MEOP, patlama 2,0 × MEOP), ASME VIII Div 1 ya da NASA-STD-5012C (sıvı motor donanımı: kabul testi 1,20 × MDP, kalifikasyon testi 1,50 × MDP, patlama 1,50 × MDP). Seçilen kodun katsayıları gerekli kalınlığı, test basınçlarını ve patlama payını belirler. Motor sonucundan yalnız sıvı sayfasında doldurulur (NASA-STD-5012C, güvenlik sekmesiyle aynı standart); diğerlerinde AIAA S-080.',
             'panel.vessel.help.head_type': 'Uç kapak biçimi: 2:1 elipsoidal, torisferik ya da yarıküresel. Kapak kalınlığı formülünü seçer (kapak kalınlığını ve payını değiştirir). Motor sonucundan doldurulmaz.',
             'panel.vessel.help.inner_diameter_mm': 'Kap iç çapı, mm. Gerekli cidar ve kapak kalınlıklarını belirler. Pozitif ve sonlu olmalı. Hesaptan sonra, siz değiştirmedikçe doldurulur: motorun hazne çapıyla; iki katmanlı rejeneratif sıvı cidarda soğutucu basıncını taşıyan dış kabuğun iç çapıyla (motorun kabuk denetimi gibi ceketin en büyük yarıçapında). Boşsa istek gönderilmez ve alan adıyla bildirilir.',
-            'panel.vessel.help.material': 'Kap malzemesi. İzin verilen gerilmeyi sağlar (kalınlığı, patlama basıncını ve payları değiştirir). Hesaptan sonra, siz değiştirmedikçe doldurulur: katı sayfada kasa malzemesiyle, hibrit sayfada kamara malzemesiyle, sıvı sayfada kamara malzemesiyle (tek cidar) ya da dış kabuk malzemesiyle (iki katmanlı rejeneratif cidar). Motor sonucu malzeme yayımlamıyorsa panelin varsayılanı kalır ve alan bunu söyler.',
+            'panel.vessel.help.material': 'Kap malzemesi. İzin verilen gerilmeyi sağlar (kalınlığı, patlama basıncını ve payları değiştirir). Hesaptan sonra, siz değiştirmedikçe doldurulur: katı sayfada kasa malzemesiyle, hibrit sayfada oda malzemesiyle, sıvı sayfada oda malzemesiyle (tek cidar) ya da dış kabuk malzemesiyle (iki katmanlı rejeneratif cidar). Motor sonucu malzeme yayımlamıyorsa panelin varsayılanı kalır ve alan bunu söyler.',
             'panel.vessel.help.meop_bar': 'Beklenen en yüksek çalışma basıncı (MEOP), bar. Kabın tasarım basıncıdır: gerekli kalınlığı ve patlama paylarını belirler. Pozitif ve sonlu olmalı. Hesaptan sonra, siz değiştirmedikçe doldurulur: motorun hazne basıncıyla; iki katmanlı rejeneratif sıvı cidarda dış kabuğun en büyük tasarım basıncıyla (MDP: ceketteki en yüksek soğutucu basıncı). Boşsa istek gönderilmez ve alan adıyla bildirilir.',
             'panel.vessel.help.temperature_K': 'Tasarım sıcaklığı, K. Malzemenin izin verilen gerilmesini sıcaklığa göre düşürür. Pozitif ve deponun fiziksel sıcaklık bandı içinde olmalı. İki katmanlı rejeneratif sıvı cidarda, siz değiştirmedikçe motorun dış kabuk sıcaklığıyla (en sıcak soğutucu) doldurulur; aksi hâlde motor sonucundan doldurulmaz. Boşsa istek gönderilmez ve alan adıyla bildirilir.',
             'panel.vessel.help.wall_thickness_mm': 'Gerçek cidar kalınlığı, mm. Verilirse patlama basıncı ve paylar bu cidar için hesaplanır (pozitif olmalı). Hesaptan sonra, siz değiştirmedikçe motorun cidarıyla doldurulur (güvenlik sekmesindeki cidarın aynısı; iki katmanlı rejeneratif sıvı cidarda soğutucu basıncını taşıyan dış kabuk). Boşsa gönderilmez ve bu sekme standardın asgarisine ve patlama payına göre kendi önerdiği cidarı boyutlandırır; sonuç bunun motorun cidarı değil, önerilen cidar olduğunu söyler.',
-            'panel.vessel.help.weld_efficiency': 'Kaynak birleşim verimi E (ASME VIII Tablo UW-12): 1,00, 0,85 ya da 0,70. Kalınlık denkleminde izin verilen gerilmeyi çarpar; başka değer reddedilir. Motor sonucundan doldurulmaz.'
+            'panel.vessel.help.weld_efficiency': 'Kaynak birleşim verimi E (ASME VIII Tablo UW-12): 1,00, 0,85 ya da 0,70. Kalınlık denkleminde izin verilen gerilmeyi çarpar; başka değer reddedilir. Motor sonucundan doldurulmaz.',
+            /* Excel çalışma kitabı */
+            'xls.col.parameter': 'Büyüklük',
+            'xls.col.value': 'Değer',
+            'xls.sheet.performance': 'Başarım',
+            'xls.sheet.geometry': 'Geometri',
+            'xls.sheet.injector': 'Enjektör',
+            'xls.sheet.port_history': 'Port gelişimi',
+            'xls.sheet.grain': 'Yakıt bloğu',
+            'xls.sheet.thrust_curve': 'İtki eğrisi',
+            'xls.sheet.feed_system': 'Besleme sistemi',
+            'xls.sheet.warnings': 'Uyarılar',
+            'xls.col.severity': 'Önem',
+            'xls.col.warning': 'Uyarı',
+            'xls.hyb.motor_name': 'Motor adı',
+            'xls.hyb.thrust': 'İtki (N)',
+            'xls.hyb.burn_time': 'Yanma süresi (s)',
+            'xls.hyb.total_impulse': 'Toplam impuls (N.s)',
+            'xls.hyb.isp': 'Isp (tasarım noktası, tasarım irtifasının ortam basıncında) (s)',
+            'xls.hyb.c_star': 'c* (m/s)',
+            'xls.hyb.cf': 'İtki katsayısı',
+            'xls.hyb.chamber_pressure': 'Oda basıncı (bar)',
+            'xls.hyb.of': 'O/F oranı',
+            'xls.hyb.mdot_ox': 'Oksitleyici debisi (kg/s)',
+            'xls.hyb.mdot_f': 'Yakıt debisi (kg/s)',
+            'xls.hyb.mdot_total': 'Toplam debi (kg/s)',
+            'xls.hyb.throat_diameter': 'Boğaz çapı (mm)',
+            'xls.hyb.exit_diameter': 'Çıkış çapı (mm)',
+            'xls.hyb.expansion_ratio': 'Genişleme oranı',
+            'xls.hyb.chamber_diameter': 'Oda çapı (mm)',
+            'xls.hyb.chamber_length': 'Oda uzunluğu (mm)',
+            'xls.hyb.l_star_requested': 'İstenen L* (m)',
+            'xls.hyb.l_star_achieved': 'Ulaşılan L* (m)',
+            'xls.hyb.l_star_note': 'L* notu',
+            'xls.hyb.port_initial': 'Başlangıç port çapı (mm)',
+            'xls.hyb.port_final': 'Son port çapı (mm)',
+            'xls.hyb.grain_length': 'Yakıt bloğu uzunluğu (mm)',
+            'xls.hyb.fuel_mass': 'Yakıt kütlesi (kg)',
+            'xls.hyb.oxidizer_mass': 'Oksitleyici kütlesi (kg)',
+            'xls.hyb.propellant_mass': 'Toplam itici kütlesi (kg)',
+            'xls.hyb.time': 'Zaman (s)',
+            'xls.hyb.port_diameter': 'Port çapı (mm)',
+            'xls.hyb.source_block': '(verinin kaynağı)',
+            'xls.hyb.source_main': 'motor.injector: STEP, DXF ve teknik çizimin kurulduğu veri bloğu',
+            'xls.hyb.source_backup': 'Bu sonuç motor.injector bloğunu YAYIMLAMIYOR; aşağıdaki satırlar motor.injector_design bloğundandır ve STEP, DXF, teknik çizim bu bloktan KURULMAZ',
+            'xls.solid.propellant': 'İtici',
+            'xls.solid.segments': 'Yakıt dilimi sayısı',
+            'xls.solid.not_published': 'yayımlanmadı: aşağıdaki "Yanma hızının dayanağı" satırına bakın',
+            'xls.solid.burn_rate_basis': 'Yanma hızının dayanağı',
+            'xls.solid.burn_rate_law': 'Yanma hızı yasası',
+            'xls.solid.a_entered': 'Girilen yanma hızı katsayısı a (yasa etkinse kullanılmaz)',
+            'xls.solid.n_entered': 'Girilen yanma hızı üsteli n (yasa etkinse kullanılmaz)',
+            'xls.inj.L_D_ratio': 'delik boy/çap oranı (L/D)',
+            'xls.inj.air_core_ratio_X': 'hava çekirdeği alan oranı X',
+            'xls.inj.annular_area': 'anülüs alanı',
+            'xls.inj.annulus_bore_diameter': 'anülüs deliği çapı',
+            'xls.inj.annulus_gap': 'halka aralığı',
+            'xls.inj.annulus_inner_diameter': 'anülüs iç çapı',
+            'xls.inj.annulus_outer_diameter': 'anülüs dış çapı',
+            'xls.inj.atomizer_constant_K': 'girdap odası sabiti K',
+            'xls.inj.axial_velocity': 'eksenel hız',
+            'xls.inj.body_wall_thickness': 'gövde cidar kalınlığı',
+            'xls.inj.delivered_mdot': 'sağlanan debi',
+            'xls.inj.density_source': 'yoğunluğun kaynağı',
+            'xls.inj.discharge_coefficient': 'boşaltma katsayısı',
+            'xls.inj.discharge_coefficient_basis': 'boşaltma katsayısının dayanağı',
+            'xls.inj.discharge_coefficient_input': 'girilen boşaltma katsayısı',
+            'xls.inj.effective_area': 'etkin alan',
+            'xls.inj.element_count': 'eleman sayısı',
+            'xls.inj.element_count_basis': 'eleman sayısının dayanağı',
+            'xls.inj.element_pattern': 'eleman düzeni',
+            'xls.inj.element_pattern_basis': 'eleman düzeninin dayanağı',
+            'xls.inj.exit_orifice_area': 'çıkış deliği alanı',
+            'xls.inj.exit_orifice_diameter': 'çıkış deliği çapı',
+            'xls.inj.exit_velocity': 'çıkış hızı',
+            'xls.inj.exit_velocity_basis': 'çıkış hızının dayanağı',
+            'xls.inj.feed_pressure_bar': 'besleme basıncı (bar)',
+            'xls.inj.feed_pressure_basis': 'besleme basıncının dayanağı',
+            'xls.inj.feed_pressure_source': 'besleme basıncının kaynağı',
+            'xls.inj.film_thickness_mm': 'sıvı film kalınlığı (mm)',
+            'xls.inj.gap': 'halka aralığı',
+            'xls.inj.hole_count_basis': 'delik sayısının dayanağı',
+            'xls.inj.hole_diameter': 'delik çapı',
+            'xls.inj.hole_diameter_requested': 'istenen delik çapı',
+            'xls.inj.impingement_angle_basis': 'çarpışma açısının dayanağı',
+            'xls.inj.impingement_angle_deg': 'çarpışma açısı (derece)',
+            'xls.inj.impingement_distance': 'çarpışma uzaklığı',
+            'xls.inj.impingement_distance_basis': 'çarpışma uzaklığının dayanağı',
+            'xls.inj.impingement_plan_source': 'çarpışmalı delik planının kaynağı',
+            'xls.inj.injection_area': 'püskürtme alanı',
+            'xls.inj.injection_pressure_drop_bar': 'püskürtme basınç düşümü (bar)',
+            'xls.inj.injection_velocity_m_s': 'püskürtme hızı (m/s)',
+            'xls.inj.injector_inlet_pressure_bar': 'enjektör giriş basıncı (bar)',
+            'xls.inj.injector_type': 'enjektör tipi',
+            'xls.inj.inner_flow_fraction': 'iç akış payı',
+            'xls.inj.inner_flow_fraction_source': 'iç akış payının kaynağı',
+            'xls.inj.inner_jet_diameter': 'iç jet çapı',
+            'xls.inj.l_d_ratio': 'delik boy/çap oranı (L/D)',
+            'xls.inj.l_d_ratio_basis': 'L/D oranının dayanağı',
+            'xls.inj.manifold_diameter_mm': 'manifold çapı (mm)',
+            'xls.inj.mixing_note': 'karışma açıklaması',
+            'xls.inj.model_injector_type': 'modelin enjektör tipi',
+            'xls.inj.n_elements': 'eleman sayısı',
+            'xls.inj.n_holes': 'delik sayısı',
+            'xls.inj.n_pairs': 'delik çifti sayısı',
+            'xls.inj.n_pairs_requested': 'istenen delik çifti sayısı',
+            'xls.inj.n_slots': 'teğetsel yarık sayısı',
+            'xls.inj.number_of_orifices': 'delik sayısı',
+            'xls.inj.orifice_diameter_mm': 'delik çapı (mm)',
+            'xls.inj.orifice_mean_velocity': 'delikteki ortalama hız',
+            'xls.inj.orifice_plan_source': 'delik planının kaynağı',
+            'xls.inj.outer_diameter': 'dış çap',
+            'xls.inj.oxidizer_flow_rate_kg_s': 'oksitleyici debisi (kg/s)',
+            'xls.inj.oxidizer_phase': 'oksitleyicinin fazı',
+            'xls.inj.oxidizer_type': 'oksitleyici',
+            'xls.inj.pintle_diameter': 'pintle çapı',
+            'xls.inj.pintle_geometry_source': 'pintle geometrisinin kaynağı',
+            'xls.inj.plate_thickness': 'plaka kalınlığı',
+            'xls.inj.plate_thickness_basis': 'plaka kalınlığının dayanağı',
+            'xls.inj.plate_thickness_mm': 'plaka kalınlığı (mm)',
+            'xls.inj.plate_thickness_source': 'plaka kalınlığının kaynağı',
+            'xls.inj.pressure_drop': 'basınç düşümü',
+            'xls.inj.pressure_drop_bar': 'basınç düşümü (bar)',
+            'xls.inj.pressure_drop_for_target_velocity_bar': 'hedef hız için gereken basınç düşümü (bar)',
+            'xls.inj.pressure_drop_source': 'basınç düşümünün kaynağı',
+            'xls.inj.reason': 'neden',
+            'xls.inj.reason_code': 'gerekçe kodu',
+            'xls.inj.recess_length': 'gömme boyu',
+            'xls.inj.recess_length_basis': 'gömme boyunun dayanağı',
+            'xls.inj.reynolds_number': 'Reynolds sayısı',
+            'xls.inj.slot_height': 'yarık yüksekliği',
+            'xls.inj.slot_size_source': 'yarık ölçüsünün kaynağı',
+            'xls.inj.slot_velocity': 'yarıktaki hız',
+            'xls.inj.slot_width': 'yarık genişliği',
+            'xls.inj.spray_angle': 'sprey açısı',
+            'xls.inj.spray_half_angle_deg': 'sprey yarım açısı (derece)',
+            'xls.inj.spray_half_angle_target_deg': 'hedef sprey yarım açısı (derece)',
+            'xls.inj.status': 'durum',
+            'xls.inj.surface_tension': 'yüzey gerilimi',
+            'xls.inj.surface_tension_basis': 'yüzey geriliminin dayanağı',
+            'xls.inj.swirl_chamber_d_source': 'girdap odası çapının kaynağı',
+            'xls.inj.swirl_chamber_diameter': 'girdap odası çapı',
+            'xls.inj.swirl_k_source': 'K sabitinin kaynağı',
+            'xls.inj.swirl_plan_source': 'girdaplı eleman planının kaynağı',
+            'xls.inj.target_velocity': 'hedef hız',
+            'xls.inj.total_injector_area_mm2': 'toplam püskürtme alanı (mm²)',
+            'xls.inj.total_slot_area': 'toplam yarık alanı',
+            'xls.inj.type': 'tip',
+            'xls.inj.vapor_pressure_bar': 'buhar basıncı (bar)',
+            'xls.inj.vapor_pressure_basis': 'buhar basıncının dayanağı',
+            'xls.inj.viscosity_basis': 'viskozitenin dayanağı',
+            'xls.inj.weber_number': 'Weber sayısı',
+            'xls.val.user input': 'kullanıcı girdisi',
+            'xls.val.user override': 'kullanıcı değeri',
+            'xls.val.NIST WebBook': 'NIST WebBook',
+            'xls.val.local fallback': 'yerel yedek değer',
+            'xls.inj.orifice_length_mm': 'delik boyu (mm)',
+            'xls.val.regenerative': 'rejeneratif',
+            'xls.val.film_cooling': 'film soğutma',
+            'xls.val.dump_cooling': 'atımlı soğutma',
+            'xls.val.slotted': 'yarıklı',
+            'xls.val.ablative': 'ablatif',
+            'xls.val.radiative': 'ışınımla',
+            'xls.val.turbopump': 'turbopompalı',
+            'xls.val.pressure_fed': 'basınç beslemeli',
+            'xls.val.unlike_impinging': 'farklı akışkan çifti (Y-O çarpışmalı)',
+            'xls.val.like_impinging': 'benzer akışkan çifti (Y-Y / O-O çarpışmalı)',
+            'xls.val.impinging': 'çarpışmalı',
+            'xls.val.impingement': 'çarpışmalı',
+            'xls.val.coax_swirl': 'eş eksenli girdaplı',
+            'xls.val.coaxial': 'eş eksenli',
+            'xls.val.swirl': 'girdaplı',
+            'xls.val.showerhead': 'duş başlığı',
+            'xls.val.pintle': 'pintle (iğneli)',
+            'xls.val.bates': 'BATES',
+            'xls.val.star': 'yıldız',
+            'xls.val.wagon_wheel': 'vagon tekerleği',
+            'xls.val.finocyl': 'Finocyl (kanatçıklı silindir)',
+            'xls.val.end_burner': 'uç yanmalı',
+            'xls.val.liquid': 'sıvı',
+            'xls.val.gas': 'gaz',
+            'xls.val.user': 'kullanıcı',
+            'xls.val.default_ratio': 'varsayılan oran',
+            'xls.val.request_value': 'istekteki değer',
+            'xls.val.n2o_saturation_at_tank_temperature': 'tank sıcaklığında N2O doyma basıncı',
+            'xls.val.not_analyzed': 'analiz edilmedi',
+            'xls.val.gas_phase_feed_not_modelled': 'gaz fazında besleme modellenmedi',
+            /* kulvar G1 */
+            'arac.airframeMass': 'Gövde kütlesi (kg)',
+            'arac.airframeMassTip': 'Motor, tankı ve faydalı yük dışında rokette ne varsa: boru, burun, kanat, kurtarma, aviyonik. Motoru ve tankı HRMA hesaplar; gövde kütlesini varsaymaz. Boşsa motor tek başına uçar ve sonuç bunu yazar.',
+            'arac.payloadMass': 'Faydalı yük (kg)',
+            'arac.payloadMassTip': 'Roketin taşıdığı kütle. Araç kuru kütlesine eklenir. Gövde boyunca yeri Uçuş ekranında girilir.',
+            'arac.dryTotal': 'Araç kuru kütlesi (kg)',
+            'arac.dryTotalTip': 'Motor hesaplandıktan sonra bulunur: motor + tank + gövde + faydalı yük, itici hariç. 3.1.0 öncesi projede bu sayının kendisi kayıtlıdır ve motoru içerir; gövde kütlesi girilene kadar korunur.',
+            'arac.ledger': 'motor {m} + tank {t} + gövde {a} + yük {p} = {s} kg',
+            'arac.ledgerNoTank': 'motor {m} + gövde {a} + yük {p} = {s} kg',
+            'arac.engineOnlyNote': 'Yalnız motor, gövde yok: {s} kg. Roketinizi uçurmak için gövde kütlesini girin.',
+            'arac.enterAirframe': 'Motor tek başına uçuyor; roketinizi uçurmak için gövde kütlesini girin.',
+            'arac.legacyTotal': 'Motor dahil toplam olarak kayıtlı. Motor + gövde + yük olarak girmek için gövde kütlesini yazın.',
+            'arac.belowEngine': 'Araç kuru kütlesi {d} kg, oysa motor tek başına {m} kg. Uçuş hesaplanmadı. En az {m} kg, üstüne gövdeyi ve faydalı yükü girin.',
+            'arac.notEntered': 'girilmedi',
+            'arac.referenceNarrow': 'Referans alan {d} mm çapında bir gövde veriyor; motorun en geniş yeri {m} mm. Sürükleme, motoru taşıyan gövdeninkinden düşük çıkar.',
+            'arac.apogeeBand': 'Tepe {n} km; motor kütlesinin yayımlanan aralığında ({m0}–{m1} kg) {lo}–{hi} km.',
+            'arac.referenceAuto': 'Boş: motoru ve tankını taşıyan gövde.',
+            /* kulvar G2 */
+            'warn.cycle.expander_bleed_needs_jacket': 'Açık genleştirici çevrim türbinini soğutma ceketinde ısınan yakıtla döndürür; rejeneratif soğutma ister.',
+            'warn.cycle.pump_discharge_below_need': 'Girdiğiniz pompa çıkış basıncı ({entered_bar} bar) enjektör, hat ve ceketin istediği {needed_bar} barın altında.',
+            'warn.cycle.electric_mass_inputs_missing': 'Pompa, motor ve batarya kütlesi motor kütlesine girmedi; eksik girdiler: {missing}.',
+            'warn.cycle.expander_bleed_heat_surplus': 'Ceket, girdiğiniz {temp_k} K türbin girişinin istediğinden %{pct} fazla ısı veriyor; yakıt türbine daha sıcak gelir.',
+            /* kulvar G3 */
+            'warn.hybrid.wall_between_ports_gone': 'Yanma sonunda {port_count} portun arasında yakıt kalmıyor: aradaki duvarlar yanıp bitiyor, {mass_kg} kg yakıtın kasayla bağı kalmıyor ve koparak nozula sürüklenebilir. Portlar arasında yakıt duvarı bırakın (artık et, mm).',
+            'warn.hybrid.tank_mass_missing_altitude': 'Tank kütlesi eksik, irtifa iyimser: tank basıncının kaynağı verilmediği için oksitleyici tankı boyutlandırılmadı, kabuğu roketin kütlesinde yok. Tankın boyutlanması için tank basıncını girin.',
+            /* kulvar G4 */
+            'warn.solid.aft_joint_not_recognised': 'Arka birleşim “{submitted}” tanınmadı; bütün ölçütleri karşılayan birleşimlerin hafifi kullanıldı. Kabul edilen: retaining_ring, bolted.',
+            'warn.solid.aft_joint_request_rejected.retaining_ring': 'İstediğiniz segmanlı arka birleşim bu motorda ölçütleri karşılamıyor. Yerine cıvatalı birleşim çizildi, tartıldı ve sınandı; nedeni arka birleşim listesinde.',
+            'warn.solid.aft_joint_request_rejected.bolted': 'İstediğiniz cıvatalı arka birleşim bu motora sığmıyor. Yerine segmanlı birleşim çizildi, tartıldı ve sınandı; nedeni arka birleşim listesinde.',
+            /* kulvar G5 */
+            /* kulvar G6 */
+            /* kulvar G7 */
+            /* kulvar G8 */
+            /* kulvar G9 */
+            /* kulvar G10 */
+            /* kulvar H1 */
+            /* kulvar H2 */
+            /* kulvar H3 */
+            /* kulvar H4 */
+            /* kulvar H5 */
+            /* kulvar H6 */
+            /* kulvar H7 */
+            /* kulvar H8 */
+            /* kulvar H9 */
         }
     };
 
@@ -9405,6 +9975,2045 @@
         return deger;
     }
 
+    /* A24 (23 Ara 2026) — SUNUCUNUN İNGİLİZCE BEYAN METİNLERİ (FEA uçları).
+
+       API yanıtı İngilizcedir (``hrma/fea/`` Türkçe metin yayımlamaz);
+       Türkçesi buradan gelir. ANAHTAR = İNGİLİZCE ŞABLONUN KENDİSİ
+       (i18n_charts.js ile aynı kural), ``{1}`` yakalanan değerdir. Bir
+       beyan birden çok şablonun art arda eklenmesiyle kurulabilir; çeviri
+       bu yüzden parça parça yapılır (``sunucuParcala``). Şablonların
+       kaynakla eşitliği: tests/test_v310_api_dili.py. */
+    var SUNUCU_METNI_TR = {
+        'the package inventory MEASURED with pkgutil.iter_modules(hrma.fea.__path__) is compared as a set with the keys of MODULE_STATUS; a guard that asks for a key BY NAME cannot see a missing key (P8B2-15).':
+            'pkgutil.iter_modules(hrma.fea.__path__) ile ÖLÇÜLEN paket envanteri, MODULE_STATUS anahtarlarıyla küme olarak kıyaslanır; anahtarı ADIYLA sorgulayan bekçiler eksik anahtarı göremez (P8B2-15).',
+        'hrma.fea.MODULE_STATUS does not match the package inventory (P8B2-15). Undeclared module(s): ':
+            'hrma.fea.MODULE_STATUS paket envanteriyle uyuşmuyor (P8B2-15). Beyan edilmeyen modül(ler): ',
+        'none':
+            'yok',
+        '. This table is published as the machine-readable state of the solvers; a missing key shows the caller the gap in the table, not the state of the module.':
+            '. Bu sözlük \'çözücü durumunun makine tarafından okunur hâli\' diye yayımlanıyor; eksik anahtar çağırana modülün durumunu değil sözlüğün deliğini gösterir.',
+        'VERDICT WITHHELD':
+            'HÜKÜM GERİ ÇEKİLDİ',
+        'thermal load':
+            'ısıl yük',
+        'real axial support/flange stiffness':
+            'gerçek eksenel mesnet/flanş rijitliği',
+        ' — the published solution is supported at the physical thrust connection of the engine type (forward end); the comparison with the solution that takes the thrust at the other end of the body and with the nozzle-exit support is in meta.kisit_duyarliligi.kapi; the stiffness of the connection itself is not modelled':
+            ' — yayımlanan çözüm motor türünün fiziksel itki bağlantısıyla (ön gövde) mesnetlidir; itkinin gövdenin öteki ucundan alındığı çözümle ayrışma ve nozul çıkışı mesnetli karşılaştırma meta.kisit_duyarliligi.kapi alanında; bağlantının kendi rijitliği modellenmez',
+        'bending of the liner between the ribs and the concentration at the rib root (3D; the engine layer model is SP-125 Eq. 4-27), temperature dependence of E/ν/α, creep, low-cycle fatigue (a thermal stress above the elastic range is published, its life is not evaluated)':
+            'astarın kaburgalar arasındaki eğilmesi ve kaburga kökü yığılması (3B; motorun katman modeli SP-125 Eş. 4-27), E/ν/α\'nın sıcaklığa bağlılığı, sünme, düşük çevrimli yorulma (elastik uyum sınırını aşan ısıl gerilme yayımlanır, ömrü değerlendirilmez)',
+        'V3.0.5 · LIQUID-WALL item 3 (two-layer wall FEA)':
+            'V3.0.5 · SIVI-CIDAR kalem 3 (iki katmanlı cidar FEA)',
+        'COMPETING values for the same throat in the motor result; the bridge builds its boundary condition from NONE of them but from the axial profile supplied by the caller (the motor result has no h(z)). The ``isi_akisi`` fields are in the unit they were PUBLISHED in; ``isi_akisi_W_m2`` is the same value converted to the common unit (W/m²) with the unit written in the field NAME, and the disagreement ratio is computed from THAT common unit — a ratio of mixed units is not declared. The root of this disagreement is in the heat transfer layer of the motor and is not repaired here; here it is DECLARED and serves as the anchor of the h(z) gate.':
+            'aynı boğaz için motor sonuç sözlüğünde duran RAKİP değerler; köprü sınır koşulunu bunların hiçbirinden DEĞİL çağıranın verdiği eksenel profilden kurar (h(z) motor sözlüğünde yoktur). ``isi_akisi`` alanların KENDİ yayımladıkları birimdedir; ``isi_akisi_W_m2`` alan ADINDA yazılı birimle ortak birime (W/m²) çevrilmiş hâlidir ve ayrışma oranı O ortak birimden hesaplanır — birimleri karışık bir oran beyan edilmez. Bu ayrışmanın kökü motor ısı-transferi katmanındadır ve burada onarılmaz; burada BEYAN edilir ve h(z) kapısının çapası olur.',
+        'thin_wall_report: the inner radius array is empty.':
+            'thin_wall_report: iç yarıçap dizisi boş.',
+        'thin_wall_report: the thickness array must have the same size as the inner radius array ({1} vs {2}).':
+            'thin_wall_report: kalınlık dizisi iç yarıçapla aynı boyda olmalı ({1} ⟷ {2}).',
+        'thin_wall_report: no finite positive inner radius — the ratio cannot be measured and is not published.':
+            'thin_wall_report: sonlu ve pozitif iç yarıçap yok — oran ölçülemez, yayımlanmaz.',
+        'max(t/r_inner) is measured over the WHOLE contour and compared with the thin-wall (membrane) regime limit; the limit is the single source of the structural layer (hrma.analysis.structural_analysis.THIN_WALL_T_OVER_R_LIMIT). The ratio peaks at the throat because the motors publish one CHAMBER wall and the bridge applies it along the nozzle too — there is no separate thickness channel for the nozzle and none is assumed (meta.not_modelled). When the premise breaks, the 2D elasticity solution of the bridge does not become invalid; what becomes invalid is the claim that this geometry represents the real nozzle. outer_over_inner_at_max = mesh outer radius / inner radius (P8B2-13).':
+            'maks(t/r_iç) konturun TAMAMI üzerinde ölçülür ve ince-cidar (membran) rejim sınırıyla kıyaslanır; sınır yapısal katmanın tek kaynağıdır (hrma.analysis.structural_analysis.THIN_WALL_T_OVER_R_LIMIT). Oran boğazda tepe yapar çünkü motorlar tek bir ODA cidarı yayımlar ve köprü onu nozul boyunca da uygular — nozul için ayrı kalınlık kanalı yoktur ve varsayılmaz (meta.not_modelled). Öncül kırıldığında köprünün 2B elastisite çözümü geçersiz olmaz; geçersiz olan, bu geometrinin gerçek nozulu temsil ettiği iddiasıdır. outer_over_inner_at_max = mesh dış yarıçapı / iç yarıçap (P8B2-13).',
+        'nozzle_contour.points is missing — the motor published no contour (when the sampler fails the motors leave the block out on purpose; no other contour is put in its place)':
+            'nozzle_contour.points yok — motor kontur yayımlamamış (örnekleyici başarısızsa motorlar bloğu bilerek yayımlamaz; yerine başka kontur üretilmez)',
+        'nozzle_contour.points could not be converted to a numeric (N, 2) list':
+            'nozzle_contour.points sayısal (N, 2) listeye çevrilemedi',
+        'nozzle_contour.points is not of shape (N, 2) with at least 2 points':
+            'nozzle_contour.points (N, 2) biçiminde ve en az 2 noktalı değil',
+        'nozzle_contour.points contains a non-finite value':
+            'nozzle_contour.points sonlu olmayan değer içeriyor',
+        'nozzle_contour.points contains a point with r <= 0 — the axisymmetric wall solver does not cover the axis':
+            'nozzle_contour.points r <= 0 nokta içeriyor — eksenel simetrik cidar çözücüsü ekseni kapsamaz',
+        'the first point is the convergent inlet (chamber-nozzle junction, z=0, r=chamber radius); z grows towards the exit':
+            'ilk nokta yakınsak girişi (oda-nozul birleşimi, z=0, r=oda yarıçapı); z çıkışa doğru artar',
+        'hybrid results[\'chamber_length\'] is missing/invalid — the chamber cylinder was not added':
+            'hibrit results[\'chamber_length\'] yok/geçersiz — oda silindiri eklenmedi',
+        'results[\'chamber_length\'] [m] (hybrid self.L; verified against the line chamber_length_mm = self.L * 1000)':
+            'results[\'chamber_length\'] [m] (hibrit self.L; chamber_length_mm = self.L * 1000 satırıyla doğrulandı)',
+        'liquid results[\'chamber_length\'] is missing/invalid — the chamber cylinder was not added':
+            'sıvı results[\'chamber_length\'] yok/geçersiz — oda silindiri eklenmedi',
+        'results[\'chamber_length\'] [mm] / 1000 (liquid cooling[\'chamber_length\'] = m * 1000  # mm)':
+            'results[\'chamber_length\'] [mm] / 1000 (sıvı cooling[\'chamber_length\'] = m * 1000  # mm)',
+        'the solid motor publishes no case length in its top-level result (grain_length is the grain length, not the case length) — the chamber cylinder was not added, the contour starts at the chamber-nozzle junction':
+            'katı motor üst düzey sonuçta kasa boyu yayımlamaz (grain_length grain boyudur, kasa boyu değil) — oda silindiri eklenmedi, kontur oda-nozul birleşiminden başlar',
+        'source=_case_design (user thickness or Barlow)':
+            'kaynak=_case_design (kullanıcı kalınlığı ya da Barlow)',
+        'the motor type could not be detected — the wall thickness field is unknown':
+            'motor tipi tespit edilemedi — cidar kalınlığı alanı bilinmiyor',
+        '{1} is missing/invalid — no default thickness is assumed':
+            '{1} yok/geçersiz — varsayılan kalınlık varsayılmaz',
+        'structural_analysis.material_properties.yield_strength [Pa] (the materials_db record published by the solver, room temperature)':
+            'structural_analysis.material_properties.yield_strength [Pa] (çözücünün yayımladığı materials_db kaydı, oda sıcaklığı)',
+        'structural_analysis.chamber_structure.yield_strength_at_wall_temp [MPa] * 1e6 — the strength that the motor DERATED to the wall temperature and used in its own verdict (P8B2-05). The room-temperature value ':
+            'structural_analysis.chamber_structure.yield_strength_at_wall_temp [MPa] * 1e6 — motorun cidar sıcaklığına DERATE ettiği ve kendi hükmünde kullandığı dayanım (P8B2-05). Oda sıcaklığı değeri ',
+        'was not published':
+            'yayımlanmadı',
+        ' and was not used for the verdict because it is less strict.':
+            ' ve daha gevşek olduğu için hükme esas alınmadı.',
+        'structural_analysis.chamber_structure.yield_strength [MPa] * 1e6 (room temperature; for the field yield_strength_at_wall_temp, derated to the wall temperature, the motor ':
+            'structural_analysis.chamber_structure.yield_strength [MPa] * 1e6 (oda sıcaklığı; motor cidar sıcaklığına derate edilmiş yield_strength_at_wall_temp alanını ',
+        'published no value':
+            'yayımlamadı',
+        'published {1} MPa, but that value is LESS STRICT than the room-temperature one — the stricter one was taken':
+            '{1} MPa olarak yayımladı ama o değer oda sıcaklığınınkinden GEVŞEK — sıkı olan alındı',
+        ' — WARNING: the motor WITHHELD the structural verdict of this wall (chamber_structure.verdict_withheld); this yield strength is not a valid design input and the verdict of the bridge is withheld too (motor_cidar_hukmu_geri_cekildi)':
+            ' — DİKKAT: motor bu cidarın yapı hükmünü GERİ ÇEKTİ (chamber_structure.verdict_withheld); bu akma geçerli bir tasarım girdisi değildir, köprü hükmü de geri çekilir (motor_cidar_hukmu_geri_cekildi)',
+        ' — two-layer regenerative wall: this block publishes the material of the OUTER SHELL (the layer that carries the pressure) and its yield strength at its own temperature; the liner is read separately at its own temperature (hukum.motor_cidar_kapisi.katman_akmalari)':
+            ' — iki katmanlı rejeneratif cidar: bu blok DIŞ KABUĞUN (basıncı taşıyan katman) malzemesini ve kendi sıcaklığındaki akmasını yayımlar; astar kendi sıcaklığında ayrıca okunur (hukum.motor_cidar_kapisi.katman_akmalari)',
+        'structural_analysis.case_analysis.yield_strength_mpa * 1e6 (the strength the solver ACTUALLY used — it can be a user input or a generic floor, so a difference from the DB record is legitimate)':
+            'structural_analysis.case_analysis.yield_strength_mpa * 1e6 (çözücünün FİİLEN kullandığı dayanım — kullanıcı girdisi ya da jenerik taban olabilir, DB kaydından farklı olması meşrudur)',
+        'the motor type could not be detected — the material field is unknown':
+            'motor tipi tespit edilemedi — malzeme alanı bilinmiyor',
+        '{1} is missing — no material is assumed':
+            '{1} yok — malzeme varsayılmaz',
+        'material \'{1}\' is not in materials_db — FEA cannot be built without a source for E/ν (e.g. the \'composite\' extra record of the solid motor carries no E/ν); no other elastic constant is put in its place':
+            'malzeme \'{1}\' materials_db\'de yok — E/ν kaynağı olmadan FEA kurulamaz (örn. katının \'composite\' ek kaydı E/ν taşımaz); yerine başka elastik sabit konmaz',
+        'materials_db[\'{1}\'] has no valid elastic_modulus/poisson_ratio':
+            'materials_db[\'{1}\'] kaydında geçerli elastic_modulus/poisson_ratio yok',
+        'materials_db[\'{1}\'].yield_strength [Pa] (the motor result published no yield strength; DB room-temperature value)':
+            'materials_db[\'{1}\'].yield_strength [Pa] (motor sonucu akma yayımlamadı; DB oda sıcaklığı değeri)',
+        'materials_db[\'{1}\'] (elastic_modulus, poisson_ratio) — the motor solvers do not use E/ν, the only source in the project is the DB':
+            'materials_db[\'{1}\'] (elastic_modulus, poisson_ratio) — motor çözücüleri E/ν kullanmaz, projedeki tek kaynak DB\'dir',
+        'results[\'chamber_pressure\'] is missing/invalid — no pressure load is assumed':
+            'results[\'chamber_pressure\'] yok/geçersiz — basınç yükü varsayılmaz',
+        'see the record of the load model (girdiler.yuk_modeli; load_model in the endpoint response) — OH-DK-04':
+            'yük modeli künyesine bakınız (girdiler.yuk_modeli; uç yanıtında load_model) — OH-DK-04',
+        'results[\'{1}\'] was not published':
+            'results[\'{1}\'] yayımlanmamış',
+        'results[\'{1}\'] is not a number (bool)':
+            'results[\'{1}\'] sayı değil (bool)',
+        'results[\'{1}\'] could not be converted to a number':
+            'results[\'{1}\'] sayıya çevrilemedi',
+        'results[\'{1}\'] is not finite':
+            'results[\'{1}\'] sonlu değil',
+        'results[\'{1}\'] = {2} is outside its validity range ({3} < γ ≤ {4})':
+            'results[\'{1}\'] = {2} geçerlilik aralığı dışında ({3} < γ ≤ {4})',
+        'the throat radius could not be built from the contour':
+            'konturdan boğaz yarıçapı kurulamadı',
+        'PRESSURE LOAD ONLY: internal surface pressure + the equivalent axial force of the closed end. The thermal load (stress from temperature differences) is OUTSIDE THE SCOPE of this result. Temperature-dependent strength is out of scope too: the bridge builds no temperature field, the yield strength is the value published by the motor (for liquids the value derated to the wall temperature — girdiler.malzeme.akma_kaynagi) and that temperature-strength pairing is not verified by this FEA. Ambient pressure is not modelled (outer surface unloaded, internal pressure absolute).':
+            'YALNIZ BASINÇ YÜKLEMESİ: iç yüzey basıncı + kapalı uç eşdeğer eksenel kuvveti. Isıl yük (sıcaklık farkı gerilmesi) bu sonucun KAPSAMI DIŞINDADIR. Sıcaklığa bağlı dayanım da kapsam dışıdır: köprü sıcaklık alanı kurmaz, akma motorun yayımladığı değerdir (sıvıda cidar sıcaklığına derate edilmiş değer — girdiler.malzeme.akma_kaynagi) ve o sıcaklık-dayanım eşleşmesi bu FEA ile doğrulanmaz. Dış ortam basıncı modellenmez (dış yüzey yüksüz, iç basınç mutlak).',
+        'the z_min end face of the FEA domain (hybrid/liquid: injector end of the chamber cylinder; solid: forward end of the case cylinder — forward closure; nozzle inlet section if there is no motor_geometry), an axial pull in the −z direction spread evenly over the section':
+            'FEA alanının z_min uç yüzü (hibrit/sıvı: hazne silindirinin enjektör ucu; katı: kasa silindirinin ön ucu — ön kapak; motor_geometry yoksa nozul giriş kesiti), −z yönünde, kesite düzgün yayılı eksenel çekiş',
+        'in the z_min mode (forward end supported; thrust connection at the injector end) the force acts on the constrained nodes and goes DIRECTLY to the support, it does not load the wall; in the z_max mode (exit end supported) the force travels along the wall — a closed-end pressure vessel. The bridge solves both modes and publishes the MORE PESSIMISTIC one (P8B2-09); the withdrawal kisit_yeri_duyarliligi_yuksek stays in place.':
+            'z_min kipinde (ön uç mesnetli; itki bağlantısı enjektör ucunda) kuvvet kısıtlı düğümlere uygulanır ve DOĞRUDAN mesnede gider, cidarı yüklemez; z_max kipinde (çıkış ucu mesnetli) kuvvet cidar boyunca taşınır — kapalı uçlu basınçlı kap. Köprü iki kipi de çözer ve KÖTÜMSERİNİ yayımlar (P8B2-09); kisit_yeri_duyarliligi_yuksek geri çekmesi aynen durur.',
+        'P_c (stagnation pressure at the injector end; the pressure loss of the heated flow in the chamber (Rayleigh) is NEGLECTED — the conservative side for stress)':
+            'P_c (enjektör ucu durgunluk basıncı; hazne içi ısı eklemeli akışın (Rayleigh) basınç kaybı İHMAL edildi — gerilme için üst yön)',
+        'the chamber cylinder is not in the FEA domain (the chamber extension was not added)':
+            'hazne silindiri FEA alanında yok (oda uzantısı eklenmedi)',
+        '1D isentropic static pressure p = P_c·(1+(γ−1)/2·M²)^(−γ/(γ−1)); M from A(x)/A* = (r/r_t)² — subsonic root before the throat, supersonic root after it (hrma.flow.quasi1d). Evaluated at 3 Gauss points on the inner surface edges of the mesh and distributed as a consistent nodal load; shocks/separation inside the nozzle are NOT MODELLED (full supersonic expansion)':
+            '1B izantropik statik basınç p = P_c·(1+(γ−1)/2·M²)^(−γ/(γ−1)); M, A(x)/A* = (r/r_t)²\'den — boğazdan önce ses-altı, sonra ses-üstü kök (hrma.flow.quasi1d). Ağın iç yüzey kenarlarında 3 noktalı Gauss noktalarında değerlendirilir, tutarlı düğüm yükü olarak dağıtılır; nozul içi şok/ayrılma MODELLENMEZ (tam ses-üstü genleşme)',
+        'CONSTANT P_c (fallback): P_c everywhere on the inner surface. In isentropic flow the static pressure falls monotonically towards the exit (Sutton & Biblarz 9th ed. Ch. 3); constant P_c is the UPPER BOUND of the internal pressure, but together with the closed-end force it is NOT PROVEN that the stress field is conservative everywhere (the sign of the axial force depends on the support mode)':
+            'SABİT P_c (geri dönüş): iç yüzeyin her yerinde P_c. İzantropik akışta statik basınç çıkışa doğru monoton düşer (Sutton & Biblarz 9. baskı Böl. 3); sabit P_c iç basıncın ÜST SINIRIDIR ama kapalı uç kuvvetiyle birlikte gerilme alanının her yerde muhafazakâr olduğu KANITLANMIŞ DEĞİLDİR (eksenel kuvvetin işareti mesnet kipine göre değişir)',
+        '+z points to the exit. net = −F_end + ∫_convergent p dA − ∫_divergent p dA; for the isentropic distribution the integrals are closed-form differences of the impulse function I = p·A·(1+γM²) (d(I) = p·dA), for constant P_c they are P_c·ΔA. The chamber cylinder has no axial projection. The axial support reaction of the FEA must equal the NEGATIVE of this net force.':
+            '+z çıkışa doğru. net = −F_uç + ∫_yakınsak p dA − ∫_ıraksak p dA; izantropik dağılımda integraller itki fonksiyonu I = p·A·(1+γM²) farkıyla kapalı biçimde (d(I) = p·dA), sabit P_c\'de P_c·ΔA. Hazne silindiri eksenel izdüşüm taşımaz. FEA mesnet eksenel tepkisi bu net kuvvetin NEGATİFİNE eşit olmalıdır.',
+        'no support reaction or no analytic net force — the balance COULD NOT BE MEASURED (fail-closed: no verdict is given)':
+            'mesnet tepkisi ya da analitik net kuvvet yok — denge ÖLÇÜLEMEDİ (fail-closed: hüküm verilmez)',
+        'rel_error = |axial support reaction of the FEA + analytic net axial pressure force (on the inner surface of the mesh, closed form with the impulse function)| / F_end; the tolerance was written BEFORE THE CALCULATION (KUVVET_DENGESI_TOL, reason in bridge.py). If it does not hold, the load model does not represent the solved mesh and the verdict is withheld with kuvvet_dengesi_tutmadi. rel_error_vs_motor_contour is the same comparison on the motor contour: its difference is the error of the mesh in representing the motor geometry, it is not a verdict gate (information).':
+            'rel_error = |FEA mesnet eksenel tepkisi + analitik net eksenel basınç kuvveti (ağın iç yüzeyi üstünde, itki fonksiyonuyla kapalı biçim)| / F_uç; tolerans HESAPTAN ÖNCE yazıldı (KUVVET_DENGESI_TOL, gerekçe bridge.py). Tutmazsa yük modeli çözülen ağı temsil etmiyor demektir ve hüküm kuvvet_dengesi_tutmadi ile geri çekilir. rel_error_vs_motor_contour aynı kıyasın motor konturu üstündeki hâlidir: farkı ağın motor geometrisini temsil hatasıdır, hüküm kapısı değildir (bilgi).',
+        'the solid result has no motor_geometry block — the case cylinder was not added':
+            'katı sonuçta motor_geometry sözlüğü yok — kasa silindiri eklenmedi',
+        'motor_geometry.chamber_length / chamber_diameter (case inner length / inner diameter, m) is missing — the case cylinder was not added':
+            'motor_geometry.chamber_length / chamber_diameter (kasa iç boyu / iç çapı, m) yok — kasa silindiri eklenmedi',
+        'the CAD nozzle could not be sampled ({1}: {2}) — the case cylinder was not added':
+            'CAD nozulu örneklenemedi ({1}: {2}) — kasa silindiri eklenmedi',
+        'the convergent inlet of the CAD nozzle is not at the case inner radius and z=0 — the case cylinder was not added':
+            'CAD nozulunun yakınsak girişi kasa iç yarıçapında ve z=0\'da değil — kasa silindiri eklenmedi',
+        'motor_geometry.chamber_length [m] (case inner length, STEP/STL case); case inner radius motor_geometry.chamber_diameter/2; the nozzle is the contour sampled by the CAD (sample_nozzle_inner_contour(motor_geometry), convergent inlet at the case inner radius); the forward closure is the equivalent axial force of the closed end, the aft closure is the convergent section':
+            'motor_geometry.chamber_length [m] (kasa iç boyu, STEP/STL kasası); kasa iç yarıçapı motor_geometry.chamber_diameter/2; nozul CAD\'in örneklediği kontur (sample_nozzle_inner_contour(motor_geometry), yakınsak giriş kasa iç yarıçapında); ön kapak kapalı uç eşdeğer eksenel kuvveti, arka kapak yakınsak bölüm',
+        'the motor result is not an object':
+            'motor sonucu sözlük değil',
+        'structural_analysis (motor type signature)':
+            'structural_analysis (motor tipi imzası)',
+        'the structural block signature was not found (no chamber_analysis / chamber_structure / case_analysis) — the wall and material fields cannot be resolved and are not guessed':
+            'yapısal blok imzası bulunamadı (chamber_analysis / chamber_structure / case_analysis yok) — cidar ve malzeme alanları çözülemez, tahmin edilmez',
+        'wall thickness':
+            'cidar kalınlığı',
+        'the FEA input could not be extracted from the motor result; missing: ':
+            'FEA girdisi motor sonucundan çıkarılamadı; eksikler: ',
+        '. No other value is put in their place (no-fake-data rule).':
+            '. Yerine başka değer konmaz (ölçülmemiş sayı yazılmaz).',
+        '; case inner length {1} m, cylinder in the mesh {2} m = min(L_case, {3}·d_SV), d_SV = {4}·sqrt(R·t) = {5} m; the cylinder outside the band is in the same membrane stress state, so the verdict holds for the whole case cylinder':
+            '; kasa iç boyu {1} m, ağdaki silindir {2} m = min(L_kasa, {3}·d_SV), d_SV = {4}·sqrt(R·t) = {5} m; bandın dışındaki silindir aynı zar gerilme durumundadır, hüküm tüm kasa silindirine geçerlidir',
+        'sample_nozzle_inner_contour(results[\'motor_geometry\']) — the nozzle drawn by the CAD (metre, [z, r])':
+            'sample_nozzle_inner_contour(results[\'motor_geometry\']) — CAD\'in çizdiği nozul (metre, [z, r])',
+        'the nozzle_contour published for the solid motor starts its convergent inlet at the grain outer radius; the nozzle joined to the case cylinder is the CAD contour that starts at the case inner radius (same sampler, same record)':
+            'katının yayımlanan nozzle_contour\'u yakınsak girişi tane dış yarıçapından başlatır; kasa silindirine bağlanan nozul CAD\'in kasa iç yarıçapından başlayan konturudur (aynı örnekleyici, aynı sözlük)',
+        'chamber cylinder length / largest contour radius; the threshold catches the 1000x unit error that a misread motor type signature causes (P8B2-12)':
+            'oda silindiri uzunluğu / en büyük kontur yarıçapı; eşik motor tipi imzasının yanlış okunmasından doğan 1000x birim hatasını yakalar (P8B2-12)',
+        'The chamber cylinder length is not plausible: {1} m, {3} times the largest contour radius ({2} m); threshold {4}. This ratio typically comes from a misread motor type signature ({5} was assumed) and the m/mm unit choice that follows from it. No FEA is run on an assumed geometry (fail-closed); field: results[\'chamber_length\'].':
+            'Oda silindiri uzunluğu makul değil: {1} m, en büyük kontur yarıçapının ({2} m) {3} katı; eşik {4}. Bu oran tipik olarak motor tipi imzasının yanlış okunmasından ({5} varsayıldı) ve buna bağlı m/mm birim seçiminden doğar. Varsayılan geometriyle FEA koşulmaz (fail-closed); alan: results[\'chamber_length\'].',
+        ' — NOT APPLIED: the first point of the contour is not z=0, the series is outside the origin convention':
+            ' — UYGULANMADI: konturun ilk noktası z=0 değil, orijin sözleşmesi dışı seri',
+        'the FEA body (outer shell) of the two-layer regenerative wall could not be built; missing: ':
+            'iki katmanlı rejeneratif cidarın FEA gövdesi (dış kabuk) kurulamadı; eksikler: ',
+        'field-by-field extraction from the motor result; the map and the unit conversions are in the module docstring of hrma/fea/bridge.py and were verified by reading the code':
+            'motor sonuç sözlüğünden alan-alan çıkarım; harita ve birim dönüşümleri hrma/fea/bridge.py modül docstring\'inde, kod okunarak denetlendi',
+        'from the structural block signature (chamber_analysis / chamber_structure / case_analysis)':
+            'yapısal blok imzasından (chamber_analysis / chamber_structure / case_analysis)',
+        'chamber/case cylinder — the contour starts at the chamber-nozzle junction, the cylindrical body is NOT in the FEA domain at all':
+            'oda/kasa silindiri — kontur oda-nozul birleşiminden başlıyor, silindirik gövde FEA alanına HİÇ girmiyor',
+        'grain length {1} mm, axial length of the FEA domain {2} mm — ':
+            'tane boyu {1} mm, FEA alanının eksenel uzunluğu {2} mm — ',
+        'the grain region is outside the domain':
+            'tane bölgesi alanın dışında',
+        'the domain contains the grain length':
+            'alan tane boyunu içeriyor',
+        'grain/fuel mechanics — the structural solver solves the WALL; the grain section is a separate mode (hrma.fea.planar_grain)':
+            'tane/yakıt mekaniği — yapısal çözücü CİDARI çözer; tane kesiti ayrı bir kiptir (hrma.fea.planar_grain)',
+        'case cylinder + nozzle wall — axisymmetric wall built on the case drawn by the CAD (inner diameter and inner length from motor_geometry) and the nozzle contour; the forward closure is the equivalent force of the closed end, the aft closure is the convergent section':
+            'kasa silindiri + nozul cidarı — CAD\'in çizdiği kasa (iç çap ve iç boy motor_geometry\'den) ve nozul konturu üstünde kurulan eksenel simetrik cidar; ön kapak kapalı uç eşdeğer kuvveti, arka kapak yakınsak bölüm',
+        'nozzle + (if present) chamber extension wall — axisymmetric wall built on the nozzle_contour published by the motor':
+            'nozul + (varsa) oda uzantısı cidarı — motorun yayımladığı nozzle_contour üstünde kurulan eksenel simetrik cidar',
+        'the verdict (min_safety_factor / verdict) comes ONLY from the wall in this axial range; for the region outside the range NO safety factor was computed and that absence is NOT a \'safe\' verdict (P8B2-14). The scope field stands NEXT TO the verdict number so that whoever reads the number sees the scope too.':
+            'hüküm (min_safety_factor / verdict) YALNIZ bu eksenel aralıktaki cidardan gelir; aralık dışında kalan bölge için HİÇBİR emniyet katsayısı hesaplanmamıştır ve bu yokluk bir \'güvenli\' hükmü DEĞİLDİR (P8B2-14). Kapsam alanı hüküm sayısının YANINDA durur ki sayıyı okuyan kapsamı da görsün.',
+        'radial load only: the axial resultant is zero by definition; the axial support reaction must be zero':
+            'yalnız radyal yük: eksenel bileşke tanım gereği sıfır; mesnet eksenel tepkisi sıfır olmalı',
+        'PRESSURE LOAD ONLY (outer shell): the upper bound of the jacket coolant pressure (pump discharge) on the inner surface, RADIAL projection ONLY. The axial projection is balanced through the ribs by the opposite axial projection of the same pressure on the outer face of the liner (thin jacket annulus); the small axial load p·π(r_shell² − r_liner²) of the annulus end faces is not modelled. The shell is isothermal at the coolant temperature (the shell model of the motor) and carries no thermal stress; the yield strength is the motor value at the shell temperature. The liner is not in this mesh (its layer verdict comes from the motor).':
+            'YALNIZ BASINÇ YÜKLEMESİ (dış kabuk): ceket soğutucu basıncının üst sınırı (pompa çıkışı) iç yüzeyde, YALNIZ RADYAL izdüşüm. Eksenel izdüşüm, aynı basıncın astar dış yüzüne etkiyen ters işaretli eksenel izdüşümüyle kaburgalar üstünden dengelenir (ince ceket halkası); halka uç yüzlerinin küçük eksenel yükü p·π(r_kabuk² − r_astar²) modellenmez. Kabuk soğutucu sıcaklığında eş sıcaklıktadır (motorun kabuk modeli), ısıl gerilme taşımaz; akma motorun kabuk sıcaklığındaki değeridir. Astar bu ağda yoktur (katman hükmü motordan).',
+        'axial_fix is not a physical support but a free modelling choice that removes the rigid-body singularity, and it creates artificial stress at the constrained end (P8B2-09). The convergence study runs with the primary mode; the opposite mode is solved once more on the SAME FINAL MESH and the MORE PESSIMISTIC one is published — the optimistic side of a modelling choice is not printed as a verdict.':
+            'axial_fix fiziksel bir mesnet değil, rijit-cisim tekilliğini kaldıran serbest bir modelleme seçimidir ve kısıtlanan uçta yapay gerilme doğurur (P8B2-09). Yakınsama çalışması birincil kiple koşulur; karşıt kip AYNI SON MESH üstünde bir kez daha çözülür ve KÖTÜMSER olan yayımlanır — bir modelleme seçiminin iyimser yakası hüküm olarak basılmaz.',
+        'could not be solved ({1}); the sensitivity COULD NOT BE MEASURED — the number below is the result of the primary mode only':
+            'çözülemedi ({1}); duyarlılık ÖLÇÜLEMEDİ — aşağıdaki sayı yalnız birincil kipin sonucudur',
+        'outer shell with radial load only (two-layer regenerative wall): the axial resultant is zero, the membrane state does not depend on the support location (N_phi = 0). The two modes are compared in the common region outside the Saint-Venant bands of BOTH ends; the gate reads this ratio. The published number is still the MORE PESSIMISTIC of the two modes (full verdict region).':
+            'yalnız radyal yüklü dış kabuk (iki katmanlı rejeneratif cidar): eksenel bileşke sıfır, zar durumu kısıt yerinden bağımsız (N_phi = 0). İki kip, İKİ ucun Saint-Venant bandının da dışında kalan ortak bölgede kıyaslanır; kapı bu oranı okur. Yayımlanan sayı yine iki kipin KÖTÜMSERİDİR (tam hüküm bölgesi).',
+        'OH-D27-05: the refinement driver followed the mode \'{2}\' ALONGSIDE \'{1}\'; the convergence criterion is the CONJUNCTION of the two modes, so whichever mode is published has its own mesh convergence. The criterion is STRICTER than or equal to the old single-mode one.':
+            'OH-D27-05: inceltme sürücüsü \'{1}\' kipinin YANINDA \'{2}\' kipini de izledi; yakınsama ölçütü iki kipin KONJONKSİYONUDUR, yani yayımlanan kip hangisi çıkarsa çıksın kendi mesh yakınsamasına sahiptir. Ölçüt eski (tek kip) ölçütünden SIKI ya da eşittir.',
+        'OH-D27-05: no opposite mode is defined; the driver followed one mode.':
+            'OH-D27-05: karşıt kip tanımlı değil; sürücü tek kip izledi.',
+        'the published fields and the verdict come from the result solved with the constraint \'{1}\' (the MORE PESSIMISTIC of the two modes). The convergence history was run with the mode \'{2}\' and the mesh is the same.':
+            'yayımlanan alanlar ve hüküm \'{1}\' kısıtıyla çözülen sonuçtandır (iki kipin KÖTÜMSERİ). Yakınsama geçmişi \'{2}\' kipiyle koşulmuştur ve mesh aynıdır.',
+        'no opposite mode is defined — the sensitivity was not measured':
+            'karşıt kip tanımlı değil — duyarlılık ölçülmedi',
+        'the Poisson ratio could not be read — the edge-decay threshold could not be derived, the sensitivity COULD NOT BE JUDGED':
+            'Poisson oranı okunamadı — kenar sönüm eşiği türetilemedi, duyarlılık YARGILANAMADI',
+        'OH-FT-08: SAINT_VENANT_KAT acts through TWO channels in this product — (1) saint_venant_hukum_maskesi sets the limit of the verdict domain (d_SV = factor·sqrt(R·t)), (2) the threshold of THIS GATE depends EXPONENTIALLY on the factor (e^(-factor·[3(1-nu²)]^(1/4))). The factor may not be moved without evidence: the measured ladder and the step at which the verdict flips are in the record of structural_axisym.SAINT_VENANT_KAT.':
+            'OH-FT-08: SAINT_VENANT_KAT bu üründe İKİ kanaldan etki eder — (1) saint_venant_hukum_maskesi hüküm alanının sınırını (d_SV = kat·sqrt(R·t)) kurar, (2) BU KAPININ eşiği kat\'a ÜSTEL bağlıdır (e^(-kat·[3(1-nu²)]^(1/4))). Kat kanıtsız oynatılamaz: ölçülen merdiven ve hükmün çevrildiği basamak structural_axisym.SAINT_VENANT_KAT künyesindedir.',
+        'the relative difference between the two axial_fix modes in the verdict domain (OUTSIDE the Saint-Venant band) can only be as large as the residue of the edge effect: threshold = KISIT_DUYARLILIK_KENAR_KATI · e^(-SAINT_VENANT_KAT·[3(1-nu²)]^(1/4)) — Timoshenko & Woinowsky-Krieger, Theory of Plates and Shells 2nd ed. §15; Flügge, Stresses in Shells §5. The threshold derives from the SAME SOURCE as SAINT_VENANT_KAT. If it is exceeded, the published number is a result of the CHOICE OF CONSTRAINT and not of the geometry, and the verdict is withheld fail-closed (kisit_yeri_duyarliligi_yuksek).':
+            'iki axial_fix kipi arasındaki bağıl fark, hüküm alanında (Saint-Venant bandının DIŞINDA) yalnız kenar etkisinin kalıntısı kadar olabilir: eşik = KISIT_DUYARLILIK_KENAR_KATI · e^(-SAINT_VENANT_KAT·[3(1-nu²)]^(1/4)) — Timoshenko & Woinowsky-Krieger, Theory of Plates and Shells 2. baskı §15; Flügge, Stresses in Shells §5. Eşik SAINT_VENANT_KAT ile TEK KAYNAKTAN türer. Aşılırsa yayımlanan sayı geometrinin değil KISIT SEÇİMİNİN sonucudur ve hüküm fail-closed geri çekilir (kisit_yeri_duyarliligi_yuksek).',
+        'no opposite mode is defined (both_ends): the two-mode sensitivity is UNDEFINED in this mode, the gate is not applied':
+            'karşıt kip tanımlı değil (both_ends): iki-kip duyarlılığı bu kipte TANIMSIZDIR, kapı uygulanmaz',
+        'the published mode differs from the primary one and the refinement history has no previous mesh to compare with — the mesh convergence of this mode COULD NOT BE MEASURED':
+            'yayımlanan kip birincilden farklı ve inceltme geçmişinde karşılaştırılacak bir önceki mesh yok — bu kip için mesh yakınsaması ÖLÇÜLEMEDİ',
+        '. GATE IN THIS RUN: max_von_mises_hukum (the ASME VIII-2 Annex 5-A linearisation was built).':
+            '. BU KOŞUMDA KAPI: max_von_mises_hukum (ASME VIII-2 Ek 5-A lineerleştirmesi kuruldu).',
+        '. FAIL-CLOSED IN THIS RUN: the verdict quantity (max_von_mises_hukum) COULD NOT BE MEASURED — yakinsama_hedef_alani=\'{1}\', saint_venant.gecerli={2} — and the gate fell back to the OLD, STRICTER criterion, the RAW PEAK (max_von_mises_nodal).':
+            '. BU KOŞUMDA FAIL-CLOSED: hüküm büyüklüğü (max_von_mises_hukum) ÖLÇÜLEMEDİ — yakinsama_hedef_alani=\'{1}\', saint_venant.gecerli={2} — ve kapı ESKİ, DAHA SIKI ölçüte, HAM TEPEYE (max_von_mises_nodal) düştü.',
+        'the RAW peak (ASME VIII-2 "F" — peak stress) is still published but it is NOT THE VERDICT GATE: at a geometric discontinuity the peak does not converge with mesh refinement (measured order p ≈ 0.12) and ASME Table 5.6 excludes it from the plastic collapse verdict. The peak is an input for a fatigue/crack assessment only, and this product gives NO fatigue verdict.':
+            'HAM tepe (ASME VIII-2 "F" — tepe gerilme) yayımlanmaya devam eder ama HÜKÜM KAPISI DEĞİLDİR: geometrik süreksizlikte tepe mesh inceltmesiyle yakınsamaz (ölçülen mertebe p ≈ 0,12) ve ASME Tablo 5.6 onu plastik çökme hükmünden dışlar. Tepe yalnız yorulma/çatlak değerlendirmesine girdidir ve bu ürün yorulma hükmü VERMEZ.',
+        'the published mode was solved on the previous mesh of the refinement history too; the relative change was measured separately for BOTH PUBLISHED quantities — the raw peak (PEAK von MISES in the panel, ASME "F") and the VERDICT quantity (the denominator of min_safety_factor = max(P_L+P_b) of the ASME VIII-2 Annex 5-A linearisation, OH-D24-01). Both measurements stay here and are NOT DELETED; but the GATE uses the verdict quantity (kapi_alani), because the peak (F) by definition does not converge at a geometric discontinuity and ASME Table 5.6 excludes it from the plastic collapse verdict. The convergence state of the peak is published BY NAME in tepe_F_yakinsamasi. Convergence is also NOT INHERITED from the history of another mode':
+            'yayımlanan kip, inceltme geçmişinin bir önceki mesh\'inde de çözüldü; bağıl değişim YAYIMLANAN HER İKİ büyüklük için ayrı ölçüldü — ham tepe (panelin PEAK von MISES\'i, ASME "F") ve HÜKÜM büyüklüğü (min_safety_factor\'ün paydası = ASME VIII-2 Ek 5-A lineerleştirmesinin max(P_L+P_b), OH-D24-01). İki ölçüm de burada durur ve SİLİNMEZ; ama KAPI hüküm büyüklüğünü kullanır (kapi_alani), çünkü tepe (F) geometrik süreksizlikte tanım gereği yakınsamaz ve ASME Tablo 5.6 onu plastik çökme hükmünden dışlar. Tepenin yakınsama durumu tepe_F_yakinsamasi alanında ADIYLA yayımlanır. Yakınsama ayrıca başka bir kipin geçmişinden DEVRALINMAZ',
+        'the coarse-mesh solution of the published mode could not be built ({1}) — the mesh convergence COULD NOT BE MEASURED':
+            'yayımlanan kip için kaba mesh çözümü kurulamadı ({1}) — mesh yakınsaması ÖLÇÜLEMEDİ',
+        'P8B1-03: the curvature floor of the outer surface (morphological closing) leaves the wall THICKER THAN REQUESTED in a concave valley; margin = max wall of the closed geometry / max requested wall − 1. The margin does NOT DEPEND on n_axial (it does not shrink with refinement), so it is not a convergence criterion — but it is on the UNSAFE side: in the thin-wall limit σ_θ = p·r/t, hence SF ∝ t, and a thickening of τ raises the published SF by exactly (1+τ). The threshold is the SAME single source as the placement margin (mesh_axisym.GEOMETRY_THICKNESS_TOL): the two margins are factors of the same quantity ((1+total) = (1+floor)·(1+placement)) and the SF inflation does not know where the margin comes from, so no separate bar can be derived. If the margin exceeds the threshold the verdict is withheld fail-closed (kapama_taban_payi_asildi); the numbers are the real output of the solver and are NOT DELETED.':
+            'P8B1-03: dış yüzey eğrilik tabanı (morfolojik kapama) konkav vadide cidarı İSTENENDEN kalın bırakır; pay = kapanmış geometrinin maks cidarı / istenen maks cidar − 1. Pay n_axial\'dan BAĞIMSIZDIR (inceltmeyle küçülmez), o yüzden bir yakınsama ölçütü değildir — ama emniyetSİZ yöndedir: ince-cidar limitinde σ_θ = p·r/t, dolayısıyla SF ∝ t ve τ kadar kalınlaşma yayımlanan SF\'yi tam (1+τ) katına çıkarır. Eşik yerleşim payıyla AYNI tek kaynaktır (mesh_axisym.GEOMETRY_THICKNESS_TOL): iki pay aynı büyüklüğün çarpanlarıdır ((1+toplam) = (1+taban)·(1+yerleşim)) ve SF şişmesi payın kaynağını bilmez, bu yüzden ayrı bir bar türetilemez. Pay eşiği aşarsa hüküm fail-closed geri çekilir (kapama_taban_payi_asildi); sayılar çözücünün gerçek çıktısıdır ve SİLİNMEZ.',
+        'P8B1-02: by the rule of the module \'concave valleys are bridged with an arc of the floor radius\'; that rule holds everywhere on the CLOSED curve, but the outer chain of the mesh is the sample of that curve AT THE STATIONS, and because the anchors of the correction runs are uncorrected stations, the circumradius of the kink left at a run boundary shrinks with the chord (1/n_axial). Ratio = smallest concave radius of the produced outer chain / curvature floor; if it does not stay within the margin, the solved geometry is NOT the geometry the module declares and the verdict is withheld fail-closed (geometri_ornekleme_tabani_ihlali). The gate is tied to the verdict, NOT to the convergence criterion, because geometric validity is a claim SEPARATE from mesh convergence. After OH-D28-02 (run closing) and OH-D29-03 (resolution of the placement curve) were repaired, the ratio no longer COLLAPSES with refinement — measured: the gate passes over the whole ladder na = 64…2048 for liquid and hybrid (docs/scofield/raw/OH/D30/fea-cfd/a1/sonra_d2903.json); the old sentence \'the violation grows with refinement\' was removed because the MEASUREMENT made it invalid.':
+            'P8B1-02: modülün garantisi \'konkav vadiler taban yarıçaplı yayla köprülenir\'; bu garanti KAPANMIŞ eğride tamdır ama mesh\'in dış zinciri o eğrinin İSTASYONLARDAKİ örneğidir ve düzeltme koşularının çapaları düzeltilmemiş istasyonlar olduğu için koşu sınırında kalan kırığın çevrel yarıçapı kirişle (1/n_axial) küçülür. Oran = üretilen dış zincirin en küçük konkav yarıçapı / eğrilik tabanı; pay içinde kalmazsa çözülen geometri modülün ilan ettiği geometri DEĞİLDİR ve hüküm fail-closed geri çekilir (geometri_ornekleme_tabani_ihlali). Kapı yakınsama ölçütüne DEĞİL hükme bağlıdır, çünkü geometrik geçerlilik mesh yakınsamasından AYRI bir iddiadır. OH-D28-02 (koşu kapanışı) ve OH-D29-03 (yerleştirme eğrisinin çözünürlüğü) onarıldıktan sonra oran artık inceltmeyle ÇÖKMEZ — ölçüldü, sıvı ve hibrit na = 64…2048 merdiveninin tamamında kapı geçiyor (docs/scofield/raw/OH/D30/fea-cfd/a1/sonra_d2903.json); bu beyanın eski \'ihlal inceltmeyle büyür\' cümlesi ÖLÇÜMLE geçersiz kaldığı için kaldırıldı.',
+        'P_L+P_b (ASME VIII-2 Part 5 / Annex 5-A linearisation)':
+            'P_L+P_b (ASME VIII-2 Bölüm 5 / Ek 5-A lineerleştirmesi)',
+        'RAW PEAK (fail-closed fallback; no verdict is given)':
+            'HAM TEPE (fail-closed yedek; hüküm verilmez)',
+        'Converged solution: mesh refinement stopped below the tolerance; the safety factor below is the verdict of this solution.':
+            'Yakınsamış çözüm: mesh inceltmesi tolerans altında durdu; aşağıdaki emniyet katsayısı bu çözümün hükmüdür.',
+        '). The numbers are the real output of the solver and are not deleted, but no pass/fail verdict for the design can be drawn from a solution that has not converged: mesh refinement still changes it by {1} % (tolerance {2} %). Increase the number of rounds or review the geometry/mesh.':
+            '). Sayılar çözücünün gerçek çıktısıdır ve silinmez, ancak yakınsamamış bir çözümden tasarım için geçti/kaldı hükmü çıkarılamaz: mesh inceltmesi hâlâ %{1} değiştiriyor (tolerans %{2}). Tur sayısını artırın ya da geometriyi/mesh\'i gözden geçirin.',
+        'axisymmetric linear elastic FEA, internal pressure load; the yield strength ':
+            'eksenel simetrik lineer elastik FEA, iç basınç yükü; akma ',
+        'IN THIS RUN is the value that the motor DERATED to the wall temperature — strength derating WAS APPLIED (P8B2-05; source in girdiler.malzeme.akma_kaynagi).':
+            'BU KOŞUMDA motorun cidar sıcaklığına DERATE ettiği değerdir — dayanım deratingi UYGULANDI (P8B2-05; kaynağı girdiler.malzeme.akma_kaynagi).',
+        'IN THIS RUN is the room-temperature value: the motor published no yield strength derated to the wall temperature, so strength derating WAS NOT APPLIED (source in girdiler.malzeme.akma_kaynagi).':
+            'BU KOŞUMDA oda sıcaklığı değeridir: motor cidar sıcaklığına derate edilmiş bir akma yayımlamadı, dolayısıyla dayanım deratingi UYGULANMADI (kaynağı girdiler.malzeme.akma_kaynagi).',
+        ' Thermal STRESS (from temperature differences) is NOT MODELLED in any run (see not_modelled).':
+            ' Termal GERİLME (sıcaklık farkı kaynaklı) her koşumda MODELLENMEZ (bkz. not_modelled).',
+        'The two numbers describe the SAME wall but do NOT answer the SAME question. The axis of the difference in this run ':
+            'İki sayı AYNI cidarı anlatır ama AYNI soruyu cevaplamaz. Bu koşumdaki fark ekseni ',
+        'is THERMAL STRESS ONLY: the strength derating is the same on both sides, because the bridge used the yield strength that the motor derated to the wall temperature.':
+            'YALNIZ TERMAL GERİLMEDİR: dayanım deratingi iki tarafta da aynıdır, çünkü köprü motorun cidar sıcaklığına derate ettiği akmayı kullandı.',
+        'is THERMAL STRESS AND STRENGTH DERATING: the factor of the motor includes the loss of strength with temperature, while the bridge solved this run with the room-temperature yield strength (the motor published no derated value).':
+            'TERMAL GERİLME VE DAYANIM DERATİNGİDİR: motorun katsayısı sıcaklığa bağlı dayanım düşüşünü içerir, köprü ise bu koşumda oda sıcaklığı akmasıyla çözdü (motor derate edilmiş akma yayımlamadı).',
+        ' The difference is therefore not an error but a MODEL DIFFERENCE; the ratio stands here so that it can be read which published number is which. For an uncooled hot wall the number of the motor is always lower and IT governs the design.':
+            ' Fark bu yüzden bir hata değil MODEL FARKIDIR; ama yayımlanan iki sayıdan hangisinin ne olduğu okunabilsin diye oran burada durur. Soğutmasız sıcak cidarda motorun sayısı daima daha düşüktür ve tasarımı O yönetir.',
+        'The motor result published no comparable structural safety factor; the bridge leaves its own number without a comparison (no other reference is put in its place).':
+            'Motor sonucu kıyaslanabilir bir yapısal emniyet katsayısı yayımlamadı; köprü kendi sayısını kıyassız bırakır (yerine başka referans konmaz).',
+        'the ratio COULD NOT BE MEASURED (the contour/thickness geometry does not suit the comparison: {1}); no other ratio is put in its place (P8B2-13)':
+            'oran ÖLÇÜLEMEDİ (kontur/kalınlık geometrisi kıyasa uygun değil: {1}); yerine başka oran konmaz (P8B2-13)',
+        'motor result → input extraction (\'girdiler\' below) → hrma.fea.structural_axisym.solve_with_refinement':
+            'motor sonucu → girdi çıkarımı (aşağıdaki \'girdiler\') → hrma.fea.structural_axisym.solve_with_refinement',
+        ' (the stress field caused by temperature differences; coupling with the D2 thermal bridge is the next item). STRENGTH DERATING ':
+            ' (sıcaklık farkından doğan gerilme alanı; D2 termal köprüsüyle eşleşme sonraki kalem). DAYANIM DERATİNGİ ',
+        'is not missing IN THIS RUN: the yield strength that the motor derated to the wall temperature was used (P8B2-05, its source is written in girdiler.malzeme.akma_kaynagi)':
+            'ise BU KOŞUMDA modellenmemiş değildir: motorun cidar sıcaklığına derate ettiği akma kullanıldı (P8B2-05, kaynağı girdiler.malzeme.akma_kaynagi alanında yazılıdır)',
+        'WAS NOT APPLIED IN THIS RUN: the motor published no yield strength derated to the wall temperature and the bridge solved with the room-temperature strength (its source is written in girdiler.malzeme.akma_kaynagi). For a liquid engine the motor publishes this field and the bridge uses it — P8B2-05':
+            'ise BU KOŞUMDA UYGULANMADI: motor cidar sıcaklığına derate edilmiş bir akma yayımlamadı, köprü oda sıcaklığı dayanımıyla çözdü (kaynağı girdiler.malzeme.akma_kaynagi alanında yazılıdır). Sıvı motorda motor bu alanı yayımlar ve köprü onu kullanır — P8B2-05',
+        'P(x) pressure distribution: 1D isentropic static pressure was applied (P_c in the chamber cylinder); shocks/flow separation inside the nozzle, the boundary layer and the Rayleigh loss in the chamber are NOT MODELLED — record load_model':
+            'P(x) basınç dağılımı: 1B izantropik statik basınç uygulandı (hazne silindirinde P_c); nozul içi şok/akış ayrılması, sınır tabaka ve hazne içi Rayleigh kaybı MODELLENMEZ — künye load_model',
+        'P(x) pressure distribution: the CONSTANT P_c fallback was applied because γ or the contour is missing/invalid (reason in load_model.fallback_reason)':
+            'P(x) basınç dağılımı: γ ya da kontur eksik/geçersiz olduğu için SABİT P_c geri dönüşü uygulandı (nedeni load_model.fallback_reason)',
+        ' and temperature-dependent strength — the result is a pressure load ONLY (load_model.scope)':
+            ' ve sıcaklığa bağlı dayanım — sonuç YALNIZ basınç yüklemesidir (load_model.scope)',
+        'ambient pressure (outer surface unloaded; internal pressure absolute)':
+            'dış ortam basıncı (dış yüzey yüksüz; iç basınç mutlak)',
+        'separate material/thickness for the nozzle (the motors publish one chamber wall; the hybrid declares this itself)':
+            'nozul için ayrı malzeme/kalınlık (motorlar tek oda cidarı yayımlar; hibrit bunu kendisi de beyan eder)',
+        'buckling and axial loads other than thrust (D1 linear elastic model; the equivalent axial force of the closed end and the axial component of the pressure ARE MODELLED — OH-DK-04)':
+            'burkulma ve itki dışı eksenel yükler (D1 lineer elastik model; kapalı uç eşdeğer eksenel kuvveti ve basıncın eksenel bileşeni MODELLENİR — OH-DK-04)',
+        ' — the rigid-body constraint is solved with both end options and the MORE PESSIMISTIC one is published (meta.kisit_duyarliligi), but the real mounting stiffness is not modelled':
+            ' — rijit-cisim kısıtı iki uç seçeneğiyle de çözülüp KÖTÜMSERİ yayımlanır (meta.kisit_duyarliligi), ama gerçek montaj rijitliği modellenmez',
+        'results[\'burn_time\'] is missing/invalid — no burn time is assumed (it is the window of the transient solution)':
+            'results[\'burn_time\'] yok/geçersiz — yanma süresi varsayılmaz (geçici çözümün penceresi bu alandır)',
+        't = 0 is ignition, t = burn_time is burnout; the boundary conditions are CONSTANT in this window (steady-operation assumption — throttling and the shutdown transient are in the NOT_MODELLED declaration of the D2 solver)':
+            't = 0 ateşleme anı, t = burn_time yanma sonu; sınır koşulları bu pencerede SABİT alınır (kararlı çalışma varsayımı — throttle ve kapama geçişi D2 çözücüsünün NOT_MODELLED beyanındadır)',
+        'material \'{1}\' is not in materials_db — thermal FEA cannot be built without a source of thermal properties':
+            'malzeme \'{1}\' materials_db\'de yok — ısıl özellik kaynağı olmadan termal FEA kurulamaz',
+        'materials_db[\'{1}\'] has no valid ':
+            'materials_db[\'{1}\'] kaydında geçerli ',
+        ' — no other thermal property is put in its place':
+            ' yok — yerine başka ısıl özellik konmaz',
+        'materials_db[\'{1}\'] (thermal_conductivity, specific_heat, density) — the same record family as heat_transfer_analysis; the values are ROOM-TEMPERATURE records and their change with temperature is not modelled (constant ρ, c_p, k)':
+            'materials_db[\'{1}\'] (thermal_conductivity, specific_heat, density) — heat_transfer_analysis ile aynı kayıt ailesi; değerler ODA SICAKLIĞI kaydıdır ve sıcaklıkla değişimi modellenmez (sabit ρ, c_p, k)',
+        'materials_db[\'{1}\'].{2} = {3} K — the STRICTEST of the limit candidates in the record (a safety verdict is not given from a loose field, P8B2-03; single threshold function materials_db.temperature_limits, F-01/M2)':
+            'materials_db[\'{1}\'].{2} = {3} K — kayıttaki sınır adaylarının EN SIKISI (emniyet hükmü gevşek alandan verilmez, P8B2-03; tek eşik fonksiyonu materials_db.temperature_limits, F-01/M2)',
+        '; the record has a single limit field, no conflict':
+            '; kayıtta tek sınır alanı var, çelişki yok',
+        'materials_db[\'{1}\'] has NO valid allowable_temperature / max_service_temp — no limit is assumed, no comparison is made':
+            'materials_db[\'{1}\'] kaydında geçerli allowable_temperature / max_service_temp YOK — sınır varsayılmaz, karşılaştırma yapılmaz',
+        'chamber material (structural extraction)':
+            'oda malzemesi (yapısal çıkarım)',
+        'two-material wall (chamber + nozzle)':
+            'iki malzemeli cidar (oda + nozul)',
+        'the chamber \'{1}\' and the nozzle \'{2}\' ({3}) are different materials; the thermal solver builds a single-material mesh and the chamber material is not applied to the nozzle. The nozzle domain (include_chamber = False) is solved with the nozzle\'s own material. NO temperature field was produced.':
+            'oda \'{1}\' ve nozul \'{2}\' ({3}) farklı malzeme; termal çözücü tek malzemeli ağ kurar ve oda malzemesi nozula uygulanmaz. Nozul alanı (include_chamber = False) nozulun kendi malzemesiyle çözülür. Sıcaklık alanı ÜRETİLMEDİ.',
+        'two-material mesh':
+            'iki malzemeli ağ',
+        'nozzle material of the motor ({1})':
+            'motorun nozul malzemesi ({1})',
+        'The motor result does NOT PUBLISH the Bartz h(z) profile — the hybrid gives only the throat scalar in nozzle_material_analysis.throat_thermal, solid and liquid give none. The profile must be computed with HeatTransferAnalyzer.analyze_axial_profile (or the /api/analysis/wall-profile endpoint) and passed as axial_profile; no profile is derived from the throat scalar (no-fake-data rule).':
+            'Motor sonuç sözlüğü Bartz h(z) profilini YAYIMLAMAZ — hibrit yalnız boğaz skalerini nozzle_material_analysis.throat_thermal\'da verir, katı ve sıvı hiç vermez. Profil HeatTransferAnalyzer.analyze_axial_profile ile (ya da /api/analysis/wall-profile ucuyla) hesaplanıp axial_profile argümanıyla verilmelidir; boğaz skalerinden profil türetilmez (ölçülmemiş sayı yazılmaz).',
+        'axial_profile declares the material \'{1}\', while the mesh was to be solved with \'{2}\' ({3}): h(z) is computed at the reference cooled wall temperature of the profile material, so the two would describe two different walls. NO mesh, temperature field or melting verdict was produced; no material was substituted. Recompute the profile with the material of the mesh.':
+            'axial_profile \'{1}\' malzemesini beyan ediyor, ağ ise \'{2}\' ({3}) ile çözülecekti: h(z) profilin malzemesinin referans soğutulmuş cidar sıcaklığında hesaplanır, iki uç iki ayrı cidarı anlatırdı. Ağ, sıcaklık alanı ve erime hükmü ÜRETİLMEDİ; malzeme ikame edilmedi. Profili ağın malzemesiyle yeniden hesaplayın.',
+        'axial_profile does not follow the analyze_axial_profile contract (x_mm, h_g, T_recovery are required)':
+            'axial_profile analyze_axial_profile sözleşmesine uymuyor (x_mm, h_g, T_recovery zorunlu)',
+        'axial_profile comes from a CFD run with an UNRESOLVED wall (wall_resolution.resolved={1}, measured max y⁺={2}, wall-resolved edge y⁺≤{3}). In a solver without a wall function, when the first cell falls in the log layer q_w is under-measured and h_g = q_w/(T_aw−T_w) comes out LOW by an order of magnitude; the error is on the UNSAFE side (a colder wall is predicted). The boundary condition of the thermal FEA is not built from this profile: a wall-resolved run (y⁺ ≤ edge) is needed, or the Bartz profile (/api/analysis/wall-profile) is used. h_g is not \'corrected\' by scaling — no-fake-data rule.':
+            'axial_profile ÇÖZÜNMEMİŞ duvarlı bir CFD koşumundan geliyor (wall_resolution.resolved={1}, ölçülen maks y⁺={2}, duvar-çözümlü kenarı y⁺≤{3}). Duvar fonksiyonu olmayan bir çözücüde ilk hücre log katmanına düştüğünde q_w eksik ölçülür ve h_g = q_w/(T_aw−T_w) mertebe olarak DÜŞÜK çıkar; hata yönü EMNİYETSİZDİR (daha soğuk cidar öngörüsü). Termal FEA sınır koşulu bu profilden kurulmaz: duvar-çözümlü bir koşum (y⁺ ≤ kenar) gerekir ya da Bartz profili (/api/analysis/wall-profile) kullanılır. h_g ölçeklenerek \'düzeltilmez\' — ölçülmemiş sayı yazılmaz.',
+        'the axial_profile arrays could not be converted to numeric arrays':
+            'axial_profile dizileri sayısal diziye çevrilemedi',
+        'the axial_profile arrays are not 1D with equal length (>= 2)':
+            'axial_profile dizileri eş uzunlukta 1B (>= 2) değil',
+        'axial_profile values':
+            'axial_profile değerleri',
+        'axial_profile contains a non-finite / non-positive value':
+            'axial_profile sonlu olmayan / pozitif olmayan değer içeriyor',
+        'axial_profile.x_mm is not strictly increasing — the interpolation of the boundary condition would be undefined':
+            'axial_profile.x_mm kesin artan değil — sınır koşulu enterpolasyonu tanımsız olur',
+        'axial_profile axis (does not match the contour)':
+            'axial_profile ekseni (kontur ile uyuşmuyor)',
+        'the axial_profile axis does not match the contour: profile [{1}, {2}] mm, contour [{3}, {4}] mm, deviation {5} mm > tolerance {6} mm ({7} % of the contour length). The profile does not appear to have been computed for this geometry; the h(z) of another geometry is not moved onto this mesh. ':
+            'axial_profile ekseni konturla uyuşmuyor: profil [{1}, {2}] mm, kontur [{3}, {4}] mm, sapma {5} mm > tolerans {6} mm (kontur boyunun %{7}\'i). Profil bu geometri için hesaplanmamış görünüyor; başka geometrinin h(z)\'si bu mesh\'e taşınmaz. ',
+        'If include_chamber=True was given, the mesh covers the chamber cylinder too, but the profile is defined only on the nozzle contour.':
+            'include_chamber=True verildiyse mesh oda silindirini de kapsar ama profil yalnız nozul konturunda tanımlıdır.',
+        'axial_profile inner stations (throat not aligned)':
+            'axial_profile iç istasyonları (boğaz hizası tutmuyor)',
+        'the inner stations of axial_profile are not aligned with the contour: the h(z) peak of the profile is at z = {1} mm, the throat of the contour (smallest radius) at z = {2} mm; deviation {3} mm > tolerance {4} mm ({5} % of the contour length). Even if the end points match, a profile whose inner stations are shifted is not moved onto this mesh: the boundary condition would sit on the wrong stations and the wall temperature field would be false.':
+            'axial_profile\'in iç istasyonları konturla hizalı değil: profilin h(z) tepesi z = {1} mm\'de, konturun boğazı (en küçük yarıçap) z = {2} mm\'de; sapma {3} mm > tolerans {4} mm (kontur boyunun %{5}\'i). Uç noktaları uyuşsa bile iç istasyonları kaydırılmış bir profil bu mesh\'e taşınmaz: sınır koşulu yanlış istasyonlara oturur ve cidar sıcaklığı alanı yanlış olur.',
+        'the h(z) peak of the profile is at an END station (i = {1} / {2}); the profile publishes no throat signature of its own, so the check \'the peak must fall on the throat\' CANNOT BE APPLIED. This is the expected behaviour of profiles solved with CFD: the boundary layer starts with zero thickness at the inlet, h is largest there and decreases towards the throat. The axis match (end points) and the order of magnitude of h(z) are checked SEPARATELY; no throat claim is assumed.':
+            'profilin h(z) tepesi UÇ istasyonda (i = {1} / {2}); profil kendi boğaz imzasını yayımlamıyor, dolayısıyla \'tepe boğaza düşmeli\' nirengisi UYGULANAMAZ. Bu, CFD ile çözülmüş profillerin beklenen davranışıdır: sınır tabakası girişte sıfır kalınlıktan başlar, h orada en büyüktür ve boğaza doğru azalır. Eksen uyuşması (uç noktaları) ve h(z) mertebesi AYRICA denetlenir; olmayan bir boğaz iddiası varsayılmaz.',
+        'the anchor is the throat coefficient that the motor built with the NOZZLE material (\'{1}\') ({2}); the mesh is solved with the same material. Coefficients built with the chamber material (\'{3}\': ':
+            'çapa motorun NOZUL malzemesiyle (\'{1}\') kurduğu boğaz katsayısıdır ({2}); ağ da aynı malzemeyle çözülür. Oda malzemesiyle kurulmuş katsayılar (\'{3}\': ',
+        ') belong to another wall and do not enter the comparison. The tolerance was not relaxed.':
+            ') başka cidarındır, karşılaştırmaya girmez. Tolerans gevşetilmedi.',
+        'axial_profile.h_g (does not match the nozzle throat coefficient of the motor)':
+            'axial_profile.h_g (motorun nozul boğaz katsayısıyla uyuşmuyor)',
+        'axial_profile.h_g did not pass the plausibility gate: the throat value of the profile is {1} W/m²K, the throat coefficient that the motor published with the nozzle material (\'{2}\') ({3}) is {4} W/m²K — relative deviation {5} % > tolerance {6} %. A deviation of this size shows that the profile does not come from the physics of this motor; NO melting / limit-exceeded VERDICT can be drawn from a wall temperature computed with such an h(z). NO temperature field was produced — no other verdict is published in its place.':
+            'axial_profile.h_g makullük kapısından geçmedi: profilin boğaz değeri {1} W/m²K, motorun nozul malzemesiyle (\'{2}\') yayımladığı boğaz katsayısı ({3}) {4} W/m²K — bağıl sapma %{5} > tolerans %{6}. Bu mertebede bir sapma profilin bu motorun fiziğinden gelmediğini gösterir; böyle bir h(z) ile hesaplanan cidar sıcaklığından erime / sınır aşımı HÜKMÜ ÇIKARILAMAZ. Sıcaklık alanı ÜRETİLMEDİ — yerine başka hüküm yayımlanmaz.',
+        'the gas-side throat coefficients of the motor (':
+            'motorun boğaz gaz-tarafı katsayıları (',
+        ') were built with the reference wall temperature of the material \'{1}\' (chamber); the thermal domain is the nozzle wall and is solved with \'{2}\'. Because the Bartz σ correction depends on the wall temperature, the two coefficients are not the same quantity and the difference between them does not tell whether the profile comes from this motor. The motor publishes no throat coefficient with the nozzle material: the NOZZLE REGION stayed outside this gate and the order of magnitude of h(z) WAS NOT CROSS-CHECKED. The tolerance was not relaxed; the positive material-limit verdict (exceeds_* = false) is withheld, an exceedance is kept.':
+            ') \'{1}\' (oda) malzemesinin referans cidar sıcaklığıyla kurulmuştur; termal alan nozul cidarıdır ve \'{2}\' ile çözülür. Bartz σ düzeltmesi cidar sıcaklığına bağlı olduğundan iki katsayı aynı büyüklük değildir ve aralarındaki fark profilin bu motordan gelip gelmediğini söylemez. Motor nozul malzemesiyle bir boğaz katsayısı yayımlamıyor: NOZUL BÖLGESİ bu kapıdan dışarıda kaldı, h(z) mertebesi ÇAPRAZ DENETLENMEDİ. Tolerans gevşetilmedi; olumlu malzeme-sınırı hükmü (exceeds_* = false) geri çekilir, aşım korunur.',
+        'axial_profile.h_g (does not match the throat coefficient of the motor itself)':
+            'axial_profile.h_g (motorun kendi boğaz katsayısıyla uyuşmuyor)',
+        'axial_profile.h_g did not pass the plausibility gate: the peak (throat) value of the profile is {1} W/m²K, the nearest throat coefficient published by the motor itself ({2}) is {3} W/m²K — relative deviation {4} % > tolerance {5} %. A deviation of this size shows that the profile does not come from the physics of this motor; NO melting / limit-exceeded VERDICT can be drawn from a wall temperature computed with such an h(z) (measured: with 1/50 of Bartz the peak wall fell from 2587.5 K to 419.9 K and the verdict \'the wall melts\' silently became \'no problem\'). NO temperature field was produced — no other verdict is published in its place.':
+            'axial_profile.h_g makullük kapısından geçmedi: profilin tepe (boğaz) değeri {1} W/m²K, motorun kendi yayımladığı en yakın boğaz katsayısı ({2}) {3} W/m²K — bağıl sapma %{4} > tolerans %{5}. Bu mertebede bir sapma profilin bu motorun fiziğinden gelmediğini gösterir; böyle bir h(z) ile hesaplanan cidar sıcaklığından erime / sınır aşımı HÜKMÜ ÇIKARILAMAZ (ölçüldü: Bartz\'ın 1/50\'si verildiğinde tepe cidar 2.587,5 K\'den 419,9 K\'ye düşüyor ve \'cidar eriyor\' hükmü sessizce \'sorun yok\'a dönüyordu). Sıcaklık alanı ÜRETİLMEDİ — yerine başka hüküm yayımlanmaz.',
+        'the motor result publishes no gas-side throat coefficient (fields searched: ':
+            'motor sonucu boğaz gaz-tarafı katsayısı yayımlamıyor (aranan alanlar: ',
+        ') — the order of magnitude of the profile COULD NOT BE CROSS-CHECKED. No other anchor is put in its place; the temperature field below must be read with this declaration.':
+            ') — profilin büyüklük mertebesi ÇAPRAZ DENETLENEMEDİ. Yerine başka çapa konmaz; aşağıdaki sıcaklık alanı bu beyanla okunmalıdır.',
+        'axial_profile.resolution_ok (the profile declares itself UNVERIFIED)':
+            'axial_profile.resolution_ok (profil kendini DOĞRULANMAMIŞ ilan ediyor)',
+        'axial_profile.resolution_ok = False: the layer that produced the profile declares itself that the wall resolution is INSUFFICIENT':
+            'axial_profile.resolution_ok = False: profili üreten katman cidar çözünürlüğünün YETERSİZ olduğunu kendisi beyan ediyor',
+        '. No wall temperature verdict is published from an unverified h(z) (P8B2-02); the profile must be corrected or the resolution_ok field removed. NO temperature field was produced.':
+            '. Doğrulanmamış h(z) üzerinden cidar sıcaklığı hükmü yayımlanmaz (P8B2-02); profil düzeltilmeli ya da resolution_ok alanı kaldırılmalıdır. Sıcaklık alanı ÜRETİLMEDİ.',
+        'thermal properties of the material (ρ, c_p, k)':
+            'malzeme ısıl özellikleri (ρ, c_p, k)',
+        'thermal properties of the material':
+            'malzeme ısıl özellikleri',
+        'the HeatTransferAnalyzer.analyze_axial_profile output supplied by the caller (x_mm → m conversion is here); the motor result has NO h(z) field':
+            'çağıranın verdiği HeatTransferAnalyzer.analyze_axial_profile çıktısı (x_mm → m dönüşümü burada); motor sonuç sözlüğünde h(z) alanı YOKTUR',
+        'the profile does not cover the whole contour; at the uncovered end h and T_recovery are taken CONSTANT (value of the nearest station) — np.interp clipping, a declared approximation within the tolerance':
+            'profil konturun tamamını kapsamıyor; kapsanmayan uçta h ve T_recovery SABİT (en yakın istasyon değeri) alınır — np.interp kırpması, tolerans içinde beyanlı yaklaşım',
+        'the profile covers the contour from end to end; no extrapolation was made':
+            'profil konturu uçtan uca kapsıyor; ekstrapolasyon yapılmadı',
+        'linear interpolation at the edge midpoints (np.interp); no other model is assumed for h(z) between stations':
+            'kenar orta noktalarında lineer enterpolasyon (np.interp); istasyon arası h(z) için başka model varsayılmaz',
+        'every axial_profile key that the solver did NOT READ is here as it came: the declaration of how the profile was obtained (source, y+, resolution, contour record ...) determines how reliable the wall temperatures below are. It is not recomputed or changed; only if resolution_ok = False is the run REJECTED (P8B2-02). NAME CLASH: the profile\'s OWN \'_basis\' text has the same name as this sentence, so it was moved to the key \'{1}\' — it was not dropped (P6B2-02). On the CFD path that text carries the declaration \'silent replacement with Bartz is FORBIDDEN\' and it is the sentence the consumer must read.':
+            'çözücünün OKUMADIĞI her axial_profile anahtarı olduğu gibi buradadır: profilin nasıl elde edildiğine dair beyan (kaynak, y+, çözünürlük, kontur künyesi ...) aşağıdaki cidar sıcaklıklarının güvenilirliğini belirler. Yeniden hesaplanmaz, değiştirilmez; ancak resolution_ok = False ise koşu REDDEDİLİR (P8B2-02). AD ÇAKIŞMASI: profilin KENDİ \'_basis\' metni bu cümleyle aynı adı taşıdığı için \'{1}\' anahtarına taşındı — düşürülmedi (P6B2-02). CFD yolunda o metin \'Bartz ile sessizce değiştirme YASAK\' beyanını taşır ve tüketicinin okuması gereken cümledir.',
+        'the profile supplied by the caller carries no record field other than x_mm/h_g/T_recovery — how h(z) was obtained is UNKNOWN (it is not assumed)':
+            'çağıranın verdiği profil x_mm/h_g/T_recovery dışında hiçbir künye alanı taşımıyor — h(z)\'nin nasıl elde edildiği BİLİNMİYOR (varsayılmaz)',
+        'the γ / MW / c* origin of the h(z) profile (axial_profile.gas_properties_basis). If the block is missing or assumed_fields is not a list of field names, the gas counts as NOT DECLARED; in that case, and when assumed_fields is not empty, material_limits gives no positive verdict (round 8, re-audit 7 S1/S2).':
+            'h(z) profilinin γ / MW / c* kökeni (axial_profile.gas_properties_basis). Blok yoksa ya da assumed_fields bir alan adı listesi değilse gaz BEYAN EDİLMEMİŞ sayılır; o durumda ve assumed_fields doluyken material_limits olumlu hüküm vermez (8. tur, yeniden denetim-7 Ş1/Ş2).',
+        'the chamber cylinder was NOT ADDED to the thermal domain — the gas-side h(z) is defined only along the nozzle contour; no coefficient is assumed in the cylinder region':
+            'oda silindiri termal alana EKLENMEDİ — gaz tarafı h(z) yalnız nozul konturu boyunca tanımlı; silindir bölgesinde katsayı varsayılmaz',
+        'the chamber cylinder was requested (include_chamber=True) — the profile must cover that region too':
+            'oda silindiri istendi (include_chamber=True) — profilin o bölgeyi de kapsaması gerekir',
+        'a positive material-limit verdict (exceeds_* = false) is given only when the spatial ladder verdict is \'converged\', the time step converged and the h(z) profile declares its gas in a gas_properties_basis block that carries the motor\'s own gamma / MW / c* (no module default). A profile without that block (or with an unreadable one) does not say which gas set h(z), so it gets no positive verdict either. Otherwise the positive flags are withheld (null) and the reasons are listed; an exceedance (true) is always kept (OH D37 A2-1, decision §28-24 §1 c and §2 b; round 8, re-audit 7 S1).':
+            'a positive material-limit verdict (exceeds_* = false) is given only when the spatial ladder verdict is \'converged\', the time step converged and the h(z) profile declares its gas in a gas_properties_basis block that carries the motor\'s own gamma / MW / c* (no module default). A profile without that block (or with an unreadable one) does not say which gas set h(z), so it gets no positive verdict either. Otherwise the positive flags are withheld (null) and the reasons are listed; an exceedance (true) is always kept (ÖH D37 A2-1, decision §28-24 §1 c and §2 b; round 8, re-audit 7 S1).',
+        'hrma.fea.thermal_axisym could not be imported (the D2 transient heat conduction solver). The bridge extracted the inputs but the solver cannot be called. Import error: {1}':
+            'hrma.fea.thermal_axisym içe aktarılamadı (D2 geçici ısı iletimi çözücüsü). Köprü girdileri çıkarıldı ama çözücü çağrılamaz. Import hatası: {1}',
+        'hrma.fea.thermal_axisym exists but the API that the bridge expects is missing: ':
+            'hrma.fea.thermal_axisym mevcut ama köprünün beklediği API eksik: ',
+        '. The inputs are ready; the solver was NOT CALLED — no call is made without knowing the API and no fake thermal field is produced.':
+            '. Girdiler hazır; çözücü ÇAĞRILMADI — API bilinmeden çağrı yapılmaz, gerçek olmayan termal alan üretilmez.',
+        'The initial condition is the uniform AMBIENT TEMPERATURE and no motor solver publishes this value (code scanned). The caller must supply ambient_temperature_K [K]; the solver is not shown as \'working\' by assuming a default room temperature.':
+            'Başlangıç koşulu tekdüze ORTAM SICAKLIĞIDIR ve hiçbir motor çözücüsü bu değeri yayımlamaz (kod tarandı). Çağıran ambient_temperature_K [K] vermelidir; varsayılan oda sıcaklığı varsayılıp çözücü \'çalışır\' gösterilmez.',
+        'ADIABATIC — the caller supplied no outer ambient data. No default convection coefficient/ambient temperature was put in; heat loss was taken as zero. This is a CONSERVATIVE upper bound: the real outer surface loses heat, so the peak wall temperature is lower than in this run. For the real outer condition supply outer_ambient {\'h_W_m2K\', \'T_ambient_K\', \'emissivity\'}.':
+            'ADYABATİK — çağıran dış ortam verisi vermedi. Varsayılan bir taşınım katsayısı/ortam sıcaklığı konmadı; ısı kaçışı sıfır sayıldı. Bu KONSERVATİF bir üst sınırdır: gerçek dış yüzey ısı kaybettiği için tepe cidar sıcaklığı bu koşudakinden düşük olur. Gerçek dış koşul için outer_ambient {\'h_W_m2K\', \'T_ambient_K\', \'emissivity\'} verilmelidir.',
+        'outer_ambient was supplied but its fields are not valid; missing/invalid: ':
+            'outer_ambient verildi ama alanları geçerli değil; eksik/geçersiz: ',
+        '. A missing field is not filled with a default.':
+            '. Eksik alan varsayılanla doldurulmaz.',
+        'outer ambient supplied by the caller: natural convection h = {1} W/(m²K), T_amb = {2} K, emissivity ε = {3} (radiation is linearised inside D2, its error is in the D2 meta)':
+            'çağıranın verdiği dış ortam: doğal taşınım h = {1} W/(m²K), T_ort = {2} K, yayıcılık ε = {3} (ışıma D2 içinde lineerleştirilir, hatası D2 meta\'sında)',
+        'h(z) from the axial_profile output of the caller (':
+            'h(z) çağıranın axial_profile çıktısından (',
+        'no source declaration':
+            'kaynak beyanı yok',
+        '; correlation declaration: ':
+            '; korelasyon beyanı: ',
+        '; the profile record has NO correlation NAME — the solver does not assume a model name':
+            '; profil künyesinde korelasyon ADI YOK — çözücü bir model adı varsaymaz',
+        'no declaration':
+            'beyan yok',
+        'temperature of the inner surface nodes (j = 0) at the LAST instant; read from the solver field, no extra calculation was made':
+            'iç yüzey (j = 0) düğümlerinin SON andaki sıcaklığı; çözücü alanından okundu, ayrıca hesap yapılmadı',
+        'limits read from the materials_db record; the D2 solver does not model phase change and EXPLICITLY leaves the limit check to the calling layer (thermal_axisym meta.not_modelled). The comparison uses the peak temperature of the whole field. If the record carries more than one limit field the STRICTEST is chosen and the skipped ones stand below with their name and value (P8B2-03).':
+            'materials_db kaydından okunan sınırlar; D2 çözücüsü faz değişimini modellemez ve sınır denetimini AÇIKÇA çağıran katmana bırakır (thermal_axisym meta.not_modelled). Karşılaştırma tüm alanın tepe sıcaklığıyla yapılır. Kayıt birden çok sınır alanı taşıyorsa EN SIKISI seçilir ve atlananlar aşağıda adıyla+değeriyle durur (P8B2-03).',
+        'motor result + axial profile and ambient condition supplied by the caller → input extraction (\'girdiler\' below) → hrma.fea.mesh_axisym.build_wall_mesh → hrma.fea.thermal_axisym.solve_transient_auto':
+            'motor sonucu + çağıranın verdiği eksenel profil ve ortam koşulu → girdi çıkarımı (aşağıdaki \'girdiler\') → hrma.fea.mesh_axisym.build_wall_mesh → hrma.fea.thermal_axisym.solve_transient_auto',
+        'ConvectionBC — h(z) and T_recovery(z) from the Bartz profile supplied by the caller (linear interpolation at the edge midpoint)':
+            'ConvectionBC — h(z) ve T_recovery(z) çağıranın verdiği Bartz profilinden (kenar orta noktasında lineer enterpolasyon)',
+        'uniform T = {1} K (ambient temperature supplied by the caller; the motor does not publish it)':
+            'tekdüze T = {1} K (çağıranın verdiği ortam sıcaklığı; motor yayımlamaz)',
+        'on the thermal path MESH convergence is MEASURED with a three-level spatial ladder + Celik 2008 GCI (thermal_axisym._uzamsal_yakinsama; F-02/OH-DK-08). The published field is that of the level {1}×{2} (requested {3}×{4}); verdict code: {5} — ':
+            'termal yolda MESH yakınsaması üç seviyeli uzamsal merdiven + Celik 2008 GCI ile ÖLÇÜLÜR (thermal_axisym._uzamsal_yakinsama; F-02/OH-DK-08). Yayımlanan alan {1}×{2} seviyesinindir (istenen {3}×{4}); hüküm kodu: {5} — ',
+        'the reason, the levels and the remaining error estimate are in the spatial declaration of the solver (meta.cozucu.uzamsal_yakinsama.beyan = spatial_convergence.declaration; one place, not repeated here)':
+            'gerekçe, seviyeler ve kalan hata kestirimi çözücünün uzamsal beyanındadır (meta.cozucu.uzamsal_yakinsama.beyan = spatial_convergence.declaration; tek yer, burada tekrarlanmaz)',
+        'the solver published no spatial declaration':
+            'çözücü uzamsal beyan yayımlamadı',
+        'thermal stress / structural coupling — this run is a TEMPERATURE FIELD; stress and strength derating caused by temperature are not connected to the D1 structural run':
+            'termal gerilme / yapısal eşleşme — bu koşu SICAKLIK ALANIDIR; sıcaklık kaynaklı gerilme ve dayanım deratingi D1 yapısal koşusuna bağlanmamıştır',
+        'chamber cylinder — the gas-side h(z) is defined only on the nozzle contour; the thermal domain is the region where the profile is defined':
+            'oda silindiri — gaz tarafı h(z) yalnız nozul konturunda tanımlı; termal alan profilin tanımlı olduğu bölgedir',
+        'the chamber cylinder was requested; the profile must cover that region too':
+            'oda silindiri istendi; profil o bölgeyi de kapsamalıdır',
+        'change of ρ, c_p, k with temperature — the room-temperature record of materials_db was taken as constant':
+            'ρ, c_p, k sıcaklıkla değişimi — materials_db oda sıcaklığı kaydı sabit alındı',
+        'mesh (spatial) convergence — ladder verdict: ':
+            'mesh (uzamsal) yakınsaması — merdiven hükmü: ',
+        'the wagon_wheel section consists of separate holes; the port boundary is NOT a single-valued r(θ) about the origin and the 1/N slice model cannot be built. Planar grain FEA is not modelled for this section — no other field is produced in its place.':
+            'wagon_wheel kesiti ayrık deliklerden oluşur; port sınırı orijine göre tek değerli r(θ) DEĞİLDİR ve 1/N dilim modeli kurulamaz. Bu kesit için düzlemsel tane FEA\'sı modellenmemiştir — yerine başka alan üretilmez.',
+        'a motor with an end_burner grain has no central port (end burning); the annular section model with internal pressure does not suit this type. Planar grain FEA is not modelled for this type.':
+            'end_burner taneli motorda merkez port yoktur (sigara yanması); iç basınçlı halka kesit modeli bu tipe uymaz. Düzlemsel tane FEA\'sı bu tip için modellenmemiştir.',
+        '\'{1}\' is not supported in the planar grain FEA.':
+            '\'{1}\' düzlemsel tane FEA\'sında desteklenmiyor.',
+        'outer_diameter_mm and core_diameter_mm must be finite and strictly positive.':
+            'outer_diameter_mm ve core_diameter_mm sonlu ve kesin pozitif olmalı.',
+        'chamber_pressure_bar must be finite and strictly positive.':
+            'chamber_pressure_bar sonlu ve kesin pozitif olmalı.',
+        'The port diameter ({1} mm) exceeds or equals the grain outer diameter ({2} mm): the web is negative/zero, the geometry is not physical.':
+            'Port çapı ({1} mm) tane dış çapını ({2} mm) aşıyor ya da ona eşit: web negatif/sıfır, geometri fiziksel değil.',
+        'The ONLY source of the section polygon is the shapely-based port generators of the motor and shapely is not installed. The geometry is not derived again (single-source rule); install shapely or choose bates.':
+            'Kesit poligonunun TEK kaynağı motorun shapely tabanlı port üreticileridir ve shapely kurulu değil. Geometri yeniden türetilmez (tek-kaynak kuralı); shapely kurulmalı ya da bates seçilmelidir.',
+        '1/{1} — bates is axisymmetric, the slice width does not affect the result (PLANAR_GRAIN_BATES_SYMMETRY)':
+            '1/{1} — bates eksenel simetriktir, dilim genişliği sonuca etki etmez (PLANAR_GRAIN_BATES_SYMMETRY)',
+        'out of range — fell back to the motor default':
+            'aralık dışı — motor varsayılanına düştü',
+        'the motor clipped it at a physical limit':
+            'motor fiziksel sınırla kırptı',
+        'point':
+            'uç',
+        'engine._star_port_polygon() — zigzag star, points at θ = 2πk/N (first point θ = 0 is a mirror plane)':
+            'engine._star_port_polygon() — zikzak star, uçlar θ = 2πk/N (ilk uç θ = 0 ayna düzlemi)',
+        'star ({1} points, point depth {2} mm — the value the motor ACTUALLY used)':
+            'star ({1} uç, uç derinliği {2} mm — motorun FİİLEN kullandığı değer)',
+        '1/{1} (number of points)':
+            '1/{1} (uç sayısı)',
+        'the varsayilan/kirpilan lists are produced by comparing the value the motor USED with the requested value (P8B2-06), not by asking whether the key is in the record':
+            'varsayilan/kirpilan listeleri motorun KULLANDIĞI değerle istenen değerin karşılaştırmasından üretilir (P8B2-06); \'anahtar sözlükte var mı\' ölçütü değil',
+        'engine._slotted_port_polygon() — central circle ∪ radial slots, slot centres at θ = 2πk/N (first slot θ = 0 is a mirror plane)':
+            'engine._slotted_port_polygon() — merkez daire ∪ radyal yuvalar, yuva merkezleri θ = 2πk/N (ilk yuva θ = 0 ayna düzlemi)',
+        'slotted ({1} slots, width {2} mm, depth {3} mm — the values the motor solved)':
+            'slotted ({1} yuva, genişlik {2} mm, derinlik {3} mm — motorun çözdüğü değerler)',
+        '1/{1} (number of slots)':
+            '1/{1} (yuva sayısı)',
+        'engine._finocyl_port_polygon() — FINNED section (the widest port, the section that carries the stress concentration). A finocyl has two sections along the axis; the plain cylindrical part is a bates ring problem and is NOT SOLVED in this run (declaration).':
+            'engine._finocyl_port_polygon() — KANATÇIKLI kesit (en geniş port, gerilme yoğunlaşmasını taşıyan kesit). Finocyl eksenel olarak iki kesitlidir; düz silindirik bölüm bates halkası problemidir ve bu koşuda ÇÖZÜLMEZ (beyan).',
+        'finned part of the finocyl ({1} fins, width {2} mm, depth {3} mm, finned length fraction {4})':
+            'finocyl kanatçıklı bölüm ({1} kanatçık, genişlik {2} mm, derinlik {3} mm, kanatçıklı boy oranı {4})',
+        '1/{1} (number of fins)':
+            '1/{1} (kanatçık sayısı)',
+        'case_radial_expansion_mm is given only with the \'bonded_rigid\' outer boundary condition':
+            'case_radial_expansion_mm yalnız \'bonded_rigid\' dış sınır koşuluyla verilir',
+        'the section geometry comes from the motor\'s OWN port functions (single-source rule: the geometry is not derived again), the grain mechanics from the SOLID_GRAIN_MECHANICS record, the solution from hrma.fea.planar_grain (plane strain + B-bar)':
+            'kesit geometrisi motorun KENDİ port fonksiyonlarından (tek-kaynak kuralı: geometri yeniden türetilmez), tane mekaniği SOLID_GRAIN_MECHANICS kaydından, çözüm hrma.fea.planar_grain (düzlem şekil değiştirme + B-bar)',
+        'grain_length_mm = {1} — declaration only; the plane-strain section does not depend on the grain length':
+            'grain_length_mm = {1} — yalnız beyan; düzlem şekil değiştirme kesiti tane boyundan bağımsızdır',
+        'not supplied — the section solution does not depend on the grain length (plane strain), the result is not affected':
+            'verilmedi — kesit çözümü tane boyundan bağımsızdır (düzlem şekil değiştirme), sonuç etkilenmez',
+        '\'] (engine._grain_mechanics solution — the family inheritance/HTPB fallback rules are the SAME as those of the motor)':
+            '\'] (engine._grain_mechanics çözümü — aile devralma/HTPB düşme kuralları motorunkiyle AYNI)',
+        'CONSTANT Pc on the port surface — pressure variation in the section plane is not modelled':
+            'port yüzeyine SABİT Pc — kesit düzleminde basınç değişimi modellenmez',
+        'engine._grain_thermal_load() — grain support {1} ({2}), α·ΔT = {3} (α {4} 1/K, storage {5} K, cure {6} K)':
+            'engine._grain_thermal_load() — tane yerleşimi {1} ({2}), α·ΔT = {3} (α {4} 1/K, depolama {5} K, kürleme {6} K)',
+        'The grain_structural block of the motor result (thick-walled cylinder, Timoshenko) and this mode carry the same loads: port pressure and, for a case-bonded grain, the cure/cooldown shrinkage restrained by the case (same α, cure and storage temperature, same support rule). The radial expansion of the case under pressure: ':
+            'Motor sonucundaki grain_structural bloğu (kalın cidarlı silindir, Timoshenko) ile bu kip aynı yük kümesini taşır: port basıncı ve gövdeye yapıştırılmış tanede gövdenin kısıtladığı kürleme/soğuma büzülmesi (aynı α, kürleme ve depolama sıcaklığı, aynı yerleşim kuralı). Gövdenin basınç altındaki radyal esnemesi: ',
+        'the analytic block includes it; the same expansion was applied to the outer surface in this run (u_r = {a1} mm)':
+            'analitik blok onu içerir; bu koşuda dış yüzeye aynı esneme uygulandı (u_r = {a1} mm)',
+        'the analytic block includes it; no expansion was supplied in this run (no case_radial_expansion_mm), the outer surface is bonded to a rigid case (u = 0)':
+            'analitik blok onu içerir; bu koşuda esneme verilmedi (case_radial_expansion_mm yok), dış yüzey rijit gövdeye bağlı (u = 0)',
+        'this run is in the verification mode, the outer surface is free; the case is not modelled':
+            'bu koşu doğrulama kipinde, dış yüzey serbest; gövde modellenmez',
+        '. The remaining difference is the section shape: the analytic block solves a circular port in closed form; for a port with corners (star, finocyl, slotted, wagon wheel) it does not resolve the corner concentration and publishes no concentrated strain (it publishes the strain of the circular port and the largest allowable concentration factor). This mode solves the section shape with a mesh.':
+            '. Kalan fark kesit şeklidir: analitik blok dairesel portu kapalı biçimle çözer; köşeli portta (yıldız, finocyl, yivli, tekerlek) köşe yığılmasını çözmez ve yığılmış gerinim yayımlamaz (dairesel port gerinimini ve izin verilen en büyük yığılma katsayısını yayımlar). Bu kip kesit şeklini ağ ile çözer.',
+        'the record does not belong to this propellant itself; it was inherited from the record \'':
+            'kayıt bu yakıtın kendisine ait değil; \'',
+        '\' (declared rule of the motor)':
+            '\' kaydından devralındı (motorun beyan kuralı)',
+        'The contour has coincident (zero-length) consecutive points; no mesh can be produced.':
+            'Konturda üst üste binen (sıfır uzunluklu) ardışık nokta var; mesh üretilemez.',
+        '{1} elements are inverted or degenerate (corner Jacobian <= 0). The contour curvature does not suit the wall thickness/offset mode; increase n_axial or try offset_mode=\'radial\'.':
+            '{1} eleman ters dönmüş veya dejenere (köşe Jacobian\'ı <= 0). Kontur eğriliği ile cidar kalınlığı/öteleme kipi uyumsuz; n_axial artırılabilir veya offset_mode=\'radial\' denenebilir.',
+        'points must have the shape (N, 2) with at least 3 points.':
+            'points (N, 2) biçiminde ve en az 3 noktalı olmalı.',
+        'OUTER_FLOOR_SAMPLE_TOL / INNER_KINK_GUVENLIK_KATI (single source; derivation in the constants block)':
+            'OUTER_FLOOR_SAMPLE_TOL / INNER_KINK_GUVENLIK_KATI (tek kaynak; sabitler bloğundaki türetim)',
+        'the inner corner floor was NOT APPLIED (tol <= 0 or the contour has fewer than 3 points / is not finite); the kinks stay raw and are measured in the ham_* fields above':
+            'iç köşe tabanı UYGULANMADI (tol <= 0 ya da kontur 3 noktadan kısa/sonlu değil); kırıklar ham hâliyle duruyor ve yukarıdaki ham_* alanlarında ölçülüdür',
+        'inner contour corner floor: every polygon corner is replaced by an arc TANGENT (G1) to the two neighbouring chords with the radius of the CIRCUMCIRCLE OF THREE POINTS; the arc is divided until the remaining kink does not exceed tol_rad. For three points on a circle the circumradius IS the radius of the circle, so the Rao throat arc comes back exactly; on smooth non-circular parts it converges to the true radius of curvature with O(h²) — so this is not an assumed geometry but the reconstruction of the C1 curve from which the polygon came (M. L. Williams 1952: stress singularity at a re-entrant corner; when the corner goes, so does the singularity). It DOES NOT DEPEND on n_axial: every refinement round divides the same limit geometry. maks_sapma_m is the distance by which the arc retreats from the corner (sagitta) and tells how far the INNER surface moved; its closed form is deviation = T·tan(θ/4), so the a-priori upper bound is κ·min(a,b)·tan(θ/4) (sapma_ust_sinir_m), and its ratio to the arc bulge implied by the polygon\'s OWN turning rate is at most 2κ = 0.90 (sapma_ark_orani_maks <= sapma_ark_orani_tavani). The operator CANNOT tell a REAL design corner from a sampling artefact; this ratio is the binding measure of how far it moved the inner surface when it cannot. The flag taban_saglandi announces fail-closed a corner that could not be rounded and a remaining kink above the tolerance.':
+            'iç kontur köşe tabanı: her poligon köşesi ÜÇ NOKTASININ ÇEVREL ÇEMBERİ yarıçaplı, iki komşu kirişe TEĞET (G1) yayla değiştirilir; yay kalan kırık tol_rad\'ı aşmayacak kadar bölünür. Çember üzerindeki üç nokta için çevrel yarıçap TAM çemberin yarıçapı olduğundan Rao boğaz yayı bire bir geri gelir; pürüzsüz ama daire olmayan parçalarda gerçek eğrilik yarıçapına O(h²) yakınsar — yani bu bir varsayılan geometri değil, poligonun geldiği C1 eğrinin yeniden kurulmasıdır (M. L. Williams 1952: yeniden-giren köşe gerilme tekilliği; köşe kalkınca tekillik de kalkar). n_axial\'dan BAĞIMSIZDIR: her inceltme turu aynı limit geometriyi böler. maks_sapma_m yayın köşeden geri çekilme mesafesidir (sagitta) ve İÇ yüzeyin ne kadar oynadığını söyler; kapalı biçimi sapma = T·tan(θ/4) olduğundan a-priori üst sınır κ·min(a,b)·tan(θ/4) (sapma_ust_sinir_m), poligonun KENDİ dönüş hızının ima ettiği yay şişmesine oranı ise en çok 2κ = 0,90\'dır (sapma_ark_orani_maks <= sapma_ark_orani_tavani). Operatör GERÇEK tasarım köşesini örnekleme eserinden ayırt EDEMEZ; bu oran, ayırt edemediğinde iç yüzeyi ne kadar oynattığının bağlayıcı ölçüsüdür. taban_saglandi bayrağı yuvarlanamayan köşeyi ve tolerans üstü kalan kırığı fail-closed duyurur.',
+        'The outer curve has zero z range — the closing cannot be built.':
+            'Dış eğri z-aralığı sıfır — kapama kurulamaz.',
+        'The anchors of the curvature floor run are not ordered in z — the contour/thickness geometry does not suit the closing assumption (the outer curve does not advance in z).':
+            'Eğrilik tabanı koşusunun çapaları z\'de sıralı değil — kontur/kalınlık geometrisi kapama varsayımıyla uyumsuz (dış eğri z\'de ilerlemiyor).',
+        'contour must have the shape (n, 2) with at least 2 points.':
+            'contour (n, 2) biçiminde ve en az 2 noktalı olmalı.',
+        'contour contains a non-finite value.':
+            'contour sonlu olmayan değer içeriyor.',
+        'The contour contains r <= 0. The axisymmetric wall solver does not cover the axis (r=0); the inner radius must be strictly positive.':
+            'Kontur r <= 0 içeriyor. Eksenel simetrik cidar çözücüsü ekseni (r=0) kapsamaz; iç yarıçap kesin pozitif olmalı.',
+        'thickness must be a scalar or an array with the same length as the contour.':
+            'thickness skaler ya da kontur nokta sayısıyla aynı uzunlukta dizi olmalı.',
+        'The wall thickness must be finite and strictly positive.':
+            'Cidar kalınlığı sonlu ve kesin pozitif olmalı.',
+        'n_axial must be an integer >= 1.':
+            'n_axial >= 1 tam sayı olmalı.',
+        'n_radial must be an integer >= 1.':
+            'n_radial >= 1 tam sayı olmalı.',
+        'offset_mode must be one of {1}.':
+            'offset_mode {1} içinden olmalı.',
+        'outer_curvature_floor must be a number, 0 or {1}.':
+            'outer_curvature_floor sayı, 0 ya da {1} olmalı.',
+        'auto: max(t) — the largest thickness, so that the floor covers the wall thickness at every station':
+            'auto: max(t) — taban her istasyonda cidar kalınlığını karşılasın diye en büyük kalınlık',
+        'outer_curvature_floor could not be converted to a number.':
+            'outer_curvature_floor sayıya çevrilemedi.',
+        'outer_curvature_floor must be finite and >= 0.':
+            'outer_curvature_floor sonlu ve >= 0 olmalı.',
+        'explicit value supplied by the caller':
+            'çağıranın verdiği açık değer',
+        '0 — the floor was SWITCHED OFF by the caller':
+            '0 — taban çağıran tarafından KAPATILDI',
+        'inner_kink_tol_rad could not be converted to a number.':
+            'inner_kink_tol_rad sayıya çevrilemedi.',
+        'inner_kink_tol_rad must be finite and >= 0.':
+            'inner_kink_tol_rad sonlu ve >= 0 olmalı.',
+        'The contour is not strictly increasing along z. This generator sweeps the wall along the contour; a contour that turns back or is vertical is not supported.':
+            'Kontur z boyunca kesin artan değil. Bu üretici cidarı kontur boyunca süpürür; geri dönen/dikey kontur desteklenmez.',
+        'After the offset a node with r <= 0 appeared; the contour/wall geometry does not suit the axisymmetric wall assumption.':
+            'Öteleme sonrası r <= 0 düğüm oluştu; kontur/cidar geometrisi eksenel simetrik cidar varsayımıyla uyumsuz.',
+        'radial mode — a vertical offset does not reduce the outer curvature, the floor is not applied':
+            'radyal kip — dikey öteleme dış eğriliği küçültmez, taban uygulanmaz',
+        'rolling-ball curvature floor on the outer surface (morphological closing, ball radius = floor): (a) well-posedness — a normal offset reduces the outer curvature radius to Rn - t in a concave valley, degenerates at Rn → t and refinement does not converge; (b) physical reality — the outer profile is a smooth surface that can be machined with a tool of radius of order t, a razor-sharp valley is not manufactured. Convex regions and the inner surface DO NOT CHANGE; the thickening is measured (kalinlik_min/maks_m). The closing is computed on a grid of constant density that does not depend on n_axial. The PROOF OF THE FLOOR is kapali_egri_min_konkav_yaricap_m: the smallest concave circumradius of the closed outer curve (H) on that dense grid, INDEPENDENT of the number of stations (measured: exactly the floor, 2.000000 mm; before the closing 0.0409 mm on the raw outer curve and 13 corners below the floor). dis_egri_min_konkav_yaricap_m is measured from the outer chain of THIS MESH, that is from the SAMPLE of the closed curve at the stations, and depends on the resolution — the floor claim is not built from that number. The ratio of the SAMPLE to the floor is NOW MEASURED and published (dis_egri_ornek_taban_orani) and tied to a GATE (ornek_taban_kapisi, margin = ornek_taban_pay): because the anchors of the correction runs are uncorrected stations, the circumradius of the kink left at a run boundary shrinks with the chord, that is with 1/n_axial. MEASURED (real hybrid contour, floor 19.4249 mm) ratio: na = 16 → 1.4938; 64 → 0.99998; 128 → 0.99978; 256 → 0.99838; 512 → 0.5704; 1024 → 0.1675. So the rule did NOT hold at na >= 512 (P8B1-02) and in those rounds the gate FAILS; on that mesh the bridge WITHHOLDS the verdict with the reason \'geometri_ornekleme_tabani_ihlali\'. The old _basis text said here \'the sample stays above the floor too\' — the measurement disproved it and the claim was removed.':
+            'dış yüzeye yuvarlanan-top eğrilik tabanı (morfolojik kapama, top yarıçapı = taban): (a) iyi-konumluluk — normal öteleme konkav vadide dış eğriliği Rn - t\'ye düşürür, Rn → t\'de dejenere olur ve inceltme yakınsamaz; (b) fiziksel gerçeklik — dış profil t mertebesinde yarıçaplı takımla işlenebilir düz yüzeydir, jilet-vadi imal edilmez. Konveks bölgeler ve iç yüzey DEĞİŞMEZ; kalınlaşma ölçülür (kalinlik_min/maks_m). Kapama n_axial\'dan bağımsız sabit yoğunluklu ızgarada hesaplanır. TABANIN KANITI kapali_egri_min_konkav_yaricap_m alanıdır: kapanmış dış eğrinin (H) o yoğun ızgaradaki en küçük konkav çevrel yarıçapı, istasyon sayısından BAĞIMSIZ (ölçüldü: tam olarak taban, 2,000000 mm; kapama öncesi ham dış eğride 0,0409 mm ve 13 tabanaltı köşe). dis_egri_min_konkav_yaricap_m ise BU MESH\'İN dış zincirinden, yani kapanmış eğrinin istasyonlardaki ÖRNEĞİNDEN ölçülür ve çözünürlüğe bağlıdır — taban iddiası bu sayıdan kurulmaz. ÖRNEĞİN tabana oranı ARTIK ÖLÇÜLÜP yayımlanıyor (dis_egri_ornek_taban_orani) ve bir KAPIYA bağlı (ornek_taban_kapisi, pay = ornek_taban_pay): düzeltme koşularının çapaları düzeltilmemiş istasyonlar olduğu için koşu sınırında kalan kırığın çevrel yarıçapı kirişle, yani 1/n_axial ile küçülür. ÖLÇÜLDÜ (gerçek hibrit kontur, taban 19,4249 mm) oran: na = 16 → 1,4938; 64 → 0,99998; 128 → 0,99978; 256 → 0,99838; 512 → 0,5704; 1024 → 0,1675. Yani garanti na >= 512\'de GEÇERSİZDİR (P8B1-02) ve o turlarda kapı DÜŞER; köprü o mesh\'te hükmü \'geometri_ornekleme_tabani_ihlali\' gerekçesiyle GERİ ÇEKER. Eski _basis metni burada \'örnek de tabanın üstünde kalır\' diyordu — ölçüm bunu çürüttü, iddia kaldırıldı.',
+        'the station density was increased in the window of the marked corners below the floor (inverse CDF; the inner surface is still sampled ON the contour polygon, the surface does not change)':
+            'işaretli tabanaltı köşelerin penceresinde istasyon yoğunluğu artırıldı (ters-CDF; iç yüzey yine kontur poligonunun ÜZERİNDE örneklenir, yüzey değişmez)',
+        'uniform arc-length sampling (no marked corner)':
+            'tekdüze yay-uzunluğu örneklemesi (işaretli köşe yok)',
+        'arc-length sampling of the inner contour + {1} offset, structured quad':
+            'iç kontur yay uzunluğu örneklemesi + {1} öteleme, yapısal quad',
+        'Layer thicknesses and element counts must have the same length, with at least one layer.':
+            'Katman kalınlıkları ve eleman sayıları aynı uzunlukta, en az bir katman olmalı.',
+        'Layer thicknesses must be finite and positive.':
+            'Katman kalınlıkları sonlu ve pozitif olmalı.',
+        'At least one element per layer is required.':
+            'Katman başına en az bir eleman gerekli.',
+        'The mesh generator changed the number of elements through the wall from {1} to {2}; the layer boundaries cannot be built.':
+            'Ağ üreticisi cidar boyu eleman sayısını {1} -> {2} değiştirdi; katman sınırları kurulamaz.',
+        'No room is left for the outer layer (the wall line is shorter than the sum of the inner layers).':
+            'Dış katmana yer kalmadı (cidar doğrusu iç katmanların toplamından kısa).',
+        'the layer boundaries are at an ABSOLUTE distance from the inner contour on the wall line of each station; at stations thickened by the outer curvature floor the excess is in the outer layer only (dis_katman_kalinligi_maks_m)':
+            'katman sınırları istasyon başına cidar boyu doğrusunda iç konturdan MUTLAK uzaklıkta; dış yüzey eğrilik tabanının kalınlaştırdığı istasyonlarda fazlalık yalnız dış katmanda (dis_katman_kalinligi_maks_m)',
+        'The port polygon must have the shape (n, 2) with at least 3 points.':
+            'Port çokgeni (n, 2) biçiminde ve en az 3 noktalı olmalı.',
+        'The port polygon contains a non-finite coordinate.':
+            'Port çokgeni sonlu olmayan koordinat içeriyor.',
+        'At some angles the port boundary does not intersect the ray from the origin (e.g. θ = {1} rad): the section is not star-shaped about the origin or the origin is outside the port. This generator supports only single-valued r(θ) boundaries.':
+            'Port sınırı bazı açılarda orijin ışınıyla kesişmiyor (örn. θ = {1} rad): kesit orijine göre yıldız-şekilli değil ya da orijin port dışında. Bu üretici yalnız tek değerli r(θ) sınırları destekler.',
+        'The r_inner callable must return as many values as there are stations.':
+            'r_inner çağrılabiliri istasyon sayısı kadar değer döndürmeli.',
+        'The inner (port) radius must be finite and strictly positive at every station.':
+            'İç (port) yarıçapı her istasyonda sonlu ve kesin pozitif olmalı.',
+        'symmetry_fraction must be an integer >= 1.':
+            'symmetry_fraction >= 1 tam sayı olmalı.',
+        'n_theta must be an integer >= 1.':
+            'n_theta >= 1 tam sayı olmalı.',
+        'r_outer must be finite and strictly positive.':
+            'r_outer sonlu ve kesin pozitif olmalı.',
+        'In the full ring r_inner(θ₀) does not match r_inner(θ₀ + 2π): the port boundary is not closed/single-valued.':
+            'Tam halkada r_iç(θ₀) ile r_iç(θ₀ + 2π) uyuşmuyor: port sınırı kapalı/tek değerli değil.',
+        'Negative/zero web: the port radius ({1} m @ θ = {2} rad) exceeds or touches the grain outer radius ({3} m). The geometry is not physical; no mesh is produced.':
+            'Negatif/sıfır web: port yarıçapı ({1} m @ θ = {2} rad) tane dış yarıçapını ({3} m) aşıyor ya da ona dayanıyor. Geometri fiziksel değil; mesh üretilmez.',
+        'full ring (N = 1): no symmetry edge, the seam nodes were merged':
+            'tam halka (N = 1): simetri kenarı yok, seam düğümleri birleştirildi',
+        '1/{1} slice: the radial edges θ = {2} and θ = {3} rad are assumed to be MIRROR SYMMETRY PLANES (roller support applied in the solver); the caller must make sure that these angles are real mirror planes of the section':
+            '1/{1} dilim: θ = {2} ve θ = {3} rad radyal kenarları AYNA SİMETRİ DÜZLEMİ varsayılır (kayar mesnet çözücüde uygulanır); çağıran bu açıların kesitin gerçek ayna düzlemleri olduğunu garanti etmelidir',
+        'circumferential stations × radial layers, structured quad; inner boundary sampled from r_inner(θ), outer boundary with constant radius; the corner Jacobian check is shared with mesh_axisym':
+            'çevresel istasyon × radyal katman yapısal quad; iç sınır r_iç(θ) örneklemesi, dış sınır sabit yarıçap; köşe Jacobian denetimi mesh_axisym ile ortak',
+        'det J <= 0 at an integration point: the mesh contains an inverted/degenerate element.':
+            'İntegrasyon noktasında det J <= 0: mesh ters dönmüş/dejenere eleman içeriyor.',
+        'outer_bc=\'free\' is singular on a full ring: no constraint holds the rigid-body rotation. A free outer surface can be solved only in the slice mode (the symmetry edges hold the rotation).':
+            'outer_bc=\'free\' tam halkada tekildir: dönme rijit cisim modu hiçbir kısıtla tutulmaz. Serbest dış yüzey yalnız dilim kipinde (simetri kenarları dönmeyi tutar) çözülebilir.',
+        'outer_bc=\'free\' with a 180-degree slice (N = 2) is singular: the normals of the two symmetry planes are parallel, so the rigid-body translation along the plane stays free. Use a slice with N >= 3 or outer_bc=\'bonded_rigid\'.':
+            'outer_bc=\'free\' ve 180 derecelik dilim (N = 2) tekildir: iki simetri düzleminin normalleri paraleldir, düzlem boyu ötelenme rijit cisim modu serbest kalır. N >= 3 dilim ya da outer_bc=\'bonded_rigid\' kullanılmalıdır.',
+        'u = 0 @ outer surface — grain bonded to a RIGID case (case-bonded). Case expansion was not modelled; an expanding case INCREASES the port strain, so this choice can underestimate the port strain. The analytic solution that includes the case expansion is in the grain_structural block of the motor; read the two together.':
+            'u = 0 @ dış yüzey — RİJİT kasaya yapışık tane (case-bonded). Kasa esnemesi modellenmedi; esneyen kasa port gerinimini BÜYÜTÜR, bu seçim port gerinimi için alt-taraflı olabilir. Kasa esnemesini içeren analitik çözüm motorun grain_structural bloğundadır; ikisi birlikte okunmalıdır.',
+        'outer surface FREE (traction-free) — Lamé verification mode; for a real case-bonded grain use \'bonded_rigid\'.':
+            'dış yüzey SERBEST (traction-free) — Lamé doğrulama kipi; gerçek case-bonded tane için \'bonded_rigid\' kullanılır.',
+        '2D plane-strain linear elastic FEM; 4-node bilinear quad + B-bar (mean dilatation, Hughes 1980 — prevents locking at ν → 0.5), 2x2 Gauss, scipy.sparse direct solution; unit thickness (1 m)':
+            '2B düzlem şekil değiştirme lineer elastik FEM; 4 düğümlü bilineer quad + B-bar (ortalama dilatasyon, Hughes 1980 — ν → 0.5 kilitlenme önlemi), 2x2 Gauss, scipy.sparse doğrudan çözüm; birim kalınlık (1 m)',
+        'maximum over the Gauss points':
+            'Gauss noktaları üzerinden maksimum',
+        'change of fibre length along the port surface edges, directly from the displacement field (independent of the stress recovery error); by NASA SP-8073 the acceptance criterion is STRAIN':
+            'port yüzeyi kenarlarının lif boy değişimi, doğrudan yer değiştirme alanından (gerilme geri kazanım hatasından bağımsız); kabul ölçütü NASA SP-8073 gereği GERİNİMDİR',
+        'constant chamber pressure P_c (consistent edge forces)':
+            'sabit oda basıncı P_c (tutarlı kenar kuvvetleri)',
+        'uniform free thermal strain α·ΔT = {1} as initial strain (ε₀ = (1+ν)·α·ΔT in the plane, ε_z = 0)':
+            'üniform serbest ısıl gerinim α·ΔT = {1} ilk gerinim olarak (ε₀ = (1+ν)·α·ΔT düzlem içi, ε_z = 0)',
+        'none (α·ΔT = 0: port pressure only)':
+            'yok (α·ΔT = 0: yalnız port basıncı)',
+        'roller support on the slice edges (mirror symmetry; on an inclined plane with the RᵀKR transformation)':
+            'dilim kenarlarında kayar mesnet (ayna simetrisi; eğik düzlemde RᵀKR dönüşümüyle)',
+        'VISCOELASTICITY — a solid propellant is viscoelastic in reality (NASA SP-8073); this mode is a linear elastic PRELIMINARY SIZING, not an acceptance analysis':
+            'VİSKOELASTİSİTE — katı yakıt gerçekte viskoelastiktir (NASA SP-8073); bu kip lineer elastik ÖN BOYUTLANDIRMADIR, kabul analizi değildir',
+        'temperature gradient (uniform temperature in the grain is assumed) and the thermal shrinkage of the case itself (the case is held free of thermal strain)':
+            'sıcaklık gradyanı (tane içinde üniform sıcaklık varsayılır) ve gövdenin kendi ısıl büzülmesi (gövde ısıl gerinimsiz tutulur)',
+        'case expansion (the outer surface is held rigid)':
+            'kasa esnemesi (dış yüzey rijit tutulur)',
+        'case support (the outer surface was left free — verification mode)':
+            'kasa desteği (dış yüzey serbest bırakıldı — doğrulama kipi)',
+        'end effects / 3D axial variation (plane strain: assumption of a long grain with held ends)':
+            'uç etkileri / 3B eksenel değişim (düzlem şekil değiştirme: uzun tane, uçlar tutulu varsayımı)',
+        'grain-case bond stresses':
+            'tane-kasa yapıştırma (bond) gerilmeleri',
+        'port growth by burning (the geometry at t = 0 is solved)':
+            'yanma ile port büyümesi (t = 0 geometrisi çözülür)',
+        'COMPRESSION CAPABILITY — the elongation at break is a capability of the TENSION side only; the compressive strain around the port is measured and published in meta[\'port_lif_gerinimi\'][\'maks_basma\'], but there is NO acceptance criterion against it (P8B2-08)':
+            'BASMA KABİLİYETİ — kopma uzaması yalnız ÇEKME tarafının kabiliyetidir; port çevresindeki basma gerinimi ölçülüp meta[\'port_lif_gerinimi\'][\'maks_basma\'] alanında yayımlanır ama ona karşı bir kabul ölçütü YOKTUR (P8B2-08)',
+        'GEOMETRIC LINEARITY — small strain + small displacement are assumed: equilibrium is written on the undeformed geometry and the pressure load does NOT FOLLOW the deformed surface (not a follower load). Warning threshold {1} %, verdict threshold {2} % port fibre strain; above the verdict threshold no acceptance margin is published':
+            'GEOMETRİK LİNEERLİK — küçük gerinim + küçük yer değiştirme varsayılır: denge deforme olmamış geometride kurulur ve basınç yükü deforme yüzeyi TAKİP ETMEZ (follower değil). Uyarı eşiği %{1}, hüküm eşiği %{2} port lif gerinimi; hüküm eşiği aşılırsa kabul payı yayımlanmaz',
+        'outer_bc must be one of {1}.':
+            'outer_bc {1} içinden olmalı.',
+        'bore_pressure_pa must be finite and >= 0.':
+            'bore_pressure_pa sonlu ve >= 0 olmalı.',
+        'strain_capability, if supplied, must be finite and > 0.':
+            'strain_capability verilirse sonlu ve > 0 olmalı.',
+        'thermal_strain must be finite.':
+            'thermal_strain sonlu olmalı.',
+        'thermal_strain is a unit strain (α·ΔT); |α·ΔT| >= 1 is not physical — unit (percent?) error.':
+            'thermal_strain birim gerinimdir (α·ΔT); |α·ΔT| >= 1 fiziksel değil — birim (yüzde?) hatası.',
+        'No constraint is left (full ring + free outer surface?): the system is singular, no solution is attempted.':
+            'Hiç kısıt kalmadı (tam halka + serbest dış yüzey?): sistem tekil, çözüm denenmez.',
+        'outer_radial_displacement must be finite.':
+            'outer_radial_displacement sonlu olmalı.',
+        'outer_radial_displacement is given only with the \'bonded_rigid\' outer boundary condition.':
+            'outer_radial_displacement yalnız \'bonded_rigid\' dış sınır koşuluyla verilir.',
+        'The solution of the linear system is not finite (singular/ill-conditioned K); review the boundary conditions and the mesh.':
+            'Doğrusal sistem çözümü sonlu değil (tekil/kötü koşullu K); sınır koşulları ve mesh gözden geçirilmeli.',
+        'Zienkiewicz-Zhu SPR: linear least squares to the values at 4 element centres (Barlow point) on the inner corner patches; boundary nodes from the nearest inner patch (ZZ 1992). On a full ring the seam column is treated as a boundary (no circumferential patch wrap).':
+            'Zienkiewicz-Zhu SPR: iç köşe yamalarında 4 eleman merkezi (Barlow noktası) değerine lineer EKK; sınır düğümleri en yakın iç yamadan (ZZ 1992). Tam halkada seam sütunu sınır gibi ele alınır (çevresel yama sarımı yok).',
+        'Gauss→corner sqrt(3) extrapolation + nodal average (the SPR patch could not be built: n_theta < 2 or n_radial < 2)':
+            'Gauss→köşe sqrt(3) ekstrapolasyonu + düğüm ortalaması (SPR yaması kurulamadı: n_theta < 2 ya da n_radial < 2)',
+        'ACCEPTANCE MARGIN NOT COMPUTED: no station on the port surface has a TENSILE fibre strain (largest strain {1}, smallest {2} — all compressive). The elongation at break (strain_capability) is a TENSILE capability; dividing the compressive strain by it relates two different quantities. The compression capability is not modelled, so no number is published (P8B2-08).':
+            'KABUL PAYI HESAPLANMADI: port yüzeyinde hiçbir istasyonda ÇEKME lif gerinimi yok (en büyük gerinim {1}, en küçük {2} — hepsi basma). Kopma uzaması (strain_capability) bir ÇEKME kabiliyetidir; basma gerinimini ona bölmek farklı iki büyüklüğü oranlar. Basma kabiliyeti modellenmiyor, bu yüzden sayı yayımlanmaz (P8B2-08).',
+        'u_r = {1} m @ outer surface — the grain seated in the case follows the expansion of the case under pressure (the SAME number as the outer boundary condition of the analytic block of the motor: P·b²/(E_case·t)).':
+            'u_r = {1} m @ dış yüzey — kasaya oturan tane, kasa basınç altında bu kadar genişler (motorun analitik bloğunun dış sınır koşuluyla AYNI sayı: P·b²/(E_kasa·t)).',
+        'NONE — no tensile strain was found':
+            'YOK — çekme gerinimi bulunmadı',
+        'the elongation at break (strain_capability) is a TENSILE capability (NASA SP-8073 grain strain acceptance); the acceptance margin is therefore computed only from the largest TENSILE fibre strain. The compressive end stands in a separate field; the compression capability is NOT MODELLED (P8B2-08).':
+            'kopma uzaması (strain_capability) bir ÇEKME kabiliyetidir (NASA SP-8073 tane gerinim kabulü); kabul payı bu yüzden yalnız en büyük ÇEKME lif geriniminden hesaplanır. Basma ucu ayrı alanda durur; basma kabiliyeti MODELLENMİYOR (P8B2-08).',
+        'NOT COMPUTED — the elongation at break (strain_capability) was not supplied; no other value is put in its place':
+            'HESAPLANMADI — kopma uzaması (strain_capability) verilmedi; yerine başka değer konmaz',
+        'strain_capability / max port TENSILE fibre strain — the elongation at break comes from the SOLID_GRAIN_MECHANICS record supplied by the caller; the compressive end also stands in meta[\'port_lif_gerinimi\'][\'maks_basma\'] (P8B2-08)':
+            'strain_capability / maks port ÇEKME lif gerinimi — kopma uzaması çağıranın verdiği SOLID_GRAIN_MECHANICS kaydından; basma ucu meta[\'port_lif_gerinimi\'][\'maks_basma\'] alanında ayrıca durur (P8B2-08)',
+        'equilibrium is written on the UNDEFORMED geometry, the pressure load does not follow the deformed surface and the constitutive relation uses the linearised strain measure; the difference between engineering and logarithmic strain is of order ε²/2':
+            'denge deforme OLMAMIŞ geometride kurulur, basınç yükü deforme yüzeyi takip etmez ve bünye bağıntısı lineerleştirilmiş gerinim ölçüsüyle yazılır; mühendislik ⟷ logaritmik gerinim farkı ε²/2 mertebesindedir',
+        'ACCEPTANCE MARGIN WITHHELD: the max port fibre strain {1} % is above the small-strain verdict threshold {2} %. The displacement and stress fields are the real output of the solver and are NOT DELETED, but because the geometric linearity assumption broke, no verdict \'the grain is accepted / not accepted\' can be drawn from this strain. A solution with large displacement + a follower pressure load is needed.':
+            'KABUL PAYI GERİ ÇEKİLDİ: maks port lif gerinimi %{1}, küçük-gerinim hüküm eşiği %{2}\'in üstünde. Yer değiştirme ve gerilme alanları çözücünün gerçek çıktısıdır ve SİLİNMEZ, ancak geometrik lineerlik varsayımı kırıldığı için bu gerinimden \'tane kabul edilir/edilmez\' hükmü çıkarılamaz. Büyük yer değiştirme + takip eden basınç yükü içeren bir çözüm gerekir.',
+        'in the linear solution the strain is proportional to the load; the elongation at break is reached at yuk_orani_kapasitede times the load, and if the largest port strain at that moment is below the small-strain verdict threshold (range of validity) the capability is exceeded before full load. No margin number is published; only the verdict exceeded / could not be determined.':
+            'lineer çözümde gerinim yükle orantılıdır; kopma uzamasına yükün yuk_orani_kapasitede katında ulaşılır ve o anda en büyük port gerinimi küçük-gerinim hüküm eşiğinin altındaysa (geçerlilik aralığı) kapasite tam yükten önce aşılır. Pay sayısı yayımlanmaz; yalnız aşılıyor/belirlenemedi hükmü.',
+        'tol must be a relative change in the range (0, 1).':
+            'tol (0, 1) aralığında bağıl değişim olmalı.',
+        'max_rounds must be >= 0.':
+            'max_rounds >= 0 olmalı.',
+        'CONVERGENCE COULD NOT BE CHECKED: one round was run ({1} elements); there is no second round to compare with — the change can be measured neither for the acceptance criterion (port fibre strain) nor for the peak von Mises stress.':
+            'YAKINSAMA DENETLENEMEDİ: tek tur koşuldu ({1} eleman); karşılaştırılacak ikinci tur yok — ne kabul ölçütü (port lif gerinimi) ne tepe von Mises için değişim ölçülebilir.',
+        'THE ACCEPTANCE CRITERION CONVERGED: the port fibre strain (NASA SP-8073) changed by {1} % between the last two rounds (tolerance {2} %).':
+            'KABUL ÖLÇÜTÜ YAKINSADI: port lif gerinimi (NASA SP-8073) son iki tur arasında %{1} değişti (tolerans %{2}).',
+        'THE ACCEPTANCE CRITERION DID NOT CONVERGE: the port fibre strain (NASA SP-8073) changed by {1} % between the last two rounds and did not fall below the tolerance {2} %.':
+            'KABUL ÖLÇÜTÜ YAKINSAMADI: port lif gerinimi (NASA SP-8073) son iki tur arasında %{1} değişti, tolerans %{2} altına inmedi.',
+        'The contour field settled too: last difference of the max von Mises stress (SPR nodal field) {1} % ({2} elements).':
+            'Kontur alanı da oturdu: maks von Mises (SPR düğüm alanı) son farkı %{1} ({2} eleman).',
+        'The peak von Mises stress DID NOT CONVERGE: after {1} rounds the last difference {2} % did not fall below the tolerance {3} % ({4} elements) — this is NOT the acceptance criterion, only the contour peak value must be read with this declaration. In a section with a sharp inner corner (root of a star point) the peak stress is SINGULAR in linear elasticity and keeps growing with the mesh.':
+            'Tepe von Mises YAKINSAMADI: {1} turda son fark %{2} tolerans %{3} altına inmedi ({4} eleman) — kabul ölçütü BU DEĞİL, yalnız kontur tepe değeri bu beyanla okunmalıdır. Keskin iç köşeli kesitte (star ucu kökü) tepe gerilme lineer elastisitede TEKİLDİR ve mesh ile büyümeye devam eder.',
+        'successive uniform refinement; target quantity max von Mises (SPR NODAL field — the peak is at the port boundary, the Gauss maximum approaches the boundary with O(h) and cannot be the target; measurement in the module docstring), tolerance {1} relative change, factor {2} (policy shared with structural_axisym); the ACCEPTANCE CRITERION (port fibre strain, NASA SP-8073) is followed separately and declared in the acceptance block':
+            'ardışık tekdüze inceltme; hedef büyüklük maks von Mises (SPR DÜĞÜM alanı — tepe port sınırında, Gauss maksimumu sınıra O(h) yaklaştığı için hedef olamaz; ölçüm modül docstring\'inde), tolerans {1} bağıl değişim, çarpan {2} (structural_axisym ile ortak politika); KABUL ÖLÇÜTÜ (port lif gerinimi, NASA SP-8073) ayrı izlenir ve acceptance bloğunda beyan edilir',
+        'The Poisson ratio must be in the range (0, 0.5) — the edge-decay exponent is undefined outside it.':
+            'Poisson oranı (0, 0.5) aralığında olmalı — kenar sönüm üsteli bu aralık dışında tanımsızdır.',
+        'E must be > 0 and finite.':
+            'E > 0 ve sonlu olmalı.',
+        'The Poisson ratio must be in the range (0, 0.5) (ν=0.5 is the incompressible limit, singular in this formulation).':
+            'Poisson oranı (0, 0.5) aralığında olmalı (ν=0.5 sıkışmaz limit, bu formülasyonda tekil).',
+        'yield_strength, if supplied, must be positive.':
+            'yield_strength verilirse pozitif olmalı.',
+        'p_ref_pa must be finite and not negative.':
+            'p_ref_pa sonlu ve negatif olmayan olmalı.',
+        'end_force_n must be finite and not negative.':
+            'end_force_n sonlu ve negatif olmayan olmalı.',
+        'pressure_fn must be callable or None.':
+            'pressure_fn çağrılabilir ya da None olmalı.',
+        'z_kesimleri must be finite.':
+            'z_kesimleri sonlu olmalı.',
+        'r <= 0 at an integration point: the 1/r hoop term of the axisymmetric formulation is singular on the axis; this solver is for a wall region (r > 0).':
+            'İntegrasyon noktasında r <= 0: eksenel simetrik formülasyonun 1/r hoop terimi eksende tekil; bu çözücü cidar (r > 0) bölgesi içindir.',
+        'pressure_fn must return p with the same shape as (z, r).':
+            'pressure_fn (z, r) ile aynı biçimde p döndürmeli.',
+        'pressure_fn returned a non-finite pressure.':
+            'pressure_fn sonlu olmayan basınç verdi.',
+        'pressure_fn returned a negative pressure.':
+            'pressure_fn negatif basınç verdi.',
+        'The end force needs a structured grid (node_index_grid).':
+            'Uç kuvveti için yapısal ızgara (node_index_grid) gerekli.',
+        'The end force could not be built: on the z_min end face the radius does not increase strictly from the inner to the outer surface (degenerate end section).':
+            'Uç kuvveti kurulamadı: z_min uç yüzünde yarıçap iç yüzeyden dış yüzeye kesin artmıyor (dejenere uç kesiti).',
+        'Zienkiewicz-Zhu SPR: linear least squares to the values at 4 element centres (Barlow point) on the inner corner patches; boundary nodes from the nearest inner patch (ZZ 1992)':
+            'Zienkiewicz-Zhu SPR: iç köşe yamalarında 4 eleman merkezi (Barlow noktası) değerine lineer EKK; sınır düğümleri en yakın iç yamadan (ZZ 1992)',
+        'Gauss→corner sqrt(3) extrapolation + nodal average (the SPR patch could not be built: n_axial < 2)':
+            'Gauss→köşe sqrt(3) ekstrapolasyonu + düğüm ortalaması (SPR yaması kurulamadı: n_axial < 2)',
+        '2D axisymmetric linear elastic FEM; 4-node bilinear quad, 2x2 Gauss, scipy.sparse direct solution':
+            '2B eksenel simetrik lineer elastik FEM; 4 düğümlü bilineer quad, 2x2 Gauss, scipy.sparse doğrudan çözüm',
+        'max_von_mises = maximum over the Gauss points (O(h¹), under-measures the peak stress); max_von_mises_nodal = maximum over the nodal/SPR field (O(h²)). The SAFETY FACTOR is derived from the NODAL/SPR FIELD (P8B1-01): min_safety_factor = yield / max_von_mises_nodal = min(safety_factor_nodal)':
+            'max_von_mises = Gauss noktaları üzerinden maksimum (O(h¹), tepe gerilmeyi eksik ölçer); max_von_mises_nodal = düğüm/SPR alanı üzerinden maksimum (O(h²)). EMNİYET KATSAYISI DÜĞÜM/SPR ALANINDAN türetilir (P8B1-01): min_safety_factor = akma / max_von_mises_nodal = min(safety_factor_nodal)',
+        'yield / max_von_mises_nodal (nodal/SPR maximum) — EXACTLY the same number as the minimum of safety_factor_nodal in the same response':
+            'akma / max_von_mises_nodal (düğüm/SPR maksimumu) — aynı yanıttaki safety_factor_nodal alanının minimumuyla BİREBİR aynı sayıdır',
+        'element':
+            'eleman',
+        'for runs with nu >= {1} NO SAFETY VERDICT IS GIVEN (min_safety_factor = None, reason in meta[\'safety_factor_durumu\']); this solver has NO mixed/B-bar formulation':
+            'nu >= {1} koşumlarında EMNİYET HÜKMÜ VERİLMEZ (min_safety_factor = None, gerekçe meta[\'safety_factor_durumu\']); bu çözücüde karma/B-bar formülasyonu YOKTUR',
+        'Thick-walled cylinder (a = 50 mm, b = 80 mm, p = 10 MPa, plane strain): the Lamé solution is EXACT for every nu; error = numerical/analytic − 1, mesh 16x4 (the row nu = 0.30 shows the pure discretisation floor, the locking share is the increase ABOVE it). A stress that is too low RAISES the safety factor, so the error is on the UNSAFE side. Source: T.J.R. Hughes, \'The Finite Element Method\', Prentice-Hall 1987, §4.3 (locking and selective reduced integration).':
+            'Kalın cidar silindir (a = 50 mm, b = 80 mm, p = 10 MPa, düzlem şekil değiştirme) Lamé çözümü her nu için KESİNDİR; hata = sayısal/analitik − 1, mesh 16x4 (nu = 0,30 satırı saf ayrıklaştırma tabanını gösterir, kilitlenme payı onun ÜSTÜNDEKİ artıştır). Eksik gerilme emniyet katsayısını YÜKSELTİR, yani hata EMNİYETSİZ yöndedir. Kaynak: T.J.R. Hughes, \'The Finite Element Method\', Prentice-Hall 1987, §4.3 (kilitlenme ve seçmeli indirgenmiş integrasyon).',
+        'plasticity / behaviour after yield':
+            'plastisite / akma sonrası davranış',
+        'geometric nonlinearity (large displacement)':
+            'geometrik nonlineerite (büyük yer değiştirme)',
+        'dynamic / vibration loads':
+            'dinamik / titreşim yükleri',
+        'nearly incompressible material (nu >= {1}): NO mixed/B-bar formulation — volumetric locking; the fields are returned but NO SAFETY VERDICT IS GIVEN (P8B1-04)':
+            'neredeyse sıkışmaz malzeme (nu >= {1}): karma/B-bar formülasyonu YOK — hacimsel kilitlenme; alanlar döndürülür ama EMNİYET HÜKMÜ VERİLMEZ (P8B1-04)',
+        'mesh.nodes must be (N, 2).':
+            'mesh.nodes (N, 2) olmalı.',
+        '{1} must be finite.':
+            '{1} sonlu olmalı.',
+        'The degree of freedom must be 0 (u_z) or 1 (u_r).':
+            'Serbestlik 0 (u_z) veya 1 (u_r) olmalı.',
+        'Node index out of range: {1}':
+            'Düğüm indeksi aralık dışı: {1}',
+        'Conflicting Dirichlet values were given for node {1}, degree of freedom {2}.':
+            'Düğüm {1} serbestlik {2} için çelişen Dirichlet değerleri verildi.',
+        'At least one Dirichlet constraint is required: in axisymmetry the rigid-body mode in the z direction is removed only by a u_z constraint.':
+            'En az bir Dirichlet kısıtı gerekli: eksenel simetride z yönü rijit cisim modu ancak u_z kısıtıyla giderilir.',
+        'There is no u_z constraint; the rigid-body translation in z stays free and the system is singular.':
+            'Hiç u_z kısıtı yok; z ötelenmesi rijit cisim modu serbest kalır ve sistem tekildir.',
+        'The solution of the linear system is not finite (singular/ill-conditioned K); review the constraints and the mesh.':
+            'Doğrusal sistem çözümü sonlu değil (tekil/kötü koşullu K); kısıtlar ve mesh gözden geçirilmeli.',
+        'sign: +z points to the exit. mesnet_eksenel_tepkisi_n = Σ(K·u − F) over the constrained u_z degrees of freedom; uygulanan_eksenel_yuk_n = Σ F_z (internal pressure + end force + external pressure). Balance: reaction = −applied; the residual is the equilibrium accuracy of the linear solution (OH-DK-04).':
+            'işaret: +z çıkışa doğru. mesnet_eksenel_tepkisi_n = kısıtlı u_z serbestliklerinde Σ(K·u − F); uygulanan_eksenel_yuk_n = Σ F_z (iç basınç + uç kuvveti + dış basınç). Denge: tepki = −uygulanan; artık, doğrusal çözümün denge doğruluğudur (OH-DK-04).',
+        'z_min end face, −z direction, an axial pull spread evenly over the section':
+            'z_min uç yüzü, −z yönünde, kesite düzgün yayılı eksenel çekiş',
+        'NOT COMPUTED — no material yield strength was supplied':
+            'HESAPLANMADI — malzeme akma dayanımı verilmedi',
+        'NOT GIVEN — Poisson ratio ν = {1} >= {2}: in this region the fully integrated bilinear Q4 element LOCKS VOLUMETRICALLY and gives a stress that is systematically TOO LOW (measured against the Lamé analytic solution: max von Mises −60.45 % at ν = 0.4995). A stress that is too low RAISES the safety factor, so the error is on the unsafe side; no number is published because a verdict CANNOT BE EARNED with this formulation. This solver has NO mixed/B-bar formulation (P8B1-04). The stress and displacement fields are returned but no safety verdict is given.':
+            'VERİLMEDİ — Poisson oranı ν = {1} >= {2}: tam integrasyonlu bilineer Q4 bu bölgede HACİMSEL KİLİTLENİR ve gerilmeyi sistematik olarak EKSİK verir (ölçüldü, Lamé analitiğine karşı ν = 0,4995\'te maks von Mises −%60,45). Eksik gerilme emniyet katsayısını YÜKSELTİR, yani hata emniyetsiz yöndedir; bu formülasyonla hüküm KAZANILAMADIĞI için sayı yayımlanmaz. Karma/B-bar formülasyonu bu çözücüde YOKTUR (P8B1-04). Gerilme ve yer değiştirme alanları döndürülür ama emniyet hükmü verilmez.',
+        'NOT GIVEN — the stress field is exactly zero at every node (unloaded run: inner_pressure = {1} Pa, outer_pressure = {2} Pa). yield/0 gives no finite safety factor; publishing \'infinite\' would both produce invalid JSON (Infinity) and suggest a meaningless safety margin from an unloaded run (P8B1-07). safety_factor_nodal carries inf at the stress-free nodes and that count is declared below.':
+            'VERİLMEDİ — gerilme alanı her düğümde tam sıfır (yüksüz koşum: inner_pressure = {1} Pa, outer_pressure = {2} Pa). akma/0 sonlu bir emniyet katsayısı vermez; \'sonsuz\' yayımlamak hem geçersiz JSON (Infinity) üretir hem de yüksüz bir koşumdan anlamsız bir emniyet payı okutur (P8B1-07). safety_factor_nodal alanı gerilmesiz düğümlerde inf taşır ve bu sayı aşağıdaki sayaçla beyan edilir.',
+        'the von Mises stress is exactly zero at {1}/{2} nodes; the safety factor is undefined there (carried as inf, it does NOT ENTER the verdict number). The layer that writes JSON must convert these nodes to null (P8B1-07).':
+            '{1}/{2} düğümde von Mises gerilmesi tam sıfır; oralarda emniyet katsayısı tanımsızdır (inf olarak taşınır, hüküm sayısına GİRMEZ). JSON\'a çıkaran katman bu düğümleri null\'a çevirmelidir (P8B1-07).',
+        'axial_fix must be one of {1}; given: {2}':
+            'axial_fix {1} içinden olmalı; verilen: {2}',
+        'The Saint-Venant factor must be positive.':
+            'Saint-Venant katsayısı pozitif olmalı.',
+        'yuklu_uclar must be \'z_min\'/\'z_max\'; given: {1}':
+            'yuklu_uclar \'z_min\'/\'z_max\' olmalı; verilen: {1}',
+        'd_SV = {a1}·sqrt(R·t); R and t are the mean radius and thickness of the CONSTRAINED end section itself. The edge-decay length of a shell is l_d ≈ 0.78·sqrt(R·t) (ν=0.3), so this band is ≈3.2·l_d and the edge effect falls to e^(-3.2)≈4 % (placement of the stress classification line in ASME BPVC VIII-2 Part 5). The stresses inside the band are NOT DELETED, only the VERDICT is not taken from there.':
+            'd_SV = {a1}·sqrt(R·t); R ve t KISITLANAN uç kesitin kendi ortalama yarıçapı ve kalınlığıdır. Kabuk kenar sönüm uzunluğu l_d ≈ 0,78·sqrt(R·t) (ν=0,3) olduğundan bu bant ≈3,2·l_d\'dir ve kenar etkisi e^(-3,2)≈%4\'e iner (ASME BPVC VIII-2 Bölüm 5 gerilme sınıflandırma çizgisi yerleşimi). Bant içindeki gerilmeler SİLİNMEZ, yalnız HÜKÜM oradan alınmaz.',
+        'the Saint-Venant band covers {a1} % of the body (upper limit {a2} %) — NO verdict domain independent of the artificial constraint is left; the verdict falls back to the raw peak and the bridge withholds it.':
+            'Saint-Venant bandı gövdenin %{a1}\'ini yutuyor (üst sınır %{a2}) — yapay kısıttan bağımsız hüküm alanı KALMADI; hüküm ham tepeye döner ve köprü hükmü geri çeker.',
+        'The constrained end section could not be built (empty node set or zero radius/thickness) — the Saint-Venant band could not be measured.':
+            'Kısıtlanan uç kesit kurulamadı (boş düğüm kümesi ya da sıfır yarıçap/kalınlık) — Saint-Venant bandı ölçülemedi.',
+        'ASME BPVC VIII-2 Part 5 / Annex 5-A 5-A.4.1.2 (linearisation by stress integration)':
+            'ASME BPVC VIII-2 Bölüm 5 / Ek 5-A 5-A.4.1.2 (gerilme integrasyonu ile lineerleştirme)',
+        'σ_m = (1/t)∫σ dx, σ_b = (6/t²)∫σ(t/2-x) dx; the verdict quantity max(P_L+P_b) is the von Mises equivalent of the tensor (σ_m ± σ_b) at the ends of the SCL. By ASME Table 5.6 the PEAK (F) component is EXCLUDED from the plastic collapse verdict and serves fatigue only; the raw peak stays in ``max_von_mises_nodal`` WITHOUT BEING DELETED.':
+            'σ_m = (1/t)∫σ dx, σ_b = (6/t²)∫σ(t/2-x) dx; hüküm büyüklüğü max(P_L+P_b) = SCL uçlarında (σ_m ± σ_b) tensörünün von Mises eşdeğeridir. TEPE (F) bileşeni ASME Tablo 5.6 gereği plastik çökme hükmünden DIŞLANIR ve yalnız yorulma içindir; ham tepe ``max_von_mises_nodal`` alanında SİLİNMEDEN durur.',
+        'no structured grid or (N,4) stress field — the SCL could not be built':
+            'yapısal ızgara ya da (N,4) gerilme alanı yok — SCL kurulamadı',
+        'there are {1} elements through the wall; the linearisation needs at least {2}':
+            'cidar boyu {1} eleman var; lineerleştirme için en az {2} gerekli',
+        'the SCL length is zero/not finite at at least one station':
+            'en az bir istasyonda SCL uzunluğu sıfır/sonlu değil',
+        'no complete SCL is left outside the Saint-Venant band — the verdict domain could not be earned':
+            'Saint-Venant bandı dışında tam bir SCL kalmadı — hüküm alanı kazanılamadı',
+        'the arka_govde mode is undefined: there is no plain cylinder at the front of the mesh, or the cylinder is the whole mesh (no junction station was found).':
+            'arka_govde kipi tanımsız: ağın önünde düzgün bir silindir yok ya da silindir ağın tamamı (birleşim istasyonu bulunamadı).',
+        'axial_fix must be one of {1} (a rigid-body constraint is required); given: {r}':
+            'axial_fix {1} içinden olmalı (rijit cisim kısıtı şart); verilen: {r}',
+        'NOT GIVEN — Poisson ratio ν = {1} >= {2}: volumetric locking (P8B1-04); no safety verdict could be earned.':
+            'VERİLMEDİ — Poisson oranı ν = {1} >= {2}: hacimsel kilitlenme (P8B1-04); emniyet hükmü kazanılamadı.',
+        'NOT GIVEN — the verdict stress is exactly zero (unloaded run); yield/0 gives no finite safety factor and \'infinite\' is not published (P8B1-07).':
+            'VERİLMEDİ — hüküm gerilmesi tam sıfır (yüksüz koşum); akma/0 sonlu bir emniyet katsayısı vermez ve \'sonsuz\' yayımlanmaz (P8B1-07).',
+        'yield / max({1}·P_m, P_L+P_b) — ASME BPVC VIII-2 Part 5 / Annex 5-A linearisation (OH-D24-01). On the SCLs through the wall the membrane and bending parts are separated by integration; the PEAK (F) part is EXCLUDED from the plastic collapse verdict by ASME Table 5.6 and enters fatigue only. The SCLs are also chosen OUTSIDE the artificial constraint band (d_SV = {2}·sqrt(R·t), OH-D16-01). The raw peak stays in max_von_mises_nodal WITHOUT BEING DELETED and the conservative factor derived from it is published in tepe_emniyet_katsayisi.':
+            'akma / max({1}·P_m, P_L+P_b) — ASME BPVC VIII-2 Bölüm 5 / Ek 5-A lineerleştirmesi (OH-D24-01). Cidar boyu SCL\'lerde membran ve eğilme payları integralle ayrılır; TEPE (F) payı plastik çökme hükmünden ASME Tablo 5.6 gereği DIŞLANIR ve yalnız yorulmaya girer. SCL\'ler ayrıca yapay kısıt bandının (d_SV = {2}·sqrt(R·t), OH-D16-01) DIŞINDA seçilir. Ham tepe max_von_mises_nodal alanında SİLİNMEDEN durur ve ondan türetilen muhafazakâr katsayı tepe_emniyet_katsayisi alanında yayımlanır.',
+        'yield / RAW peak filtered by Saint-Venant — the ASME linearisation COULD NOT BE BUILT (fail-closed, the verdict is withheld in the bridge): ':
+            'akma / Saint-Venant süzülmüş HAM tepe — ASME lineerleştirmesi KURULAMADI (fail-closed, hüküm köprüde geri çekilir): ',
+        ' | the Saint-Venant band is invalid too: ':
+            ' | Saint-Venant bandı da geçersiz: ',
+        'the gate judges the PLACEMENT margin: solved max wall / max wall of the closed geometry − 1. The denominator is measured by lifting every raw outer point VERTICALLY to the closed curve (H) in a dense sampling (INDEPENDENT of n_axial); this is the upper envelope of the closing. The total deviation (solved / REQUESTED − 1) is the product of two margins: (1+total) = (1+closing_floor)·(1+placement), exactly. The closing floor is the deliberate thickening by the outer curvature floor in a concave valley; it is computed in phase A, does NOT SHRINK with refinement and so is not a convergence criterion — but because a thick wall RAISES the safety factor (unsafe side) it is published here by name. The placement margin can be NEGATIVE: if the station grid does not sample the thickest point of the closed geometry, the solved wall stays below the upper envelope; this is the SAFE side (a thin wall lowers the SF) and the threshold cuts only the positive (unsafe) side. SECOND CRITERION (P8B1-02): the ratio smallest concave radius of the produced outer chain / curvature floor must stay within the margin ``ornek_taban_pay``; measured, at na >= 512 the ratio falls to 0.5704 and 0.1675, so concave kinks far below the floor stay on the outer surface of the mesh and the bridging rule of the module does NOT hold there. This criterion does not enter the \'gecti\' field of THIS gate but it IS TIED to the VERDICT gate (OH D26 a1): on a violation the bridge withholds the verdict with the reason \'geometri_ornekleme_tabani_ihlali\'. It is not tied to the convergence acceptance because the violation GROWS with refinement — a criterion that refinement cannot pass cannot be a refinement acceptance criterion. Under-sampling is still a resolution question and the stress convergence criterion (final_rel_change) judges it separately (P8B1-03).':
+            'kapı YERLEŞİM payını yargılar: çözülen maks cidar / kapanmış geometrinin maks cidarı − 1. Payda, yoğun (n_axial\'dan BAĞIMSIZ) örneklemede her ham dış noktanın kapanmış eğriye (H) DİKEY kaldırılmasıyla ölçülür; bu, kapamanın üst zarfıdır. Toplam sapma (çözülen / İSTENEN − 1) iki payın çarpımıdır: (1+toplam) = (1+kapama_tabanı)·(1+yerleşim), tam. Kapama tabanı, dış yüzey eğrilik tabanının konkav vadide bilerek yaptığı kalınlaşmadır; Faz A\'da hesaplanır, inceltmeyle KÜÇÜLMEZ ve bu yüzden bir yakınsama ölçütü değildir — ama kalın cidar emniyet katsayısını YÜKSELTTİĞİ için (emniyetsiz yön) burada adıyla yayımlanır. Yerleşim payı NEGATİF olabilir: istasyon ızgarası kapanmış geometrinin en kalın noktasını örneklemiyorsa çözülen cidar üst zarfın altında kalır; bu GÜVENLİ yöndür (ince cidar SF\'yi düşürür) ve eşik yalnız pozitif (emniyetsiz) yönü keser. İKİNCİ ÖLÇÜT (P8B1-02): üretilen dış zincirin en küçük konkav yarıçapı / eğrilik tabanı oranı ``ornek_taban_pay`` payı içinde kalmalı; ölçüldü, na >= 512\'de oran 0,5704 ve 0,1675\'e düşüyor, yani mesh\'in dış yüzeyinde tabanın çok altında konkav kırıklar kalıyor ve modülün köprüleme garantisi orada GEÇERSİZ. Bu ölçüt BU kapının \'gecti\' alanına girmez ama HÜKÜM kapısına BAĞLIDIR (ÖH D26 a1): ihlalde köprü hükmü \'geometri_ornekleme_tabani_ihlali\' gerekçesiyle geri çeker. Yakınsama kabulüne bağlanmamasının sebebi, ihlalin inceltmeyle BÜYÜMESİDİR — inceltmeyle geçilemeyen ölçüt inceltme kabul ölçütü olamaz. Altta örnekleme yine de bir çözünürlük sorusudur ve gerilme yakınsama ölçütü (final_rel_change) onu ayrıca yargılar (P8B1-03).',
+        'refine_policy must be one of {1}; given: {2}':
+            'refine_policy {1} içinden olmalı; verilen: {2}',
+        'd_axial={1} %, d_radial={2} % → the {3} direction was doubled (larger indicator; axial on a tie). The convergence criterion is the sum of the indicators {4} % (tolerance {5} %).':
+            'd_eksenel=%{1}, d_radyal=%{2} → {3} katlandı (büyük gösterge; eşitlikte eksenel). Yakınsama ölçütü göstergelerin toplamı %{4} (tolerans %{5}).',
+        'the difference in max von Mises between the last two rounds':
+            'son iki tur arasında maks von Mises farkı',
+        '{1} axial + {2} radial doublings (direction-resolved)':
+            '{1} eksenel + {2} radyal katlama (yön-ayrışık)',
+        'the sum of the direction indicators in the last round (d_axial + d_radial)':
+            'son turda yön göstergelerinin toplamı (d_eksenel + d_radyal)',
+        'The mesh converged: {1} elements; {2}; {3} {4} % (tolerance {5} %); the criterion stayed below the tolerance in {6} CONSECUTIVE rounds (one round is not enough — OH-D15-02).':
+            'Mesh yakınsadı: {1} eleman; {2}; {3} %{4} (tolerans %{5}); ölçüt {6} ARDIŞIK turda tolerans altında kaldı (tek tur yeterli sayılmaz — OH-D15-02).',
+        'CONVERGENCE COULD NOT BE CHECKED: one round was run ({1} elements); there is no second round to compare with.':
+            'YAKINSAMA DENETLENEMEDİ: tek tur koşuldu ({1} eleman); karşılaştırılacak ikinci tur yok.',
+        'DID NOT CONVERGE (CONFIRMATION ROUND MISSING): in {1} rounds ({2}) {3} fell to {4} % in the last round, below the tolerance {5} %, but {6} CONSECUTIVE rounds below tol were not completed (count {7}). A drop in one round can be a local dip; the asymptotic region cannot be shown with a single pair of meshes (Roache 1998 §5). Evaluate the result together with this declaration.':
+            'YAKINSAMADI (ONAY TURU EKSİK): {1} turda ({2}) {3} son turda %{4} ile tolerans %{5} altına indi, ancak tol altında ARDIŞIK {6} tur tamamlanmadı (sayaç {7}). Tek turluk düşüş yerel çukur olabilir; asimptotik bölge tek ızgara çiftiyle gösterilemez (Roache 1998 §5). Sonuç bu beyanla birlikte değerlendirilmelidir.',
+        'DID NOT CONVERGE: in {1} rounds ({2}) {3} {4} % did not fall below the tolerance {5} % ({6} elements). Evaluate the result together with this declaration.':
+            'YAKINSAMADI: {1} turda ({2}) {3} %{4} tolerans %{5} altına inmedi ({6} eleman). Sonuç bu beyanla birlikte değerlendirilmelidir.',
+        'successive uniform refinement (both directions together, old policy); target quantity max von Mises (NODAL/SPR — the field from which the verdict is derived, P8B1-01; the Gauss maximum also stands in history as max_von_mises_gauss), tolerance {1} relative change, factor {2}':
+            'ardışık tekdüze inceltme (birlikte-katlama, eski politika); hedef büyüklük maks von Mises (DÜĞÜM/SPR — hükmün türetildiği alan, P8B1-01; Gauss maksimumu history\'de max_von_mises_gauss olarak ayrıca durur), tolerans {1} bağıl değişim, çarpan {2}',
+        'direction-resolved successive refinement: in every round an axially doubled and a radially doubled probe are solved and the direction with the larger indicator is accepted (decision declared in history[k][\'karar\']); convergence criterion: sum of the indicators; target quantity max von Mises (NODAL/SPR — the field from which the verdict is derived, P8B1-01; the Gauss maximum also stands in history as max_von_mises_gauss), tolerance {1}, factor {2}, round budget 2·max_rounds (same element ceiling as the old policy)':
+            'yön-ayrışık ardışık inceltme: her turda eksenel-katlanmış ve radyal-katlanmış sonda çözülür, büyük gösterge yönü kabul edilir (karar history[k][\'karar\'] içinde beyanlı); yakınsama ölçütü gösterge toplamı; hedef büyüklük maks von Mises (DÜĞÜM/SPR — hükmün türetildiği alan, P8B1-01; Gauss maksimumu history\'de max_von_mises_gauss olarak ayrıca durur), tolerans {1}, çarpan {2}, tur bütçesi 2·max_rounds (eleman tavanı eski politikayla aynı)',
+        ' REFINEMENT STOPPED EARLY: {1} probe meshes could not be built (with this contour/thickness geometry no valid element can be produced at that fineness). The solution obtained is VALID but a finer mesh COULD NOT BE TESTED; details in meta.sonda_hatalari.':
+            ' İNCELTME ERKEN DURDU: {1} sonda mesh\'i kurulamadı (bu kontur/kalınlık geometrisinde o incelikte geçerli eleman üretilemiyor). Elde edilen çözüm GEÇERLİDİR ama daha ince mesh SINANAMAMIŞTIR; ayrıntı meta.sonda_hatalari alanındadır.',
+        ' GEOMETRY GATE: the station placement left the solved wall {1} % thicker than the closed geometry (threshold {2} %). This margin depends on the round; a thick wall lowers the stress and RAISES the safety factor, so this round does not count as converged (P8B1-03).':
+            ' GEOMETRİ KAPISI: istasyon yerleşimi çözülen cidarı kapanmış geometriden %{1} kalın bıraktı (eşik %{2}). Bu pay tur-bağımlıdır; kalın cidar gerilmeyi düşürüp emniyet katsayısını YÜKSELTİR, bu yüzden bu tur yakınsamış sayılmaz (P8B1-03).',
+        ' OUTER SURFACE CURVATURE FLOOR: the closed geometry carries a max wall {1} % thicker than the requested wall. This margin does NOT DEPEND on n_axial (it does not shrink with refinement) and it is not an error of a round but a modelling decision for well-posedness/manufacturability; but because a thick wall raises the safety factor the reader must know it (P8B1-03).':
+            ' DIŞ YÜZEY EĞRİLİK TABANI: kapanmış geometri, istenen cidardan %{1} kalın bir maks cidar taşıyor. Bu pay n_axial\'dan BAĞIMSIZDIR (inceltmeyle küçülmez) ve bir tur hatası değil, iyi-konumluluk/imal edilebilirlik gereği bir modelleme kararıdır; ama kalın cidar emniyet katsayısını yükselttiği için okuyucu bunu bilmelidir (P8B1-03).',
+        'converged ⟺ the indicator stayed below the tolerance in {1} CONSECUTIVE rounds. A drop in one round can be a local dip (measured on the solid motor: 1.017 % → 1.603 % → 0.984 % while the target quantity still grew by 2.2 % per round at 8192 elements); the asymptotic region cannot be shown with a single pair of meshes (Roache 1998 §5, ASME V&V 20-2009 §2-4).':
+            'converged ⟺ gösterge ARDIŞIK {1} turda tolerans altında kaldı. Tek turluk düşüş yerel çukur olabilir (katı motorda ölçüldü: %1,017 → %1,603 → %0,984 iken hedef büyüklük 8192 elemanda hâlâ %2,2/tur büyüyordu); asimptotik bölge tek ızgara çiftiyle gösterilemez (Roache 1998 §5, ASME V&V 20-2009 §2-4).',
+        'Motor type without a defined support policy: {1}':
+            'Mesnet politikası tanımsız motor türü: {1}',
+        '{1}: the channels do not fit around the circumference (n·w >= 2πr): rib ratio <= 0.':
+            '{1}: kanallar çevreye sığmıyor (n·w >= 2πr): kaburga oranı <= 0.',
+        '{1}: alpha must be finite and positive.':
+            '{1}: alpha sonlu ve pozitif olmalı.',
+        '{1}: the thickness must be positive.':
+            '{1}: kalınlık pozitif olmalı.',
+        '{1}: the temperature must be finite and > 0 K.':
+            '{1}: sıcaklık sonlu ve > 0 K.',
+        '{1}: the rib ratio must be in (0, 1].':
+            '{1}: kaburga oranı (0, 1] olmalı.',
+        '{1}: the number of channels and their width must be given together.':
+            '{1}: kanal sayısı ve genişliği birlikte verilmeli.',
+        '{1}: the number of channels must be >= 1 and the width > 0.':
+            '{1}: kanal sayısı >= 1 ve genişlik > 0.',
+        'The layered solution is not finite (singular system).':
+            'Katmanlı çözüm sonlu değil (tekil sistem).',
+        'ThermalMaterial.{1} must be finite and strictly positive (given: {2}).':
+            'ThermalMaterial.{1} sonlu ve kesin pozitif olmalı (verilen: {2}).',
+        'The material property \'{1}\' is not finite/positive when evaluated (min={2}). The temperature-dependent property function gives no physical value in the solved temperature range.':
+            'Malzeme özelliği \'{1}\' değerlendirmede sonlu/pozitif değil (min={2}). Sıcaklığa bağlı özellik fonksiyonu çözülen sıcaklık aralığında fiziksel değer üretmiyor.',
+        'NOT DECLARED BY THE CALLER: h(z) was given as numbers but it was not stated which correlation/measurement it comes from. The solver ASSUMES NO source (state it with ConvectionBC.h_basis).':
+            'ÇAĞIRAN BEYAN ETMEDİ: h(z) sayısal olarak verildi ama hangi korelasyondan/ölçümden geldiği bildirilmedi. Çözücü bir kaynak VARSAYMAZ (ConvectionBC.h_basis ile bildirilir).',
+        'AmbientBC.h must be finite and >= 0.':
+            'AmbientBC.h sonlu ve >= 0 olmalı.',
+        'AmbientBC.T_ambient [K] must be strictly positive.':
+            'AmbientBC.T_ambient [K] kesin pozitif olmalı.',
+        'AmbientBC.emissivity must be in the range [0, 1].':
+            'AmbientBC.emissivity [0, 1] aralığında olmalı.',
+        'r <= 0 at an integration point: the axisymmetric volume measure 2πr vanishes on the axis; this solver is for a wall region (r > 0).':
+            'İntegrasyon noktasında r <= 0: eksenel simetrik hacim ölçüsü 2πr eksende sıfırlanır; bu çözücü cidar (r > 0) bölgesi içindir.',
+        'The boundary condition field \'{1}\' is not finite.':
+            'Sınır koşulu alanı \'{1}\' sonlu değil.',
+        'The boundary condition field \'{1}\' must be strictly positive.':
+            'Sınır koşulu alanı \'{1}\' kesin pozitif olmalı.',
+        'The boundary condition field \'{1}\' must not be negative.':
+            'Sınır koşulu alanı \'{1}\' negatif olamaz.',
+        'The {1} boundary condition must be one of the types {2}; given: {3}.':
+            '{1} sınır koşulu {2} türlerinden biri olmalı; verilen: {3}.',
+        '{1} prescribed temperature [K] must be finite and positive.':
+            '{1} dayatılmış sıcaklık [K] sonlu ve pozitif olmalı.',
+        'convection (Robin): q\'\' = h(z)·(T_inf(z) − T); h/T_inf at the edge midpoint, constant in time':
+            'konveksiyon (Robin): q\'\' = h(z)·(T_inf(z) − T); h/T_inf kenar orta noktasında, zamanla sabit',
+        'natural convection h = {1} W/(m²K), T_amb = {2} K':
+            'doğal taşınım h = {1} W/(m²K), T_ort = {2} K',
+        '; radiation ε = {1} LINEARISED: h_rad = εσ(T_s²+T_amb²)(T_s+T_amb), T_s is the surface temperature of the previous time step (error O(Δt))':
+            '; ışıma ε = {1} LİNEERLEŞTİRİLMİŞ: h_ış = εσ(T_s²+T_ort²)(T_s+T_ort), T_s önceki zaman adımının yüzey sıcaklığı (hata O(Δt))',
+        '; NO radiation (ε = 0)':
+            '; ışıma YOK (ε = 0)',
+        'prescribed flux (Neumann): q\'\'(z), positive into the wall':
+            'dayatılmış akı (Neumann): q\'\'(z), cidara giren pozitif',
+        'prescribed surface temperature (Dirichlet)':
+            'dayatılmış yüzey sıcaklığı (Dirichlet)',
+        'natural convection coefficient from the caller: h = {1} W/(m²K) (AmbientBC)':
+            'doğal taşınım katsayısı çağırandan: h = {1} W/(m²K) (AmbientBC)',
+        'not convection ({1}) — the notion of h(z) does not exist on this surface':
+            'konveksiyon değil ({1}) — h(z) kavramı bu yüzeyde yok',
+        'no off-diagonal entry — the measurement is meaningless':
+            'köşegen-dışı girdi yok — ölçüm anlamsız',
+        'the discrete maximum principle requires K to be an M-matrix (off-diagonal ≤ 0); in a bilinear Q4 element the edge-neighbour entry changes sign when the aspect ratio exceeds √2. Mass lumping does NOT ensure this condition, it corrects only the time part.':
+            'ayrık maksimum ilkesi K\'nin M-matris olmasını (köşegen-dışı ≤ 0) gerektirir; bilineer Q4\'te en-boy oranı √2\'yi aştığında kenar-komşusu girdi işaret değiştirir. Kütle topaklaması bu koşulu SAĞLAMAZ, yalnız zamansal kısmı düzeltir.',
+        'at least one boundary condition is a prescribed FLUX (Neumann); because the driving temperature is undefined the acceptance range CANNOT BE MEASURED — no other bound is put in its place':
+            'sınır koşullarından en az biri dayatılmış AKI (Neumann); sürüş sıcaklığı tanımsız olduğu için kabul aralığı ÖLÇÜLEMEZ — yerine başka sınır konmaz',
+        'with only heating/cooling boundary conditions the field cannot leave the range spanned by the initial temperature and the driving temperatures (continuous maximum principle). If it does in the discrete solution, the reason is that K is not an M-matrix (see meta[\'m_matris\']) — the number is not physical.':
+            'yalnız ısıtan/soğutan sınır koşullarıyla alan, başlangıç sıcaklığı ile sürüş sıcaklıklarının kapsadığı aralığın dışına çıkamaz (sürekli maksimum ilkesi). Ayrık çözümde çıkıyorsa sebep K\'nin M-matris olmamasıdır (bkz. meta[\'m_matris\']) — sayı fiziksel değildir.',
+        '2D axisymmetric transient heat conduction FEM; 4-node bilinear quad, 2×2 Gauss conduction matrix, row-sum lumped mass, backward Euler (unconditionally stable) time step; scipy.sparse direct solution':
+            '2B eksenel simetrik geçici ısı iletimi FEM; 4 düğümlü bilineer quad, 2×2 Gauss iletim matrisi, satır toplamıyla topaklanmış kütle, geri Euler (koşulsuz kararlı) zaman adımı; scipy.sparse doğrudan çözüm',
+        'only the CALLER knows which correlation/measurement the convection coefficient comes from; it is stated with ConvectionBC.h_basis, otherwise this field says \'not declared\' and the solver ASSUMES NO model name (P8B1-11).':
+            'konveksiyon katsayısının hangi korelasyondan/ölçümden geldiğini yalnız ÇAĞIRAN bilir; ConvectionBC.h_basis ile bildirilir, bildirilmezse burada \'beyan edilmedi\' yazar ve çözücü bir model adı VARSAYMAZ (P8B1-11).',
+        'uniform T = {1} K (ambient); t = 0 is ignition':
+            'tekdüze T = {1} K (ortam); t = 0 ateşleme anı',
+        'adiabatic (natural boundary condition — declaration)':
+            'adyabatik (doğal sınır koşulu — beyan)',
+        'NONE — h, T_gas, T_amb are constant during the firing (steady-operation assumption)':
+            'YOK — h, T_gaz, T_ort ateşleme boyunca sabit alınır (kararlı çalışma varsayımı)',
+        'backward Euler; temperature-dependent properties and the radiation coefficient are frozen at the temperature of the previous step (semi-implicit Picard linearisation)':
+            'geri Euler; sıcaklığa bağlı özellikler ve ışıma katsayısı bir önceki adım sıcaklığında donduruldu (yarı-kapalı Picard lineerleştirmesi)',
+        'row-sum lumped; the total heat capacity equals that of the consistent mass. Lumping is a NECESSARY but NOT SUFFICIENT condition for the discrete maximum principle: the principle holds only if the conduction matrix K is an M-matrix (off-diagonal ≤ 0); the MEASUREMENT for this mesh is in meta[\'m_matris\']':
+            'satır toplamıyla topaklanmış (lumped); toplam ısı sığası tutarlı kütleyle aynıdır. Topaklama ayrık maksimum ilkesi için GEREKLİ koşuldur, YETERLİ DEĞİLDİR: ilke ancak iletim matrisi K M-matris ise (köşegen-dışı ≤ 0) garanti edilir; bu mesh için ÖLÇÜM meta[\'m_matris\'] alanındadır',
+        'MODELLED — the 2D (z, r) formulation includes axial conduction; NOTHING is neglected':
+            'MODELLENIYOR — 2B (z, r) formülasyonu eksenel iletimi içerir; ihmal YOK',
+        'ρ/c_p/k given as a function are evaluated at the Gauss point temperature from the field of the previous step':
+            'fonksiyon verilen ρ/c_p/k Gauss noktası sıcaklığında, önceki adım alanından değerlendirilir',
+        'constant (no function was given)':
+            'sabit (fonksiyon verilmedi)',
+        'ablation / surface recession':
+            'ablasyon / yüzey gerilemesi',
+        'phase change (melting, sublimation, decomposition) — if the field exceeds the melting temperature the solver does not know it; the material limit check is the job of the calling layer':
+            'faz değişimi (erime, süblimleşme, ayrışma) — alan erime sıcaklığını aşarsa çözücü bunu bilmez; malzeme sınırı denetimi çağıran katmanın işidir',
+        'gas-side radiation (convection only on the inner surface; h(z) is the coefficient supplied by the caller, its source is in meta[\'h_kaynagi\'])':
+            'gaz tarafı ışıma (iç yüzeyde yalnız konveksiyon; h(z) çağıranın verdiği katsayıdır, kaynağı meta[\'h_kaynagi\'])',
+        'cooling channels / regenerative-film cooling':
+            'soğutma kanalları / rejeneratif-film soğutma',
+        'change of the boundary conditions in time (throttling, shutdown transient)':
+            'sınır koşullarının zamanla değişimi (throttle, kapama geçişi)',
+        'contact resistance between layers (single-piece wall assumption)':
+            'katmanlar arası kontak direnci (tek parça cidar varsayımı)',
+        'h_rad is frozen at the surface temperature of the previous step; the error per step is O(Δt·|dT_s/dt|·∂h_rad/∂T) and is bounded by the automatic time-step convergence (solve_transient_auto)':
+            'h_ış önceki adım yüzey sıcaklığında dondurulur; adım başına hata O(Δt·|dT_s/dt|·∂h_ış/∂T) olup otomatik zaman adımı yakınsaması (solve_transient_auto) tarafından sınırlanır',
+        'times must be a 1D array with at least 2 points.':
+            'times en az 2 noktalı 1B dizi olmalı.',
+        'times contains a non-finite value.':
+            'times sonlu olmayan değer içeriyor.',
+        'times[0] must be 0: t = 0 is ignition and the initial condition (uniform ambient temperature) is defined at that instant.':
+            'times[0] = 0 olmalı: t = 0 ateşleme anıdır ve başlangıç koşulu (tekdüze ortam sıcaklığı) bu anda tanımlıdır.',
+        'times must be strictly increasing.':
+            'times kesin artan olmalı.',
+        'T_initial [K] must be finite and strictly positive.':
+            'T_initial [K] sonlu ve kesin pozitif olmalı.',
+        'The time-step solution is not finite (singular/ill-conditioned system); review the mesh and the boundary conditions.':
+            'Zaman adımı çözümü sonlu değil (tekil/kötü koşullu sistem); mesh ve sınır koşulları gözden geçirilmeli.',
+        'NON-PHYSICAL TEMPERATURE FIELD: at the end of step {1}/{2} (t = {3} s) the lowest nodal temperature is {4} K, below absolute zero (node {5}, z = {6} m, r = {7} m). Absolute temperature is positive by definition; this field is not a solution but proof that the discretisation broke down (excessive surface flux and/or a very large Δt; for T_s < −T_ambient the radiation linearisation gives a NEGATIVE Robin coefficient and the claim that backward Euler is unconditionally stable is invalid there). The result is not clipped and not published: reduce the surface flux or the time step (P8B1-06).':
+            'FİZİKSEL OLMAYAN SICAKLIK ALANI: adım {1}/{2} sonunda (t = {3} s) en küçük düğüm sıcaklığı {4} K, yani mutlak sıfırın altında (düğüm {5}, z = {6} m, r = {7} m). Mutlak sıcaklık pozitif tanımlıdır; bu alan bir çözüm değil, ayrıklaştırmanın çöktüğünün kanıtıdır (aşırı yüzey akısı ve/veya çok büyük Δt; ışıma lineerleştirmesi T_s < −T_ortam\'da NEGATİF Robin katsayısı üretir ve geri Euler\'in koşulsuz kararlılık iddiası orada geçersizdir). Sonuç kırpılmaz ve yayımlanmaz: yüzey akısını küçültün ya da zaman adımını azaltın (P8B1-06).',
+        'discrete backward Euler budget; boundary powers at the temperature at the END of the step (Robin/flux surface integral, reaction for Dirichlet); sign convention: into the wall +':
+            'ayrık geri Euler bütçesi; sınır güçleri adım SONU sıcaklığında (Robin/akı yüzey integrali, Dirichlet\'te reaksiyon); işaret uzlaşımı: cidara giren +',
+        'T_history WAS NOT KEPT (keep_history=False; memory budget): the last field, the peak wall temperature history, the energy budget and the range check are the same numbers followed during the run; the field at intermediate instants cannot be read from this result.':
+            'T_history TUTULMADI (keep_history=False; bellek bütçesi): son alan, tepe cidar sıcaklığı geçmişi, enerji bütçesi ve aralık denetimi koşu sırasında izlenen aynı sayılardır; ara anların alanı bu sonuçtan okunamaz.',
+        'n_spatial_levels must be >= 3 (Celik 2008 three meshes).':
+            'n_spatial_levels >= 3 olmalı (Celik 2008 üç ağ).',
+        'spatial ladder: requested mesh + {1} refinements (n_axial and n_radial are doubled at every level, r = 2), all on the SAME time grid; Celik 2008 GCI from the three finest levels (hrma.utils.gci SINGLE definition, signed p, Fs = 1.25); primary QoI rise of the peak wall temperature ΔT = peak_wall_T − T_initial, secondary QoI internal energy dU_J':
+            'uzamsal merdiven: istenen ağ + {1} inceltme (her seviyede n_axial ve n_radial ikiye katlanır, r = 2), hepsi AYNI zaman ızgarasında; üç en ince seviyeden Celik 2008 GCI (hrma.utils.gci TEK tanım, işaretli p, Fs = 1,25); birincil QoI tepe cidar sıcaklığı yükselişi ΔT = peak_wall_T − T_initial, ikincil QoI iç enerji dU_J',
+        'no mesh_refiner':
+            'mesh_refiner yok',
+        'SPATIAL CONVERGENCE WAS NOT CHECKED: no generator that refines the mesh (mesh_refiner) was given, so the sensitivity of the peak wall temperature to the mesh was NOT MEASURED. Even if the time axis converged, the spatial error is unknown; read the result together with this declaration (P8B1-10).':
+            'UZAMSAL YAKINSAMA DENETLENMEDİ: mesh\'i inceltecek bir üretici (mesh_refiner) verilmedi, bu yüzden tepe cidar sıcaklığının mesh\'e duyarlılığı ÖLÇÜLMEMİŞTİR. Zaman ekseni yakınsamış olsa bile uzamsal hata bilinmiyor; sonuç bu beyanla birlikte okunmalıdır (P8B1-10).',
+        'the difference of ΔT_peak between successive levels is zero — the QoI does not depend on the mesh or is pinned to the boundary (Dirichlet); no GCI is written, read the declaration of the secondary QoI (dU_J)':
+            'ardışık seviyelerde ΔT_peak farkı sıfır — QoI ağdan bağımsız ya da sınıra çivili (Dirichlet); GCI yazılmaz, ikincil QoI (dU_J) beyanı okunmalı',
+        'observed order {1} < {2} (half of the formal 2) — outside the asymptotic range, the Richardson extrapolate is not reliable':
+            'gözlenen mertebe {1} < {2} (formel 2\'nin yarısı) — asimptotik aralık dışı, Richardson dışdeğeri güvenilmez',
+        'fewer than three levels were solved':
+            'üç seviyeden azı çözüldü',
+        ' (refinement error: {1}: {2})':
+            ' (inceltme hatası: {1}: {2})',
+        'Spatial convergence ACHIEVED (three-level ladder + GCI): {1}; observed order p = {2}, GCI_fine21 = {3} % (tolerance {4} %), Richardson extrapolate {5} K. Published: level {6}×{7}.':
+            'Uzamsal yakınsama SAĞLANDI (üç seviyeli merdiven + GCI): {1}; gözlenen mertebe p = {2}, GCI_fine21 = %{3} (tolerans %{4}), Richardson dışdeğeri {5} K. Yayımlanan: {6}×{7} seviyesi.',
+        'Spatial convergence NOT ACHIEVED: {1}; {2}. The published peak temperature is STILL sensitive to the mesh; the number is not deleted but it does not count as converged (P8B1-10, OH-DK-08).':
+            'Uzamsal yakınsama SAĞLANMADI: {1}; {2}. Yayımlanan tepe sıcaklık mesh\'e HÂLÂ duyarlıdır; sayı silinmez ama yakınsamış sayılmaz (P8B1-10, OH-DK-08).',
+        ' (NOT RELIABLE: the observed order is below the asymptotic lower limit — the Richardson extrapolate and the remaining error only indicate a direction, they are NOT an error BOUND).':
+            ' (GÜVENİLMEZ: gözlenen mertebe asimptotik alt sınırın altında — Richardson dışdeğeri ve kalan hata yalnız yön göstergesidir, hata SINIRI değil).',
+        'Spatial convergence DEGENERATE: {1}; {2}.':
+            'Uzamsal yakınsama DEJENERE: {1}; {2}.',
+        ' Secondary QoI dU_J: {1}':
+            ' İkincil QoI dU_J: {1}',
+        'SPATIAL CONVERGENCE COULD NOT BE MEASURED: {1}; {2}. No GCI is built without three levels; the spatial error of the published result is unknown (P8B1-10).':
+            'UZAMSAL YAKINSAMA ÖLÇÜLEMEDİ: {1}; {2}. Üç seviye olmadan GCI kurulmaz; yayımlanan sonucun uzamsal hatası bilinmiyor (P8B1-10).',
+        't_end must be > 0.':
+            't_end > 0 olmalı.',
+        'n_steps0 must be an integer >= 1.':
+            'n_steps0 >= 1 tam sayı olmalı.',
+        'max_halvings must be >= 0.':
+            'max_halvings >= 0 olmalı.',
+        'The time step converged: {1} steps (Δt = {2} s); L∞ difference of the field (all nodes, common time points) between the last two runs {3} % (tolerance {4} %).':
+            'Zaman adımı yakınsadı: {1} adım (Δt = {2} s); son iki koşu arasında alanın (bütün düğümler, ortak zaman noktaları) L∞ farkı %{3} (tolerans %{4}).',
+        'TIME-STEP CONVERGENCE COULD NOT BE CHECKED: one run was made ({1} steps, max_halvings = 0); there is no second run to compare with.':
+            'ZAMAN ADIMI YAKINSAMASI DENETLENEMEDİ: tek koşu yapıldı ({1} adım, max_halvings = 0); karşılaştırılacak ikinci koşu yok.',
+        'THE TIME STEP DID NOT CONVERGE: in {1} runs the last difference {2} % did not fall below the tolerance {3} % ({4} steps, Δt = {5} s). Evaluate the result together with this declaration.':
+            'ZAMAN ADIMI YAKINSAMADI: {1} koşuda son fark %{2}, tolerans %{3} altına inmedi ({4} adım, Δt = {5} s). Sonuç bu beyanla birlikte değerlendirilmelidir.',
+        'the published field and peak temperature are the solution of THIS mesh; time-step convergence was established on the requested (coarse) mesh and this mesh was solved with the same Δt (F-02)':
+            'yayımlanan alan ve tepe sıcaklık BU mesh\'in çözümüdür; zaman adımı yakınsaması istenen (kaba) mesh\'te kuruldu ve aynı Δt ile bu mesh\'te çözüldü (F-02)',
+        'step halving; criterion: L∞ difference of the whole field at common time points / largest departure of the field from its start (OH-DK-11; the old criterion was only the peak wall T history — it is also written as rel_change_peak in every record); convergence was established on the requested (coarse) mesh':
+            'adım ikiye bölme; ölçüt: ortak zaman noktalarında bütün alanın L∞ farkı / alanın başlangıçtan en büyük sapması (OH-DK-11; eski ölçüt yalnız tepe cidar T geçmişiydi — her kayıtta rel_change_peak olarak da yazılır); yakınsama istenen (kaba) mesh\'te kuruldu',
+        '; declared module(s) that are not in the package: ':
+            '; beyan edilip pakette bulunmayan modül(ler): ',
+        'the solver reads the boundary-condition arrays x_mm, h_g and T_recovery, and it also READS AND JUDGES three declarations: wall_resolution (a profile whose wall_resolution.resolved is not true is rejected outright, because an unresolved wall under-measures q_w and therefore h_g in the UNSAFE direction), resolution_ok (a profile whose own producer declares resolution_ok = False is rejected outright as well, P8B2-02 fail-closed: no wall-temperature verdict is published on an h(z) that its producer calls unvalidated) and gas_properties_basis (the origin of the gamma / MW / c* behind h(z): when its assumed_fields list is not empty, or when the block is missing or unreadable, the positive material-limit verdict is withheld - exceeds_* = null with the reason gas_properties_assumed or gas_properties_not_declared - while an exceedance is kept). y_plus_max is NOT consumed: it is only quoted inside the rejection message, so it stays below as a republished declaration':
+            'çözücü sınır koşulu dizilerini (x_mm, h_g, T_recovery) okur; ayrıca üç beyanı OKUR VE YARGILAR: wall_resolution (wall_resolution.resolved değeri true olmayan profil doğrudan reddedilir, çünkü çözünmemiş duvar q_w\'yi, dolayısıyla h_g\'yi EMNİYETSİZ yönde eksik ölçer), resolution_ok (kendi üreticisi resolution_ok = False diyen profil de doğrudan reddedilir, P8B2-02: üreticisinin doğrulanmamış dediği h(z) üzerinden cidar sıcaklığı hükmü yayımlanmaz) ve gas_properties_basis (h(z)\'nin arkasındaki γ / MW / c* kökeni: assumed_fields listesi doluysa ya da blok yoksa veya okunamıyorsa olumlu malzeme sınırı hükmü geri çekilir - exceeds_* = null, gerekçe gas_properties_assumed ya da gas_properties_not_declared - aşım ise korunur). y_plus_max TÜKETİLMEZ: yalnız ret iletisinde anılır, bu yüzden aşağıda yeniden yayımlanan beyan olarak durur',
+        'two-layer regenerative wall: the FEA body is the CLOSEOUT, the layer that carries the jacket coolant pressure. Its inner surface is the gas contour offset along the wall normal by the liner thickness plus the channel depth (the offset rule the mesher uses for the drawn stack); its thickness, material and yield at its own temperature are the engine\'s closeout record; it is loaded by the upper bound of the jacket coolant pressure (wall_layers[1].coolant_pressure_bar, the fuel pump discharge) on its inner surface, RADIAL component only: the axial projection of the same pressure on the closeout inner face and on the liner outer face cancel through the ribs across the thin jacket annulus (the small end-ring load p*pi*(r_closeout^2 - r_liner^2) of the manifolds is not modelled). The closeout sits at the coolant temperature with an adiabatic outer surface (engine closeout model), so it carries no through-wall thermal stress. The LINER is not meshed: between the lands it is a plate strip on the ribs, a 3D feature an axisymmetric mesh cannot represent (the channels are not resolved), so its verdict is the engine layer model at its own solved temperatures (NASA SP-125 Eq. 4-27 bending between lands plus Eq. 4-31 thermal stress), carried beside the FEA verdict in katman_hukumleri. Not modelled: the liner-closeout thermal-expansion mismatch through the ribs and the rib stresses.':
+            'iki katmanlı rejeneratif cidar: FEA gövdesi DIŞ KABUKTUR, yani ceket soğutucu basıncını taşıyan katman. İç yüzeyi, gaz konturunun cidar normali boyunca astar kalınlığı artı kanal derinliği kadar ötelenmiş hâlidir (ağ üreticisinin çizilen katmanlar için kullandığı öteleme kuralı); kalınlığı, malzemesi ve kendi sıcaklığındaki akması motorun dış kabuk kaydındandır; iç yüzeyine ceket soğutucu basıncının üst sınırı (wall_layers[1].coolant_pressure_bar, yakıt pompası çıkışı) uygulanır, YALNIZ RADYAL bileşen: aynı basıncın kabuk iç yüzü ile astar dış yüzündeki eksenel izdüşümleri ince ceket halkası boyunca kaburgalar üstünden birbirini götürür (manifoldların küçük uç halka yükü p*pi*(r_closeout^2 - r_liner^2) modellenmez). Dış kabuk soğutucu sıcaklığındadır ve dış yüzeyi adyabatiktir (motorun kabuk modeli), bu yüzden cidar boyunca ısıl gerilme taşımaz. ASTAR ağa alınmaz: kaburgalar arasında, eksenel simetrik bir ağın temsil edemeyeceği üç boyutlu bir plaka şerididir (kanallar çözülmez); hükmü, kendi çözülmüş sıcaklıklarındaki motor katman modelidir (NASA SP-125 Eş. 4-27 kaburgalar arası eğilme artı Eş. 4-31 ısıl gerilme) ve FEA hükmünün yanında katman_hukumleri alanında taşınır. Modellenmeyen: astar ile dış kabuğun kaburgalar üstünden genleşme farkı ve kaburga gerilmeleri.',
+        'equilibrium_K is the THROAT wall of the motor equilibrium chain; fea_peak_K is the hottest inner-surface node of the transient FEA, at fea_peak_x_mm on the same axis (convergent inlet = 0). With an adiabatic outer surface the transient wall approaches the local gas recovery temperature from below, so fea_peak_local_recovery_K bounds the transient peak at its own station; a transient peak above the throat equilibrium means the peak sits at a station whose recovery temperature is higher than at the throat (lower Mach number), not that the transient overshoots its own equilibrium.':
+            'equilibrium_K, motorun denge zincirindeki BOĞAZ cidarıdır; fea_peak_K geçici FEA\'nın aynı eksende (yakınsak giriş = 0) fea_peak_x_mm konumundaki en sıcak iç yüzey düğümüdür. Dış yüzey adyabatikken geçici cidar yerel gaz toparlanma sıcaklığına alttan yaklaşır; bu yüzden fea_peak_local_recovery_K kendi istasyonunda geçici tepenin üst sınırıdır. Geçici tepenin boğaz dengesinin üstünde olması, tepenin toparlanma sıcaklığı boğazdakinden yüksek (Mach sayısı düşük) bir istasyonda durduğunu gösterir; geçici çözümün kendi dengesini aştığını göstermez.',
+        'The verdict gates of the bridge (P17B1-02 convergence, P8B1-09 published mode, P8B2-09 support-location sensitivity, geometry sampling floor) are fail-closed: none of them is relaxed. A case that earns a verdict is therefore a measured fact, NOT A RIGHT, and it moves as the product gets stricter. This record tells WHERE that fact was last measured and WHERE to look for it if it is lost; it is no licence to relax the product until it gives a verdict.':
+            'Köprünün hüküm kapıları (P17B1-02 yakınsama, P8B1-09 yayımlanan kip, P8B2-09 kısıt yeri duyarlılığı, geometri örnekleme tabanı) fail-closed\'dur: hiçbiri gevşetilmez. Bu yüzden hüküm kazanan vaka bir HAK DEĞİL, ölçülen bir olgudur ve ürün sıkılaştıkça yer değiştirir. Kayıt, o olgunun en son NEREDE ölçüldüğünü ve kaybedilirse NEREDE aranacağını söyler; ürünü hüküm verecek kadar gevşetmeye izin değildir.',
+        'results[\'nozzle_contour\'][\'points\'] (metre, [z, r])':
+            'results[\'nozzle_contour\'][\'points\'] (metre, [z, r])',
+        'include_chamber=False — the chamber cylinder was not requested':
+            'include_chamber=False — oda silindiri istenmedi',
+        'the h(z) magnitude cross-check (P8B2-01) did not run for the nozzle wall: the motor\'s throat gas-side coefficients are built with the chamber material\'s reference wall temperature, the mesh is solved with the nozzle material, and the motor publishes no throat coefficient for that material (Bartz sigma depends on wall temperature). The tolerance was not widened; a positive verdict is withheld, an exceedance is kept (V301/FIZIK-2, NK-12).':
+            'h(z) mertebesinin çapraz denetimi (P8B2-01) nozul cidarı için koşmadı: motorun boğazdaki gaz tarafı katsayıları oda malzemesinin referans cidar sıcaklığıyla kurulur, ağ ise nozul malzemesiyle çözülür ve motor o malzeme için boğaz katsayısı yayımlamaz (Bartz sigma cidar sıcaklığına bağlıdır). Tolerans gevşetilmedi; olumlu hüküm geri çekilir, aşım korunur (V301/FIZIK-2, NK-12).',
+        'true only when the ladder is monotonic and the observed order p >= p_min_asymptotic; false means the extrapolation and the residual error estimates are computed from a pre-asymptotic ladder and are a direction indicator only, NOT an error bound; null means no extrapolation exists (non-monotonic ladder or fewer than three levels)':
+            'yalnız merdiven monotonsa ve gözlenen mertebe p >= p_min_asymptotic ise true; false ise dışdeğer ve kalan hata kestirimleri asimptotik öncesi bir merdivenden hesaplanmıştır ve yalnız yön göstergesidir, hata sınırı DEĞİLDİR; null ise dışdeğer yoktur (monoton olmayan merdiven ya da üçten az seviye)',
+        'three-level spatial ladder (requested mesh, 2x, 4x; r = 2) solved on the same time grid; Celik et al. 2008 GCI from hrma.utils.gci (signed observed order, Fs = 1.25) on the peak wall temperature RISE; verdict rule locked before the runs (docs/scofield/raw/OH/A2/termal/a1/olcut_kulvar.json K1): converged only if monotonic, p >= p_min_asymptotic and GCI_fine <= tolerance. The published field is the solution of published_level.':
+            'aynı zaman ızgarasında çözülen üç seviyeli uzamsal merdiven (istenen ağ, 2x, 4x; r = 2); hrma.utils.gci içindeki Celik ve ark. 2008 GCI (işaretli gözlenen mertebe, Fs = 1.25), tepe cidar sıcaklığı YÜKSELİŞİ üstünde; hüküm kuralı koşumlardan önce kilitlendi (docs/scofield/raw/OH/A2/termal/a1/olcut_kulvar.json K1): yalnız monoton, p >= p_min_asymptotic ve GCI_fine <= tolerans ise yakınsadı. Yayımlanan alan, published_level seviyesinin çözümüdür.',
+        'the strain margin number is withheld above the small-strain limit; the verdict is still drawn when the linear solution reaches the strain capability at a load fraction where the peak bore strain is within the small-strain limit (strain is proportional to load in a linear solve).':
+            'gerinim payı sayısı küçük gerinim sınırının üstünde yayımlanmaz; doğrusal çözüm gerinim kabiliyetine, en büyük port geriniminin küçük gerinim sınırı içinde kaldığı bir yük oranında ulaşıyorsa hüküm yine verilir (doğrusal çözümde gerinim yükle orantılıdır).',
+        'total = combined pressure + thermal solve (the published acceptance quantity); pressure and thermal parts are separate solves on the same final mesh at the station of the peak tensile bore strain. The fibre strain is a length measure of the displacement, so the parts add up to the total only to first order; the residual is published, nothing is rescaled.':
+            'toplam = basınç + ısıl yükün birlikte çözümü (yayımlanan kabul büyüklüğü); basınç ve ısıl paylar, en büyük çekme port geriniminin istasyonunda aynı son ağ üstünde ayrı ayrı çözülür. Lif gerinimi yer değiştirmenin boy ölçüsüdür, bu yüzden paylar toplamı yalnız birinci mertebede verir; artık yayımlanır, hiçbir şey ölçeklenmez.',
+        'resolved by the mesh':
+            'ağ ile çözülür',
+        '{1} [mm] / 1000; source=\'two-layer regenerative wall: the FEA body is the closeout, the layer that carries the coolant pressure\'':
+            '{1} [mm] / 1000; kaynak: iki katmanlı rejeneratif cidar, FEA gövdesi dış kabuktur (soğutucu basıncını taşıyan katman)',
+        'engine layout signature (chamber_analysis / chamber_structure / case_analysis)':
+            'motor yerleşim imzası (chamber_analysis / chamber_structure / case_analysis)',
+        'material key (materials_db record)':
+            'malzeme anahtarı (materials_db kaydı)',
+        'material E, nu (+ thermal rho, cp, k)':
+            'malzemenin E, nu değerleri (ısılda ek olarak rho, cp, k)',
+        'Pa or MPa*1e6 (declared in akma_kaynagi)':
+            'Pa ya da MPa*1e6 (akma_kaynagi alanında beyanlı)',
+        'internal pressure load (chamber P_c, isentropic p(x) reference, closed-end force)':
+            'iç basınç yükü (oda P_c, izantropik p(x) referansı, kapalı uç kuvveti)',
+        'structural load model (OH-DK-04)':
+            'yapısal yük modeli (OH-DK-04)',
+        'isentropic expansion coefficient for the nozzle wall pressure p(x)':
+            'nozul cidar basıncı p(x) için izantropik üs',
+        'case inner diameter, case inner length and the CAD nozzle contour (sample_nozzle_inner_contour)':
+            'kasa iç çapı, kasa iç boyu ve CAD nozul konturu (sample_nozzle_inner_contour)',
+        'mesh (build_wall_mesh): case cylinder + nozzle':
+            'ağ (build_wall_mesh): kasa silindiri + nozul',
+        'wall thickness of the FEA body (closeout of the two-layer regenerative wall)':
+            'FEA gövdesinin cidar kalınlığı (iki katmanlı rejeneratif cidarın dış kabuğu)',
+        'internal pressure load: jacket coolant pressure on the closeout inner surface (uniform, radial only)':
+            'iç basınç yükü: dış kabuğun iç yüzeyinde ceket soğutucu basıncı (eş dağılımlı, yalnız radyal)',
+        'structural load model (V3.0.5 two-layer closeout)':
+            'yapısal yük modeli (V3.0.5 iki katmanlı dış kabuk)',
+        'closeout inner contour = gas contour offset along the wall normal by liner thickness + channel depth':
+            'dış kabuk iç konturu = gaz konturunun cidar normali boyunca astar kalınlığı + kanal derinliği kadar ötelenmişi',
+        'mesh contour offset (build_wall_mesh)':
+            'ağ konturu ötelemesi (build_wall_mesh)',
+        'none (radial-only coolant pressure)':
+            'yok (yalnız radyal soğutucu basıncı)',
+        'engine layer model: NASA SP-125 Eq. 4-27 bending between lands + Eq. 4-31 thermal stress, at the liner\'s own solved temperatures (not meshed: 3D channel strip)':
+            'motor katman modeli: NASA SP-125 Eş. 4-27 kaburgalar arası eğilme + Eş. 4-31 ısıl gerilme, astarın kendi çözülmüş sıcaklıklarında (ağa alınmaz: 3B kanal şeridi)',
+        'this axisymmetric FEA (closeout body, coolant pressure, yield at the closeout temperature)':
+            'bu eksenel simetrik FEA (dış kabuk gövdesi, soğutucu basıncı, dış kabuk sıcaklığındaki akma)',
+        'this run: hrma.fea.bridge.run_thermal_from_motor -> solve_transient_auto; peak at t = {1} s, published level {2}x{3}':
+            'bu koşu: hrma.fea.bridge.run_thermal_from_motor -> solve_transient_auto; tepe t = {1} s anında, yayımlanan seviye {2}x{3}',
+        'planar grain load input rejected: {1}':
+            'düzlemsel tane yük girdisi reddedildi: {1}',
+        'Unsupported grain type \'{1}\'. Supported grain types: {2}.':
+            'Desteklenmeyen tane tipi \'{1}\'. Desteklenen tane tipleri: {2}.',
+        'engine.D_core / 2 (circular port; no polygon needed)':
+            'engine.D_core / 2 (dairesel port; çokgen gerekmez)',
+        'material (E, ν, yield strength)':
+            'malzeme (E, ν, akma)',
+        '{1}: {2} K (melting point {3} K, last strength-derating point {4} K)':
+            '{1}: {2} K (erime noktası {3} K, son dayanım düşürme noktası {4} K)',
+        ', so the yield strength read there is no valid design input for this FEA either.':
+            ', bu yüzden orada okunan akma bu FEA için de geçerli bir tasarım girdisi değildir.',
+        'engine\'s own throat gas-side coefficient (plausibility gate anchor, not a solver input)':
+            'motorun kendi boğaz gaz tarafı katsayısı (makullük kapısının çapası, çözücü girdisi değil)',
+        'motor_results.{1} (equilibrium chain of the motor run)':
+            'motor_results.{1} (motor koşusunun denge zinciri)',
+        'equilibrium wall temperature (reconciliation only)':
+            'denge cidar sıcaklığı (yalnız uzlaştırma)',
+        'the acceptance quantity (peak bore fibre strain, NASA SP-8073) does not converge with the mesh: the port polygon has sharp inner corners, where the linear-elastic strain has no finite value (corner singularity), so the peak grows with every refinement; the real value depends on the corner fillet, which the HRMA section does not carry. No strain margin and no capability verdict is drawn from it; the fields and the convergence history are the solver\'s actual output.':
+            'kabul büyüklüğü (en büyük port lif gerinimi, NASA SP-8073) ağ ile yakınsamıyor: port çokgeninde keskin iç köşeler var ve orada doğrusal elastik gerinimin sonlu değeri yoktur (köşe tekilliği), bu yüzden tepe her inceltmede büyür; gerçek değer HRMA kesitinin taşımadığı köşe yuvarlatmasına bağlıdır. Bundan gerinim payı ya da kabiliyet hükmü çıkarılmaz; alanlar ve yakınsama geçmişi çözücünün gerçek çıktısıdır.',
+        'the acceptance quantity (peak bore fibre strain, NASA SP-8073) did not converge with the mesh within the refinement rounds, so the last round\'s value is a mesh value; no strain margin and no capability verdict is drawn from it.':
+            'kabul büyüklüğü (en büyük port lif gerinimi, NASA SP-8073) inceltme turları içinde ağ ile yakınsamadı; son turun değeri ağa bağlı bir değerdir, ondan gerinim payı ya da kabiliyet hükmü çıkarılmaz.',
+        'case expanding under pressure (u_r = {a1} mm, the analytic path\'s own outer condition)':
+            'basınç altında genişleyen kasa (u_r = {a1} mm, analitik yolun kendi dış koşulu)',
+        'free (validation mode)':
+            'serbest (doğrulama kipi)',
+        'chamber cylinder extension':
+            'oda silindiri uzantısı',
+        'm (hybrid) / mm (liquid)':
+            'm (hibrit) / mm (sıvı)',
+        'mesh contour extension':
+            'ağ konturu uzantısı',
+        'burn time provenance (declaration only)':
+            'yanma süresinin kaynağı (yalnız beyan)',
+        '): the wall is outside the structural model validity limit at its solved temperature':
+            '): cidar, çözülmüş sıcaklığında yapısal modelin geçerlilik sınırının dışında',
+        'motor_results carries no equilibrium wall temperature (':
+            'motor_results denge cidar sıcaklığı taşımıyor (',
+        'the engine withheld its own chamber wall verdict (chamber_structure.verdict_withheld, reasons ':
+            'motor kendi oda cidarı hükmünü geri çekti (chamber_structure.verdict_withheld, gerekçeler ',
+        'engine\'s own safety factor (comparison only)':
+            'motorun kendi emniyet katsayısı (yalnız kıyas)',
+        'Rolling-ball closing window is out of range: m = ceil(radius/dz) = {1} exceeds CLOSING_BALL_WINDOW_MAX = {2} (radius = {3} m, grid step dz = {4} m). The closing cost grows as O(m^2), so this call would be killed by the OS (measured: SIGKILL/OOM) rather than raising. A ball radius that large no longer describes a curvature floor: it cannot enter any valley of this profile. Reduce outer_curvature_floor (i.e. the wall thickness driving it) or coarsen nothing — the window is NOT silently clipped, because a clipped ball would not bridge the requested floor and the published floor claim would be false.':
+            'Kapama topu penceresi aralık dışında: m = ceil(yarıçap/dz) = {1}, CLOSING_BALL_WINDOW_MAX = {2} değerini aşıyor (yarıçap = {3} m, ızgara adımı dz = {4} m). Kapama maliyeti O(m^2) ile büyür; bu çağrı hata vermek yerine işletim sistemince öldürülürdü (ölçüldü: SIGKILL/OOM). Bu kadar büyük bir top artık eğrilik tabanı tarif etmez: bu profilin hiçbir vadisine giremez. outer_curvature_floor değerini (yani onu belirleyen cidar kalınlığını) küçültün; pencere sessizce kırpılmaz, çünkü kırpılmış top istenen tabanı köprülemez ve yayımlanan taban iddiası yanlış olurdu.',
+        'axial and radial':
+            'eksenel ve radyal',
+        '{1} joint doublings (old policy)':
+            '{1} birlikte katlama (eski politika)',
+        'solid motor: the case is attached to the vehicle by its forward and aft skirts and the thrust leaves the motor through them (Sutton & Biblarz, Rocket Propulsion Elements 9th ed., Ch. 15, motor case); the nozzle is cantilevered from the aft closure and its exit is free. Published solution: forward skirt (on_govde, the forward end of the case cylinder in the mesh). Divergence measure: aft skirt (arka_govde, the cylinder / aft closure junction). Nozzle-exit support (z_max) is a declared comparison only.':
+            'katı motor: kasa araca ön ve arka etekleriyle bağlanır ve itki motordan bunlar üstünden çıkar (Sutton & Biblarz, Rocket Propulsion Elements 9. baskı, Böl. 15, motor kasası); nozul arka kapaktan konsol çıkar ve çıkışı serbesttir. Yayımlanan çözüm: ön etek (on_govde, ağdaki kasa silindirinin ön ucu). Ayrışma ölçüsü: arka etek (arka_govde, silindir / arka kapak birleşimi). Nozul çıkışı mesneti (z_max) yalnız beyanlı kıyastır.',
+        'liquid engine: the thrust mount sits on the injector head and the gimbal/thrust structure takes the load there (Huzel & Huang, Modern Engineering for Design of Liquid-Propellant Rocket Engines, AIAA 1992, Ch. 9); the nozzle exit is free. Published solution: forward end of the chamber (on_govde). Divergence measure: the thrust reacted at the other end of the chamber barrel (arka_govde, barrel / convergent junction). Nozzle-exit support (z_max) is a declared comparison only.':
+            'sıvı motor: itki bağlantısı enjektör başlığındadır ve gimbal/itki yapısı yükü orada alır (Huzel & Huang, Modern Engineering for Design of Liquid-Propellant Rocket Engines, AIAA 1992, Böl. 9); nozul çıkışı serbesttir. Yayımlanan çözüm: odanın ön ucu (on_govde). Ayrışma ölçüsü: itkinin oda gövdesinin öteki ucunda karşılandığı çözüm (arka_govde, gövde / yakınsak birleşimi). Nozul çıkışı mesneti (z_max) yalnız beyanlı kıyastır.',
+        'hybrid motor: the combustion chamber case carries the thrust to the vehicle from its forward closure / case attachment (Sutton & Biblarz 9th ed., Ch. 16 and Ch. 15 case practice); the nozzle exit is free. Published solution: forward end of the case (on_govde). Divergence measure: arka_govde. Nozzle-exit support (z_max) is a declared comparison only.':
+            'hibrit motor: itkiyi araca yanma odası kasası ön kapağı / kasa bağlantısı üstünden taşır (Sutton & Biblarz 9. baskı, Böl. 16 ve Böl. 15 kasa uygulaması); nozul çıkışı serbesttir. Yayımlanan çözüm: kasanın ön ucu (on_govde). Ayrışma ölçüsü: arka_govde. Nozul çıkışı mesneti (z_max) yalnız beyanlı kıyastır.',
+        'V306/FEA-SIVI: the published solution is the physical support (mesnet_kipi_politikasi); the divergence measure is the same mesh with the thrust reacted at the other end of the pressure body, compared in the region outside BOTH supports\' Saint-Venant bands (ASME linearised P_L+P_b). Threshold: the edge-decay limit of P8B2-09 (kisit_yeri_duyarlilik_esigi, Timoshenko & Woinowsky-Krieger 2nd ed. §15). Above it the verdict is withheld (kisit_yeri_duyarliligi_yuksek).':
+            'V306/FEA-SIVI: yayımlanan çözüm fiziksel mesnettir (mesnet_kipi_politikasi); ayrışma ölçüsü, itkinin basınçlı gövdenin öteki ucunda karşılandığı aynı ağdır ve HER İKİ mesnedin Saint-Venant bandının dışında kalan bölgede kıyaslanır (ASME lineerleştirilmiş P_L+P_b). Eşik: P8B2-09\'un kenar sönüm sınırı (kisit_yeri_duyarlilik_esigi, Timoshenko & Woinowsky-Krieger 2. baskı §15). Üstünde hüküm geri çekilir (kisit_yeri_duyarliligi_yuksek).',
+        'fully integrated (2x2 Gauss) bilinear Q4':
+            'tam integrasyonlu (2x2 Gauss) bilineer Q4',
+        'thermal stress (thermal_axisym, next wave)':
+            'ısıl gerilme (thermal_axisym, sonraki dalga)',
+        'divergence solve not possible ({1}: {2})':
+            'ayrışma çözümü yapılamadı ({1}: {2})',
+        'nozzle-exit support: not a thrust attachment; declared comparison, not part of the verdict':
+            'nozul çıkışı mesneti: itki bağlantısı değildir; beyanlı kıyas, hükmün parçası değildir',
+        'nozzle-exit support (z_max): not a thrust attachment (the nozzle exit is free); published as a declared comparison, it does not enter the verdict':
+            'nozul çıkışı mesneti (z_max): itki bağlantısı değildir (nozul çıkışı serbesttir); beyanlı kıyas olarak yayımlanır, hükme girmez',
+        'ladder class \'{1}\' — no monotonic convergence, no GCI is written':
+            'merdiven sınıfı \'{1}\' — monoton yakınsama yok, GCI yazılmaz',
+        ' Remaining error estimate of the coarse level {1} K':
+            ' Kaba seviyenin kalan hata kestirimi {1} K',
+        'thermal stress':
+            'ısıl gerilme',
+        'unit (m/m)':
+            'birim (m/m)',
+        'case expansion':
+            'kasa esnemesi',
+        'buckling':
+            'burkulma',
+        'adiabatic (q\'\' = 0)':
+            'adyabatik (q\'\' = 0)',
+        'ring (bates)':
+            'halka (bates)',
+        '; interpolation: ':
+            '; enterpolasyon: ',
+        '; skipped: ':
+            '; atlanan: ',
+        '; u_r free':
+            '; u_r serbest',
+        'chamber_length (implausible length)':
+            'chamber_length (makul olmayan uzunluk)',
+        'axial_profile arrays':
+            'axial_profile dizileri',
+        'Bartz h(z) profile (axial_profile)':
+            'Bartz h(z) profili (axial_profile)',
+        'axial':
+            'eksenel',
+        'radial':
+            'radyal',
+        'joint':
+            'birlikte',
+        'GCI_fine21 = {1} % > tolerance {2} %':
+            'GCI_fine21 = %{1} > tolerans %{2}',
+        ', p = {1}, GCI_fine21 = {2} %':
+            ', p = {1}, GCI_fine21 = %{2}',
+        'propellant_type {1} resolves in HRMA\'s central solid propellant catalog to the record \'{2}\' of the \'{3}\' family, which has no primary-sourced TNT equivalent in HRMA, so the explosive verdict was not evaluated. The motor_type \'solid\' fallback class is NOT applied: it would publish a composite propellant\'s numbers for this propellant. No TNT equivalent, blast distance, fragment throw range or evacuation distance is published.':
+            '{1} iticisi HRMA\'nın katı itici kataloğunda \'{3}\' ailesinin \'{2}\' kaydıdır. HRMA\'da bu ailenin birincil kaynaklı TNT eşdeğeri yok; bu yüzden patlayıcı hükmü değerlendirilmedi. Katı motorun genel sınıfı uygulanmaz, çünkü o sınıf bu itici için kompozit iticinin sayılarını yayımlardı. TNT eşdeğeri, patlama mesafesi, parça savrulma menzili ve tahliye mesafesi yayımlanmaz.',
+        'propellant_type {1} does not resolve to a record (key or alias) of HRMA\'s central solid propellant catalog, so the propellant family and its TNT-equivalent class were not won and the explosive verdict was not evaluated. The motor_type \'solid\' fallback class is NOT applied to an unidentified solid propellant. Name a catalog propellant or a tabulated class to have the explosive verdict computed. No TNT equivalent, blast distance, fragment throw range or evacuation distance is published.':
+            '{1} iticisi HRMA\'nın katı itici kataloğunda bir kayda (ad ya da takma ad) karşılık gelmiyor; bu yüzden itici ailesi ve TNT eşdeğeri sınıfı belirlenemedi ve patlayıcı hükmü değerlendirilmedi. Tanınmayan katı iticiye katı motorun genel sınıfı uygulanmaz. Patlayıcı hükmünün hesaplanması için katalogdaki bir iticiyi ya da tablolu bir sınıfı seçin. TNT eşdeğeri, patlama mesafesi, parça savrulma menzili ve tahliye mesafesi yayımlanmaz.',
+        'If the motor breaks free of its restraint it becomes a projectile: burnout speed is total impulse divided by mean flight mass.':
+            'Motor bağlantısından kurtulursa mermi gibi davranır: yanma sonu hızı, toplam itkinin ortalama uçuş kütlesine bölümüdür.',
+        'The tie-down must react the thrust with the structural safety factor.':
+            'Bağlama düzeni itkiyi yapısal emniyet katsayısıyla karşılamalıdır.',
+        'No trajectory range is quoted because it depends on drag and attitude, which this model does not solve.':
+            'Yörünge menzili verilmez; çünkü sürüklemeye ve yönelime bağlıdır, bu model ikisini de çözmez.',
+        'liquid engine: the propellant is in the vehicle tanks, not in the engine, so the loose-engine mass is the engine dry mass plus whatever feed hardware stays attached, which this model does not resolve; the mean flight mass, burnout velocity and kinetic energy were not evaluated (the solid-motor relation case + propellant/2 does not apply). The required restraint force and the total impulse are published.':
+            'sıvı motor: itici motorda değil aracın tanklarındadır; kopan motorun kütlesi, motorun kuru kütlesi artı üstünde kalan besleme donanımıdır ve bu model o donanımı çözmez. Ortalama uçuş kütlesi, yanma sonu hızı ve kinetik enerji bu yüzden değerlendirilmedi (katı motorun kasa + itici/2 bağıntısı burada geçerli değildir). Gerekli bağlama kuvveti ve toplam itki yayımlanır.',
+        '{1} contour: θ':
+            '{1} konturu: θ',
+        'Feed budget basis — Darcy-Weisbach with Haaland friction factor plus local loss coefficients (Crane TP-410);':
+            'Besleme bütçesinin dayanağı: Haaland sürtünme katsayılı Darcy-Weisbach artı yerel kayıp katsayıları (Crane TP-410);',
+        'the injector item is taken from the injector design; filter/strainer loss uses an assumed loss coefficient K={1}.':
+            'enjektör kalemi enjektör tasarımından alınır; filtre/süzgeç kaybında varsayılan kayıp katsayısı K={1} kullanılır.',
+        'Kn (-)':
+            'Kn (-)',
+        'materials_db.temperature_limits(rec) — single function (F-01/M2): allowable_K = min(allowable_temperature, max_service_temp) (strictest allowable limit, P8B2-03); service_K = max_service_temp; clamp_K = max_service_temperature; melting_K = melting_point':
+            'materials_db.temperature_limits(rec) — tek fonksiyon (F-01/M2): allowable_K = min(allowable_temperature, max_service_temp) (en sıkı izin sınırı, P8B2-03); service_K = max_service_temp; clamp_K = max_service_temperature; melting_K = melting_point',
+        'Bartz gas-side film coefficient at the local area ratio, evaluated at the DESIGN REFERENCE wall temperature Tw_ref (same correlation and gas properties as the throat analysis).':
+            'Yerel alan oranında Bartz gaz tarafı film katsayısı; TASARIM REFERANSI cidar sıcaklığı Tw_ref\'te hesaplanır (boğaz analiziyle aynı bağıntı ve gaz özellikleri).',
+        'Both numbers judge the same two-layer wall with different models: the engine checks the liner between two lands (NASA SP-125 Eq. 4-27 bending + Eq. 4-31 through-liner thermal stress) and the closeout for the FULL coolant-pressure hoop (unbonded); this run bonds liner and closeout through the ribs (axisymmetric, circumferentially averaged) and adds the liner-closeout expansion mismatch as secondary stress. The lower number governs.':
+            'İki sayı aynı iki katmanlı cidarı farklı modellerle yargılar: motor, astarı iki kaburga arasında (NASA SP-125 Eş. 4-27 eğilme + Eş. 4-31 astar boyunca ısıl gerilme), dış kabuğu ise soğutucu basıncının TAM çember gerilmesiyle (bağsız) denetler; bu koşu astarı ve dış kabuğu kaburgalarla birbirine bağlar (eksenel simetrik, çevresel ortalama) ve genleşme farkını ikincil gerilme olarak ekler. Küçük olan sayı belirleyicidir.',
+        'Conservative DESIGN heat flux (convection + radiation) evaluated at the same Tw_ref, NOT at T_wall_eq. q_MW is therefore NOT h_g*(T_recovery - T_wall_eq): dividing q by that difference gives a number two orders of magnitude away from h_g (measured on this endpoint: factor 86 at the mid-station). The three columns are published side by side because they describe the same station, not because they close the same energy balance.':
+            'Aynı Tw_ref\'te hesaplanan ihtiyatlı TASARIM ısı akısı (taşınım + ışınım); T_wall_eq\'te DEĞİL. Bu yüzden q_MW, h_g*(T_recovery - T_wall_eq) çarpımı DEĞİLDİR: q\'yu o farka bölmek h_g\'den iki mertebe uzak bir sayı verir (bu uçta ölçüldü: orta istasyonda 86 kat). Üç sütun aynı enerji dengesini kapattıkları için değil, aynı istasyonu anlattıkları için yan yana yayımlanır.',
+        'Equilibrium wall temperature for the requested cooling_type, from the surface energy balance (bisection). It is an OUTCOME of the selected cooling, not the wall q_MW was computed on.':
+            'İstenen soğutma türü için yüzey enerji dengesinden (ikiye bölme) denge cidar sıcaklığı. Seçilen soğutmanın SONUCUDUR; q_MW\'nin hesaplandığı cidar sıcaklığı değildir.',
+        'F-01 (CW-B3): two thermal paths answer two different questions; both are published side by side with the single temperature-limit ladder (materials_db.temperature_limits). No number is substituted for a path that was not run.':
+            'F-01 (CW-B3): iki ısıl yol iki ayrı soruyu cevaplar; ikisi de tek sıcaklık sınırı merdiveniyle (materials_db.temperature_limits) yan yana yayımlanır. Koşulmayan yolun yerine sayı konmaz.',
+        'Isentropic Mach from the local area ratio (subsonic branch upstream of the throat, supersonic downstream).':
+            'Yerel alan oranından izantropik Mach sayısı (boğazdan önce ses altı, sonra ses üstü kol).',
+        'Local A(x)/A_throat from the nozzle contour.':
+            'Nozul konturundan yerel A(x)/A_boğaz.',
+        'NASA-STD-5012C Table 1 (liquid engine hardware): acceptance (proof) pressure 1.20 x MDP; a layer meets it when it does not yield at the proof pressure, i.e. its linear-elastic primary factor at MDP is at least the proof factor (pressure_vessel.CODE_PRESSURE_FACTORS)':
+            'NASA-STD-5012C Tablo 1 (sıvı motor donanımı): kabul (deneme) basıncı 1,20 x MDP; katman deneme basıncında akmıyorsa, yani MDP\'deki doğrusal elastik birincil katsayısı en az deneme katsayısı kadarsa koşulu sağlar (pressure_vessel.CODE_PRESSURE_FACTORS)',
+        'Nakka amateur sugar-propellant material notes (brittle cast band); strain capability band 2-5%, the conservative low end is used':
+            'Nakka\'nın amatör şekerli itici malzeme notları (gevrek döküm bandı); gerinim kabiliyeti bandı %2-5, ihtiyatlı alt uç kullanılır',
+        'Planar grain FEA cannot run without these inputs; they have no default.':
+            'Düzlemsel tane FEA\'sı bu girdiler olmadan koşamaz; bunların varsayılanı yoktur.',
+        'Recovery (adiabatic wall) temperature of the gas at this station.':
+            'Gazın bu istasyondaki toparlanma (adyabatik cidar) sıcaklığı.',
+        'Same-wall comparison: the FEA mesh carries the chamber wall (material and thickness) in the cylinder, so it is compared with the motor stations that evaluate that wall (the chamber cylinder stations, when the chamber extension is meshed). The motor nozzle station is a separate nozzle part with its own thickness and strength, the end cap is applied as a closed-end force and axial buckling is not modelled by the linear static solution; they are listed with their reason. The headline minimum of the motor result (structural_analysis.safety_analysis.minimum_safety_factor) and its governing stations are published beside it.':
+            'Aynı cidarın kıyası: FEA ağı oda cidarını (malzeme ve kalınlık) silindirde taşır; bu yüzden motorun o cidarı değerlendiren istasyonlarıyla kıyaslanır (oda uzantısı ağdaysa oda silindiri istasyonları). Motorun nozul istasyonu kendi kalınlığı ve dayanımı olan ayrı bir nozul parçasıdır, uç kapağı kapalı uç kuvveti olarak uygulanır ve eksenel burkulma doğrusal statik çözümde modellenmez; bunlar nedenleriyle listelenir. Motor sonucunun manşet en küçük katsayısı (structural_analysis.safety_analysis.minimum_safety_factor) ve belirleyici istasyonları yanında yayımlanır.',
+        'The thermal FEA bridge refused this request (NOT_MODELLED). No mesh, no temperature field and no melting verdict were produced. The named reason is in fea.missing / fea.reason.':
+            'Isıl FEA köprüsü bu isteği reddetti (NOT_MODELLED). Ağ, sıcaklık alanı ve erime hükmü üretilmedi. Neden, fea.missing / fea.reason alanında adıyla yazılıdır.',
+        'Two-layer thermo-elastic solution: every layer judged on its own result.':
+            'İki katmanlı ısıl-elastik çözüm: her katman kendi sonucuyla yargılanır.',
+        'V306/FEA-SIVI: the published support is the physical one of this engine type; the divergence measure and the nozzle-exit comparison are in kapi':
+            'V306/FEA-SIVI: yayımlanan mesnet bu motor türünün fiziksel mesnedidir; ayrışma ölçüsü ve nozul çıkışı kıyası kapi alanındadır',
+        'Verdict / CUBIT quadrilateral metric definitions (see /api/fea/structural for the citation, SAND2007-1751); elements outside the ranges are flagged for review, the flag is a mesh-quality warning, not a failed result. Sharp port corners (star tips, slot roots) concentrate distorted elements by construction; the convergence declaration is what decides how to read the peak value.':
+            'Verdict / CUBIT dörtgen ölçüt tanımları (künye /api/fea/structural yanıtında, SAND2007-1751); aralık dışındaki elemanlar gözden geçirme için işaretlenir, işaret bir ağ kalitesi uyarısıdır, başarısız sonuç değildir. Keskin port köşeleri (yıldız uçları, yuva kökleri) yapı gereği çarpık eleman toplar; tepe değerin nasıl okunacağına yakınsama beyanı karar verir.',
+        'Verdict / CUBIT quadrilateral metric definitions: aspect ratio from the two principal axes at the quad centre (acceptable range 1..4, Robinson 1987) and scaled Jacobian as the minimum corner cross product normalised by the two adjacent edge lengths (acceptable range 0.5..1, Knupp 2000); C. J. Stimpson et al., "The Verdict Geometric Quality Library", Sandia SAND2007-1751, 2007. Elements outside these ranges are flagged for review; the flag is a mesh-quality warning, not a failed result. A thin wall swept along a long contour produces elongated elements by construction, so a high aspect-ratio count is expected here; the scaled Jacobian is the metric that reports actual element distortion, and the convergence history is what decides whether the mesh is fine enough.':
+            'Verdict / CUBIT dörtgen ölçüt tanımları: dörtgen merkezindeki iki ana eksenden en-boy oranı (kabul aralığı 1..4, Robinson 1987) ve iki komşu kenar boyuyla normalleştirilen en küçük köşe vektör çarpımı olarak ölçekli Jacobian (kabul aralığı 0,5..1, Knupp 2000); C. J. Stimpson ve ark., "The Verdict Geometric Quality Library", Sandia SAND2007-1751, 2007. Bu aralıkların dışındaki elemanlar gözden geçirme için işaretlenir; işaret bir ağ kalitesi uyarısıdır, başarısız sonuç değildir. Uzun kontur boyunca süpürülen ince cidar yapı gereği uzun elemanlar üretir, bu yüzden yüksek en-boy oranı sayısı burada beklenir; gerçek eleman çarpılmasını ölçekli Jacobian bildirir, ağın yeterince ince olup olmadığına yakınsama geçmişi karar verir.',
+        'adiabatic unless outer_ambient is supplied':
+            'outer_ambient verilmedikçe adyabatik',
+        'coolant/outer side coefficient of the equilibrium chain':
+            'denge zincirinin soğutucu/dış taraf katsayısı',
+        'default (not supplied)':
+            'varsayılan (girilmedi)',
+        'equilibrium_K - fea_peak_K; positive means the transient peak has not yet reached the steady-state balance within the burn; extending the FEA burn drives the gap towards zero (measured on the example hybrids)':
+            'equilibrium_K - fea_peak_K; pozitif değer, geçici tepenin yanma süresi içinde kararlı hâl dengesine henüz ulaşmadığını gösterir; FEA yanma süresini uzatmak farkı sıfıra yaklaştırır (örnek hibritlerde ölçüldü)',
+        'free thermal strain alpha x (storage temperature - cure temperature) for a case-bonded grain (the case restrains the cure/cool-down shrinkage); 0 for a cartridge-loaded grain (NASA SP-8073 section 1). alpha and the cure temperature come from the propellant record in SOLID_GRAIN_MECHANICS.':
+            'gövdeye yapıştırılmış tanede serbest ısıl gerinim alpha x (depolama sıcaklığı - kürleme sıcaklığı) (gövde kürleme/soğuma büzülmesini kısıtlar); kartuş tanede 0 (NASA SP-8073 bölüm 1). alpha ve kürleme sıcaklığı SOLID_GRAIN_MECHANICS içindeki itici kaydındandır.',
+        'gas static pressure on the liner + closed-end force + jacket coolant pressure on the channel floor and roof + thermal strain (temperature envelope)':
+            'astarda gaz statik basıncı + kapalı uç kuvveti + kanal tabanında ve tavanında ceket soğutucu basıncı + ısıl gerinim (sıcaklık zarfı)',
+        'joint refinement (axial and every layer through-wall count doubled together); criterion: the largest relative change of every judged layer’s primary safety factor and shakedown factor, below tol on two successive meshes':
+            'birlikte inceltme (eksenel sayı ve her katmanın cidar boyu sayısı birlikte ikiye katlanır); ölçüt: yargılanan her katmanın birincil emniyet katsayısı ile elastik uyum katsayısındaki en büyük bağıl değişim, art arda iki ağda tolerans altında',
+        'measured (A2 termal a1, T7 example, 10 s, 16x4 mesh): outer h = 25 W/m2K vs adiabatic changes the FEA peak by 0.012 K (Q_outer/Q_inner = 3.8e-4); the two paths differ by their time window, not by the outer boundary condition':
+            'ölçüldü (A2 termal a1, T7 örneği, 10 s, 16x4 ağ): dışta adyabatik yerine h = 25 W/m2K, FEA tepesini 0,012 K değiştirir (Q_dış/Q_iç = 3,8e-4); iki yol dış sınır koşuluyla değil zaman penceresiyle ayrışır',
+        'min_safety_factor = yield / max(1.5*P_m, P_L+P_b), the ASME BPVC VIII-2 Part 5 / Annex 5-A linearised stress along through-wall stress classification lines (OH-D24-01). Peak stress (ASME "F") is excluded from the protection-against-plastic-collapse verdict by Table 5.6 because it does not converge under mesh refinement at geometric discontinuities; it is still published as von_mises_nodal_max_pa together with peak_safety_factor = yield / von_mises_nodal_max_pa, which equals min(fields.safety_factor). von_mises_gauss_max_pa is the Gauss-point maximum kept beside it - it converges at O(h1) and stays inside the elements, so it under-reports the peak stress and over-reports the safety factor; it is published for comparison and drives nothing.':
+            'min_safety_factor = akma / max(1,5*P_m, P_L+P_b); cidar boyu gerilme sınıflandırma çizgilerinde ASME BPVC VIII-2 Bölüm 5 / Ek 5-A lineerleştirilmiş gerilmesi (OH-D24-01). Tepe gerilme (ASME "F"), geometrik süreksizlikte ağ inceltmesiyle yakınsamadığı için Tablo 5.6 gereği plastik çöküş hükmünün dışındadır; yine de von_mises_nodal_max_pa olarak, peak_safety_factor = akma / von_mises_nodal_max_pa ile birlikte yayımlanır (min(fields.safety_factor) ile aynıdır). von_mises_gauss_max_pa yanında duran Gauss noktası azamisidir: O(h1) ile yakınsar ve elemanların içinde kalır, bu yüzden tepe gerilmeyi eksik, emniyet katsayısını fazla gösterir; yalnız kıyas için yayımlanır, hiçbir hükmü belirlemez.',
+        'minimum radius of the published contour (the convergent ends and the Rao arc begins there); no throat position is assumed':
+            'yayımlanan konturun en küçük yarıçapı (yakınsak orada biter, Rao yayı orada başlar); boğaz konumu varsayılmaz',
+        'nodal fields as returned by the solver (stress recovery method declared in meta.cozucu); no safety factor from yield is published - the solid grain acceptance criterion is STRAIN (NASA SP-8073), see the bore block':
+            'düğüm alanları çözücünün verdiği hâliyledir (gerilme geri kazanım yöntemi meta.cozucu içinde beyanlı); akmadan emniyet katsayısı yayımlanmaz - katı tanenin kabul ölçütü GERİNİMDİR (NASA SP-8073), bore bloğuna bakın',
+        'nodal fields come from the solver as returned (stress recovery method is declared in meta.cozucu); safety factor is null when the material record carries no yield strength - no substitute value is used':
+            'düğüm alanları çözücünün verdiği hâliyledir (gerilme geri kazanım yöntemi meta.cozucu içinde beyanlı); malzeme kaydı akma dayanımı taşımıyorsa emniyet katsayısı boştur - yerine değer konmaz',
+        'nodal temperature field as returned by the solver at the end of the burn; the inner-surface arrays are the j = 0 nodes of the same field (gas side), read out, not recomputed':
+            'yanma sonunda çözücünün verdiği düğüm sıcaklık alanı; iç yüzey dizileri aynı alanın j = 0 düğümleridir (gaz tarafı), okunur, yeniden hesaplanmaz',
+        'node index = node_index_grid[i][j]; i is the axial station (0..n_axial), j is the through-wall layer (0 inner surface, n_radial outer surface)':
+            'düğüm indeksi = node_index_grid[i][j]; i eksenel istasyon (0..n_axial), j cidar boyu katman (0 iç yüzey, n_radial dış yüzey)',
+        'node index = node_index_grid[i][j]; i is the axial station (0..n_axial), j is the through-wall layer (0 inner/gas side, n_radial outer surface)':
+            'düğüm indeksi = node_index_grid[i][j]; i eksenel istasyon (0..n_axial), j cidar boyu katman (0 iç/gaz tarafı, n_radial dış yüzey)',
+        'node index = node_index_grid[i][j]; i is the circumferential station (0..n_theta, increasing angle), j is the through-web layer (0 port surface, n_radial outer/case surface)':
+            'düğüm indeksi = node_index_grid[i][j]; i çevresel istasyon (0..n_theta, artan açı), j web boyu katman (0 port yüzeyi, n_radial dış/kasa yüzeyi)',
+        'numeric array supplied with the profile; the solver did not consume it and the declarations channel carries declarations, not data':
+            'profille gelen sayısal dizi; çözücü bunu kullanmadı ve beyan kanalı veri değil beyan taşır',
+        'peak nodal temperature at each time point; this is the quantity the solver time-step convergence is measured on':
+            'her zaman noktasındaki tepe düğüm sıcaklığı; çözücünün zaman adımı yakınsaması bu büyüklükle ölçülür',
+        'refinement rounds are capped so that the final element count stays within max_elems; the mesh is never silently degraded, the cap itself is reported here. A starting resolution outside the accepted band is delivered at the band edge and every such substitution is listed in mesh_clamped with the value that was asked for':
+            'inceltme turları, son eleman sayısı max_elems içinde kalacak biçimde sınırlanır; ağ sessizce kabalaştırılmaz, sınırın kendisi burada bildirilir. Kabul bandının dışındaki başlangıç çözünürlüğü bandın kenarında verilir ve her değişiklik istenen değerle birlikte mesh_clamped içinde listelenir',
+        'steady-state (t -> infinity) surface energy balance at the throat: q_gas(T_w) = (T_w - T_ambient)/(t_wall/k + 1/h_coolant); independent of burn time; with no active cooling the wall pins to the recovery temperature (warn.thermal.wall_pinned_adiabatic)':
+            'boğazda kararlı hâl (t -> sonsuz) yüzey enerji dengesi: q_gaz(T_w) = (T_w - T_ortam)/(t_cidar/k + 1/h_soğutucu); yanma süresinden bağımsızdır; etkin soğutma yoksa cidar toparlanma sıcaklığına oturur (warn.thermal.wall_pinned_adiabatic)',
+        'the structural mesh carries the chamber wall thickness along the nozzle; the CAD nozzle wall comes from hrma.export.cad_visualization._nozzle_wall_design (cad_source)':
+            'yapısal ağ nozul boyunca oda cidar kalınlığını taşır; CAD nozul cidarı hrma.export.cad_visualization._nozzle_wall_design işlevinden gelir (cad_source)',
+        'transient peak wall temperature at the end of the burn (t = burn_time) from the axisymmetric conduction FEA (/api/fea/thermal), outer surface adiabatic unless outer_ambient is supplied; extending the burn drives this number towards the equilibrium answer':
+            'eksenel simetrik iletim FEA\'sından (/api/fea/thermal) yanma sonundaki (t = burn_time) geçici tepe cidar sıcaklığı; outer_ambient verilmedikçe dış yüzey adyabatiktir; yanma süresini uzatmak bu sayıyı denge cevabına yaklaştırır',
+        'two-layer thermo-elastic FEA: every layer at the yield of its own temperature (engine layer records), thermal strain modelled (temperature envelope)':
+            'iki katmanlı ısıl-elastik FEA: her katman kendi sıcaklığındaki akmasıyla (motor katman kayıtları), ısıl gerinim modellenir (sıcaklık zarfı)',
+        'user input (max burn duration)':
+            'kullanıcı girdisi (en uzun yanma süresi)',
+        'solved: RP-1 station march (thermal_protection.station_march)':
+            'çözüldü: RP-1 istasyon yürüyüşü (thermal_protection.station_march)',
+        'Thermochemistry for \'{1}\' comes from the central propellant catalogue; the secondary coefficients (erosive k, temperature sensitivity, nozzle efficiency) have no published record for it and are inherited from \'{2}\' of the same family.':
+            '\'{1}\' iticisinin termokimyası merkezi itici kataloğundan gelir; ikincil katsayıların (erozif k, sıcaklık duyarlılığı, nozul verimi) bu itici için yayımlanmış kaydı yoktur ve aynı aileden \'{2}\' kaydından alınır.',
+        'gamma':
+            'γ',
+        '{1} (verified = False).':
+            '{1} (doğrulandı: hayır).',
+        '{1} (verified = True).':
+            '{1} (doğrulandı: evet).',
+        'Result validity: OK':
+            'Sonucun geçerliliği: GEÇERLİ',
+        'Result validity: NOT CONVERGED':
+            'Sonucun geçerliliği: YAKINSAMADI',
+        'Result validity: REJECTED':
+            'Sonucun geçerliliği: GEÇERLİLİK DIŞI',
+        'Result validity: NOT EVALUATED':
+            'Sonucun geçerliliği: DEĞERLENDİRİLMEDİ',
+        'Every validity record read from the result is positive.':
+            'Sonuçtan okunan bütün geçerlilik kayıtları olumlu.',
+        'The motor solution did not converge, so the numbers in this document are not a design.':
+            'Motor çözümü yakınsamadı; bu belgedeki sayılar tasarım değildir.',
+        'The motor result is outside the validity of the model or does not answer the request, so the numbers in this document are not a design.':
+            'Motor sonucu modelin geçerlilik sınırının dışında ya da isteği karşılamıyor; bu belgedeki sayılar tasarım değildir.',
+        'The validity of the motor result is not known.':
+            'Motor sonucunun geçerliliği bilinmiyor.',
+        'the chart was exported without its motor result.':
+            'grafik, motor sonucu olmadan dışa aktarıldı.',
+        'the result carries no validity record':
+            'sonuç hiçbir geçerlilik kaydı taşımıyor',
+        'Caveat: a critical input was not supplied and was filled with a default.':
+            'Çekince: kritik bir girdi verilmedi ve varsayılanla dolduruldu.',
+        'Caveat: the solution converged but a requested design target was not met.':
+            'Çekince: çözüm yakınsadı ama istenen bir tasarım hedefi tutmadı.',
+        'thin-wall pressure vessel stress relations (hoop / von Mises; HRMA structural module)':
+            'ince cidarlı basınçlı kap gerilme bağıntıları (çevresel / von Mises; HRMA yapısal modülü)',
+        'HRMA safety module (risk classes are model-internal, not a certification)':
+            'HRMA güvenlik modülü (risk sınıfları modelin iç sınıflarıdır, sertifika değildir)',
+        /* Peak, Average, Burnout, Oxidizer, Fuel, Total, Chamber burada YOK:
+           grafik sözlüğünde (i18n_charts.js) tanımlı, ekran da belge de oradan okur. */
+        'Design Pc':
+            'Tasarım Pc',
+        'Design Pt':
+            'Tasarım noktası',
+        'Nominal':
+            'Anma',
+        'Tank Outlet':
+            'Tank çıkışı',
+        'Main Valve':
+            'Ana vana',
+        'Filters (assumed K={1})':
+            'Filtreler (varsayılan K={1})',
+        'Feed Lines':
+            'Besleme hatları',
+        'Cooling Jacket':
+            'Soğutma ceketi',
+        'Feed (Ox)':
+            'Besleme (oks.)',
+        'Feed (Fuel)':
+            'Besleme (yakıt)',
+        'Bartz gas-side heat-transfer correlation (HRMA heat-transfer module)':
+            'Bartz gaz tarafı ısı geçişi bağıntısı (HRMA ısı geçişi modülü)',
+        'tabulated':
+            'tablolu',
+        'Take-off from the full hybrid assembly: stock from listed standard sizes, hours from published cutting data. Operations without a published time stay empty and are listed.':
+            'Tam hibrit montajından metraj: stok listelenmiş standart boylardan, saatler yayımlanmış kesme verisinden. Yayımlanmış süresi olmayan işlemler boş kalır ve listelenir.',
+        'ISO 2768-1 class m':
+            'ISO 2768-1 sınıf m',
+        'visual check for chips and cracks; keep dry':
+            'çatlak ve kırık için gözle bakış; kuru tutun',
+        'tape wrapped billet {1} x {2} x {3} mm on a {4} mm mandrel':
+            '{4} mm malafaya sarılmış bant kütüğü {1} x {2} x {3} mm',
+        'NASA SP-8115 (1975) pp. 58-59, tape wrapping':
+            'NASA SP-8115 (1975) s. 58-59, bant sarma',
+        'tap test or radiography for delamination':
+            'katman ayrılması için tıklatma denemesi ya da radyografi',
+        'filler for {1}':
+            '{1} için dolgu',
+        'AWS A5.9 class for 304 base metal':
+            '304 ana metal için AWS A5.9 sınıfı',
+        'penetrant test (ASME BPVC V Article 6)':
+            'sıvı girinim denemesi (ASME BPVC V Madde 6)',
+        'check marking and certificate':
+            'işareti ve belgesini denetleyin',
+        'o-ring price for {1}':
+            '{1} için o-ring fiyatı',
+        'AIAA S-080A-2018 proof factor 1.5; lower limit 1.05 x MEOP from NASA SP-8025 (1970) p. 83':
+            'AIAA S-080A-2018 deneme katsayısı 1,5; NASA SP-8025 (1970) s. 83\'ten alt sınır 1,05 x MEOP',
+        'machinability of {1}':
+            '{1} işlenebilirliği',
+        'round bar {1} mm':
+            'yuvarlak çubuk {1} mm',
+        'plate {1} mm, square blank {2} mm':
+            'levha {1} mm, kare taslak {2} mm',
+        'the selected stock does not contain the part':
+            'seçilen stok parçayı içermiyor',
+        'no listed stock covers OD {1} x ID {2} x {3} mm':
+            'listelenen hiçbir stok dış çap {1} x iç çap {2} x {3} mm ölçüsünü karşılamıyor',
+        'penetrant test of the weld to {1}':
+            '{1} ile kaynağın sıvı girinim denemesi',
+        'water flow test of every orifice (NASA SP-8089)':
+            'her deliğin su akış denemesi (NASA SP-8089)',
+        'graphite rod diameter not listed':
+            'grafit çubuk çapı listede yok',
+        'bond gap {a1}-{a2} mm (NASA SP-8115 p. 93)':
+            'yapıştırma aralığı {a1}-{a2} mm (NASA SP-8115 s. 93)',
+        'ER308L TIG rod':
+            'ER308L TIG teli',
+        'no AS568 section near {1} mm':
+            '{1} mm yakınında AS568 kesiti yok',
+        'the seal record carries no free section diameter':
+            'conta kaydı serbest kesit çapı taşımıyor',
+        'no recipe for fuel {1}':
+            '{1} yakıtı için reçete yok',
+        'finished size plus trim':
+            'bitmiş ölçü artı kesim payı',
+        'fuel mould tube':
+            'yakıt kalıbı borusu',
+        'part {1} has no material key':
+            '{1} parçasının malzeme anahtarı yok',
+        '{1} is not in materials_db':
+            '{1} materials_db içinde yok',
+        'the assembly plan carries no parts':
+            'montaj planı parça taşımıyor',
+        'motor type {1}':
+            'motor tipi {1}',
+        'no part record could be read':
+            'hiçbir parça kaydı okunamadı',
+        'do not proof test before the listed parts meet their strength target':
+            'listelenen parçalar dayanım hedefini karşılamadan basınç denemesi yapmayın',
+        'fluorocarbon seals with N2O are not confirmed by NASA SP-8119 Table VI; confirm with the supplier':
+            'N2O ile florokarbon conta NASA SP-8119 Tablo VI\'da doğrulanmıyor; tedarikçiyle doğrulayın',
+        'seal groove {1}':
+            'conta kanalı {1}',
+        'hrma.analysis.part_seals (NASA SP-125 Table 9-5, SP-8119 Table V)':
+            'hrma.analysis.part_seals (NASA SP-125 Tablo 9-5, SP-8119 Tablo V)',
+        '{1}: only straight axial holes are planned':
+            '{1}: yalnız düz eksenel delikler planlanır',
+        'a non-circular port cannot be bored from rod':
+            'dairesel olmayan port çubuktan delinemez',
+        'fuel rod diameter not listed':
+            'yakıt çubuğu çapı listede yok',
+        'casting {1} mm x {2} mm':
+            'döküm {1} mm x {2} mm',
+        'flow limit of a 0.4 mm hot end; print height {1} mm needs a machine that tall or a bonded stack':
+            '0,4 mm sıcak ucun akış sınırı; {1} mm baskı yüksekliği o boyda makine ya da yapıştırılmış yığın ister',
+        'cure shrinkage and core taper come from trial castings (NASA SP-8075 sec. 3.2.1.2)':
+            'kürleme çekmesi ve maça konikliği deneme dökümlerinden gelir (NASA SP-8075 böl. 3.2.1.2)',
+        'hrma.export.assembly_mates (ISO 286-1)':
+            'hrma.export.assembly_mates (ISO 286-1)',
+        'bond line':
+            'yapıştırma çizgisi',
+        'NASA SP-8115 (1975) p. 93':
+            'NASA SP-8115 (1975) s. 93',
+        'dry with oil-free nitrogen':
+            'yağsız azotla kurutun',
+        'inspect under white and ultraviolet light':
+            'beyaz ve morötesi ışıkta denetleyin',
+        'wipe test':
+            'silme denemesi',
+        'cap and bag':
+            'tapalayın ve torbalayın',
+        'hollow bar {1} x {2} mm':
+            'içi boş çubuk {1} x {2} mm',
+        'finishing skin is counted in turn_rough':
+            'son paso kaba tornalamada (turn_rough) sayılır',
+        'even a bar as thick as the bore exceeds the 4 x D limit of a steel boring bar':
+            'delik kadar kalın bir bara bile çelik delik barasının 4 x D sınırını aşıyor',
+        'de-aerate under vacuum':
+            'vakumda havasını alın',
+        'cast into the mould around the core':
+            'maçanın çevresindeki kalıba dökün',
+        'oven cure':
+            'fırında kürleyin',
+        'draw the core':
+            'maçayı çekin',
+        'trim ends':
+            'uçları kesin',
+        'pour in several layers':
+            'birkaç katman hâlinde dökün',
+        'port core {1}':
+            'port maçası {1}',
+        'priced as drawn; the design is still open':
+            'çizildiği gibi fiyatlandı; tasarım hâlâ açık',
+        'no fuel grain in the part list':
+            'parça listesinde yakıt bloğu yok',
+        'pipe NPS {1} {2}':
+            'NPS {1} {2} boru',
+        'the bore starts from a pilot drill in the same set-up, counted at the turning rate':
+            'delik aynı bağlamada açılan kılavuz delikle başlar, tornalama hızıyla sayılır',
+        'a standard pipe is within the clean-up allowance of the drawn tube; taking its sizes as the design removes the bore work':
+            'standart bir boru, çizilen borunun temizleme payı içindedir; ölçülerini tasarım olarak almak delik işlemeyi kaldırır',
+        'inlet burrs change the discharge coefficient (NASA SP-8089)':
+            'giriş çapakları boşaltma katsayısını değiştirir (NASA SP-8089)',
+        'spin until solid':
+            'katılaşana kadar döndürün',
+        'cool around the core':
+            'maçanın çevresinde soğutun',
+        'mould tube size':
+            'kalıp borusu ölçüsü',
+        'core bar size':
+            'maça çubuğu ölçüsü',
+        'no density for part {1}':
+            '{1} parçasının yoğunluğu yok',
+        'the fillet leg is larger than the tube wall; expect bore shrinkage, finish the bore after welding':
+            'kaynak dikişi boru cidarından kalın; delikte çekme beklenir, deliği kaynaktan sonra bitirin',
+        'stacked safety factors in the flange design are an open decision':
+            'flanş tasarımındaki üst üste emniyet katsayıları açık bir karardır',
+        'sealing face is finished after welding':
+            'conta yüzeyi kaynaktan sonra bitirilir',
+        'unattended; dwell time from the binder data sheet':
+            'başında durulmadan; bekleme süresi bağlayıcının veri sayfasından',
+        'fit with {1}':
+            '{1} ile geçme',
+        '{1} parts have no route here':
+            '{1} parçalarının burada işlem yolu yok',
+        'Lame thick wall + axial load, von Mises <= yield/SF at {1} K':
+            'Lamé kalın cidar + eksenel yük, {1} K\'de von Mises <= akma/SF',
+        'published chamber wall scaled with the bore radius (thin-wall hoop, same stress)':
+            'yayımlanan oda cidarı delik yarıçapıyla ölçeklendi (ince cidar çember gerilmesi, aynı gerilme)',
+        'the chamber material carries the shell around the liner':
+            'astarın çevresindeki kabuğu oda malzemesi taşır',
+        'the front collar holds the injector plate and the head flange; the chamber liner enters from the aft end before the nozzle shell is welded on; weld heat on the liner is not modelled':
+            'ön bilezik enjektör plakasını ve kafa flanşını tutar; oda astarı, nozul kabuğu kaynatılmadan önce arka uçtan girer; astara giden kaynak ısısı modellenmez',
+        'the fuel drillings are closed by plug welds that are not drawn; the radial ones end under the head flange ring':
+            'yakıt delikleri çizilmeyen tapa kaynaklarıyla kapatılır; radyal olanlar kafa flanş halkasının altında biter',
+        'separate nozzle shell: the throat liner enters from the front and rests on the shoulder at the divergent section, the exit liner enters from the aft end':
+            'ayrı nozul kabuğu: boğaz astarı önden girer ve ıraksak bölümdeki omuza oturur, çıkış astarı arka uçtan girer',
+        'not modelled: throat bending, plume side loads, thermal stress':
+            'modellenmeyen: boğazın eğilmesi, jetin yan yükleri, ısıl gerilme',
+        'Lame thick cylinder + von Mises (page of the textbook not verified)':
+            'Lamé kalın silindir + von Mises (ders kitabının sayfası doğrulanmadı)',
+        'no wall of {1} carries {2} MPa':
+            '{1} malzemesinden hiçbir cidar {2} MPa taşımıyor',
+        'outer diameter of the chamber liner':
+            'oda astarının dış çapı',
+        'wall + axial fuel passages with 0.100 in metal on both sides (NASA SP-8089 p. 98)':
+            'cidar + eksenel yakıt geçişleri, iki yanda 0,100 inç metal (NASA SP-8089 s. 98)',
+        'same rule with the local static pressure of the divergent section (isentropic)':
+            'ıraksak bölümün yerel statik basıncıyla aynı kural (izantropik)',
+        'cooling_type is not in this body':
+            'bu gövdede cooling_type yok',
+        'cooling_type = {1}: an ablative liner exists only for cooling_type \'ablative\'':
+            'cooling_type = {1}: ablatif astar yalnız cooling_type \'ablative\' iken vardır',
+        'the metal shell around the ablative liner needs: ':
+            'ablatif astarın çevresindeki metal kabuk için gerekenler: ',
+        'burn_time or chamber_pressure inside the liner model envelope':
+            'burn_time ya da chamber_pressure astar modelinin zarfı içinde olmalı',
+        'the liner lies outside the gas contour; the structural shell must be opened by the liner thickness (checks.shell)':
+            'astar gaz konturunun dışındadır; yapısal kabuk astar kalınlığı kadar açılmalıdır (checks.shell)',
+        'gas contour section between the sizing stations':
+            'boyutlandırma istasyonları arasındaki gaz konturu bölümü',
+        'bonded into its shell half before the girth weld':
+            'çevre kaynağından önce kendi kabuk yarısına yapıştırılır',
+        'Parametric estimate from the part list: bought stock mass x unit price plus operation hours x shop rate. Shared unit prices come from SOLID_COST_PARAMS. Not a quotation. Items without a published price or time are not_priced and the totals stay empty.':
+            'Parça listesinden parametrik tahmin: satın alınan stok kütlesi x birim fiyat artı işlem saati x atölye ücreti. Ortak birim fiyatlar SOLID_COST_PARAMS\'tandır. Fiyat teklifi değildir. Yayımlanmış fiyatı ya da süresi olmayan kalemler fiyatlanmaz ve toplamlar boş kalır.',
+        'bought stock of tube, flanges and weld filler; unit price by material family':
+            'boru, flanş ve kaynak dolgusunun satın alınan stoğu; malzeme ailesine göre birim fiyat',
+        'one rate at a time between its low and high value, root sum of squares; worst case moves every rate together':
+            'her ücret kendi alt ve üst değeri arasında tek tek oynatılır, karelerin toplamının kökü alınır; en kötü durumda hepsi birlikte oynar',
+        'not_priced: no unit price row for this fuel':
+            'fiyatlanmadı: bu yakıt için birim fiyat satırı yok',
+        'only the fuel tooling is computed; design, test and certification have no published rate':
+            'yalnız yakıt takımları hesaplanır; tasarım, deneme ve belgelendirmenin yayımlanmış ücreti yok',
+        'hrma.data.manufacturing_rates; shared prices from SOLID_COST_PARAMS':
+            'hrma.data.manufacturing_rates; ortak fiyatlar SOLID_COST_PARAMS\'tan',
+        'the solver result is not a dictionary':
+            'çözücü sonucu bir sözlük değil',
+        'no row in manufacturing_rates':
+            'manufacturing_rates içinde satır yok',
+        'The total is not published: {1} prices or times have no source':
+            'Toplam yayımlanmaz: {1} fiyatın ya da sürenin kaynağı yok',
+        ' and {1} part(s) are not drawn':
+            ' ve {1} parça çizilmemiş',
+        'Stainless steel 304 (annealed)':
+            'Paslanmaz çelik 304 (tavlı)',
+        'structural analysis material selection':
+            'yapısal analizin malzeme seçimi',
+        'reference design - not selected in this analysis run':
+            'referans tasarım - bu analiz koşusunda seçilmedi',
+        'Stainless steel 316 (annealed)':
+            'Paslanmaz çelik 316 (tavlı)',
+        'selected in this analysis run':
+            'bu analiz koşusunda seçildi',
+        'Graphite (isostatic, nozzle insert grade)':
+            'Grafit (izostatik, nozul eklentisi sınıfı)',
+        'Mechanical: isostatic graphite (ATJ/IG-110 class) typical tensile 25-30 MPa, E ~10 GPa, nu ~0.14 (approximate; brittle, not a pressure-shell material). Strength non-decreasing to ~2500 C (ASM Engineered Materials Handbook). Thermal: prior heat_transfer_analysis table.':
+            'Mekanik: izostatik grafit (ATJ/IG-110 sınıfı), tipik çekme dayanımı 25-30 MPa, E ~10 GPa, nu ~0,14 (yaklaşık; gevrektir, basınç kabuğu malzemesi değildir). Dayanım ~2500 C\'ye kadar azalmaz (ASM Engineered Materials Handbook). Isıl: önceki HRMA ısı aktarımı tablosu.',
+        'uncooled heat-sink / radiation-cooled throat':
+            'soğutmasız ısı kuyusu / ışınımla soğuyan boğaz',
+        'DECLARED DESIGN CHOICE, not a computed result and not a user input: the hybrid page has no oxidizer-tank material field yet. The same record the liquid engine uses as its default tank material. It is NOT the chamber material you selected - that one belongs to the combustion chamber':
+            'BEYANLI TASARIM SEÇİMİ; hesaplanmış sonuç ya da kullanıcı girdisi değildir: hibrit sayfasında henüz oksitleyici tankı malzemesi alanı yok. Sıvı motorun varsayılan tank malzemesiyle aynı kayıttır. Seçtiğiniz oda malzemesi DEĞİLDİR; o, yanma odasına aittir',
+        'nozzle material selected by this run (nozzle_material)':
+            'bu koşunun seçtiği nozul malzemesi (nozzle_material)',
+        'user input (film cooling flow)':
+            'kullanıcı girdisi (film soğutma debisi)',
+        'film coolant heat-sink energy balance (no film efficiency factor; cf. NASA SP-125 Eq. 4-33, p. 115); real-gas enthalpies from CoolProp for CH4/H2, sensible-heat lower bound for RP-1':
+            'film soğutucusunun ısı kuyusu enerji dengesi (film verimi çarpanı yok; bkz. NASA SP-125 Eş. 4-33, s. 115); CH4/H2 için CoolProp gerçek gaz entalpileri, RP-1 için duyulur ısı alt sınırı',
+        'these blocks describe the burning core flow only: the film coolant is NOT charged in them (their Isp is the core Isp)':
+            'bu bloklar yalnız yanan çekirdek akışını anlatır: film soğutucusu bunlara YÜKLENMEZ (Isp değerleri çekirdek Isp\'sidir)',
+        'percent of the TOTAL fuel flow (burning core fuel + film coolant); the film is bled in addition to the core fuel':
+            'TOPLAM yakıt debisinin yüzdesi (yanan çekirdek yakıtı + film soğutucusu); film, çekirdek yakıtına ek olarak ayrılır',
+        'NOT YET CHARGED: these subsystems are sized with the core fuel flow; the film coolant flow (film_coolant_flow_kg_s) must also be delivered by the feed system and stored in the fuel tank, so their fuel-side numbers are lower bounds when a film flow is set':
+            'HENÜZ YÜKLENMEDİ: bu alt sistemler çekirdek yakıt debisiyle boyutlandırılır; film debisini (film_coolant_flow_kg_s) de besleme sistemi iletmeli ve yakıt tankı taşımalıdır; bu yüzden film debisi verildiğinde yakıt tarafındaki sayılar alt sınırdır',
+        'not supplied -> \'ss_304\' assumed (HRMA does not model a line material choice)':
+            'girilmedi -> \'ss_304\' varsayıldı (HRMA hat malzemesi seçimini modellemez)',
+        'same material as the oxidizer tank':
+            'oksitleyici tankıyla aynı malzeme',
+        'passive thermal protection from hrma/analysis/thermal_protection.py: Level-1 Q* ablation sizing (NASA SP-8093-class band; Sutton & Biblarz 9th ed. Ch. 8.5), a 1-D explicit-FD bare-wall heat-sink history (Incropera & DeWitt 6th ed. Sec. 5.10) and, for a radiatively cooled wall, the radiation equilibrium balance (Sutton & Biblarz Ch. 8.6). All driving inputs are THIS run\'s values: the Bartz chamber and throat design fluxes, the hot-wall design temperature, the burn time and the structural wall thickness/material.':
+            'hrma/analysis/thermal_protection.py pasif ısıl koruması: Düzey-1 Q* ablasyon boyutlandırması (NASA SP-8093 sınıfı bant; Sutton & Biblarz 9. baskı Böl. 8.5), 1B açık sonlu farklı çıplak cidar ısı kuyusu geçmişi (Incropera & DeWitt 6. baskı Böl. 5.10) ve ışınımla soğuyan cidarda ışınım denge bağıntısı (Sutton & Biblarz Böl. 8.6). Bütün girdiler BU koşunun değerleridir: Bartz oda ve boğaz tasarım akıları, sıcak cidar tasarım sıcaklığı, yanma süresi, yapısal cidar kalınlığı ve malzemesi.',
+        'the wall is actively cooled (\'regenerative\'): the Bartz + channel-hydraulics chain above (and the regen_cooling station march where it applies) IS the thermal protection solution for this design. Adding an ablation or heat-sink sizing on the same wall would put two competing thermal protection claims in one answer.':
+            'cidar etkin soğutmalıdır (\'regenerative\'): yukarıdaki Bartz + kanal hidroliği zinciri (ve uygulandığı yerde regen_cooling istasyon yürüyüşü) bu tasarımın ısıl koruma çözümüdür. Aynı cidara ablasyon ya da ısı kuyusu boyutlandırması eklemek, tek cevaba birbiriyle yarışan iki ısıl koruma iddiası koyardı.',
+        'case inner diameter >= grain outer diameter + 2 x (liner_thickness + insulation_thickness)':
+            'kasa iç çapı >= tane dış çapı + 2 x (astar kalınlığı + yalıtım kalınlığı)',
+        'sigma_hoop / sigma_yield = 1 / safety_factor; 100% means the hoop stress has reached the yield strength of the case material':
+            'sigma_çember / sigma_akma = 1 / emniyet katsayısı; %100, çember gerilmesinin kasa malzemesinin akma dayanımına ulaştığını gösterir',
+        'NASA SP-8073 sec. 2.5.5 eq. (46): margin of safety MS = strain capability / bore strain - 1. capability_exceeded: MS < 0; capability_not_exceeded: MS >= 0 against the literature-band capability (the monograph sets no class edge above MS = 0: the allowance for batch scatter, aging and cumulative damage is the program\'s reduced allowable, which HRMA does not have). not_determined_port_shape: the corner concentration of this port is not resolved and the circular-port strain alone stays below the capability. not_determined_beyond_small_strain: the strain is beyond the small-strain range of this linear solution and the capability is not reached inside it (same rule as the grain-section FEA).':
+            'NASA SP-8073 böl. 2.5.5 Denk. (46): emniyet payı MS = gerinim kabiliyeti / port gerinimi - 1. capability_exceeded: MS < 0; capability_not_exceeded: literatür bandındaki kabiliyete karşı MS >= 0 (monograf MS = 0\'ın üstünde sınıf sınırı koymaz: parti saçılması, yaşlanma ve birikimli hasar payı, programın düşürülmüş izin değeridir ve HRMA\'da yoktur). not_determined_port_shape: bu portun köşe yığılması çözülmez ve yalnız dairesel port gerinimi kabiliyetin altında kalır. not_determined_beyond_small_strain: gerinim bu doğrusal çözümün küçük gerinim aralığının dışındadır ve kabiliyete o aralıkta ulaşılmaz (tane kesiti FEA\'sıyla aynı kural).',
+        'materials_db record \'graphite\': allowable temperature is the stricter of allowable_temperature = 3300 K and max_service_temp = 3300 K (allowable_temperature governs). Record source: Mechanical: isostatic graphite (ATJ/IG-110 class) typical tensile 25-30 MPa, E ~10 GPa, nu ~0.14 (approximate; brittle, not a pressure-shell material). Strength non-decreasing to ~2500 C (ASM Engineered Materials Handbook). Thermal: prior heat_transfer_analysis table.':
+            'materials_db \'graphite\' kaydı: izin verilen sıcaklık, allowable_temperature = 3300 K ile max_service_temp = 3300 K değerlerinin sıkı olanıdır (allowable_temperature belirler). Kayıt kaynağı: Mekanik: izostatik grafit (ATJ/IG-110 sınıfı), tipik çekme dayanımı 25-30 MPa, E ~10 GPa, nu ~0,14 (yaklaşık; gevrektir, basınç kabuğu malzemesi değildir). Dayanım ~2500 C\'ye kadar azalmaz (ASM Engineered Materials Handbook). Isıl: önceki HRMA ısı aktarımı tablosu.',
+        'uncooled throat (worst case: T_wall -> T_aw)':
+            'soğutmasız boğaz (en kötü durum: T_cidar -> T_aw)',
+        'NOT_COMPUTED here - standoff scales with propellant mass; use the safety analysis (blast/fragment/thermal) for a distance derived from this motor':
+            'burada hesaplanmaz - emniyet mesafesi itici kütlesiyle ölçeklenir; bu motordan türeyen mesafe için güvenlik analizine (patlama/parça/ısıl) bakın',
+        'burst_margin = burst_pressure_bar / max_operating_pressure_bar (i.e. against MEOP, not against a code-required burst pressure). The sibling pressure-vessel producer publishes burst_margin against the REQUIRED burst pressure and exposes this ratio as burst_margin_vs_meop; the two differ by the burst factor and must not be compared to the same thresholds.':
+            'burst_margin = burst_pressure_bar / max_operating_pressure_bar (yani MEOP\'a karşı, kodun istediği patlama basıncına karşı değil). Kardeş basınçlı kap üreticisi burst_margin\'i İSTENEN patlama basıncına karşı yayımlar ve bu oranı burst_margin_vs_meop adıyla verir; ikisi patlama katsayısı kadar farklıdır ve aynı eşiklerle kıyaslanmaz.',
+        'Faupel thick-wall / thin-wall plastic limit (hrma.analysis.pressure_vessel)':
+            'Faupel kalın cidar / ince cidar plastik sınırı (hrma.analysis.pressure_vessel)',
+        'design pressure against yield = MEOP x the design safety factor 2.50 you set; the case wall is sized so that its yield pressure reaches it (t = P*r/(sigma_y/SF)). It is not a test or burst pressure: those follow AIAA S-080A from MDP (proof and burst factors above).':
+            'akmaya karşı tasarım basıncı = MEOP x girdiğiniz 2,50 tasarım emniyet katsayısı; kasa cidarı akma basıncı buna ulaşacak biçimde boyutlandırılır (t = P*r/(sigma_y/SF)). Deneme ya da patlama basıncı değildir: onlar MDP\'den AIAA S-080A\'ya göre gelir (yukarıdaki deneme ve patlama katsayıları).',
+        'The wall thickness / hoop safety factor and the burst pressure are computed from the same material record (\'steel\'), so one case carries one identity.':
+            'Cidar kalınlığı / çember emniyet katsayısı ile patlama basıncı aynı malzeme kaydından (\'steel\') hesaplanır; böylece bir kasanın tek kimliği olur.',
+        'single wall: the case carries the chamber pressure, so the maximum design pressure is MEOP (the largest pressure of the solved chamber pressure curve)':
+            'tek cidar: oda basıncını kasa taşır, bu yüzden en yüksek tasarım basıncı MEOP\'tur (çözülen oda basıncı eğrisinin en büyük basıncı)',
+        'proof_pressure_bar = MDP x 1.5, the AIAA S-080A-2018 proof factor for metallic pressure vessels (hrma.analysis.pressure_vessel.AIAA_PROOF_FACTOR); the acceptance (proof) test is the hydrostatic test.':
+            'proof_pressure_bar = MDP x 1,5; metal basınçlı kaplar için AIAA S-080A-2018 deneme katsayısı (hrma.analysis.pressure_vessel.AIAA_PROOF_FACTOR); kabul (deneme) sınaması hidrostatik sınamadır.',
+        'recommendation: 0.85 x design pressure (API 520 practice), not a computed vessel capability':
+            'öneri: 0,85 x tasarım basıncı (API 520 uygulaması); hesaplanmış kap kabiliyeti değildir',
+        'required_burst_pressure_bar = MDP x 2, the AIAA S-080A-2018 design burst factor (hrma.analysis.pressure_vessel.AIAA_BURST_FACTOR).':
+            'required_burst_pressure_bar = MDP x 2; AIAA S-080A-2018 tasarım patlama katsayısı (hrma.analysis.pressure_vessel.AIAA_BURST_FACTOR).',
+        'safety_factor = yield_pressure_bar / max_operating_pressure_bar: the case yield safety factor at MEOP (yield pressure sigma_y*t/r_inner), not at the design pressure; it meets the design safety factor when the yield pressure reaches the design pressure.':
+            'safety_factor = yield_pressure_bar / max_operating_pressure_bar: kasanın MEOP\'taki akma emniyet katsayısı (akma basıncı sigma_y*t/r_iç), tasarım basıncındaki değil; akma basıncı tasarım basıncına ulaştığında tasarım emniyet katsayısını karşılar.',
+        'jet kinetic energy / reaction enthalpy (0.5*v_jet^2 / q_reaction)':
+            'jetin kinetik enerjisi / tepkime entalpisi (0,5*v_jet^2 / q_tepkime)',
+        'R_insulation / (R_gas + R_insulation) from the series resistance chain ((t_insulation + t_liner)/k over 1/h_g)':
+            'seri direnç zincirinden R_yalıtım / (R_gaz + R_yalıtım) (1/h_g üstünde (t_yalıtım + t_astar)/k)',
+        'case wall only: derived from the case margin (material_temperature_limits.safety_margin_k). No grain temperature is solved, so the grain limit is not part of this rating.':
+            'yalnız kasa cidarı: kasa payından türer (material_temperature_limits.safety_margin_k). Tane sıcaklığı çözülmez, bu yüzden tane sınırı bu derecelendirmede yoktur.',
+        'axisymmetric linear thermo-elastic FEA of the drawn stack: liner (hot-gas wall), channel layer and closeout, element by element material and thermal strain (Zienkiewicz & Taylor 5th ed. Vol. 1 Ch. 5). Channel layer: smeared ribs (rule of mixtures, plane stress in the r-z plane, no hoop stiffness), rib fraction phi(r) = 1 - n*w/(2*pi*r) from the published channel count and width; the rib stress shown is the smeared stress / phi. Loads: gas static pressure on the liner (isentropic p(x) + closed-end force, the same load model as every liquid wall), jacket coolant pressure on the channel floor (inward, on the liner) and roof (outward, on the closeout) over the channel share n*w/(2*pi*r), and the thermal strain of the temperature envelope. Not resolved: the liner bending between lands and the land-root stress concentration (3D channel features; the engine layer model NASA SP-125 Eq. 4-27 keeps them), the manifold end-ring loads, creep and low-cycle fatigue.':
+            'Çizilen katman yığınının eksenel simetrik, doğrusal termo-elastik FEA çözümü: astar (sıcak gaz cidarı), kanal katmanı ve dış kabuk; malzeme ve ısıl gerinim eleman eleman (Zienkiewicz & Taylor 5. baskı Cilt 1 Böl. 5). Kanal katmanı: yayılmış kaburgalar (karışım kuralı, r-z düzleminde düzlem gerilme, çember rijitliği yok); kaburga payı phi(r) = 1 - n*w/(2*pi*r), yayımlanan kanal sayısı ve genişliğinden; gösterilen kaburga gerilmesi yayılmış gerilme / phi. Yükler: astarda gaz statik basıncı (izantropik p(x) + kapalı uç kuvveti, bütün sıvı motor cidarlarıyla aynı yük modeli), kanal tabanında (içe doğru, astara) ve tavanında (dışa doğru, dış kabuğa) n*w/(2*pi*r) kanal payı üzerinde ceket soğutucu basıncı ve sıcaklık zarfının ısıl gerinimi. Çözülmeyen: kaburgalar arasında astarın eğilmesi ve kaburga kökü gerilme yığılması (3B kanal ayrıntıları; bunları motorun NASA SP-125 Eş. 4-27 katman modeli tutar), manifold uç halkası yükleri, sürünme ve düşük çevrimli yorulma.',
+        'every axial_profile key the thermal solver does NOT consume is echoed here verbatim. In detail, the solver reads the boundary-condition arrays x_mm, h_g and T_recovery, and it also READS AND JUDGES three declarations: wall_resolution (a profile whose wall_resolution.resolved is not true is rejected outright, because an unresolved wall under-measures q_w and therefore h_g in the UNSAFE direction), resolution_ok (a profile whose own producer declares resolution_ok = False is rejected outright as well, P8B2-02 fail-closed: no wall-temperature verdict is published on an h(z) that its producer calls unvalidated) and gas_properties_basis (the origin of the gamma / MW / c* behind h(z): when its assumed_fields list is not empty, or when the block is missing or unreadable, the positive material-limit verdict is withheld - exceeds_* = null with the reason gas_properties_assumed or gas_properties_not_declared - while an exceedance is kept). y_plus_max is NOT consumed: it is only quoted inside the rejection message, so it stays below as a republished declaration. Everything else the caller attached (warnings, y_plus_max, source, contour_basis, ...) is a declaration about how h(z) was obtained and it decides whether the wall temperatures below can be trusted. Those are republished, not recomputed and not judged here.':
+            'Isıl çözücünün KULLANMADIĞI her axial_profile anahtarı burada olduğu gibi yinelenir. Ayrıntısı: çözücü x_mm, h_g ve T_recovery sınır koşulu dizilerini okur; ayrıca üç beyanı OKUR VE DEĞERLENDİRİR: wall_resolution (wall_resolution.resolved değeri true olmayan profil doğrudan reddedilir, çünkü çözünmemiş cidar q_w\'yi ve dolayısıyla h_g\'yi EMNİYETSİZ yönde düşük ölçer), resolution_ok (kendi üreticisi resolution_ok = False diyen profil de doğrudan reddedilir, P8B2-02: üreticisinin doğrulanmamış dediği h(z) üzerinde cidar sıcaklığı hükmü yayımlanmaz) ve gas_properties_basis (h(z)\'nin arkasındaki gamma / MW / c* değerlerinin kökeni: assumed_fields listesi boş değilse ya da blok eksik veya okunamıyorsa olumlu malzeme sınırı hükmü geri çekilir - exceeds_* = null, neden gas_properties_assumed ya da gas_properties_not_declared - aşım ise korunur). y_plus_max KULLANILMAZ: yalnız ret iletisinde anılır, bu yüzden aşağıda yinelenen bir beyan olarak kalır. Çağıranın eklediği geri kalan her şey (warnings, y_plus_max, source, contour_basis, ...) h(z)\'nin nasıl elde edildiğine ilişkin beyandır ve aşağıdaki cidar sıcaklıklarına güvenilip güvenilmeyeceğini belirler. Bunlar yinelenir; burada yeniden hesaplanmaz ve değerlendirilmez.',
+        'gas properties that set the Bartz h_g(z) of this profile: \'supplied_by_caller\' = taken verbatim from the request (the motor\'s own computed state when the request is built from a motor result); \'derived_from_supplied_gas_constant\' = MW from the supplied gas constant; \'module_default\' = generic module value (gamma 1.2, MW 24 g/mol); \'ideal_theory_from_gamma_mw_tc\' = ideal c* computed from gamma, MW and T_c, not the motor\'s published c*. A non-empty assumed_fields list means the profile does not describe the motor\'s own gas; the thermal FEA bridge then withholds its positive safety verdict (ÖH D37 A2-1, decision §28-24 §2 b).':
+            'Bu profilin Bartz h_g(z) değerini belirleyen gaz özellikleri: \'supplied_by_caller\' = istekten olduğu gibi alındı (istek motor sonucundan kurulduğunda motorun kendi hesapladığı durum); \'derived_from_supplied_gas_constant\' = verilen gaz sabitinden MW; \'module_default\' = genel modül değeri (gamma 1,2, MW 24 g/mol); \'ideal_theory_from_gamma_mw_tc\' = gamma, MW ve T_c\'den hesaplanan ideal c*, motorun yayımladığı c* değil. assumed_fields listesi boş değilse profil motorun kendi gazını anlatmaz; ısıl FEA köprüsü o zaman olumlu emniyet hükmünü geri çeker (ÖH D37 A2-1, karar §28-24 §2 b).',
+        'motor_results[\'nozzle_contour\'][\'points\'] — the inner contour PUBLISHED by the motor solver (metres, [z, r]), which is the very array the FEA bridge meshes. Taking the stations from it makes the gas-side profile and the mesh share one axis by construction, not by coincidence. The published array is itself the output of nozzle_design.sample_nozzle_inner_contour, the single geometry source of the 2D section, the 3D scene and the STL/STEP exports.':
+            'motor_results[\'nozzle_contour\'][\'points\'] — motor çözücüsünün YAYIMLADIĞI iç kontur (metre, [z, r]); FEA köprüsünün mesh kurduğu dizinin ta kendisi. İstasyonları buradan almak, gaz tarafı profili ile mesh\'in aynı ekseni rastlantıyla değil kuruluş gereği paylaşmasını sağlar. Yayımlanan dizi, 2B kesitin, 3B sahnenin ve STL/STEP dışa aktarımlarının tek geometri kaynağı olan nozzle_design.sample_nozzle_inner_contour çıktısıdır.',
+        'sampled inner flow-path contour from hrma.engines.nozzle_design.sample_nozzle_inner_contour — the same sampler the 2D cross-section and the STL/STEP exports consume, fed with the liquid solver geometry in metres (cooling-integration chamber diameter and convergent/divergent lengths, nozzle throat/exit diameters). points are [z_m, r_m] pairs in metres; the FIRST point is the convergent inlet (chamber-nozzle junction, z = 0, r = chamber radius) and z increases toward the nozzle exit. Divergent length source: solver (normalised motor_geometry, metres)':
+            'hrma.engines.nozzle_design.sample_nozzle_inner_contour işlevinden örneklenmiş iç akış yolu konturu — 2B kesit ile STL/STEP dışa aktarımlarının kullandığı örnekleyicinin aynısı; sıvı çözücünün metre cinsinden geometrisiyle beslenir (soğutma bütünleşik oda çapı, yakınsak/ıraksak uzunluklar, nozul boğaz/çıkış çapları). points, metre cinsinden [z_m, r_m] çiftleridir; İLK nokta yakınsak girişidir (oda-nozul birleşimi, z = 0, r = oda yarıçapı) ve z nozul çıkışına doğru artar. Iraksak uzunluğun kaynağı: çözücü (normalize motor_geometry, metre)',
+        'sampled inner flow-path contour from hrma.engines.nozzle_design.sample_nozzle_inner_contour — the same sampler the 2D cross-section and the STL/STEP exports consume, fed with the solid solver geometry in metres (case inner diameter, thrust-curve throat/exit diameters, nozzle_angles lengths). points are [z_m, r_m] pairs in metres; the FIRST point is the convergent inlet (chamber-nozzle junction, z = 0, r = chamber radius) and z increases toward the nozzle exit. Divergent length source: solver (normalised motor_geometry, metres)':
+            'hrma.engines.nozzle_design.sample_nozzle_inner_contour işlevinden örneklenmiş iç akış yolu konturu — 2B kesit ile STL/STEP dışa aktarımlarının kullandığı örnekleyicinin aynısı; katı çözücünün metre cinsinden geometrisiyle beslenir (kasa iç çapı, itki eğrisinin boğaz/çıkış çapları, nozzle_angles uzunlukları). points, metre cinsinden [z_m, r_m] çiftleridir; İLK nokta yakınsak girişidir (oda-nozul birleşimi, z = 0, r = oda yarıçapı) ve z nozul çıkışına doğru artar. Iraksak uzunluğun kaynağı: çözücü (normalize motor_geometry, metre)',
+        'sampled inner flow-path contour from hrma.engines.nozzle_design.sample_nozzle_inner_contour — the same sampler the 2D cross-section, the 3D scene and the STL/STEP exports consume. points are [z_m, r_m] pairs in metres; the FIRST point is the convergent inlet (chamber-nozzle junction, z = 0, r = chamber radius) and z increases toward the nozzle exit. Divergent length source: solver (nozzle_contour.divergent.length)':
+            'hrma.engines.nozzle_design.sample_nozzle_inner_contour işlevinden örneklenmiş iç akış yolu konturu — 2B kesit, 3B sahne ve STL/STEP dışa aktarımlarının kullandığı örnekleyicinin aynısı. points, metre cinsinden [z_m, r_m] çiftleridir; İLK nokta yakınsak girişidir (oda-nozul birleşimi, z = 0, r = oda yarıçapı) ve z nozul çıkışına doğru artar. Iraksak uzunluğun kaynağı: çözücü (nozzle_contour.divergent.length)',
+        'temperature envelope from the published layer records (the engine publishes no station-by-station wall temperature array): liner hot face = wall_layers[liner].max_temperature_K (peak hot wall of the station march); liner coolant face = hot face minus the largest published through-liner difference (governing station, throat station and peak hot - peak coolant-side wall); ribs linear from the liner coolant face to the closeout; closeout at the coolant INLET temperature (thermal_protection.coolant_inlet_temperature, the coldest coolant: the largest liner-closeout expansion mismatch) while its yield is read at the closeout temperature of the engine (the hottest coolant): both ends of the envelope are on the conservative side. Applied uniformly along the jacket. Stress-free temperature: room temperature (pressure_vessel.ROOM_TEMPERATURE_K). E, nu and alpha are the room-temperature materials_db values (their temperature dependence is not modelled).':
+            'Yayımlanan katman kayıtlarından sıcaklık zarfı (motor istasyon istasyon cidar sıcaklığı dizisi yayımlamaz): astarın sıcak yüzü = wall_layers[liner].max_temperature_K (istasyon yürüyüşünün en sıcak cidarı); astarın soğutucu yüzü = sıcak yüz eksi yayımlanan en büyük astar içi fark (belirleyici istasyon, boğaz istasyonu ve en sıcak - en sıcak soğutucu tarafı cidarı); kaburgalar astarın soğutucu yüzünden dış kabuğa doğrusal; dış kabuk soğutucunun GİRİŞ sıcaklığında (thermal_protection.coolant_inlet_temperature, en soğuk soğutucu: astar-dış kabuk genleşme farkının en büyüğü), akma dayanımı ise motorun dış kabuk sıcaklığında (en sıcak soğutucu) okunur: zarfın iki ucu da korunumlu taraftadır. Ceket boyunca düzgün uygulanır. Gerilmesiz sıcaklık: oda sıcaklığı (pressure_vessel.ROOM_TEMPERATURE_K). E, nu ve alpha materials_db\'nin oda sıcaklığı değerleridir (sıcaklığa bağlılıkları modellenmez).',
+        'two budgets are enforced: the element count (max_elems, evaluated on the FINEST ladder level = n_axial * n_radial * 4^(spatial_levels - 1)) and the temperature-history size ((n_steps + 1) * n_nodes <= max_history_values, evaluated on the requested mesh where the time-step convergence is established; finer ladder levels keep no field history). Time-step halvings are capped so both hold; the mesh is never silently degraded and a capped run reports it here, while the solver own declaration (time_step.beyan) says whether the time step actually converged. max_steps was raised from 4096 to 16384 on a measurement (OH-DK-10; 16384 steps on the 16x4 example mesh: 0.61 s); a run that still hits the cap on a steep surface transient is declared NOT CONVERGED, never silently accepted. The full T(t) field history is not serialised - the payload carries the final field and the peak-wall-temperature history.':
+            'İki bütçe uygulanır: eleman sayısı (max_elems, merdivenin EN İNCE düzeyinde = n_axial * n_radial * 4^(spatial_levels - 1)) ve sıcaklık geçmişinin boyutu ((n_steps + 1) * n_nodes <= max_history_values, zaman adımı yakınsamasının kurulduğu istenen mesh üzerinde; daha ince düzeyler alan geçmişi tutmaz). Zaman adımı yarılamaları ikisi de sağlanacak biçimde sınırlanır; mesh sessizce kabalaştırılmaz, sınıra takılan koşu bunu burada bildirir, zaman adımının gerçekten yakınsayıp yakınsamadığını ise çözücünün kendi beyanı (time_step.beyan) söyler. max_steps bir ölçümle 4096\'dan 16384\'e çıkarıldı (OH-DK-10; 16x4 örnek mesh\'te 16384 adım: 0,61 s); dik bir yüzey geçişinde yine sınıra takılan koşu YAKINSAMADI diye bildirilir, sessizce kabul edilmez. Tam T(t) alan geçmişi yanıta yazılmaz; yanıt son alanı ve en yüksek cidar sıcaklığının geçmişini taşır.',
+        'two-layer regenerative wall: min_safety_factor = the smallest layer factor yield / max(1.5*P_m, P_L+P_b) of the liner and the closeout under the pressure loads (ASME BPVC VIII-2 Part 5 / Annex 5-A, linearised over each layer’s own thickness, each layer at its own yield). The thermal stress is secondary: per layer the primary-plus-secondary range P_L+P_b+Q is compared with S_PS = 2*yield (ASME VIII-2 5.5.6), published as shakedown_factor. peak_safety_factor = min of the operating safety-factor field (ASME "F" peak included).':
+            'İki katmanlı rejeneratif cidar: min_safety_factor = astar ile dış kabuğun basınç yükleri altındaki en küçük katman katsayısı, akma / max(1,5*P_m, P_L+P_b) (ASME BPVC VIII-2 Kısım 5 / Ek 5-A, her katmanın kendi kalınlığı boyunca doğrusallaştırılır, her katman kendi akmasıyla). Isıl gerilme ikincildir: her katmanda birincil artı ikincil aralık P_L+P_b+Q, S_PS = 2*akma ile kıyaslanır (ASME VIII-2 5.5.6) ve shakedown_factor adıyla yayımlanır. peak_safety_factor = çalışma durumundaki emniyet katsayısı alanının en küçüğü (ASME "F" tepesi dahil).',
+        'two-layer regenerative wall: operating state (pressure + thermal strain) von Mises per layer (SPR recovered inside each layer; the rib layer shows the rib stress, smeared stress / rib fraction); at a layer interface node the worse of the two layers is shown. Safety factor field = the layer’s own yield / that von Mises: thermal stress is secondary (self-limiting) and is judged by the shakedown check, not by this field.':
+            'İki katmanlı rejeneratif cidar: çalışma durumunun (basınç + ısıl gerinim) katman başına von Mises gerilmesi (SPR her katmanın içinde geri kazanılır; kaburga katmanı kaburga gerilmesini, yani yayılmış gerilme / kaburga payını gösterir); katman ara yüzündeki düğümde iki katmanın kötü olanı gösterilir. Emniyet katsayısı alanı = katmanın kendi akması / bu von Mises: ısıl gerilme ikincildir (kendini sınırlar) ve bu alanla değil shakedown denetimiyle değerlendirilir.',
+        /* E5: ekranda, Excel'de ve teknik çizimde görünen metinler */
+        'Burn rate: [BRDB] regime fits (Nakka 1999/2001). Ideal density: [NAKKA] published KNSB equilibrium table. Thermochemistry: NASA CEA two-phase equilibrium, Pc = 1000 psia, O/F = 65/35, K2CO3 condensation included - the SAME basis and reference pressure the \'knsu\' record uses. Reactant enthalpies of formation: KNO3 from the CEA thermo.inp record KNO3(a) (Gurvich 1982 pt1 p407, dHf = -494.0 kJ/mol); sorbitol (D-glucitol) from the NIST Chemistry WebBook (dHf(solid) = -1353.7 +/- 1.4 kJ/mol, Gerasimov, Blokh & Gubareva 1985).':
+            'Yanma hızı: [BRDB] rejim eğrileri (Nakka 1999/2001). İdeal yoğunluk: [NAKKA] yayımlanmış KNSB denge tablosu. Termokimya: NASA CEA iki fazlı denge, Pc = 1000 psia, O/F = 65/35, K2CO3 yoğuşması dahil; \'knsu\' kaydıyla AYNI dayanak ve aynı başvuru basıncı. Girenlerin oluşum entalpileri: KNO3, CEA thermo.inp kaydı KNO3(a) (Gurvich 1982 k1 s407, dHf = -494,0 kJ/mol); sorbitol (D-glusitol), NIST Chemistry WebBook (dHf(katı) = -1353,7 +/- 1,4 kJ/mol, Gerasimov, Blokh ve Gubareva 1985).',
+        'Burn rate: [BRDB] regime fits (Nakka 1999/2001). Thermochemistry: NASA CEA two-phase equilibrium, Pc = 1000 psia, O/F = 65/35, K2CO3 condensation included - the SAME basis and reference pressure the \'knsu\' record uses. Reactant enthalpies of formation: KNO3 from the CEA thermo.inp record KNO3(a) (Gurvich 1982 pt1 p407, dHf = -494.0 kJ/mol); alpha-D-glucose from the NIST Chemistry WebBook (dHf(solid) = -1271.1 kJ/mol, Cox & Pilcher 1970 reanalysis of Ponomarev & Migarskaya 1960). Density from hrma/data/propellant_database.py entry \'kndx\'.':
+            'Yanma hızı: [BRDB] rejim eğrileri (Nakka 1999/2001). Termokimya: NASA CEA iki fazlı denge, Pc = 1000 psia, O/F = 65/35, K2CO3 yoğuşması dahil; \'knsu\' kaydıyla AYNI dayanak ve aynı başvuru basıncı. Girenlerin oluşum entalpileri: KNO3, CEA thermo.inp kaydı KNO3(a) (Gurvich 1982 k1 s407, dHf = -494,0 kJ/mol); alfa-D-glikoz, NIST Chemistry WebBook (dHf(katı) = -1271,1 kJ/mol; Cox ve Pilcher 1970, Ponomarev ve Migarskaya 1960 verisinin yeniden değerlendirmesi). Yoğunluk: hrma/data/propellant_database.py, \'kndx\' kaydı.',
+        'Generic fast-burning catalysed AP composite; property band from [S&B] Ch. 12 - no manufacturer data sheet is bundled with HRMA. c* from the Eq. 3-32 identity (non-metallized, single-phase exhaust).':
+            'Hızlı yanan, katalizörlü genel AP kompoziti; özellik bandı [S&B] Böl. 12\'den. HRMA\'da üretici veri sayfası yoktur. c*, Denk. 3-32 bağıntısından (metalsiz, tek fazlı egzoz).',
+        'NASA CEA (Gordon & McBride, NASA RP-1311 Part I, 1994; RocketCEA 1.2.1 / CEA2): AP 68 / Al 18 / HTPB R-45 14 wt%, Pc = 68.9 bar, infinite-area chamber. Shifting-equilibrium chamber T = 3399.65 K, c* = 1585.4 m/s, gamma_s = 1.1338, M(1/n) = 27.829 kg/kmol (condensed phase included); the quartet meets the [S&B] Eq. 3-32 single-phase identity to -0.05% (two-phase). gamma_frozen_chamber = 1.1862 is the frozen-composition chamber gamma_s of the same run; the solver uses it only where the frozen-composition formula cp = gamma*R/(gamma-1) is evaluated: the Bartz gas properties (cp, Pr), the reaction enthalpy of the thermal analysis and the gas-only gamma of the two-phase loss module. Expansion and performance use the equilibrium gamma_s. One pressure only: the Tc dependence on motor pressure is not modelled.':
+            'NASA CEA (Gordon & McBride, NASA RP-1311 Part I, 1994; RocketCEA 1.2.1 / CEA2): ağırlıkça %68 AP, %18 Al, %14 HTPB R-45; Pc = 68,9 bar, sonsuz alanlı oda. Kayan dengede oda sıcaklığı T = 3399,65 K, c* = 1585,4 m/s, gamma_s = 1,1338, M(1/n) = 27,829 kg/kmol (yoğuşmuş faz dahil); bu dörtlü [S&B] Denk. 3-32 tek faz bağıntısını %-0,05 farkla sağlar (iki fazlı). gamma_frozen_chamber = 1,1862, aynı koşunun donmuş bileşimli oda gamma_s değeridir; çözücü onu yalnız cp = gamma*R/(gamma-1) donmuş bileşim bağıntısının geçtiği yerlerde kullanır: Bartz gaz özellikleri (cp, Pr), ısıl analizin tepkime entalpisi ve iki faz kaybının yalnız gaza ait gamma değeri. Genişleme ve başarım denge gamma_s ile hesaplanır. Tek basınç vardır: Tc\'nin motor basıncıyla değişimi modellenmedi.',
+        'NASA CEA (RocketCEA/CEA2), nominal composition AP 85 / HTPB (R-45 card of the APCP evidence run) 15 wt%, 68.9 bar, shifting equilibrium; M = 1/n. Nominal composition, HRMA choice: the formulation is only given as ~85/~15 (docs/scofield/raw/OH/V301/cea/kati-gecis).':
+            'NASA CEA (RocketCEA/CEA2), anma bileşimi ağırlıkça %85 AP, %15 HTPB (APCP kanıt koşusunun R-45 kartı), 68,9 bar, kayan denge; M = 1/n. Anma bileşimi HRMA\'nın seçimidir: formül yalnız ~85/~15 diye verilmiştir (docs/scofield/raw/OH/V301/cea/kati-gecis).',
+        'NASA CEA (RocketCEA/CEA2), nominal composition KNO3 75 / charcoal 15 / sulfur 10 wt% with charcoal taken as graphite C(gr), 1000 psia, shifting equilibrium; M = 1/n. LOW CONFIDENCE: no sourced charcoal formula; the former value (c* 945.3 m/s, unsourced) was above the CEA ideal and was removed (docs/scofield/raw/OH/V301/cea/kati-gecis).':
+            'NASA CEA (RocketCEA/CEA2), anma bileşimi ağırlıkça %75 KNO3, %15 odun kömürü, %10 kükürt; kömür grafit C(gr) sayıldı, 1000 psia, kayan denge; M = 1/n. GÜVEN DÜŞÜK: kömürün kaynaklı formülü yok; önceki kaynaksız değer (c* 945,3 m/s) CEA idealinin üstünde olduğu için kaldırıldı (docs/scofield/raw/OH/V301/cea/kati-gecis).',
+        'Shares the APCP reference set (identical formulation; NASA CEA quartet and frozen chamber gamma, see "apcp").':
+            'APCP başvuru kümesini kullanır (aynı bileşim; NASA CEA dörtlüsü ve donmuş oda gamma değeri için "apcp" kaydına bakın).',
+        'Sutton & Biblarz, Rocket Propulsion Elements 9th ed., Table 13-1 (p. 496), PBAN/AP/Al: flame temperature 3500 K, specific gravity 1.78, pressure exponent 0.33, Isp 260-263 s (1000 -> 14.7 psia, ideal); formulation Table 13-3 (AP 70, Al 16, PBAN 11.78, epoxy curative 2.22 wt%). c* = Eq. 3-32 ideal value of this quartet (1595.8 m/s); check: ideal Isp at 1000 -> 14.7 psia with gamma 1.18 is 261.7 s, inside the table band. gamma and M are not in the table: carried over, with M consistent with the table Isp and temperature to 0.2 %.':
+            'Sutton & Biblarz, Rocket Propulsion Elements, 9. baskı, Tablo 13-1 (s. 496), PBAN/AP/Al: alev sıcaklığı 3500 K, bağıl yoğunluk 1,78, basınç üsteli 0,33, Isp 260-263 s (1000 → 14,7 psia, ideal); bileşim Tablo 13-3 (AP 70, Al 16, PBAN 11,78, epoksi sertleştirici ağırlıkça %2,22). c* = bu dörtlünün Denk. 3-32 ideal değeri (1595,8 m/s); sağlama: gamma 1,18 ile 1000 → 14,7 psia ideal Isp 261,7 s, tablo bandının içinde. gamma ve M tabloda yok: önceki kayıttan alındı; M, tablodaki Isp ve sıcaklıkla %0,2 içinde uyumlu.',
+        'Thermochemistry and ideal density: [NAKKA] published KNER equilibrium table. Burn rate: typical sugar-family value, not validated.':
+            'Termokimya ve ideal yoğunluk: [NAKKA] yayımlanmış KNER denge tablosu. Yanma hızı: şeker yakıt ailesinin tipik değeri, doğrulanmadı.',
+        '[ENG] \'sugar\' reference set (same chemistry as KNSU).':
+            '[ENG] \'sugar\' başvuru kümesi (KNSU ile aynı kimya).',
+        '[ENG] KNSU reference set (NASA CEA, two-phase K2CO3 condensation included; matches [NAKKA] c* ~ 917 m/s and Tc ~ 1720 K).':
+            '[ENG] KNSU başvuru kümesi (NASA CEA, iki fazlı K2CO3 yoğuşması dahil; [NAKKA] ile uyumlu: c* ~ 917 m/s, Tc ~ 1720 K).',
+        '[ENG] double base reference set.':
+            '[ENG] çift bazlı barut başvuru kümesi.',
+        'Ammonium perchlorate (NH4ClO4) with burn-rate catalyst':
+            'amonyum perklorat (NH4ClO4), yanma hızı katalizörlü',
+        'Polyester / polyurethane binder (non-aluminized)':
+            'polyester / poliüretan bağlayıcı (alüminyumsuz)',
+        'Ammonium perchlorate (NH4ClO4), ~{1}%':
+            'amonyum perklorat (NH4ClO4), ~%{1}',
+        'Aluminum ~{1}% + {2} binder ~{3}%':
+            'alüminyum ~%{1} + {2} bağlayıcı ~%{3}',
+        'HTPB binder ~{1}% (no metal fuel)':
+            'HTPB bağlayıcı ~%{1} (metal yakıt yok)',
+        'Potassium nitrate (KNO3), 65%':
+            'potasyum nitrat (KNO3), %65',
+        'Potassium nitrate (KNO3), ~{1}%':
+            'potasyum nitrat (KNO3), ~%{1}',
+        'Dextrose (C6H12O6), 35%':
+            'dekstroz (C6H12O6), %35',
+        'Erythritol (C4H10O4), 35%':
+            'eritritol (C4H10O4), %35',
+        'Sorbitol (C6H14O6), 35%':
+            'sorbitol (C6H14O6), %35',
+        'Sucrose (C12H22O11), 35%':
+            'sakaroz (C12H22O11), %35',
+        'Charcoal ~{1}% + sulfur ~{2}%':
+            'odun kömürü ~%{1} + kükürt ~%{2}',
+        'Self-oxidizing nitrate esters (NC + NG)':
+            'oksijenini kendi taşıyan nitrat esterleri (NC + NG)',
+        'Nitrocellulose + nitroglycerin matrix (homogeneous)':
+            'nitroselüloz + nitrogliserin (homojen yapı)',
+        'Potassium Nitrate/Dextrose 65/35':
+            'Potasyum Nitrat/Dekstroz 65/35',
+        'Potassium Nitrate/Sorbitol 65/35':
+            'Potasyum Nitrat/Sorbitol 65/35',
+        'Potassium Nitrate/Erythritol 65/35':
+            'Potasyum Nitrat/Eritritol 65/35',
+        'Potassium Nitrate/Sucrose 65/35':
+            'Potasyum Nitrat/Sakaroz 65/35',
+        'Generic production recipe for this propellant family and case material. Percentages, cure schedule and tolerances are published practice, not computed from this design.':
+            'Bu barut ailesi ve kasa malzemesi için genel üretim tarifi. Yüzdeler, kürleme programı ve toleranslar yayımlanmış uygulamadır; bu tasarımdan hesaplanmadı.',
+        'Published formulation of catalogue record \'{1}\' ({2}); percentages are read from that record, not computed from this design. Source: ':
+            'Katalogdaki \'{1}\' kaydının yayımlanmış bileşimi ({2}); yüzdeler o kayıttan okunur, bu tasarımdan hesaplanmaz. Kaynak: ',
+        'Catalogue record \'{1}\' states the composition without percentages (e.g. homogeneous double-base); no numbers are reported rather than guessed.':
+            'Katalogdaki \'{1}\' kaydı bileşimi yüzdesiz verir (ör. homojen çift bazlı barut); tahmin yazılmaz, sayı verilmez.',
+        'Cure temperature is the value used by the grain structural chain (propellant mechanical record); dwell time and humidity are typical practice - follow your binder supplier data sheet.':
+            'Kürleme sıcaklığı tane yapısal hesabının kullandığı değerdir (barutun mekanik kaydı); bekleme süresi ve nem tipik uygulamadır, bağlayıcı üreticinizin veri sayfasına uyun.',
+        'Free-volume pressurisation criterion: m_gas = P_ign*V_free/(R*T_gas), m_charge = m_gas/(1 - X_condensed) (NASA SP-8051, "Solid Rocket Motor Igniters"; Sutton & Biblarz 9th ed., Ch. 15). Only the gas phase pressurises the chamber; the condensed fraction is slag. Quasi-static ideal gas: it does NOT model the pressure-rise history, flame spreading or heat loss to the walls.':
+            'Serbest hacmi basınçlandırma ölçütü: m_gas = P_ign*V_free/(R*T_gas), m_charge = m_gas/(1 - X_condensed) (NASA SP-8051, "Solid Rocket Motor Igniters"; Sutton & Biblarz 9. baskı, Böl. 15). Odayı yalnız gaz fazı basınçlandırır, yoğuşmuş pay cüruftur. Yarı durağan ideal gaz kabulü: basıncın yükselişini, alevin yayılmasını ve cidarlara ısı kaybını MODELLEMEZ.',
+        'The igniter is sized to raise the chamber free volume to a fraction of the operating pressure (NASA SP-8051, "Solid Rocket Motor Igniters"; Sutton & Biblarz 9th ed., Ch. 15). That fraction is a DESIGN CHOICE, not a computed quantity: it is declared by name in the output and can be overridden.':
+            'Ateşleyici, oda serbest hacmini çalışma basıncının belirli bir payına çıkaracak biçimde boyutlandırılır (NASA SP-8051, "Solid Rocket Motor Igniters"; Sutton & Biblarz 9. baskı, Böl. 15). Bu pay hesaplanmış bir büyüklük değil, TASARIM SEÇİMİDİR: çıktıda adıyla yazılır ve değiştirilebilir.',
+        'Quasi-static ideal-gas criterion: it sizes the charge that fills the free volume to P_ign, it does NOT model the ignition transient, flame spreading or heat loss to the grain surface. Static-fire confirmation is required.':
+            'Yarı durağan ideal gaz ölçütü: serbest hacmi P_ign basıncına dolduran şarjı boyutlandırır; ateşleme geçişini, alevin yayılmasını ve tane yüzeyine ısı kaybını MODELLEMEZ. Statik ateşlemeyle doğrulanmalıdır.',
+        'No acceptance is issued: no case thickness was supplied, so HRMA sized the wall itself from the hoop stress to meet the design safety factor. Checking that wall and reporting a pass is the design target read back, not an independent verification. Supply \'case_thickness\' (mm) to obtain one. A remaining MARGINAL/FAIL status is a warning and is never suppressed.':
+            'Kabul verilmiyor: kasa kalınlığı girilmediği için HRMA cidarı, tasarım emniyet katsayısını tutturacak biçimde çember gerilmesinden boyutlandırdı. O cidarı denetleyip geçti demek tasarım hedefini geri okumaktır, bağımsız bir doğrulama değildir. Doğrulama için kasa kalınlığını (mm) girin. Kalan SINIRDA ya da KALDI durumu uyarıdır ve hiçbir zaman gizlenmez.',
+        'case shell from the hoop-stress wall thickness and the case material density; closures as a fixed fraction of the shell; nozzle from the drawn nozzle contour, wall and material (nozzle_basis); igniter/misc as a fraction of the structural mass; insulation and liner as annular rings from the entered thicknesses and the single insulation/liner density record (_insulation_density). Avionics are NOT part of the motor and are not included here':
+            'Kasa gövdesi çember gerilmesinden bulunan cidar kalınlığı ve kasa malzemesinin yoğunluğuyla; kapaklar gövdenin sabit bir payı olarak; nozul çizilen konturu, eti ve malzemesiyle (nozzle_basis); ateşleyici ve ufak parçalar yapısal kütlenin payı olarak; yalıtım ve astar, girilen kalınlıklarla halka kesitli ve tek yalıtım/astar yoğunluğuyla (_insulation_density) hesaplanır. Aviyonik motorun parçası DEĞİLDİR ve burada yer almaz',
+        'The thrust curve, specific_impulse and isp_design_ambient are solved at this ambient pressure (test_altitude_isa: ISA / US Std Atm 1976 pressure of the entered test altitude; atm_pressure: the entered pressure; sea_level_default: 101.325 kPa). isp_sea_level is THIS nozzle (same expansion ratio, same Pc(t) and A_t(t)) evaluated at 101.325 kPa with the same thrust-coefficient and flow-separation model (truncated-nozzle Summerfield criterion); for a sea-level ambient the two numbers are the same value.':
+            'İtki eğrisi, özgül itki ve tasarım ortamı Isp değeri bu ortam basıncında çözüldü (test_altitude_isa: girilen test irtifasının ISA / US Std Atm 1976 basıncı; atm_pressure: girilen basınç; sea_level_default: 101,325 kPa). Deniz seviyesi Isp değeri, BU nozulun (aynı genişleme oranı, aynı Pc(t) ve A_t(t)) 101,325 kPa basınçta, aynı itki katsayısı ve akış ayrılması modeliyle (kısaltılmış nozul, Summerfield ölçütü) hesaplanmış değeridir; ortam deniz seviyesiyse iki sayı aynıdır.',
+        'EPDM/phenolic insulation band (SOLID_INSULATION)':
+            'EPDM/fenolik yalıtım bandı (SOLID_INSULATION)',
+        'Mechanical: isostatic graphite (ATJ/IG-110 class) typical tensile 25-30 MPa, E ~10 GPa, nu ~0.14 (approximate; brittle, not a pressure-shell material). Strength non-decreasing to ~2500 C (ASM Engineered Materials Handbook). Thermal: HRMA wall heat transfer table.':
+            'Mekanik: izostatik grafit (ATJ/IG-110 sınıfı), tipik çekme dayanımı 25-30 MPa, E ~10 GPa, nu ~0,14 (yaklaşık; gevrektir, basınç kabı malzemesi değildir). Dayanım ~2500 C sıcaklığa kadar düşmez (ASM Engineered Materials Handbook). Isıl: HRMA cidar ısı geçişi tablosu.',
+        'AK Steel / AMS 5643 17-4PH H900 datasheet (Fty 1170 MPa, Ftu 1310 MPa, E 196 GPa, k 17.9 W/m-K, cp 460 J/kg-K, melting ~1404-1440 C); fatigue HCF band approximate; derating from AK Steel elevated-temperature H900 data (approximate).':
+            'AK Steel / AMS 5643 17-4PH H900 veri sayfası (Fty 1170 MPa, Ftu 1310 MPa, E 196 GPa, k 17,9 W/m-K, cp 460 J/kg-K, erime ~1404-1440 C); yüksek çevrimli yorulma bandı yaklaşık; dayanım düşürme AK Steel yüksek sıcaklık H900 verisinden (yaklaşık).',
+        'ASTM B265 Grade 2 minimums (Fty 275 MPa, Ftu 345 MPa); MatWeb/ASM CP Ti Grade 2 (E 105 GPa, rho 4510, k 16.4 W/m-K, cp 523 J/kg-K, melting ~1668 C); fatigue ~0.5*UTS smooth-bar approximate; derating typical CP-Ti elevated-temperature strength loss (approximate).':
+            'ASTM B265 Grade 2 alt sınırları (Fty 275 MPa, Ftu 345 MPa); MatWeb/ASM CP Ti Grade 2 (E 105 GPa, rho 4510, k 16,4 W/m-K, cp 523 J/kg-K, erime ~1668 C); yorulma ~0,5*UTS, pürüzsüz çubuk için yaklaşık; dayanım düşürme CP-Ti alaşımının yüksek sıcaklıktaki tipik dayanım kaybı (yaklaşık).',
+        'MMPDS-01 / MatWeb 2024-T3 (Fty 345 MPa, Ftu 483 MPa, E 73.1 GPa, rho 2780, fatigue 138 MPa @5e8, k 121 W/m-K, cp 875 J/kg-K, solidus 502 C); derating MMPDS 2024-T3 elevated-temperature family (approximate).':
+            'MMPDS-01 / MatWeb 2024-T3 (Fty 345 MPa, Ftu 483 MPa, E 73,1 GPa, rho 2780, yorulma 138 MPa @5e8, k 121 W/m-K, cp 875 J/kg-K, solidus 502 C); dayanım düşürme MMPDS 2024-T3 yüksek sıcaklık ailesinden (yaklaşık).',
+        'MMPDS-01 / MatWeb 7075-T6 (Fty 503 MPa, Ftu 572 MPa, E 71.7 GPa, rho 2810, fatigue 159 MPa @5e8, k 130 W/m-K, cp 960 J/kg-K, solidus 477 C); derating MMPDS 7075-T6 elevated-temperature family (approximate).':
+            'MMPDS-01 / MatWeb 7075-T6 (Fty 503 MPa, Ftu 572 MPa, E 71,7 GPa, rho 2810, yorulma 159 MPa @5e8, k 130 W/m-K, cp 960 J/kg-K, solidus 477 C); dayanım düşürme MMPDS 7075-T6 yüksek sıcaklık ailesinden (yaklaşık).',
+        'MatWeb / ASM Metals Handbook AISI 4340 normalized (Fty 862 MPa, Ftu 1279 MPa, E 205 GPa, k 44.5 W/m-K, cp 475 J/kg-K); fatigue approximate (Shigley Se band); derating MMPDS/MIL-HDBK-5 low-alloy steel family curve (same family as 4130).':
+            'MatWeb / ASM Metals Handbook AISI 4340, normalize (Fty 862 MPa, Ftu 1279 MPa, E 205 GPa, k 44,5 W/m-K, cp 475 J/kg-K); yorulma yaklaşık (Shigley Se bandı); dayanım düşürme MMPDS/MIL-HDBK-5 düşük alaşımlı çelik ailesi eğrisi (4130 ile aynı aile).',
+        'MatWeb / ASM Metals Handbook AZ31B-H24 sheet (Fty 220 MPa, Ftu 290 MPa, E 45 GPa, rho 1770, k 96 W/m-K, cp 1000 J/kg-K, solidus 605 C); fatigue, derating and emissivity approximate (typical). Flammability: machining/service precautions required.':
+            'MatWeb / ASM Metals Handbook AZ31B-H24 sac (Fty 220 MPa, Ftu 290 MPa, E 45 GPa, rho 1770, k 96 W/m-K, cp 1000 J/kg-K, solidus 605 C); yorulma, dayanım düşürme ve yayıcılık yaklaşık (tipik). Yanıcıdır: işlemede ve kullanımda önlem gerekir.',
+        'Materion (Brush Wellman) C17200 AT-temper datasheet (Fty 965-1205 MPa, Ftu 1210-1380 MPa, E 131 GPa, rho 8250, k ~105 W/m-K aged, solidus 866 C); fatigue 240-345 MPa @1e8 band; derating and emissivity approximate (typical).':
+            'Materion (Brush Wellman) C17200 AT temperi veri sayfası (Fty 965-1205 MPa, Ftu 1210-1380 MPa, E 131 GPa, rho 8250, k ~105 W/m-K yaşlandırılmış, solidus 866 C); yorulma bandı 240-345 MPa @1e8; dayanım düşürme ve yayıcılık yaklaşık (tipik).',
+        'Mechanical + derating: MMPDS Ti-6Al-4V (prior structural table). Thermal: ASM Metals Handbook Vol. 2 / MatWeb Ti-6Al-4V (k=6.7 W/m-K RT, cp=526 J/kg-K, solidus ~1604 C); emissivity oxidized-surface approximate.':
+            'Mekanik + dayanım düşürme: MMPDS Ti-6Al-4V (önceki yapısal tablo). Isıl: ASM Metals Handbook Cilt 2 / MatWeb Ti-6Al-4V (k=6,7 W/m-K oda sıcaklığında, cp=526 J/kg-K, solidus ~1604 C); yayıcılık oksitlenmiş yüzey için yaklaşık.',
+        'hole count supplied to the plate module (the user input, or the injector circuit plan - see orifice_plan_source)':
+            'delik sayısı plaka hesabına verildi (kullanıcı girdisi ya da enjektör devresinin planı; delik planının kaynağına bakın)',
+        'chosen by the plate module: manufacturing diameter band plus the L/D 3-5 heuristic band evaluated with the supplied plate thickness':
+            'plaka hesabı seçti: imalat çap bandı ve verilen plaka kalınlığıyla değerlendirilen L/D 3-5 deneyim bandı',
+        'chosen by the plate module without a plate thickness: the fewest holes whose diameter fits the manufacturing band (the injector circuit solver\'s rule, hrma.engines.injector_design._plan_orifices); L/D is not computed and takes no part in the choice':
+            'plaka hesabı plaka kalınlığı olmadan seçti: çapı imalat bandına giren en az delik sayısı (enjektör devresi çözücüsünün kuralı); L/D hesaplanmadı ve seçime girmedi',
+        'caller-supplied plate thickness (orifice length)':
+            'girilen plaka kalınlığı (delik boyu)',
+        'injector circuit solution (motor_results.injector_design; hrma/engines/injector_design.py::design_injector)':
+            'enjektör devresi çözümü (motor_results.injector_design)',
+        'table ({1} reference state, NIST SRD 69)':
+            'tablo ({1} başvuru durumu, NIST SRD 69)',
+        'N2O saturation curve at {1} K (hrma.analysis.tank_blowdown.N2OSaturation)':
+            '{1} K sıcaklıkta N2O doyma eğrisi',
+        'assumed storable-liquid vapour pressure {1} bar (no saturation model for \'{2}\')':
+            'depolanabilir sıvı için varsayılan buhar basıncı {1} bar (\'{2}\' için doyma modeli yok)',
+        'supplied by the caller (no basis text provided)':
+            'girilen değer (dayanağı belirtilmedi)',
+        'KME Elbrodur G / Luvata CuCr1Zr (C18150) datasheets: aged Rp0.2 >= 310 MPa, Rm >= 400 MPa, E ~128 GPa, k ~320 W/m-K, softening ~475-500 C; fatigue and derating approximate from ITER CuCrZr materials assessments. Regeneratively cooled chamber liner alloy (NASA GRCop analog class). k/cp curves: ITER material property handbook CuCr1Zr (aged), approximate.':
+            'KME Elbrodur G / Luvata CuCr1Zr (C18150) veri sayfaları: yaşlandırılmış Rp0,2 >= 310 MPa, Rm >= 400 MPa, E ~128 GPa, k ~320 W/m-K, yumuşama ~475-500 C; yorulma ve dayanım düşürme ITER CuCrZr malzeme değerlendirmelerinden, yaklaşık. Rejeneratif soğutmalı oda astarı alaşımı (NASA GRCop benzeri sınıf). k/cp eğrileri: ITER malzeme özellikleri el kitabı, CuCr1Zr (yaşlandırılmış), yaklaşık.',
+        'N2O saturation pressure at the initial tank temperature (CoolProp / embedded Span-Wagner saturation table)':
+            'başlangıç tank sıcaklığındaki N2O doyma basıncı (CoolProp / gömülü Span-Wagner doyma tablosu)',
+        'NOT_MODELLED: no igniter is sized on this run (it needs ignition_window_s) and there is no start-up ramp; the time-marching burn and the published thrust_curve start at the design operating point at t=0. Ignition delay, flame spreading over the grain and the chamber-filling pressurisation transient are absent.':
+            'MODELLENMEDİ: bu koşuda ateşleyici boyutlandırılmadı (ateşleme penceresi süresi gerekir) ve kalkış rampası yok; zaman yürüyüşü ile yayımlanan itki eğrisi t=0 anında tasarım noktasında başlar. Ateşleme gecikmesi, alevin yakıt bloğu üzerinde yayılması ve odanın dolma basınçlanması hesaba girmez.',
+        'NOT_MODELLED: no throttle response model and no restart capability model; oxidizer flow-control hardware does not exist in this solver. The liquid engine declares the same items in its transient_not_modelled list.':
+            'MODELLENMEDİ: kısma tepkisi ve yeniden ateşleme modeli yok; bu çözücüde oksitleyici debisini ayarlayan donanım bulunmaz. Sıvı motor aynı kalemleri transient_not_modelled listesinde bildirir.',
+        'NOT_MODELLED: the combustion RESPONSE FUNCTION of the fuel boundary layer (thermal lag of the regressing surface) is not solved anywhere in this solver, so neither a growth rate nor an oscillation amplitude is reported for the hybrid low-frequency instability. What IS modelled is where the mode sits: combustion_stability.lfi predicts its frequency from the calibrated scaling law of Karabeyoglu et al. (2005) and carries that correlation\'s own scope-limited verdict, while acoustic_modes locates the chamber acoustic modes and screens the classical feed-coupled chug ratio. The missing piece is the measured response that would turn those frequencies into a growth rate; the critical response THRESHOLD published beside them is a yardstick, not that measurement.':
+            'MODELLENMEDİ: yakıt sınır tabakasının yanma TEPKİ İŞLEVİ (gerileyen yüzeyin ısıl gecikmesi) bu çözücüde hesaplanmaz; bu yüzden hibrit düşük frekans kararsızlığı için büyüme hızı ya da salınım genliği verilmez. Modellenen, kipin frekansıdır: combustion_stability.lfi frekansı Karabeyoğlu ve ark. (2005) kalibre ölçekleme yasasından öngörür ve o bağıntının sınırlı kapsamlı hükmünü taşır; acoustic_modes odanın akustik kiplerini bulur ve klasik besleme bağlantılı chug oranını tarar. Eksik olan, bu frekansları büyüme hızına çevirecek ölçülmüş tepkidir; yanlarında yayımlanan kritik tepki EŞİĞİ bir kıyas ölçüsüdür, o ölçümün kendisi değildir.',
+        'NOT_MODELLED: the oxidizer feed system as a plumbing system (valves, regulator, line routing and sizing, instrumentation) is not modelled; component and sensor counts cannot be derived without a P&ID model, so none are published — the liquid engine declares the same limit. The feed elements that ARE solved, and the only ones, are the injector orifice plan (injector_design_detail) and — when the user supplies feed_line_length_m and feed_line_inner_diameter_mm — the LUMPED INERTANCE of that one line inside the chug loop (combustion_stability.chug_loop.feed_line, feed time constant tau_f_s). Those two user numbers give no line pressure drop, no wave speed, no wall thickness and no valve closure law, which is why water hammer stays NOT_MODELLED (feed_water_hammer).':
+            'MODELLENMEDİ: oksitleyici besleme sisteminin tesisatı (vanalar, regülatör, hat yolu ve ölçüleri, ölçüm donanımı) modellenmez; P&ID modeli olmadan parça ve algılayıcı sayısı çıkarılamaz, bu yüzden yayımlanmaz; sıvı motor da aynı sınırı bildirir. Çözülen besleme öğeleri yalnız şunlardır: enjektör delik planı (injector_design_detail) ve kullanıcı feed_line_length_m ile feed_line_inner_diameter_mm değerlerini verdiğinde o tek hattın chug döngüsündeki TOPLU ATALETİ (combustion_stability.chug_loop.feed_line, besleme zaman sabiti tau_f_s). Bu iki sayı hat basınç düşümü, dalga hızı, cidar kalınlığı ya da vana kapanma yasası vermez; su koçu bu yüzden MODELLENMEDİ olarak kalır (feed_water_hammer).',
+        'NOT_MODELLED: the mounting hardware of the oxidizer tank (skirts, brackets, weld lands, insulation, valves) has no mass here, and the tank material is not selected: the pressure-vessel block sizes the tank for a DECLARED material. The bare shell (cylinder and heads) IS sized and weighed in oxidizer_tank_pressure_vessel and is part of the dry mass; slosh is modelled in oxidizer_tank_slosh and the tank contents in tank_blowdown.':
+            'MODELLENMEDİ: oksitleyici tankının bağlantı donanımının (etekler, braketler, kaynak payları, yalıtım, vanalar) kütlesi yoktur ve tank malzemesi seçilmez: basınçlı kap hesabı tankı BİLDİRİLEN malzemeye göre boyutlandırır. Çıplak kabuk (silindir ve başlıklar) oxidizer_tank_pressure_vessel bloğunda boyutlandırılır ve tartılır, kuru kütlenin parçasıdır; çalkantı oxidizer_tank_slosh, tankın içindeki durum tank_blowdown bloğundadır.',
+        'AUTHORITATIVE dry mass for the flight chain (.eng, trajectory, T/W): structural_analysis.weight_analysis.total_weight = chamber shell (real wall thickness x material density) + end closures + the DRAWN nozzle (same number as cad_design.performance_summary.mass_breakdown.nozzle_mass) + the injector plate (weight_analysis.injector_weight, the same number as cad_design.performance_summary.mass_breakdown.injector_mass). The CAD mass breakdown total (cad_design.performance_summary.mass_breakdown.total_dry_mass) counts the DRAWN parts only; the end closures are not drawn, so it is smaller by exactly weight_analysis.end_caps_weight.':
+            'Uçuş zinciri (.eng, yörünge, T/W) için YETKİLİ kuru kütle: yapısal analizin toplam ağırlığı = oda kabuğu (gerçek cidar kalınlığı x malzeme yoğunluğu) + uç kapakları + ÇİZİLEN nozul (CAD kütle dökümündeki nozul kütlesiyle aynı sayı) + enjektör plakası (CAD kütle dökümündeki enjektör kütlesiyle aynı sayı). CAD kütle dökümünün kuru toplamı yalnız ÇİZİLEN parçaları sayar; uç kapakları çizilmediği için o toplam tam olarak uç kapaklarının kütlesi kadar küçüktür.',
+        'AUTHORITATIVE dry mass for the flight chain (.eng, trajectory, T/W): structural_analysis.weight_analysis.total_weight = chamber shell (real wall thickness x material density) + end closures + the DRAWN nozzle (same number as cad_design.performance_summary.mass_breakdown.nozzle_mass) + the injector plate (weight_analysis.injector_weight) + the oxidizer tank shell, cylinder and heads (weight_analysis.oxidizer_tank_weight, the same number as oxidizer_tank_pressure_vessel.shell_mass_kg). Tank valves, mounts, skirts and insulation are not included. The CAD mass breakdown total (cad_design.performance_summary.mass_breakdown.total_dry_mass) counts the DRAWN motor parts only, so it is smaller by weight_analysis.end_caps_weight + weight_analysis.oxidizer_tank_weight.':
+            'Uçuş zinciri (.eng, yörünge, T/W) için YETKİLİ kuru kütle: yapısal analizin toplam ağırlığı = oda kabuğu (gerçek cidar kalınlığı x malzeme yoğunluğu) + uç kapakları + ÇİZİLEN nozul (CAD kütle dökümündeki nozul kütlesiyle aynı sayı) + enjektör plakası + oksitleyici tankının kabuğu, silindir ve başlıklar (oksitleyici tankı bölümündeki kabuk kütlesiyle aynı sayı). Tankın vanaları, bağlantıları, etekleri ve yalıtımı dahil değildir. CAD kütle dökümünün kuru toplamı yalnız ÇİZİLEN motor parçalarını sayar, bu yüzden uç kapaklarının ve oksitleyici tankının kütlesi kadar küçüktür.',
+        'AUTHORITATIVE dry mass for the flight chain (.eng, trajectory, T/W): structural_analysis.weight_analysis.total_weight = chamber shell (real wall thickness x material density) + end closures + the DRAWN nozzle (same number as cad_design.performance_summary.mass_breakdown.nozzle_mass). SCOPE LIMIT: the injector is NOT included; the CAD mass breakdown total (cad_design.performance_summary.mass_breakdown.total_dry_mass) includes the injector but omits the closures, so the two totals differ by exactly those two items.':
+            'Uçuş zinciri (.eng, yörünge, T/W) için YETKİLİ kuru kütle: yapısal analizin toplam ağırlığı = oda kabuğu (gerçek cidar kalınlığı x malzeme yoğunluğu) + uç kapakları + ÇİZİLEN nozul (CAD kütle dökümündeki nozul kütlesiyle aynı sayı). KAPSAM SINIRI: enjektör DAHİL DEĞİLDİR; CAD kütle dökümünün kuru toplamı enjektörü içerir ama uç kapaklarını dışarıda bırakır, bu yüzden iki toplam tam olarak bu iki kalem kadar farklıdır.',
+        'DIAGNOSTIC ONLY, NOT A VALID DESIGN OUTPUT: the chamber wall thickness behind this mass comes from a structural evaluation outside the validity limit of the structural model (structural_analysis.chamber_analysis.model_validity_limit_exceeded); the flight-chain numbers derived from it carry the same limit.':
+            'YALNIZ TANI AMAÇLI, GEÇERLİ TASARIM ÇIKTISI DEĞİL: bu kütlenin arkasındaki oda cidar kalınlığı, yapısal modelin geçerlilik sınırı dışındaki bir yapısal değerlendirmeden geliyor (oda analizinin model geçerlilik sınırı aşıldı bayrağı); ondan türeyen uçuş zinciri sayıları da aynı sınırı taşır.',
+        'The oxidizer tank shell, cylinder and heads (weight_analysis.oxidizer_tank_weight, the same number as oxidizer_tank_pressure_vessel.shell_mass_kg), is included as well; the CAD total does not count it.':
+            'Oksitleyici tankının kabuğu da dahildir: silindir ve başlıklar (oksitleyici tankı bölümündeki kabuk kütlesiyle aynı sayı); CAD toplamı onu saymaz.',
+        'the oxidizer tank shell (cylinder and heads) is part of the dry mass and of the lift-off mass; tank valves, mounts, skirts and insulation are not':
+            'oksitleyici tankının kabuğu (silindir ve başlıklar) kuru kütlenin ve kalkış kütlesinin içindedir; tankın vanaları, bağlantıları, etekleri ve yalıtımı değildir',
+        'the oxidizer tank is NOT part of the dry mass: this run does not size the tank (the reason is in the oxidizer tank block), and no mass is guessed for it':
+            'oksitleyici tankı kuru kütlede YOK: bu hesap tankı boyutlandırmıyor (nedeni oksitleyici tankı bölümünde) ve tank için kütle tahmin edilmez',
+        'AUTHORITATIVE dry mass for the flight chain (.eng, trajectory, T/W): structural_analysis.weight_analysis.total_weight = every drawn part of the complete motor, the same parts and masses as the full CAD assembly (case tube, flanges, retainer, bolts, nuts, washers, injector plate and dome, nozzle housing, inserts, liners, igniter) + the oxidizer tank shell (weight_analysis.oxidizer_tank_weight, the same number as oxidizer_tank_pressure_vessel.shell_mass_kg). Tank valves, mounts, skirts and insulation are not included. cad_design.performance_summary.mass_breakdown.total_dry_mass is the same number without the oxidizer tank.':
+            'Uçuş zinciri (.eng, yörünge, T/W) için YETKİLİ kuru kütle: yapısal analizin toplam ağırlığı = eksiksiz motorun çizilen bütün parçaları, tam CAD montajıyla aynı parçalar ve aynı kütleler (kasa borusu, flanşlar, tutucu, cıvata, somun, pul, enjektör plakası ve kubbesi, nozul gövdesi, ekler, astarlar, ateşleyici) + oksitleyici tankının kabuğu (oksitleyici tankı bölümündeki kabuk kütlesiyle aynı sayı). Tankın vanaları, bağlantıları, etekleri ve yalıtımı dahil değildir. CAD özetindeki kuru kütle, tank dışında aynı sayıdır.',
+        'AUTHORITATIVE dry mass for the flight chain (.eng, trajectory, T/W): structural_analysis.weight_analysis.total_weight = every drawn part of the complete motor, the same parts and masses as the full CAD assembly (case tube, flanges, retainer, bolts, nuts, washers, injector plate and dome, nozzle housing, inserts, liners, igniter). cad_design.performance_summary.mass_breakdown.total_dry_mass is the same number without the oxidizer tank.':
+            'Uçuş zinciri (.eng, yörünge, T/W) için YETKİLİ kuru kütle: yapısal analizin toplam ağırlığı = eksiksiz motorun çizilen bütün parçaları, tam CAD montajıyla aynı parçalar ve aynı kütleler (kasa borusu, flanşlar, tutucu, cıvata, somun, pul, enjektör plakası ve kubbesi, nozul gövdesi, ekler, astarlar, ateşleyici). CAD özetindeki kuru kütle, tank dışında aynı sayıdır.',
+        'every part of the motor that could be drawn: solid volume x material density. The aft joint (flange, nozzle retainer, bolts, nuts, washers) could NOT be drawn and is NOT in this mass, so the dry mass is a LOWER BOUND; the reason is in joint_missing_reason':
+            'motorun çizilebilen bütün parçaları: katı hacmi x malzeme yoğunluğu. Arka birleşim (flanş, nozul tutucu, cıvata, somun, pul) ÇİZİLEMEDİ ve bu kütlede YOKTUR; kuru kütle bir ALT SINIRDIR, nedeni yanında yazar',
+        'every drawn part of the complete motor (the full CAD assembly): solid volume x material density. Flanges, nozzle retainer, bolts, nuts, washers, weld beads, nozzle housing, liners and igniter are included; propellant is not. Parts without a chosen material (O-rings) are listed in not_weighed':
+            'eksiksiz motorun çizilen bütün parçaları (tam CAD montajı): katı hacmi x malzeme yoğunluğu. Flanşlar, nozul tutucu, cıvata, somun, pul, kaynak dikişleri, nozul gövdesi, astarlar ve ateşleyici dahildir; itici dahil değildir. Malzemesi seçilmemiş parçalar (O-ring) tartılmayanlar listesindedir',
+        'the drawn case tube (part H01)':
+            'çizilen kasa borusu (parça H01)',
+        'the drawn head closure: oxidizer dome and inlet port (parts H04, H05), or the flat closure (H02) where no dome is drawn. Its flange and bolts are in joint_weight':
+            'çizilen baş kapağı: oksitleyici kubbesi ve giriş ağzı (parça H04, H05), kubbe çizilmeyen yerde düz kapak (H02). Flanşı ve cıvataları birleşim kalemindedir',
+        'the drawn injector plate (part H03)':
+            'çizilen enjektör plakası (parça H03)',
+        'every drawn nozzle part: housing, throat insert rings and their insulator, entry and exit cone liners (parts H10, H11, H09c). cad_design.performance_summary.mass_breakdown.nozzle_mass and nozzle_geometry.estimated_mass are the same number':
+            'çizilen bütün nozul parçaları: gövde, boğaz eki halkaları ve yalıtımı, giriş ve çıkış konisi astarları (parça H10, H11, H09c). CAD kütle dökümündeki nozul kütlesi ve nozul bölümündeki kütle aynı sayıdır',
+        'case flanges, dome flange, nozzle retainer, weld beads, bolts, nuts and washers as drawn (parts H01-fwd, H01-aft, H04-flange, H12, H14)':
+            'kasa flanşları, kubbe flanşı, nozul tutucu, kaynak dikişleri, cıvata, somun ve pullar, çizildiği gibi (parça H01-fwd, H01-aft, H04-flange, H12, H14)',
+        'chamber liners as drawn (parts H09a, H09b)':
+            'çizilen oda astarları (parça H09a, H09b)',
+        'the drawn igniter (part H15)':
+            'çizilen ateşleyici (parça H15)',
+        'all drawn nozzle parts: housing, throat insert and its insulator, entry and exit cone liners (parts list: inert_breakdown.parts)':
+            'çizilen bütün nozul parçaları: gövde, boğaz eki ve yalıtımı, giriş ve çıkış konisi astarları (parça listesi: atıl kütle dökümünün parçaları)',
+        'every drawn part of the complete motor: the same number as structural_analysis.weight_analysis.total_weight without the oxidizer tank shell':
+            'eksiksiz motorun çizilen bütün parçaları: yapısal analizin toplam ağırlığından oksitleyici tankının kabuğu çıkarılınca kalan sayının aynısı',
+        'The one forward closure of this motor: it is drawn (STEP, STL, drawing), weighed and checked with this type and thickness. Type: flat, because a closure bolt count was entered and only the flat closure is bolted.':
+            'Bu motorun tek ön kapağı: bu tip ve kalınlıkla çizilir (STEP, STL, çizim), tartılır ve sınanır. Tip: düz, çünkü kapak cıvatası sayısı girildi ve yalnız düz kapak cıvatalıdır.',
+        'The pressure needs {g} mm; the closure is drawn at the {a} mm manufacturing minimum of the case.':
+            'Basınç {g} mm ister; kapak kasanın {a} mm imalat asgarisiyle çizilir.',
+        'The flat closure reaches out to the bolt circle and is thicker than the pressure alone needs, because the bolts bend it (UG-34 bolt moment).':
+            'Düz kapak cıvata çemberine kadar uzanır ve basıncın istediğinden kalındır, çünkü cıvatalar onu eğer (UG-34 cıvata momenti).',
+        'bolted flat head with the bolt-moment term (ASME VIII-1 UG-34, C = 0.30)':
+            'cıvata momenti terimiyle cıvatalı düz kapak (ASME VIII-1 UG-34, C = 0.30)',
+        'closed-form discontinuity stress at the junction of the dished closure and the case tube: two long thin shells with the same edge radius and slope, inner faces flush (Timoshenko & Woinowsky-Krieger, Theory of Plates and Shells). The bending part is a SECONDARY stress (ASME BPVC VIII-2 Part 5, Table 5.6: head-to-shell junction, membrane P_L, bending Q): it is self-limiting, so it is compared with 3 S and not with the design safety factor of the wall. S = min(ultimate/3, yield/1.5). The code pages were not read (source not verified)':
+            'bombeli kapak ile kasa borusunun kavşağındaki süreksizlik gerilmesi, kapalı form: kenar yarıçapı ve eğimi aynı iki uzun ince kabuk, iç yüzler aynı hizada (Timoshenko ve Woinowsky-Krieger, Theory of Plates and Shells). Eğilme payı İKİNCİL gerilmedir (ASME BPVC VIII-2 Bölüm 5, çizelge 5.6: kapak-kabuk birleşimi, zar P_L, eğilme Q): kendini sınırlar, bu yüzden cidarın tasarım emniyet katsayısıyla değil 3 S ile karşılaştırılır. S = en küçük(kopma/3, akma/1,5). Kod sayfaları okunmadı (kaynak doğrulanmadı)',
+        'ESTIMATE, the complete motor was not assembled: case shell from the hoop-stress wall thickness and the case material density; closure from the drawn forward closure (closure_basis); nozzle from the drawn nozzle contour, wall and material (nozzle_basis); igniter/misc as a fraction of the structural mass; insulation and liner as annular rings from the entered thicknesses and the single insulation/liner density record (_insulation_density). Avionics are NOT part of the motor and are not included here':
+            'KESTİRİM, eksiksiz motor kurulamadı: kasa gövdesi çember gerilmesinden bulunan cidar kalınlığı ve kasa malzemesinin yoğunluğuyla; kapak çizilen ön kapaktan (closure_basis); nozul çizilen konturu, eti ve malzemesiyle (nozzle_basis); ateşleyici ve ufak parçalar yapısal kütlenin payı olarak; yalıtım ve astar, girilen kalınlıklarla halka kesitli ve tek yalıtım/astar yoğunluğuyla (_insulation_density) hesaplanır. Aviyonik motorun parçası DEĞİLDİR ve burada yer almaz',
+        'The oxidizer tank is NOT included: this run does not size the tank.':
+            'Oksitleyici tankı dahil DEĞİLDİR: bu hesap tankı boyutlandırmıyor.',
+        'dry mass computed by the motor structural model, NOT the {oran} rule of thumb; computed dry/propellant ratio {olcum}; basis: {dayanak}':
+            'kuru kütle motorun yapısal modelince hesaplandı, {oran} başparmak kuralından DEĞİL; hesaplanan kuru/itici oranı {olcum}; dayanak: {dayanak}',
+        'NOT_MODELLED: there is no commanded shutdown (oxidizer valve closing) model; the simulated burn ends only at fuel web or oxidizer exhaustion. The blowdown vapour tail-off in the tank_blowdown block carries its own order-of-magnitude declaration.':
+            'MODELLENMEDİ: komutla kapatma (oksitleyici vanasının kapanması) modeli yok; benzetilen yanma yalnız yakıt eti ya da oksitleyici bitince sona erer. tank_blowdown bloğundaki buhar kuyruğu kendi büyüklük mertebesi uyarısını taşır.',
+        'O/F(t) = mdot_ox(t) / mdot_fuel(t) taken from THIS blowdown solution: the oxidiser flow follows the falling tank pressure and the fuel flow follows the regressing port, so both drivers of the shift are present. The design point assumes a regulated feed and therefore only sees the port driver.':
+            'O/F(t) = mdot_ox(t) / mdot_fuel(t), BU tank boşalması çözümünden alınır: oksitleyici debisi düşen tank basıncını, yakıt debisi gerileyen portu izler; kaymanın iki nedeni de hesaptadır. Tasarım noktası regüleli besleme kabul eder, bu yüzden yalnız portun etkisini görür.',
+        'burn-averaged delivered specific impulse of THIS blowdown run: total impulse divided by the propellant actually consumed in the same solution (I = Isp * m * g0 holds exactly; not a time average of the instantaneous Isp). Impulse and consumed mass are the trapezoidal integrals of the published series above (time_basis). It is NOT the design-point Isp.':
+            'BU tank boşalması koşusunun yanma boyunca ortalama özgül itkisi: toplam impuls, aynı çözümde harcanan itici kütlesine bölünür (I = Isp * m * g0 tam olarak sağlanır; anlık Isp değerlerinin zaman ortalaması değildir). İmpuls ve harcanan kütle, yukarıda yayımlanan serilerin yamuk kuralıyla integralidir (time_basis). Tasarım noktasının Isp değeri DEĞİLDİR.',
+        'declared default (ullage margin for liquid thermal expansion); the hybrid page has no tank fill input yet':
+            'bildirilen varsayılan (sıvının ısıl genleşmesi için boşluk payı); hibrit sayfasında tank doluluk girdisi henüz yok',
+        'equilibrium two-phase N2O tank blowdown (hrma/analysis/tank_blowdown.N2OTankBlowdown; Whitmore & Chandler, JPP 27(4) 2011) coupled by hrma/analysis/transient_ballistics.TransientBallistics: an SPI injector orifice (mdot = K*sqrt(2*rho_l*dP)) calibrated to deliver the solver design mdot_ox at the real initial tank pressure, and a quasi-steady chamber Pc = mdot_total*c*(O/F)/(Cd*At) with the port regressing per Marxman. All inputs (m_ox, mdot_ox, Pc, At, grain geometry) are the solver values of THIS run. Tank wall is adiabatic; throat erosion is off in this block. The headline design numbers (thrust, Isp, Pc) remain the design point (the t = 0 state of this curve) and are NOT re-rated by this block; the DELIVERED impulse, burn time, average Isp and consumed propellant of the motor are taken from it (delivered_source).':
+            'dengede iki fazlı N2O tank boşalması (hrma/analysis/tank_blowdown.N2OTankBlowdown; Whitmore & Chandler, JPP 27(4) 2011), hrma/analysis/transient_ballistics.TransientBallistics ile bağlanır: gerçek başlangıç tank basıncında çözücünün tasarım mdot_ox değerini verecek biçimde ayarlanmış SPI enjektör deliği (mdot = K*sqrt(2*rho_l*dP)) ve Marxman yasasıyla gerileyen portlu yarı durağan oda, Pc = mdot_total*c*(O/F)/(Cd*At). Bütün girdiler (m_ox, mdot_ox, Pc, At, yakıt bloğu geometrisi) BU koşunun çözücü değerleridir. Tank cidarı adyabatiktir; bu blokta boğaz erozyonu kapalıdır. Baştaki tasarım sayıları (itki, Isp, Pc) tasarım noktasınındır (bu eğrinin t = 0 anı), bu blok onları DEĞİŞTİRMEZ; motorun GERÇEKLEŞEN impulsu, yanma süresi, ortalama Isp değeri ve harcanan itici kütlesi buradan alınır (delivered_source).',
+        'the phase of the N2O tank at each published sample, read from the same solver step that produced the pressure and temperature above ("two_phase" = saturated liquid + vapour, "vapor" = the liquid is gone). "tank_phase_final" is the tank state AFTER the last step: "vapor" means the burn ended because the liquid ran out, which is also why end_event reads "oxidizer_depleted". "vapor_onset_s" is the instant the liquid was exhausted; it is null when the run ended for another reason, and no substitute time is given for that case. Beyond the onset the ideal-gas tail-off warning applies and the curve is an order-of-magnitude estimate only — that limit is stated in "warnings", this field says WHERE it starts.':
+            'N2O tankının yayımlanan her örnekteki fazı; yukarıdaki basınç ve sıcaklığı veren çözücü adımından okunur ("two_phase" = doymuş sıvı + buhar, "vapor" = sıvı bitti). "tank_phase_final" tankın son adımdan SONRAKİ durumudur: "vapor", yanmanın sıvı bittiği için sona erdiğini gösterir; end_event bu yüzden "oxidizer_depleted" yazar. "vapor_onset_s" sıvının bittiği andır; koşu başka nedenle bittiyse boştur, yerine bir süre yazılmaz. O andan sonra ideal gaz kuyruğu uyarısı geçerlidir ve eğri yalnız büyüklük mertebesinde bir tahmindir; bu sınır "warnings" içinde yazılıdır, bu alan nerede BAŞLADIĞINI söyler.',
+        'tank volume sized from the solver oxidizer mass: V = (m_ox / rho_l(T_tank)) / liquid fill fraction; m_ox and rho_l are solver/EOS values of this run, not assumptions':
+            'tank hacmi çözücünün oksitleyici kütlesinden boyutlandırıldı: V = (m_ox / rho_l(T_tank)) / sıvı doluluk oranı; m_ox ve rho_l bu koşunun çözücü ve durum denklemi değerleridir, varsayım değildir',
+        'whether the tank states published above are physical solutions or clamped envelope edges. Two separate limits exist and this block reports both as VALUES, not only as warning text. (1) "vapor_model_valid" is false when the vapour tail-off ran below the N2O triple point (182.33 K / 87.84 kPa, NIST WebBook), where the adiabatic ideal-gas expansion is no longer valid and pressure and temperature are clamped there. In THIS block the march stops the instant the liquid is exhausted (end_event "oxidizer_depleted"), so no vapour step is ever integrated ("vapor_phase_integrated" is the measured statement of that, not an assumption) and the flag reads true for every curve this block publishes: it records which code path ran (no sample above is a triple-point-clamped value) rather than raising a live alarm. What the stop COSTS is published as numbers rather than left to the reader: "residual_oxidizer_kg" is the oxidiser still in the tank when the march stops, and "residual_impulse_at_cutoff_rate_Ns" values it at the oxidiser-specific impulse (F / mdot_ox) of the last integrated step, so the identity I = integral of (F/mdot_ox)*mdot_ox dt is applied with the cutoff rate frozen; tail-off dynamics are not modelled. "residual_impulse_fraction_at_cutoff_rate" is that number over the impulse reported above (measured in this repository: 0.53 kg and 14.1 % for a 1 kN / 20 bar / 293.15 K design). The reason the tail-off is not integrated is itself a decidable question and is answered in "vapor_tail_off_leaves_model_envelope": the adiabatic vapour path depends only on the remaining mass ratio r = m/m0 (P/P0 = r^gamma, T/T0 = r^(gamma-1)), so the triple point is reached at a fixed r while the flow can only stop when the tank falls to ambient pressure at another fixed r. True means the tail-off would leave the validity envelope of the tank model before the flow could stop, i.e. integrating it would publish thrust from a model that is out of envelope (measured: true in six of six scenarios). (2) "tank_saturation_band_clamped" is the limit that CAN fire here: true means at least one published sample was clamped to the edge of the 240-306 K saturation-table band (CoolProp / embedded Span-Wagner data; N2O critical point 309.52 K, NIST WebBook) and its pressure and temperature are band-edge values rather than a physical solution. Measured in this repository: a 20 bar chamber on a 293.15 K tank clamps no sample, while an 8 bar chamber on a 245 K tank clamps 70 of its 208 published samples. The clamp also raises a text warning in "warnings"; this field is the programmatic gate for it.':
+            'yukarıda yayımlanan tank durumlarının fiziksel çözüm mü, yoksa zarfın kenarına kenetlenmiş değer mi olduğu. İki ayrı sınır vardır; bu blok ikisini de yalnız uyarı metni olarak değil DEĞER olarak yayımlar. (1) "vapor_model_valid", buhar kuyruğu N2O üçlü noktasının (182,33 K / 87,84 kPa, NIST WebBook) altına indiğinde yanlış olur; orada adyabatik ideal gaz genleşmesi geçersizdir, basınç ve sıcaklık o noktaya kenetlenir. BU blokta yürüyüş sıvı bittiği anda durur (end_event "oxidizer_depleted"), yani hiçbir buhar adımı integre edilmez ("vapor_phase_integrated" bunun ölçülmüş ifadesidir, varsayım değildir) ve bayrak bu bloğun yayımladığı her eğride doğrudur: canlı bir alarm değil, hangi kod yolunun koştuğunun kaydıdır (yukarıdaki hiçbir örnek üçlü noktaya kenetli değildir). Durmanın BEDELİ sayı olarak yayımlanır: "residual_oxidizer_kg" yürüyüş durduğunda tankta kalan oksitleyicidir; "residual_impulse_at_cutoff_rate_Ns" onu son adımın oksitleyiciye göre özgül itkisiyle (F / mdot_ox) değerlendirir; yani I = (F/mdot_ox)*mdot_ox dt integrali, kesilme anındaki oran sabit tutularak uygulanır, kuyruğun dinamiği modellenmez. "residual_impulse_fraction_at_cutoff_rate" bu sayının yukarıdaki impulsa oranıdır (bu depoda ölçülen: 1 kN / 20 bar / 293,15 K tasarımında 0,53 kg ve %14,1). Kuyruğun neden integre edilmediğinin cevabı "vapor_tail_off_leaves_model_envelope" alanındadır: adyabatik buhar yolu yalnız kalan kütle oranına bağlıdır, r = m/m0 (P/P0 = r^gamma, T/T0 = r^(gamma-1)); üçlü noktaya sabit bir r değerinde ulaşılır, akış ise ancak tank başka bir sabit r değerinde ortam basıncına inince durabilir. Doğru olması, kuyruğun akış durmadan önce tank modelinin geçerlilik zarfından çıkacağını, yani onu integre etmenin zarf dışındaki bir modelden itki yayımlamak olacağını gösterir (ölçülen: altı senaryonun altısında doğru). (2) "tank_saturation_band_clamped" burada gerçekten devreye girebilen sınırdır: doğru olması, yayımlanan en az bir örneğin 240-306 K doyma tablosu bandının kenarına kenetlendiğini gösterir (CoolProp / gömülü Span-Wagner verisi; N2O kritik noktası 309,52 K, NIST WebBook); o örneğin basıncı ve sıcaklığı fiziksel çözüm değil, bant kenarı değeridir. Bu depoda ölçülen: 293,15 K tankta 20 bar oda hiçbir örneği kenetlemez; 245 K tankta 8 bar oda, yayımlanan 208 örneğin 70\'ini kenetler. Kenetlenme "warnings" içinde metin uyarısı da üretir; bu alan onun program tarafından okunan karşılığıdır.',
+        'CoolProp/REFPROP EOS (Lemmon & Span 2006), N2O saturated liquid at {1} K':
+            'CoolProp/REFPROP durum denklemi (Lemmon & Span 2006), {1} K sıcaklıkta doymuş sıvı N2O',
+        'NIST SRD 69 saturated-liquid table (Huber, NISTIR 8209, 2018; stated uncertainty ~10%), Andrade (ln mu vs 1/T) interpolation, N2O at {1} K':
+            'NIST SRD 69 doymuş sıvı tablosu (Huber, NISTIR 8209, 2018; bildirilen belirsizlik ~%10), Andrade (ln mu ile 1/T) ara değeri, N2O, {1} K',
+        'gas dHf: NIST-JANAF (Chase 1998) +82.05 kJ/mol; h_ig and h_sat_liquid: CoolProp HEOS, N2O equation of state of Lemmon & Span (2006)':
+            'gaz dHf: NIST-JANAF (Chase 1998) +82,05 kJ/mol; h_ig ve h_sat_liquid: CoolProp HEOS, Lemmon & Span (2006) N2O durum denklemi',
+        'Self-pressurised N2O tank blowdown solution of this run: tank pressure, oxidiser flow, chamber pressure and thrust fall during the burn. This is the delivered curve the flight integrates; its trapezoidal integral is the published total impulse. The curve starts at t = 0 with the ignition state and each solver step is integrated once. The constant-oxidiser-flow design curve is published separately for comparison.':
+            'Bu koşunun kendinden basınçlı N2O tank boşalması çözümü: yanma boyunca tank basıncı, oksitleyici debisi, oda basıncı ve itki düşer. Uçuş hesabının integre ettiği gerçekleşen eğri budur; yamuk kuralıyla integrali yayımlanan toplam impulstur. Eğri t = 0 anında ateşleme durumuyla başlar, her çözücü adımı bir kez integre edilir. Sabit oksitleyici debili tasarım eğrisi kıyas için ayrıca yayımlanır.',
+        'NOT DECIDED: the hydraulic-flip criterion (Nurick) reads L/D, and the caller supplied neither an orifice length / plate thickness nor an L/D, so L/D is the module default ({1}) rather than this design\'s geometry. A safety verdict is not published from a number nobody chose; supply orifice_length_m (or plate_thickness_m) to obtain one. For reference, the criterion applied to the default L/D would read {2} at K_c={3}.':
+            'KARAR VERİLMEDİ: hidrolik flip ölçütü (Nurick) L/D değerini okur; istek ne delik boyu ya da plaka kalınlığı ne de L/D verdi, bu yüzden L/D bu tasarımın geometrisi değil, program varsayılanıdır ({1}). Kimsenin seçmediği bir sayıdan emniyet hükmü yayımlanmaz; hüküm için orifice_length_m (ya da plate_thickness_m) verin. Bilgi için: varsayılan L/D ile ölçüt K_c={3} değerinde {2} verirdi.',
+        'user input (discharge coefficient); the model value ({1}) was replaced through the same SPI orifice equation':
+            'kullanıcı girdisi (boşaltma katsayısı); modelin değeri ({1}) aynı SPI delik denklemiyle değiştirildi',
+        'case_thickness was not supplied, so HRMA sized the case wall itself from the hoop stress (t = P*r/(sigma_y/SF)). The published wall is NOT your input and the safety factor reported for it reads the design target back; send case_thickness (mm) for an independent verification.':
+            'Kasa kalınlığı girilmedi; HRMA kasa cidarını çember gerilmesinden kendisi boyutlandırdı (t = P*r/(sigma_y/SF)). Yayımlanan cidar sizin girdiniz DEĞİLDİR ve onun için verilen emniyet katsayısı tasarım hedefinin geri okunmasıdır; bağımsız doğrulama için kasa kalınlığını (mm) girin.',
+        'The one forward closure of this motor: it is drawn (STEP, STL, drawing), weighed and checked with this type and thickness. Type: the thinner of the two sized types, as recommended by the analysis; send closure_type = "flat" for a flat plate. The dished closure is a 2:1 ellipsoidal shell of constant thickness on the case bore, butt-welded to the case tube.':
+            'Bu motorun tek ön kapağı: bu tip ve kalınlıkla çizilir (STEP, STL, çizim), tartılır ve sınanır. Tip: hesabın önerdiği, iki tipin incesi; düz plaka için closure_type = "flat" gönderin. Bombeli kapak, kasa iç çapına oturan sabit etli 2:1 elipsoidal kabuktur; kasa borusuna alın kaynağıyla bağlanır.',
+        'The one forward closure of this motor: it is drawn (STEP, STL, drawing), weighed and checked with this type and thickness. Type: your choice (closure_type). The dished closure is a 2:1 ellipsoidal shell of constant thickness on the case bore, butt-welded to the case tube.':
+            'Bu motorun tek ön kapağı: bu tip ve kalınlıkla çizilir (STEP, STL, çizim), tartılır ve sınanır. Tip: sizin seçiminiz (closure_type). Bombeli kapak, kasa iç çapına oturan sabit etli 2:1 elipsoidal kabuktur; kasa borusuna alın kaynağıyla bağlanır.',
+        'The one forward closure of this motor: it is drawn (STEP, STL, drawing), weighed and checked with this type and thickness. Type: your choice (closure_type). The flat closure is a disc of the case outer diameter.':
+            'Bu motorun tek ön kapağı: bu tip ve kalınlıkla çizilir (STEP, STL, çizim), tartılır ve sınanır. Tip: sizin seçiminiz (closure_type). Düz kapak, kasa dış çapında bir disktir.',
+        'The one forward closure of this motor: it is drawn (STEP, STL, drawing), weighed and checked with this type and thickness. Type: the thinner of the two sized types, as recommended by the analysis; send closure_type = "flat" for a flat plate. The flat closure is a disc of the case outer diameter.':
+            'Bu motorun tek ön kapağı: bu tip ve kalınlıkla çizilir (STEP, STL, çizim), tartılır ve sınanır. Tip: hesabın önerdiği, iki tipin incesi; düz plaka için closure_type = "flat" gönderin. Düz kapak, kasa dış çapında bir disktir.',
+        'head_thickness_used_mm is the thickness of the closure that is drawn, weighed and checked (closure_type, closure_thickness_mm); head_thickness_used_type names its type. flat_head_thickness and dished_head_thickness are what each type needs at this pressure.':
+            'head_thickness_used_mm, çizilen, tartılan ve sınanan kapağın kalınlığıdır (closure_type, closure_thickness_mm); head_thickness_used_type tipini adıyla verir. flat_head_thickness ve dished_head_thickness, bu basınçta her tipin gerektirdiği kalınlıktır.',
+        'the one forward closure that is drawn and checked (structural_analysis.end_cap_analysis: closure_type, closure_thickness_mm), volume x case material density. The aft end is closed by the nozzle, which has its own item; the bolted joint (flange, retainer, bolts) is the joint_kg item':
+            'çizilen ve sınanan tek ön kapak (structural_analysis.end_cap_analysis: closure_type, closure_thickness_mm), hacim x kasa malzemesi yoğunluğu. Arka ucu nozul kapatır, onun kendi kalemi vardır; cıvatalı birleşim (flanş, tutucu, cıvata) birleşim kalemindedir (joint_kg)',
+        'ESTIMATE: no closure could be sized for this case material, so the closures are taken as a fixed fraction of the case shell':
+            'KESTİRİM: bu kasa malzemesi için kapak boyutlandırılamadı; kapaklar kasa kabuğunun sabit bir oranı olarak alındı',
+        'structural analysis (dished closure head at chamber pressure, 2:1 ellipsoidal shell on the case bore, butt-welded to the case tube) [end_cap_analysis]':
+            'yapısal analiz (oda basıncında bombeli kapak: kasa iç çapına oturan 2:1 elipsoidal kabuk, kasa borusuna alın kaynaklı) [end_cap_analysis]',
+        'structural analysis (dished closure head at chamber pressure, 2:1 ellipsoidal shell on the case bore, butt-welded to the case tube) [end_cap_analysis]; BELOW the manufacturing minimum {1} mm':
+            'yapısal analiz (oda basıncında bombeli kapak: kasa iç çapına oturan 2:1 elipsoidal kabuk, kasa borusuna alın kaynaklı) [end_cap_analysis]; imalat asgarisi {1} mm değerinin ALTINDA',
+        'structural analysis (dished closure head at chamber pressure, 2:1 ellipsoidal shell on the case bore, butt-welded to the case tube) [end_cap_analysis]; type chosen by the user':
+            'yapısal analiz (oda basıncında bombeli kapak: kasa iç çapına oturan 2:1 elipsoidal kabuk, kasa borusuna alın kaynaklı) [end_cap_analysis]; tip kullanıcının seçimi',
+        'structural analysis (dished closure head at chamber pressure, 2:1 ellipsoidal shell on the case bore, butt-welded to the case tube) [end_cap_analysis]; type chosen by the user; BELOW the manufacturing minimum {1} mm':
+            'yapısal analiz (oda basıncında bombeli kapak: kasa iç çapına oturan 2:1 elipsoidal kabuk, kasa borusuna alın kaynaklı) [end_cap_analysis]; tip kullanıcının seçimi; imalat asgarisi {1} mm değerinin ALTINDA',
+        'structural analysis (flat closure head at chamber pressure) [end_cap_analysis]; type chosen by the user':
+            'yapısal analiz (oda basıncında düz kapak) [end_cap_analysis]; tip kullanıcının seçimi',
+        'structural analysis (flat closure head at chamber pressure) [end_cap_analysis]; the analysis recommends a DISHED head at {1} mm - this solid models a FLAT head, so the flat-head thickness is used':
+            'yapısal analiz (oda basıncında düz kapak) [end_cap_analysis]; analiz {1} mm BOMBELİ kapak öneriyor, bu katı ise DÜZ kapak olarak çizildi, bu yüzden düz kapağın kalınlığı kullanıldı',
+        'sized from the actual hole pattern of this injector: the smallest ligament found along the drilled holes (counterbores and inclination included), the opening on the axis and every load case below; the next standard plate that meets the target in all of them':
+            'bu enjektörün gerçek delik deseninden boyutlandırıldı: delikler boyunca bulunan en dar köprü (havşalar ve eğim dahil), eksendeki açıklık ve aşağıdaki her yük durumu; hedefi hepsinde sağlayan bir sonraki standart plaka',
+        'The liquid feed ends when gas is first drawn into the tank outlet: the liquid level falls to the pull-through height H = 0.69 x [Q^2 x rho_l / (g x (rho_l - rho_g))]^(1/5) (Lubin and Springer 1967; the full text was not read, the coefficient was checked by derivation), with the flow, temperature and liquid mass of the tank blowdown of this run, the tank bottom it draws and 1 g. The rest of the burn time is the gas tail. The correlation assumes a point outlet and a liquid at rest: on the example hybrid the tank CFD of HRMA gives a liquid feed 1.5 to 2 percent longer with 21 to 33 percent less liquid left, while one of two published tanks left far more liquid than the correlation predicts. The thrust and total impulse of this run still assume liquid flow until the liquid is gone, so they are an upper bound in the gas tail.':
+            'Sıvı besleme, tank çıkışından ilk gaz emildiğinde biter: sıvı düzeyi H = 0,69 x [Q^2 x rho_l / (g x (rho_l - rho_g))]^(1/5) yüksekliğine iner (Lubin ve Springer 1967; tam metin okunmadı, katsayı türetimle denetlendi). Debi, sıcaklık ve sıvı kütlesi bu hesabın tank boşalmasından, dip biçimi çizilen tanktan, ivme 1 g alınır. Yanma süresinin kalanı gaz kuyruğudur. Bağıntı nokta çıkış ve duran sıvı varsayar: örnek hibritte HRMA’nın tank içi sıvı hesabı yüzde 1,5-2 daha uzun bir sıvı besleme ve yüzde 21-33 daha az kalan sıvı verir; yayımlanmış iki tanktan birinde ise kalan sıvı bağıntının öngördüğünden çok fazlaydı. Bu hesabın itkisi ve toplam impulsu sıvı bitene kadar sıvı akışı varsayar, bu yüzden gaz kuyruğunda üst sınırdır.',
+        'the liquid feed time is computed only for the self-pressurised N2O tank; this run has no tank emptying solution, so the total burn time is shown':
+            'sıvı besleme süresi yalnız kendinden basınçlı N2O tankı için hesaplanır; bu hesapta tank boşalma çözümü yok, bu yüzden toplam yanma süresi gösterilir',
+        'the tank emptying solution of this run publishes no liquid mass series or tank geometry, so the liquid feed time is not computed':
+            'bu hesabın tank boşalma çözümü sıvı kütlesi serisi ya da tank geometrisi yayımlamıyor; sıvı besleme süresi hesaplanmadı',
+        'the plate thickness was declared by the user (plate_thickness_source = \'user\'), so it is checked as given and not resized':
+            'plaka kalınlığını kullanıcı verdi (plate_thickness_source = \'user\'); verildiği gibi denetlenir, yeniden boyutlandırılmaz',
+        /* V310/E10: hibrit formda da Türkçe okunan malzeme künyeleri; yayın adları özgün. */
+        'Mechanical: typical virgin silica-phenolic (MX-2600 class) values, approximate — liner/insulator only, not primary structure (NASA SP-8093 ablative class). Thermal: prior heat_transfer_analysis table (charred phenolic).':
+            'Mekanik: bakir silika-fenolik (MX-2600 sınıfı) için tipik değerler, yaklaşık; yalnız astar ve yalıtım, ana taşıyıcı yapı değildir (NASA SP-8093 ablatif sınıfı). Isıl: önceki HRMA ısı aktarımı tablosu (kömürleşmiş fenolik).',
+        'Plansee TZM datasheet (stress-relieved: Rp0.2 ~560 MPa, Rm ~690 MPa, E 320 GPa, rho 10160, k ~118 W/m-K, cp 251 J/kg-K, melting 2623 C); fatigue and emissivity approximate; derating from Plansee elevated-temperature strength data (approximate). Oxidation-limited in air; coating or inert environment required above ~600 C.':
+            'Plansee TZM veri sayfası (gerilimi giderilmiş: Rp0,2 ~560 MPa, Rm ~690 MPa, E 320 GPa, rho 10160, k ~118 W/m-K, cp 251 J/kg-K, erime 2623 C); yorulma ve yayıcılık yaklaşık; dayanım düşürme Plansee yüksek sıcaklık dayanım verisinden (yaklaşık). Havada oksitlenme sınırlar; ~600 C üstünde kaplama ya da soy gaz ortamı gerekir.',
+        'Plansee / ASM Metals Handbook wrought tungsten (Rp0.2 ~550 MPa RT, E ~400 GPa, rho 19300, k 173 W/m-K, cp 132 J/kg-K, melting 3422 C); brittle below DBTT (~150-300 C) — fatigue value approximate, fatigue design not recommended; derating approximate from elevated-temperature strength data. k/cp curves: handbook pure-W data, approximate.':
+            'Plansee / ASM Metals Handbook, dövme tungsten (oda sıcaklığında Rp0,2 ~550 MPa, E ~400 GPa, rho 19300, k 173 W/m-K, cp 132 J/kg-K, erime 3422 C); sünek-gevrek geçiş sıcaklığının (~150-300 C) altında gevrektir: yorulma değeri yaklaşıktır, yorulmaya göre tasarım önerilmez; dayanım düşürme yüksek sıcaklık dayanım verisinden, yaklaşık. k/cp eğrileri: saf W el kitabı verisi, yaklaşık.',
+        'CDA / MatWeb C36000 H02 (Fty 310 MPa, Ftu 400 MPa, E 97 GPa, rho 8500, k 115 W/m-K, cp 380 J/kg-K, solidus 885 C); fatigue, derating and emissivity approximate (typical). Fittings/plumbing alloy — not a primary pressure-shell material.':
+            'CDA / MatWeb C36000 H02 (Fty 310 MPa, Ftu 400 MPa, E 97 GPa, rho 8500, k 115 W/m-K, cp 380 J/kg-K, solidus 885 C); yorulma, dayanım düşürme ve yayıcılık yaklaşık (tipik). Bağlantı ve tesisat alaşımıdır; ana basınç kabuğu malzemesi değildir.',
+        'ATI / heritage C-103 (Nb-10Hf-1Ti) datasheets: RT Fty ~296 MPa, Ftu ~420 MPa, E ~90 GPa, rho 8860, melting ~2350 C; k, cp, fatigue and derating approximate (typical). Service limit 1640 K and emissivity 0.75 consistent with thermal_protection.py RADIATION_EXTENSION_MATERIALS: a single, duration-independent value inside the NASA SP-8124 (1977) band for silicide-coated columbium (below 1589 K virtually unlimited life, p. 28; at most 1 h at 1811 K, pp. 27, 70; at most 10 min at 1978 K, p. 70).':
+            'ATI ve eski C-103 (Nb-10Hf-1Ti) veri sayfaları: oda sıcaklığında Fty ~296 MPa, Ftu ~420 MPa, E ~90 GPa, rho 8860, erime ~2350 C; k, cp, yorulma ve dayanım düşürme yaklaşık (tipik). Kullanım sınırı 1640 K ve yayıcılık 0,75, HRMA\'nın ışınımla soğuyan uzatma tablosuyla aynıdır: NASA SP-8124 (1977) silisit kaplı niyobyum bandının içinde, süreden bağımsız tek değer (1589 K altında ömür pratikte sınırsız, s. 28; 1811 K\'de en çok 1 saat, s. 27, 70; 1978 K\'de en çok 10 dakika, s. 70).',
+        '2D/3D carbon-carbon composite typical in-plane values (tensile ~100-120 MPa, E ~60-100 GPa, rho ~1600, k 20-60 W/m-K in-plane) — approximate, brittle, not a pressure-shell material (ASM Engineered Materials Handbook; Sutton & Biblarz 9th ed. Ch. 8.6). Service limit 1920 K and emissivity 0.85 consistent with thermal_protection.py RADIATION_EXTENSION_MATERIALS.':
+            '2B/3B karbon-karbon kompozit için düzlem içi tipik değerler (çekme ~100-120 MPa, E ~60-100 GPa, rho ~1600, düzlem içi k 20-60 W/m-K); yaklaşık, gevrek, basınç kabuğu malzemesi değildir (ASM Engineered Materials Handbook; Sutton & Biblarz 9. baskı Bölüm 8.6). Kullanım sınırı 1920 K ve yayıcılık 0,85, HRMA\'nın ışınımla soğuyan uzatma tablosuyla aynıdır.',
+        'Mechanical: ASTM A36 minimums (matches prior safety_analysis constants); fatigue Shigley 0.5*Su; derating approximated by MMPDS low-alloy steel family curve. Thermal: prior heat_transfer_analysis table (generic steel handbook values).':
+            'Mekanik: ASTM A36 alt sınırları (önceki HRMA emniyet sabitleriyle aynı); yorulma Shigley 0,5*Su; dayanım düşürme MMPDS düşük alaşımlı çelik ailesi eğrisiyle yaklaşık. Isıl: önceki HRMA ısı aktarımı tablosu (genel çelik için el kitabı değerleri).'
+    };
+
+    /* Şablon → arama kalıbı (ilk kullanımda kurulur; uzun sabitli önce). */
+    var _sunucuKaliplari = null;
+    function sunucuKaliplari() {
+        if (_sunucuKaliplari) { return _sunucuKaliplari; }
+        _sunucuKaliplari = Object.keys(SUNUCU_METNI_TR).map(function (en) {
+            var parca = en.split(/\{(\w+)\}/), desen = '', adlar = [], sabit = '';
+            var son = parca.length - 1;
+            for (var i = 0; i <= son; i++) {
+                if (i % 2) {
+                    adlar.push(parca[i]);
+                    desen += (i === 1 && parca[0] === '' ? '^' : '') + '([\\s\\S]*?)'
+                        + (i === son - 1 && parca[son] === '' ? '$' : '');
+                } else {
+                    desen += parca[i].replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&');
+                    if (parca[i].length > sabit.length) { sabit = parca[i]; }
+                }
+            }
+            /* Tek sözcüklük metin ('none', 'point') yalnız bütün metin
+               buysa çevrilir; başka cümlenin içinden parça yutmaz. */
+            var sozcuk = parca.filter(function (_p, n) { return n % 2 === 0; })
+                .join(' ').match(/[A-Za-z]{2,}/g) || [];
+            if (sozcuk.length < 2) { desen = '^' + desen + '$'; }
+            return { re: new RegExp(desen, 'g'), sabit: sabit, adlar: adlar,
+                     tr: SUNUCU_METNI_TR[en] };
+        }).sort(function (a, b) { return b.sabit.length - a.sabit.length; });
+        return _sunucuKaliplari;
+    }
+
+    var INGILIZCE_NESIR = /(?:[A-Za-z][a-z'\u2019-]+[ ,;:]+){3,}[A-Za-z][a-z'\u2019-]+/;
+
+    /* Metindeki bütün tanınan parçaları Türkçeye çevirir. Geriye İngilizce
+       cümle kalırsa null (yarım çeviri basılmaz; çağıran metni AYNEN tutar). */
+    function sunucuParcala(I, metin, asil) {
+        var saklanan = [], olmadi = false;
+        function sayi(s) {
+            return s.replace(/(^|[^\w.])([+-]?\d+\.\d+(?:[eE][+-]?\d+)?)(?![\w.])/g,
+                function (_t, on, n) {
+                    return on + (I.decimalText ? I.decimalText(n) : n);
+                });
+        }
+        /* Tırnak içindeki ad ('KNSB - …') tırnağıyla birlikte çevrilir. */
+        function tirnakli(s, derinlik) {
+            var m = /^(['"])([\s\S]+)\1$/.exec(s);
+            if (!m) { return ic(s, derinlik); }
+            var ad = I.has && I.has(m[2]) ? I.t(m[2]) : ic(m[2], derinlik);
+            return m[1] + ad + m[1];
+        }
+        function ic(s, derinlik) {
+            if (derinlik < 6) {
+                sunucuKaliplari().forEach(function (k) {
+                    if (s.indexOf(k.sabit) === -1) { return; }
+                    s = s.replace(k.re, function () {
+                        var p = arguments;
+                        saklanan.push(k.tr.replace(/\{(\w+)\}/g, function (t, ad) {
+                            var n = k.adlar.indexOf(ad);
+                            return n < 0 ? t : tirnakli(String(p[n + 1]), derinlik + 1);
+                        }));
+                        return '\uE000' + (saklanan.length - 1) + '\uE001';
+                    });
+                });
+            }
+            var kalan = s.replace(/\uE000\d+\uE001/g, '\n');
+            if (INGILIZCE_NESIR.test(kalan)) {
+                var c = asil ? asil.call(I, s) : s;
+                if (c === s) { olmadi = true; }
+                s = c;
+            }
+            return sayi(s);
+        }
+        var sonuc = ic(metin, 0);
+        if (olmadi || !saklanan.length) { return null; }
+        for (var tur = 0; tur < 8 && sonuc.indexOf('\uE000') !== -1; tur++) {
+            sonuc = sonuc.replace(/\uE000(\d+)\uE001/g, function (_t, n) {
+                return saklanan[Number(n)];
+            });
+        }
+        return sonuc;
+    }
+
+    /* ``I18N.serverText``i yukarıdaki tabloyla tamamlar. i18n_charts.js
+       işlevini sonradan atar; atama buraya düşer, sarmal yerinde kalır. */
+    function sunucuMetniSarmala(I) {
+        if (!I || I.__sunucuMetniSarmali) { return; }
+        var asil = typeof I.serverText === 'function' ? I.serverText : null;
+        function sarili(m) {
+            if (Array.isArray(m)) { return m.map(sarili); }
+            var c = asil ? asil.call(I, m) : m;
+            if (typeof m !== 'string' || !m || I.lang !== 'tr') { return c; }
+            /* Asıl işlev yalnız bir adı değiştirip cümleyi İngilizce
+               bıraktıysa tablo yine denenir. */
+            if (c !== m && (/[çğışÇĞİŞ]/.test(c) || !INGILIZCE_NESIR.test(c))) { return c; }
+            var p = sunucuParcala(I, m, asil);
+            return p === null ? c : p;
+        }
+        Object.defineProperty(I, 'serverText', {
+            configurable: true, enumerable: true,
+            get: function () { return sarili; },
+            set: function (f) { asil = f; }
+        });
+        I.__sunucuMetniSarmali = true;
+    }
+
     function tfSarmala(I) {
         if (!I || typeof I.tf !== 'function' || I.__sunumSarmali) { return; }
         var asil = I.tf;
@@ -9436,7 +12045,7 @@
 
     if (global.I18N && global.I18N.register) {
         global.I18N.register(DICT, 'i18n_common.js');
-        tfSarmala(global.I18N);
+        tfSarmala(global.I18N); sunucuMetniSarmala(global.I18N);
     } else {
         (global.__I18N_PENDING = global.__I18N_PENDING || []).push(DICT);
         /* i18n.js henüz yüklenmemiş: sözlüğü kuyruk drenajı alır, ama
@@ -9446,7 +12055,7 @@
             var deneme = 0;
             var zamanlayici = global.setInterval(function () {
                 if (global.I18N) {
-                    tfSarmala(global.I18N);
+                    tfSarmala(global.I18N); sunucuMetniSarmala(global.I18N);
                     global.clearInterval(zamanlayici);
                 } else if (++deneme > 100) {
                     global.clearInterval(zamanlayici);

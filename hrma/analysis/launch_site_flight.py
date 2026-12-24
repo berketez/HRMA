@@ -46,7 +46,7 @@ from scipy.integrate import solve_ivp
 from hrma.analysis.launch_site import enu_to_geodetic
 from hrma.analysis.six_dof_trajectory import (
     _OUTPUT_ROW_ORDER, _atmosphere, _coriolis_acceleration,
-    _drag_coefficient_mach, STATIC_MARGIN_MIN_CAL)
+    drag_coefficient_mach, STATIC_MARGIN_MIN_CAL)
 # V307/FS-UÇUŞ-2 (A4): paraşüt girdilerinin varsayılanları ve iniş penceresi
 # düzlemsel (2B) çözücünün KENDİ sabitleridir — iki iniş modeli açılmaz.
 from hrma.analysis.trajectory_analysis import (
@@ -267,7 +267,8 @@ def descent_flight(solver, res: Dict, recovery: Optional[Dict] = None,
             a = np.array([0.0, 0.0, -g])
             if um > 0.0:
                 if cd_sabit is None:
-                    cd, ref = _drag_coefficient_mach(um / a_snd, cd0), S
+                    cd, ref = drag_coefficient_mach(
+                        um / a_snd, cd0, getattr(solver, 'drag_curve', None)), S
                 else:
                     cd, ref = cd_sabit, alan
                 a = a - (0.5 * rho * um * cd * ref / m) * u
@@ -852,10 +853,99 @@ def fly_with_span_rule(aero_args: Dict, solver_args: Dict, t_max: float,
     return aero, solver, res, kayit
 
 
+#: V310/UZAY-ONARIM (kalem 2) — KURAL SAĞLANAMAYINCA NE YAPMALI. ÖLÇÜLDÜ (uzay
+#: denemesi, Ø0,546 × 4,29 m): Mach 5,26'da 4 çap açıklıkta en düşük marj 0,918
+#: kalibre, uçuş reddediliyor. Üç açıklama sınandı: (a) Mach aralığını
+#: dinamik basınçla kısmak — HAYIR, en yüksek Mach'ta (29 km) dinamik basınç
+#: tepe değerin %30'u, araç orada aerodinamik yük altında; (b) model fazla
+#: tutucu — HAYIR, yayımlanmış Aerobee 150A basınç merkeziyle M 3–5'te 0,06
+#: kalibre içinde (``six_dof_trajectory`` notu); (c) açıklık sınırı dar — 4,5
+#: çaptan geniş kanat ister. Yani RET DOĞRU; eksik olan yol göstermekti. Kural
+#: artık açığı ve onu kapatan en küçük kütle değişikliğini aynı modelden yazar.
+FIN_RULE_REMEDY_BASIS = (
+    'What closes the gap, from the same Barrowman model and the same centre '
+    'of gravity: the forward shift of the centre of gravity that brings the '
+    'lowest margin at the largest span searched up to the threshold, and the '
+    'ballast at the base of the nose that gives this shift (HRMA choice of '
+    'station; further forward needs less). The ballast is not applied and the '
+    'vehicle is not flown with it: add the mass and fly again. The Mach range '
+    'is not cut at low dynamic pressure: dynamic_pressure_ratio_at_max_mach '
+    'is the share of the peak value the vehicle still feels at its highest '
+    'Mach number.')
+#: Kuralın görmediği bedel (``fin_geometry.not_modelled``; V310 ölçüt C2.5).
+FIN_NOT_MODELLED = (
+    'The mass and the drag of the fins are not modelled: the dry mass and the '
+    'drag coefficient are the ones you sent. A large span adds to both.')
+#: Marj açığına eklenen pay [kalibre] (eşik KESİN büyüktür; HRMA seçimi).
+FIN_RULE_REMEDY_PAD_CAL = 0.02
+#: Uzatılmış veterin denendiği ölçekler (kök, uç ve ok birlikte).
+FIN_RULE_REMEDY_CHORD_SCALES = (1.1, 1.25, 1.5, 1.75, 2.0)
+
+
+def fin_rule_remedy(aero_args: Dict, solver_args: Dict, x_cg_full: float,
+                    x_cg_empty: float, mach_max: float,
+                    last_flight: Optional[Dict] = None) -> Dict:
+    """Kanat kuralı sağlanamadığında açık ve onu kapatan en küçük değişiklik.
+
+    Dönüş (SI, kalibre): en büyük açıklıktaki en düşük marj, hangi durumda
+    (dolu/boş) ve hangi Mach'ta olduğu; gereken öne kayma; burun dibine
+    konacak safra; veterleri uzatmanın eşiği sağlayıp sağlamadığı; son
+    uçuşta en yüksek Mach'taki dinamik basınç oranı. Araç DEĞİŞTİRİLMEZ.
+    """
+    from hrma.analysis.six_dof_trajectory import BarrowmanAero
+    d = float(aero_args['body_diameter'])
+    ust = FIN_SPAN_SEARCH_MAX_CALIBERS * d
+    _mm, machlar = _mach_izgarasi(mach_max)
+    aero = BarrowmanAero(**dict(aero_args, fin_span=ust))
+    kuru = float(solver_args['dry_mass'])
+    durumlar = {'full': (float(x_cg_full),
+                         kuru + float(solver_args['propellant_mass'])),
+                'empty': (float(x_cg_empty), kuru)}
+    x_b = float(aero_args['nose_length'])
+    en_kotu, kayma, safra = None, 0.0, 0.0
+    for ad, (x, m) in durumlar.items():
+        marj, mach = min((aero.static_margin(x, mm), mm) for mm in machlar)
+        if en_kotu is None or marj < en_kotu[0]:
+            en_kotu = (float(marj), float(mach), ad)
+        eksik = (STATIC_MARGIN_MIN_CAL + FIN_RULE_REMEDY_PAD_CAL - marj) * d
+        if eksik <= 0.0:
+            continue
+        kayma = max(kayma, eksik)
+        # (m·x + m_b·x_b)/(m + m_b) = x − eksik; safra yeni ağırlık
+        # merkezinin önünde değilse bu yolla kapanmaz.
+        safra = (max(safra, m * eksik / (x - eksik - x_b))
+                 if safra is not None and x - eksik > x_b else None)
+    veter = any(
+        _marj_tutar(BarrowmanAero(**dict(
+            aero_args, fin_span=ust,
+            **{k: float(aero_args.get(k) or 0.0) * o for k in (
+                'fin_root_chord', 'fin_tip_chord', 'fin_sweep')})),
+            x_cg_full, x_cg_empty, machlar, STATIC_MARGIN_MIN_CAL)
+        for o in FIN_RULE_REMEDY_CHORD_SCALES)
+    out = {'threshold_cal': STATIC_MARGIN_MIN_CAL, 'span_m': ust,
+           'lowest_margin_cal': en_kotu[0], 'lowest_margin_mach': en_kotu[1],
+           'lowest_margin_state': en_kotu[2],
+           'cg_shift_forward_m': float(kayma),
+           'nose_ballast_kg': (None if safra is None else float(safra)),
+           'nose_ballast_station_m': x_b,
+           'longer_chords_reach_threshold': bool(veter),
+           'dynamic_pressure_at_max_mach_pa': None,
+           'dynamic_pressure_ratio_at_max_mach': None,
+           'basis': FIN_RULE_REMEDY_BASIS}
+    if last_flight is not None:
+        q = np.asarray(last_flight.get('dynamic_pressure', []), dtype=float)
+        mc = np.asarray(last_flight.get('mach', []), dtype=float)
+        if q.size and q.size == mc.size and float(np.max(q)) > 0.0:
+            qi = float(q[int(np.argmax(mc))])
+            out.update(dynamic_pressure_at_max_mach_pa=qi,
+                       dynamic_pressure_ratio_at_max_mach=qi / float(np.max(q)))
+    return out
+
+
 def _fly_with_span_rule_rigid(aero_args: Dict, solver_args: Dict, t_max: float,
                               x_cg_full: float, x_cg_empty: float):
     """``fly_with_span_rule``ın boyutlandırma döngüsü (verilen çözücü
-    argümanlarıyla; değişmedi)."""
+    argümanlarıyla). Ölçüt sağlanamazsa kayıt ``remedy`` taşır (V310)."""
     from hrma.analysis.six_dof_trajectory import BarrowmanAero, SixDOFTrajectory
     mm = 0.0
     ucuslar = []
@@ -869,7 +959,11 @@ def _fly_with_span_rule_rigid(aero_args: Dict, solver_args: Dict, t_max: float,
             return None, None, None, dict(
                 hedef, status='not_met', reason=r.get('reason'),
                 mach_range_max=mm, search_max_span_m=r['search_max_span_m'],
-                flights=ucuslar)
+                flights=ucuslar,
+                **({} if r.get('reason') == 'no_fins_to_size' else {
+                    'remedy': fin_rule_remedy(aero_args, solver_args,
+                                              x_cg_full, x_cg_empty, mm,
+                                              res)}))
         if ucuslar and r['min_fin_span_m'] == ucuslar[-1]['fin_span_m']:
             # Genişletilen aralık aynı açıklığı verdi: o açıklıkla uçuş zaten
             # yapıldı ve en yüksek Mach'ı bu aralığın içinde — yeniden uçmaya
@@ -952,6 +1046,7 @@ def fin_geometry_block(aero, x_cg_full: float, x_cg_empty: float,
             **fin_planform_ratios()),
         'planform_basis': FIN_PLANFORM_RULE_BASIS,
         'span_basis': FIN_SPAN_RULE_BASIS,
+        'not_modelled': FIN_NOT_MODELLED,
     }
 
 

@@ -299,6 +299,12 @@ def test_p12bb412_iki_faz_kutusu_model_farkini_beyan_ediyor(formulas):
 def test_p12bb412_urun_hala_phi_xi_kullanmiyor():
     """Beyan BAYATLAYAMAZ: ürün bir gün φ/ξ'ye geçerse bekçi kırmızı olur."""
     kaynak = _oku('hrma/analysis/two_phase_loss.py')
+    # 3.1.0 (23 Ara 2026, A11): solve_particle_nozzle yoğun faz YÜKLEMESİNİ
+    # phi = β/(1−β) diye yazar; kutunun φ'si (Isp verim çarpanı) değildir.
+    # Yalnız o işlevin gövdesi sayımdan çıkar, dosyanın kalanı sınanır.
+    kaynak, n = re.subn(r'(?ms)^def solve_particle_nozzle\(.*?(?=^def |\Z)', '',
+                        kaynak)
+    assert n == 1
     for ad in ('phi', 'xi'):
         n = len(re.findall(r'(?<![A-Za-z0-9_])' + ad + r'(?![A-Za-z0-9_])',
                            kaynak))
@@ -308,10 +314,7 @@ def test_p12bb412_urun_hala_phi_xi_kullanmiyor():
 
 
 def test_p12bb413_hibrit_regresyon_kutusu_aki_tabanini_beyan_ediyor(formulas):
-    """§6.1 kutusu ``G_ox``, ürünün VARSAYILANI ``G_total`` — beyan şart.
-
-    ÖLÇÜLDÜ (a2/once.json P12bB4-13): ``HybridRocketEngine`` kurucusunda
-    ``flux_mode`` varsayılanı ``'total'``.
+    """§6.1 notu iki akı tabanını da adıyla yazar (varsayılan ``'ox'``).
     """
     m = _yorumsuz_html(formulas)
     assert 'data-model-gap="fx.s6_1.model_note"' in m, (
@@ -330,13 +333,13 @@ def test_p12bb413_hibrit_regresyon_kutusu_aki_tabanini_beyan_ediyor(formulas):
         assert parca in metin, f'beyan {parca!r} demiyor'
 
 
-def test_p12bb413_urun_varsayilani_hala_total():
+def test_p12bb413_urun_varsayilani_ox():
     """Beyan bayatlayamaz: ürün varsayılanı değişirse bekçi kırmızı olur."""
     kaynak = _oku('hrma/engines/hybrid_rocket_engine.py')
     m = re.search(r"flux_mode\s*=\s*flux_mode if flux_mode in "
                   r"\('total', 'ox'\)\s*else\s*'(\w+)'", kaynak)
     assert m, 'flux_mode varsayılan ifadesi bulunamadı — ölçüm bayatladı'
-    assert m.group(1) == 'total', (
+    assert m.group(1) == 'ox', (
         f"ürün varsayılanı artık {m.group(1)!r}; §6.1 beyanını güncelle")
 
 

@@ -348,6 +348,9 @@ def test_cidar_beyani_OK19_kunye_sozlesmesini_KIRLETMIYOR(client):
 def test_kati_ucu_kapak_geometrisini_iki_degeriyle_beyan_ediyor(client):
     """Analizin kapağı ile imalat katısının kapağı yanıtta YAN YANA olmalı.
 
+    3.1.0 (karar K5): iki kapak artık TEK kapaktır; analizin önerdiği tip
+    çizilir. Beyan durur, iki değer aynı olmak zorundadır.
+
     ÖLÇÜLDÜ (önce): ``head_geometry`` yanıtta YOKTU; analiz DİŞBÜKEY
     1,81 mm derken imalat katısı DÜZ 9,13 mm çiziyordu ve fark yalnız STEP
     künyesinde geçiyordu.
@@ -362,11 +365,11 @@ def test_kati_ucu_kapak_geometrisini_iki_degeriyle_beyan_ediyor(client):
     assert hg['analysis']['thickness_mm'] == pytest.approx(
         kapak['head_thickness_used_mm'])
     assert hg['analysis']['type'] == kapak['head_thickness_used_type']
-    assert hg['cad_model']['type'] == 'flat'
+    assert hg['cad_model']['type'] == hg['analysis']['type']
     assert hg['cad_model']['thickness_mm'] == pytest.approx(
-        kapak['flat_head_thickness'])
-    # İki sayı GERÇEKTEN farklı olmalı ki beyan bir şey söylesin.
-    assert hg['cad_model']['thickness_mm'] != hg['analysis']['thickness_mm']
+        kapak['head_thickness_used_mm'])
+    assert hg['cad_model']['thickness_mm'] == pytest.approx(
+        hg['analysis']['thickness_mm'])
     assert 'end_cap_analysis' in hg['source']
 
 

@@ -1,0 +1,66 @@
+ambient_bc.hpp: basınç çıkışında geri akış (22 Ara 2026, SÜRÜCÜ kulvarı)
+
+Belirti: HRMA sıvı jeti (0 km ve 10 km) çıkış yüzünde ıraksıyor; ortam bloğunun
+son kolonunda sıcaklık 1e304 K'e çıktı. Kök: pressure_outlet_state, u_n < 0 iken
+uzak alanın Riemann değişmezlerini entropi sıçraması üstünden kullanıyor. K1-K3
+soğuk hava olduğu için görülmedi.
+Bugün sürücü bu dalı kendi içinde düzeltiyor (solver_multiblock.hpp
+outlet_state, outlet_backflow="impedance"). Yama uygulanınca o işlevler silinip
+buradakiler çağrılabilir; mb_oracle kıyası o zaman da aynı koşulu görür.
+u_n ≥ 0 dalı Python _outlet_state ile aynı kalır (test_mb_ambient bekçisi);
+sürücüdeki sürüm dal seçimini doğrusal çıkış hızıyla yapar, u_n = 0'da süreklidir.
+Denendi (ağaç kopyası, ref): test_mb_ambient + test_mb_exchange + test_surucu_cokblok
+32 geçti, 2 kırmızı; ikisi de eski davranışı kilitleyen iddia, güncellenmeli:
+test_mb_ambient 'outlet_backflow_is_far_field is True' ve test_surucu_cokblok
+'eski_u > 1000'.
+Uygulama: git apply native/cfd/tools/yamalar/ambient_bc_cikis_geri_akis.patch
+
+--- a/native/cfd/src/ambient_bc.hpp
++++ b/native/cfd/src/ambient_bc.hpp
+@@ -199,11 +199,44 @@
+                : far_field_characteristic(wi, amb.state, nz, nr, gamma);
+ }
+ 
++// Basınç çıkışında emiş (yalnız durgun ortam). Uzak alanın R± değişmezleri iki
++// yanın entropisi eşitse karşılaştırılabilir; sıcak jet gazı −1 m/s dönerken
++// (800 K, p = p_a, ortam 207 K) o koşul +1434 m/s ve 0,04 p_a veriyordu (ölçüldü).
++// İçeriden yalnız dp + ρ a du_n = 0, ortamdan durma entalpisi ve entropi alınır;
++// u_b = 0'da çıkış dalıyla süreklidir, emiş ses hızında boğulur.
++inline Prim entrained_state(const Prim& wi, const Prim& wa, double nz, double nr,
++                                double gamma) {
++    const double g1 = gamma - 1.0;
++    const double a_a = sound_speed(wa, gamma);
++    const double z = wi[0] * sound_speed(wi, gamma);
++    const double drive = wi[3] + z * (wi[1] * nz + wi[2] * nr);
++    const double choke = -a_a * std::sqrt(2.0 / (gamma + 1.0));
++    double u = 0.0;
++    double p = wa[3];
++    for (int k = 0; k < 50; ++k) {
++        const double f = p - (drive - z * u);
++        const double rho = wa[0] * std::pow(p / wa[3], 1.0 / gamma);
++        double next = u - f / (z - rho * u);
++        next = next < choke ? choke : (next > 0.0 ? 0.0 : next);
++        const double step = std::fabs(next - u);
++        u = next;
++        p = wa[3] * std::pow(1.0 - 0.5 * g1 * u * u / (a_a * a_a), gamma / g1);
++        if (step <= 1.0e-13 * a_a) {
++            break;
++        }
++    }
++    return Prim{wa[0] * std::pow(p / wa[3], 1.0 / gamma), u * nz, u * nr, p};
++}
++
+ inline Prim pressure_outlet_state(const Prim& wi, const Ambient& amb, double nz,
+                                   double nr, double gamma) {
++    const double a_i = sound_speed(wi, gamma);
+     const double un = wi[1] * nz + wi[2] * nr;
+-    return un < 0.0 ? far_field_state(wi, amb, nz, nr, gamma)
+-                    : outflow_at_pressure(wi, amb.state[3], nz, nr, gamma);
++    if (un >= 0.0 || un + (wi[3] - amb.state[3]) / (wi[0] * a_i) >= 0.0) {
++        return outflow_at_pressure(wi, amb.state[3], nz, nr, gamma);
++    }
++    return amb.state[1] != 0.0 ? far_field_state(wi, amb, nz, nr, gamma)  // eş akış
++                               : entrained_state(wi, amb.state, nz, nr, gamma);
+ }
+ 
+ // Python _mirror_wall ('slip' ve 'noslip'), aynı işlem sırası.

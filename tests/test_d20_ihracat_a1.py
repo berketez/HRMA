@@ -12,7 +12,7 @@ from hrma.data.chemical_database import ChemicalDatabase
 from hrma.data.external_data_fetcher import (
     OxidizerStateError, oxidizer_liquid_density, oxidizer_reference_density)
 from hrma.export.cad_visualization import (
-    DetailedCADGenerator, MotorCADDesigner, drawable_hole_count,
+    MotorCADDesigner, drawable_hole_count,
     json_safe_cad_design)
 
 
@@ -29,41 +29,8 @@ CIZILEBILIR_DELIK_SAYILARI = (1, 2, 3, 4, 12, 4.0)
 
 
 class TestP9B126EnjektorDelikKapisi:
-    def test_cizilemez_sayilar_hicbir_desende_COKMEZ(self):
-        g = DetailedCADGenerator()
-        for hc in CIZILEMEZ_DELIK_SAYILARI:
-            for ad in ('_create_coaxial_injector_holes',
-                       '_create_impinging_injector_holes'):
-                izler = getattr(g, ad)(0.1, hc)
-                assert izler == [], (
-                    f'{ad}({hc!r}) çizilemez sayıda desen üretti: {izler!r}')
 
-    def test_iki_kardes_desen_AYNI_kumeyi_reddeder(self):
-        """Asıl kusur ÇÖKME değil, kardeşlerin FARKLI hüküm vermesiydi."""
-        g = DetailedCADGenerator()
-        red_co, red_imp = set(), set()
-        for hc in CIZILEMEZ_DELIK_SAYILARI + CIZILEBILIR_DELIK_SAYILARI:
-            for ad, kume in (('_create_coaxial_injector_holes', red_co),
-                             ('_create_impinging_injector_holes', red_imp)):
-                try:
-                    bos = not getattr(g, ad)(0.1, hc)
-                except Exception as exc:      # pragma: no cover - kusur yolu
-                    pytest.fail(f'{ad}({hc!r}) yükseltti: {exc!r}')
-                if bos:
-                    kume.add(repr(hc))
-        assert red_co == red_imp, (
-            f'kardeş desenler ayrışıyor: yalnız coaxial {red_co - red_imp}, '
-            f'yalnız impinging {red_imp - red_co}')
 
-    def test_gercek_delik_sayilari_AYNEN_cizilir(self):
-        """Kapı daraltmadı: çizilebilir sayılarda iz sayısı bit-aynı."""
-        g = DetailedCADGenerator()
-        assert len(g._create_coaxial_injector_holes(0.1, 1)) == 5
-        assert len(g._create_coaxial_injector_holes(0.1, 2)) == 10
-        assert len(g._create_coaxial_injector_holes(0.1, 3)) == 15
-        assert len(g._create_coaxial_injector_holes(0.1, 4)) == 20
-        assert len(g._create_impinging_injector_holes(0.1, 3)) == 3
-        assert len(g._create_impinging_injector_holes(0.1, 4)) == 4
 
     def test_kapi_TEK_KAYNAK(self):
         """Hüküm tek fonksiyondadır; kopya kalsaydı bu test kırmızı olurdu."""

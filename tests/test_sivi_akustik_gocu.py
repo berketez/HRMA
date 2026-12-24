@@ -409,23 +409,45 @@ K5_ENJEKTOR_ELEMAN_SAYISI = {'ch4_lox_coaxial': (108, 107)}
 #   τ   ch4 18,33315003329112 · rp1 3,164468830994622
 # ===========================================================================
 
-#: D18 fizik-a2 + V306/SIVI-DEFTER K5 + SIVI-CEKET EK4 SONRASI (bugünkü)
-#: çapalar — ürün kodunun çıktısından alındı.
+# ===========================================================================
+# ONUNCU SINIF (24 Ara 2026, 3.1.0 SAYI 31-32) — SOĞUTMA MARŞI ÇİZİLEN ÇANDA.
+#
+# Aynı zincir (dokuzuncu sınıf): ceket ΔP'si -> pompa gücü -> türbin debisi
+# -> ana oda debisi -> boğaz. Marş 15 derecelik uzun koni yerine çizilen
+# nozulda koşunca ceket ΔP'si değişti. ATIF ÖLÇÜLDÜ (beş kaynak ağacı, aynı
+# kurucu, bu dosyanın üç motoru):
+#   dcae4179a (öncesi)      eski çapalarla BİT-ÖZDEŞ
+#   ef088a122 (SAYI 31)     yalnız rp1: ceket 1,63630 -> 1,52179 bar,
+#                           d_t 28,236199746 -> 28,236237068 mm
+#   1150a658a (SAYI 32)     yalnız ch4: ceket 3,27541 -> 0,32800 bar
+#                           (hazne marşa girdi; basınç kritiğin altına
+#                           düşmesin diye kanal derinleşti),
+#                           d_t 59,915743408 -> 59,919908363 mm
+#   6c158a547 (SAYI 33) ve bugünkü ağaç: aşağıdakilerle BİT-ÖZDEŞ
+# Ses hızı a, γ, T_c ve c* beş ağaçta aynı; kayan tek yukarı akış büyüklüğü
+# ana oda debisidir. Eski (dokuzuncu sınıf) çapalar, tarihsel:
+#   1L  ch4 2312,176769343345 · rp1 3266,6046213656446
+#   1T  ch4 6145,744249505407 · rp1 10881,847766406603
+#   τ   ch4 18,33312308892145 · rp1 3,1644637809990432
+# ===========================================================================
+
+#: D18 fizik-a2 + V306/SIVI-DEFTER K5 + SIVI-CEKET EK4 + 3.1.0 SAYI 31-32
+#: SONRASI (bugünkü) çapalar — ürün kodunun çıktısından alındı.
 YENI_1L = {
-    'ch4_lox_coaxial': 2312.176769343345,
-    'rp1_lox_impinging': 3266.6046213656446,
+    'ch4_lox_coaxial': 2312.115856327006,
+    'rp1_lox_impinging': 3266.602714411466,
     'rp1_lox_pintle': 3045.9761731310505,
 }
 
 #: 1T ve tepki süresinin D18 + K5 + EK4 sonrası çapaları (aynı koşum).
 YENI_1T = {
-    'ch4_lox_coaxial': 6145.744249505407,
-    'rp1_lox_impinging': 10881.847766406603,
+    'ch4_lox_coaxial': 6145.404994537017,
+    'rp1_lox_impinging': 10881.836724892417,
     'rp1_lox_pintle': 9607.267228563604,
 }
 YENI_TAU = {
-    'ch4_lox_coaxial': 18.33312308892145,
-    'rp1_lox_impinging': 3.1644637809990432,
+    'ch4_lox_coaxial': 18.334397489262034,
+    'rp1_lox_impinging': 3.164467963645576,
     'rp1_lox_pintle': (9.250394780734892
                        * (3.188261967061101 / 3.191689424252705)),
 }

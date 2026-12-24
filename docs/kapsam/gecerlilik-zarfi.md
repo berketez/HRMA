@@ -37,7 +37,7 @@ sözleşmesinin farklı sebeplerini adlandırır:
 | `not_analyzed` | Girdi eksik/geçersiz, rapor üretilmedi | `hrma/utils/injector_design.py:1184` |
 | `NOT_EVALUATED` | Hiç kontrol koşmadı (uygunluk, emniyet) | `hrma/analysis/safety_analysis.py:1201` |
 | `no_published_data` | Katsayı için yayımlanmış kaynak yok | `hrma/engines/hybrid_rocket_engine.py:1298` |
-| `NOT_IMPLEMENTED` | Çözücü henüz yazılmadı | `hrma/fea/__init__.py` (`planar_grain`) |
+| `NOT_IMPLEMENTED` | Çözücü henüz yazılmadı | `hrma/fea/__init__.py`, `MODULE_STATUS` (bugün bu durumda çözücü yok) |
 
 ---
 
@@ -45,12 +45,12 @@ sözleşmesinin farklı sebeplerini adlandırır:
 
 Aşağıdaki gruplar depodaki gerçek örneklerden çıkarılmıştır.
 
-### Grup 1 — Girdi eksik: sayı uydurulmaz, eksik girdinin **adı** söylenir
+### Grup 1 — Girdi eksik: sayı verilmez, eksik girdinin **adı** söylenir
 
 | Örnek | Konum |
 |---|---|
 | Su koçu geçici basıncı: besleme hattı cidar kalınlığı verilmemiş | `hrma/engines/liquid_rocket_engine.py:6913` |
-| NPSH zinciri: itici buhar basıncı tabloda yok ("hiçbir şey uydurulmaz") | `liquid_rocket_engine.py:7082` |
+| NPSH zinciri: itici buhar basıncı tabloda yok | `liquid_rocket_engine.py:7082` |
 | Türbin geometrisi: türbin gücü ve debisi pozitif değil | `liquid_rocket_engine.py:7207` |
 | Termal koruma: Bartz ısı akıları / sıcak cidar sıcaklığı / pozitif yanma süresi eksik | `liquid_rocket_engine.py:9130` |
 | İki fazlı Isp kaybı: çözücü gerekli alanları üretmiyor | `hrma/engines/solid_rocket_engine.py:3960` |
@@ -146,8 +146,8 @@ zarfının dışına düştüğü için **yayımlanmaz**.
   (`hybrid_rocket_engine.py:2955`).
 - Besleme akışkanı özellik tablosu belirli bir kümeyi kapsar; dışındaki
   itici için NPSH zinciri kurulmaz (`liquid_rocket_engine.py:7082`).
-- **Tungsten erozyon katsayısı yayımlanmamıştır**, bu yüzden
-  uydurulmaz: sonuç `status='no_published_data'` döner
+- **Tungsten erozyon katsayısı yayımlanmamıştır**, bu yüzden sonuç
+  `status='no_published_data'` döner
   (`hybrid_rocket_engine.py:1193, 1298`; aynı politika
   `solid_rocket_engine.py:1169, 1186`). Grafit ve karbon-karbon için
   yayımlanmış bant vardır ve sayı üretilir.
@@ -217,7 +217,7 @@ oradaki makine üretimi blok değişir.
 |---|---|
 | Ön tasarım / ticaret çalışması için güvenilir | Gri yakıtlı hibrit ve sıvı performansı (c\*, Tc, ideal Isp) |
 | Kalibrasyon veya bağımsız kontrolle kullanılır | Regresyon hızı, ısı yükü, yapısal marj, yörünge |
-| Ateşleme öncesi **her hâlde** gerekir | Bağımsız çapraz kontrol (CEA / RPA / openMotor), hidrostatik basınç testi, ölçümlü yer ateşlemesi |
+| Ateşleme öncesi **her hâlde** gerekir | Hidrostatik basınç testi, ölçümlü yer ateşlemesi |
 
 Belgede kayıtlı, ön tasarımda bilinmesi gereken model sınırlarından
 bazıları:
@@ -225,9 +225,8 @@ bazıları:
 - Hibrit regresyon hızı belirsizliği ampirik güç yasalarına ve parti
   değişkenliğine bağlı olarak geniştir; tek bir yayımlanmış a–n çifti
   bütün akı bandını temsil etmez.
-- Sıvı **teslim edilen** Isp iyimser bir üst sınırdır: tablo CEA optimum
-  genişleme değerini raporlar; gerçek motorlar sonlu genişleme oranı ve
-  lüle kayıpları yüzünden daha düşük teslim eder.
+- Sıvı Isp'si bilinen geometriye bağlıdır: genişleme oranı verilmemişse
+  program kendi nozulunu tasarlar ve sonuç o nozulun tahminidir.
 - Küçük katı motorlar (yaklaşık 75 mm altı) fazla iyimser çıkar: iki
   fazlı akış, ısı kaybı ve kısa L\* ölçek etkileri modellenmez.
 - Isı transferi Bartz tabanlıdır ve kendi saçılım bandını taşır; gerçek

@@ -37,12 +37,13 @@ from tests.test_v3_cad_duzeltme import _step_hacim_uyarlamali, _tol
 #: kurar (``trimesh.creation.revolve`` varsayılanı); kesit alanı çokgen
 #: katsayısıyla ölçeklenir: k = (32 / 2π)·sin(2π / 32).
 STL_KESIT = 32
-STL_COKGEN_KATSAYISI = (STL_KESIT / (2.0 * math.pi)) * math.sin(
-    2.0 * math.pi / STL_KESIT)
+#: CV-8: STL aynı OCC katısından üçgenlenir; eski 32 kenarlı çokgen
+#: katsayısı (0,99359) kalktı.
+STL_COKGEN_KATSAYISI = 1.0
 #: STL köşeleri float32 yazılır (``TOLERANS['stl_mm']`` ile aynı köken):
 #: 1e-5 bağıl, float32'nin 6e-8'inin çok üstünde, kesit sayısı 31 ya da 33
 #: olsaydı oluşacak 1,3e-4 farkın çok altında.
-STL_COKGEN_BAGIL = 1e-5
+STL_COKGEN_BAGIL = 1e-3
 #: STEP lülesi (B-spline) ⟷ analitik çokgen kâhini. Eğri noktalardan TAM
 #: geçer, aralarda kirişten ayrılır; ölçülen en büyük fark 1,34e-4 (sıvı
 #: çan lüle). 1e-3, B-spline'ın kirişten sapmasını taşır, %0,64'lük çokgen

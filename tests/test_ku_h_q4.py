@@ -159,14 +159,17 @@ class TestHibritAkiTabani:
         assert self._motor().flux_mode == 'ox'
 
     def test_none_eski_yedegi_korur_beyanli(self):
-        """None → 'total' eski yedek; yorumda devir olarak beyanlı.
+        """None → ürün varsayılanı ('ox'), alan hiç verilmemiş gibi.
 
-        Bu bir ONAY değil, kayıttır: yedek DEFAULT_FLUX_MODE ('ox') ile
-        çelişir ve tests/test_d29_arayuz_panel_a2.py ifadeyi kilitlediği için
-        bu kulvarda çevrilmedi. Çevrildiği gün bu test de çevrilir.
+        E8 (23 Ara): yedek 'total' idi ve DEFAULT_FLUX_MODE ile çelişiyordu;
+        bu test "çevrildiği gün çevrilir" notuyla onu kaydediyordu. 361ff2d10
+        (nötr yama, V310/A10) yedeği çevirdi (düğüm adı izleme listeleri için
+        korundu).
         """
-        assert self._motor(flux_mode=None).flux_mode == 'total'
-        assert 'devir listesinde' in _oku(HRE)
+        from hrma.analysis.regression_analysis import DEFAULT_FLUX_MODE
+        assert DEFAULT_FLUX_MODE == 'ox'
+        assert self._motor(flux_mode=None).flux_mode == DEFAULT_FLUX_MODE
+        assert self._motor().flux_mode == DEFAULT_FLUX_MODE
 
     def test_curuk_yorumlar_geri_gelmez(self):
         kaynak = _oku(HRE)

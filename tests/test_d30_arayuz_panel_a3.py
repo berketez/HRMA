@@ -622,9 +622,13 @@ class TestP12bB4_07OrneklemeBaginti:
         assert b.find('fx.s14_1.desc') < b.find('formula-box'), (
             'orneklem uyarisi hala kutulardan SONRA')
 
-    def test_kutular_vurgusuz(self, formulas):
+    def test_ornekleme_kutusu_kalmadi(self, formulas):
+        # V310/A10: kaynaksiz iki sekil islevi sayfadan kalkti; tek kutu
+        # dugumun cozdugu baginti (sinamasi test_v310_formul_yapi s14_1#1).
         b = self.bolum(formulas)
-        assert len(re.findall(r'formula-box formula-illustrative', b)) == 3
+        assert 'formula-box formula-illustrative' not in b
+        assert 'f_{pressure}' not in b and 'f_{mixture}' not in b
+        assert b.count('class="formula-box"') == 1
 
     def test_vurgusuzluk_sinifi_metin_eklemiyor(self, formulas):
         m = re.search(r'\.formula-illustrative \{(.*?)\}', formulas, re.S)

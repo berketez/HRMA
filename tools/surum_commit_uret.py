@@ -159,8 +159,10 @@ def uret(kok: pathlib.Path, surum: str, tarih: str, baslik: str,
     if not notu.startswith('<!--HRMA-LANG:en-->') or '<!--HRMA-LANG:tr-->' not in notu:
         raise UretimHatasi('sürüm notunda <!--HRMA-LANG:en/tr--> imleri yok')
     notu_yol = kok / 'packaging' / ('release_notes_v%s.md' % surum)
-    if notu_yol.exists():
-        raise UretimHatasi('%s zaten var' % notu_yol.relative_to(kok))
+    # Not hedef yolda taslak olarak duruyor olabilir (3.1.0'dan beri): verilen
+    # taslağın kendisiyse üstüne yazılır; başka bir metinse durulur.
+    if notu_yol.exists() and notu_yol.read_text(encoding='utf-8') != notu_taslak:
+        raise UretimHatasi('%s zaten var ve verilen taslaktan farklı' % notu_yol.relative_to(kok))
     cikti[notu_yol] = notu
     not_en, not_tr = notu.split('<!--HRMA-LANG:tr-->')
     not_en = not_en.replace('<!--HRMA-LANG:en-->', '').strip()

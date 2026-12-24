@@ -294,7 +294,7 @@ class TestP8B102OrnekTabanKapisi:
             "ölçümle çürütülmüş iddia (örnek hep tabanın üstünde) geri "
             "gelmiş")
         assert 'ornek_taban_kapisi' in b
-        assert '0,1675' in b, "na = 1024 ölçümü künyede adıyla durmalı"
+        assert '0.1675' in b, "na = 1024 ölçümü künyede adıyla durmalı"
 
     def test_ince_turda_garanti_OLCUMLE_DUSUYOR(self):
         """İnce turda taban garantisi ölçümle geçersiz — bayrak False.
@@ -357,7 +357,7 @@ class TestP8B104HacimselKilitlenme:
         assert r.min_safety_factor is None, (
             "kilitlenen formülasyondan emniyet katsayısı yayımlanmaz")
         m = r.meta['safety_factor_durumu']
-        assert 'kilitlenme' in m.lower() or 'KİLİTLENİR' in m
+        assert 'locking' in m.lower() or 'LOCKS' in m
         assert 'P8B1-04' in m
         # ölçülen hata her koşumun künyesinde adıyla durur
         k = r.meta['hacimsel_kilitlenme']
@@ -403,7 +403,7 @@ class TestP8B104HacimselKilitlenme:
         assert '0.4995' in k['olculen_hata_lame_analitigine_karsi']
         assert (k['olculen_hata_lame_analitigine_karsi']['0.4995']
                 ['maks_vM_yuzde'] == pytest.approx(-60.45))
-        assert any('kilitlenme' in x for x in r.meta['not_modelled'])
+        assert any('locking' in x for x in r.meta['not_modelled'])
 
     def test_lame_hatasi_esigin_ALTINDA_kabul_edilebilir(self):
         """ν = 0,49'da kilitlenme payı ayrıklaştırma tabanının mertebesinde."""
@@ -492,8 +492,8 @@ class TestP8B106FizikselligeKapi:
                                       emissivity=0.0),
                 T_initial=293.15)
         m = str(exc.value)
-        assert 'FİZİKSEL OLMAYAN SICAKLIK ALANI' in m
-        assert 'mutlak sıfırın' in m
+        assert 'NON-PHYSICAL TEMPERATURE FIELD' in m
+        assert 'below absolute zero' in m
         assert 'P8B1-06' in m
 
     def test_isimali_uc_vaka_da_REDDEDILIYOR(self):
@@ -518,7 +518,7 @@ class TestP8B106FizikselligeKapi:
                                       emissivity=0.3),
                 T_initial=293.15)
         m = str(exc.value)
-        assert 'düğüm' in m and 't = ' in m and 'K' in m
+        assert 'node' in m and 't = ' in m and 'K' in m
 
     def test_fiziksel_isitma_kosumu_YESIL_kalıyor(self):
         mesh = _termal_mesh()
@@ -584,7 +584,7 @@ class TestP8B107SifirYukEmniyetKatsayisi:
         mesh, mat = _yuksuz()
         r = SA.solve_pressure(mesh, mat, inner_pressure=0.0)
         d = r.meta['safety_factor_durumu']
-        assert 'VERİLMEDİ' in d and 'yüksüz' in d and 'P8B1-07' in d
+        assert 'NOT GIVEN' in d and 'unloaded' in d and 'P8B1-07' in d
         assert r.meta['safety_factor_sonsuz_dugum'] == \
             r.meta['safety_factor_dugum_sayisi']
 

@@ -120,6 +120,17 @@ SHAKES = {
     'combustion_efficiency': (88.0, {}),
     # Kabul aralığı 0-30 (yakıt debisinin yüzdesi); %6 tipik bir film payı.
     'film_cooling_percent': (6.0, {}),
+    # Dump soğutma alanları (3.1.0, A33) yalnız o tipte ve doluyken gönderilir.
+    'dump_coolant_percent': (20.0, {'cooling_type': 'dump_cooling'}),
+    'dump_channel_height': (1.2, {'cooling_type': 'dump_cooling',
+                                  'dump_coolant_percent': 20.0}),
+    # Alan oranı gaz çıkışta okunur (metan); RP-1 sıvı çıkar, orada
+    # ``inputs_not_used`` söyler (test_dump_alan_orani_sivi_cikista_beyanli).
+    'dump_nozzle_area_ratio': (10.0, {'cooling_type': 'dump_cooling',
+                                      'dump_coolant_percent': 20.0,
+                                      'fuel_type': 'methane',
+                                      'chamber_material': 'cucrzr',
+                                      'chamber_wall_thickness': 1.0}),
     'engine_cycle': ('staged_combustion', {}),
     # Ön yakıcı tipi YALNIZ staged combustion'da gönderilir ve yalnız orada
     # anlamlıdır; kendi bağlamı dışında ölçülürse yalancı ölü çıkar.
@@ -249,6 +260,8 @@ def _leaves(obj, prefix='$'):
     out = {}
     if isinstance(obj, dict):
         for key, value in obj.items():
+            if key == 'identity':   # girdinin özeti (3.1.0): her girdiyle değişir, sayı değil
+                continue
             out.update(_leaves(value, '%s.%s' % (prefix, key)))
     elif isinstance(obj, list):
         for index, value in enumerate(obj):
@@ -377,8 +390,28 @@ def test_shake_table_covers_every_field_the_form_sends():
     # gönderilmez — collectAllParameters 'value || undefined', V301/L-C).
     conditional = {'preburner_type', 'injector_material', 'pintle_diameter',
                    'annular_gap', 'pintle_radial_hole_count',
-                   'pintle_radial_hole_diameter', 'skip_distance'}
+                   'pintle_radial_hole_diameter', 'skip_distance',
+                   'dump_coolant_percent', 'dump_channel_height',
+                   'dump_nozzle_area_ratio'}
     assert set(BASE_PAYLOAD) == set(COLLECTED_FIELDS) - conditional
+
+
+def test_dump_alan_orani_sivi_cikista_beyanli(client):
+    """RP-1 ağızdan sıvı çıkar: girilen alan oranı kullanılmaz ve söylenir."""
+    govde = dict(BASE_PAYLOAD, cooling_type='dump_cooling',
+                 dump_coolant_percent=20.0, chamber_material='cucrzr',
+                 chamber_wall_thickness=1.0)
+    def kayit(**ek):
+        r = client.post('/calculate_liquid', json=dict(govde, **ek))
+        assert r.status_code == 200, r.get_data(as_text=True)[:300]
+        j = r.get_json()
+        assert j['cooling_system']['dump_cooling']['status'] == 'ok'
+        return [b for b in j.get('inputs_not_used') or []
+                if b['field'] == 'dump_nozzle_area_ratio']
+    assert kayit() == []
+    (b,) = kayit(dump_nozzle_area_ratio=10.0)
+    assert b['submitted'] == 10.0 and 'leaves the jacket as a liquid' in b['message']
+    assert kayit(dump_nozzle_area_ratio=10.0, fuel_type='methane') == []
 
 
 def test_response_is_deterministic(client):

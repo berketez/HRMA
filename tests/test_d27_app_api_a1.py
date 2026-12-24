@@ -265,7 +265,9 @@ class TestParametrikBeyanKanali:
         alanlar = {k['field'] for k in tam_yanit.get('defaults_applied') or []}
         assert 'vehicle_mass_dry' not in alanlar
         yanit = _sessiz_post(istemci, '/parametric-analysis',
-                             dict(PARAM_TAM, include_trajectory=True))
+                             # 3.1.0: uçuşlu nokta tam bir /calculate'tir
+                             dict(PARAM_TAM, include_trajectory=True,
+                                  time_budget_s=300.0))
         govde = yanit.get_json()
         acik = {k['field'] for k in govde.get('defaults_applied') or []}
         assert {'vehicle_mass_dry', 'vehicle_diameter', 'launch_angle',

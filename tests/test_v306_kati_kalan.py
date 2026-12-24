@@ -269,13 +269,14 @@ class TestK4AnalitikBlokIliskisi:
         for f in (rijit, esnek):
             m = f['meta']['girdiler']['analitik_blok_iliskisi']
             assert 'gövdeyi rijit tutar' not in m
+            assert 'holds the case rigid' not in m
             assert 'nominal Kt' not in m
-            assert 'köşe yığılmasını çözmez' in m
+            assert 'does not resolve the corner concentration' in m
         m = esnek['meta']['girdiler']['analitik_blok_iliskisi']
-        assert 'aynı esneme uygulandı (u_r = 0.0165 mm)' in m
+        assert 'applied to the outer surface in this run (u_r = 0.0165 mm)' in m
         assert esnek['loads']['case_expansion_under_pressure'] is True
         m = rijit['meta']['girdiler']['analitik_blok_iliskisi']
-        assert 'esneme verilmedi' in m
+        assert 'no expansion was supplied' in m
         assert rijit['loads']['case_expansion_under_pressure'] is False
 
 

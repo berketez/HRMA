@@ -22,9 +22,10 @@ from typing import Dict, Optional, List
 # OPUS DENETİM NOTU (2026-07-12, bilinçli karar): Bu katsayılar literatürde
 # G_OX bazlı korelasyonlardan gelir; regression_analysis varsayılanı ise
 # Marxman G_TOTAL kapanışıdır. G_ox-fit katsayının G_total ile kullanımı
-# regresyonu sistematik +%10-18 yükseltir — Rezaei HTPB/N2O ölçümüne göre
-# model zaten −%32 DÜŞÜK tahminde olduğundan bu yön doğrulama ile uyumludur
-# ve davranış testlerle korunmaktadır (VALIDATION_STATUS.md). G_ox-bazlı
+# regresyonu sistematik +%10-18 yükseltir. (3.1.0'da kaldırılan gerekçe:
+# "model zaten −%32 düşük tahminde, bu yön uyumludur" cümlesi ESKİ HTPB
+# çiftine aitti; yeni çift G_ox ile ortalama +%6 FAZLA öngörür, G_total bunu
+# büyütür.) G_ox-bazlı
 # birebir karşılaştırma gerekirse flux_mode='ox' kullanın; G_total'e özgü
 # yeniden fit gelecek iş olarak işaretlidir.
 #
@@ -52,8 +53,14 @@ HYBRID_GOX_FIT_UNDER_GTOTAL_LIFT_PCT = (10, 18)
 
 HYBRID_REGRESSION_COEFFICIENTS = {
     # Doran et al., AIAA 2007-5352 (HTPB/N2O):
-    # r[mm/s] = 0.132 * (G_ox[g/cm²·s])^0.555  ->  a_SI = 0.132e-3 * 10^-0.555
-    'htpb': {'a': 3.68e-5, 'n': 0.555},
+    # r[mm/s] = 0.417 * (G_ox[g/cm²·s])^0.347  ->  a_SI = 0.417e-3 * 10^-0.347
+    # DÜZELTME (3.1.0, karar K1): tablo 0.132 / 0.555 taşıyordu ve o çift atıf
+    # verdiği kaynağın sayısı DEĞİLDİ. Rezaei ve ark. 2018 Şekil 11 Doran'ın
+    # HTPB/N2O eğrisini çizer; sayısallaştırılan eğri a=0.4165, n=0.3470 verir
+    # (aynı şekildeki bilinen Eş. 10 ile sayısallaştırma hatası %0,2). Eski çift
+    # o eğrinin %32-54 altındaydı. Birincil bildiri ücretlidir, tam metni
+    # okunmadı. Kanıt: tools/hibrit_dogruluk/RAPOR.md
+    'htpb': {'a': 1.876e-4, 'n': 0.347},
     # Karabeyoglu et al., J. Propulsion and Power 20(6), 2004 (SP-1a parafin);
     # Zilliac & Karabeyoglu, AIAA 2006-4504, Tablo 2: a=0.488, n=0.62
     # (r mm/s, G g/cm²·s)  ->  a_SI = 0.488e-3 * 10^-0.62
@@ -64,9 +71,12 @@ HYBRID_REGRESSION_COEFFICIENTS = {
     # PMMA/O2 (Greiner & Federick verisi), Zilliac & Karabeyoglu,
     # AIAA 2006-4504, Tablo 2: a=0.087, n=0.615  ->  a_SI = 0.087e-3 * 10^-0.615
     'pmma': {'a': 2.11e-5, 'n': 0.615},
-    # ABS/N2O regresyonu HTPB/N2O ile yakın ölçülmüştür (Whitmore & Peterson,
-    # J. Propulsion and Power 29(3), 2013) — HTPB/N2O katsayıları kullanılır.
-    'abs': {'a': 3.68e-5, 'n': 0.555},
+    # ABS/N2O (3.1.0, karar K12): Whitmore & Stoddard, Aerospace 7(4), 43,
+    # 2020, Tablo 4: r[mm/s] = 0.0742 * (G_ox[g/cm²·s])^0.799
+    # ->  a_SI = 0.0742e-3 * 10^-0.799. İKİNCİL DERLEME: satır yazarların önceki
+    # çalışmasından yeniden basımdır, asıl çalışma okunmadı. Eski çift
+    # (0.132 / 0.555) HTPB'den ödünç, kaynaksızdı: ABS_RETIRED_REGRESSION_PAIR.
+    'abs': {'a': 1.179e-5, 'n': 0.799},
     # Aşağıdaki yakıtlar için yayınlanmış, hakemli bir korelasyon bulunamadı;
     # önceki kod değerleri DOĞRULANMAMIŞ olarak korunur (tasarım için kullanmayın).
     'pla': {'a': 1.2e-4, 'n': 0.52},
@@ -75,17 +85,52 @@ HYBRID_REGRESSION_COEFFICIENTS = {
     'al2o3': {'a': 3.0e-5, 'n': 0.35},
 }
 
+#: 3.1.0'da (karar K1) katalogdan kalkan HTPB/N2O çifti: 0.132 * G^0.555
+#: (mm/s, g/cm²·s), SI. Kayıtlı projeler bu sayıyı taşımaya devam eder; motor
+#: onu burada tanır ve kullanıcıya söyler (``warn.hybrid.htpb_retired_pair``).
+#: ``bias_pct``: aynı çiftin 46 saf HTPB/N2O ateşlemesindeki ortalama hatası
+#: (``tools/hibrit_dogruluk/yasa_sinavi.py``; bildirilen Ḡ_ox ile).
+HTPB_RETIRED_REGRESSION_PAIR = {
+    'a': 3.68e-5, 'n': 0.555, 'replaced_in': '3.1.0',
+    'bias_pct': -47.6, 'points': 46,
+}
+
+#: Yayımlanmış İKİNCİ HTPB/N2O uyarlaması (katalogda kullanılmaz, kıyas için):
+#: 0.0795 * G^0.773. Depodaki üç kampanya Doran eğrisini destekler, bu satır
+#: ondan AKIYA GÖRE ayrılır: 100 kg/m²·s'de yarısı, 350'de %13 eksiği.
+HTPB_N2O_SECOND_PUBLISHED_FIT = {
+    'a': 0.0795e-3 * 10.0 ** -0.773, 'n': 0.773,
+    'citation': 'Whitmore & Stoddard, Aerospace 7(4), 43, 2020, Table 4',
+}
+
+#: 3.1.0'da (karar K12) katalogdan kalkan ABS/N2O çifti: 0.132 * G^0.555
+#: (mm/s, g/cm²·s). HTPB'nin eski çiftiyle aynı sayıdır (oradan ödünç
+#: alınmıştı) ve hiçbir ABS ölçümüne dayanmaz. Kayıtlı projeler onu taşımaya
+#: devam eder; motor tanır ve söyler (``warn.hybrid.abs_retired_pair``). Depoda
+#: saf N2O/ABS ateşleme noktası yok, bu yüzden sapma sayısı da yok.
+ABS_RETIRED_REGRESSION_PAIR = {'a': 3.68e-5, 'n': 0.555,
+                               'replaced_in': '3.1.0'}
+
+#: Katalogdaki ABS/N2O çiftinin yayımlandığı hâli (yuvarlanmamış):
+#: r[mm/s] = 0.0742 * (G_ox[g/cm²·s])^0.799. Kaynak tablo okundu (açık
+#: erişim); satır yazarların önceki çalışmasından yeniden basımdır. Depo
+#: kaydı: ``hyb-whitmore2020-multi-regfit-literature`` (0.00742 cm/s, 0.799).
+ABS_N2O_PUBLISHED_FIT = {
+    'a': 0.0742e-3 * 10.0 ** -0.799, 'n': 0.799,
+    'citation': 'Whitmore & Stoddard, Aerospace 7(4), 43, 2020, Table 4',
+}
+
 
 # ---------------------------------------------------------------------------
 # ÖH D23 / defter OH-D21-04 — REGRESYON KATSAYI ÇİFTİNİN KÜNYESİ (TEK KAYNAK)
 # ---------------------------------------------------------------------------
 # ÖLÇÜLDÜ (taban ``ef527ae``, ``once.json`` bölümü OH-D21-04): ``htpb`` ve
-# ``abs`` yakıtları BİREBİR aynı çifti taşıyor —
+# ``abs`` yakıtları BİREBİR aynı çifti taşıyordu —
 #
-#     'htpb': {'a': 3.68e-5, 'n': 0.555}
-#     'abs' : {'a': 3.68e-5, 'n': 0.555}
+#     'htpb': {'a': 3.68e-5, 'n': 0.555}     (3.1.0'dan beri 1.876e-4 / 0.347)
+#     'abs' : {'a': 3.68e-5, 'n': 0.555}     (3.1.0'dan beri 1.179e-5 / 0.799)
 #
-# Bu eşitlik kasıtlıdır (Whitmore & Peterson, JPP 29(3) 2013, ABS/N2O'yu
+# Bu eşitlik kasıtlıydı (Whitmore & Peterson, JPP 29(3) 2013, ABS/N2O'yu
 # HTPB/N2O'ya YAKIN ölçmüştür) ama ödünç alma YALNIZ bir kaynak yorumunda
 # yazılıydı: ürünün yayımladığı ``self.database['abs']`` kaydında ödünç
 # olduğunu söyleyen TEK BİR ALAN YOKTU ve ``source`` alanı '3D Printing
@@ -95,18 +140,24 @@ HYBRID_REGRESSION_COEFFICIENTS = {
 # nereden geldiğini kendi kaydında söyler. Buradaki alanlar SAYIYA DOKUNMAZ;
 # yalnız her çiftin KÖKENİNİ ve bağımsız bir ölçüm olup olmadığını yayımlar.
 #
-# ``regression_is_independent = False`` iki ayrı olguyu işaretler:
-#   * ``abs``  — başka bir yakıtın (HTPB/N2O) çifti ödünç alınmıştır,
-#   * ``pla``/``carbon``/``aluminum``/``al2o3`` — hakemli bir korelasyon
-#     bulunamamıştır, önceki kod değerleri DOĞRULANMAMIŞ olarak durur.
+# ``regression_is_independent = False``: ``pla``/``carbon``/``aluminum``/
+# ``al2o3`` — hakemli bir korelasyon bulunamamıştır, önceki kod değerleri
+# DOĞRULANMAMIŞ olarak durur. (``abs`` 3.1.0'a kadar buradaydı; karar K12 ile
+# kendi yakıtının yayımlanmış uyarlamasına geçti. Uyarlamanın ikincil
+# derlemeden okunduğu ``basis``te ve motor bildiriminde yazar.)
 # Bu yakıtlar için ayrı, kaynaklı bir çift üretmek bir VERİ kararıdır ve
 # yayımlanmış ölçüm olmadan sayı UYDURULMAZ (fail-closed): eksik olan şey
 # gizlenmez, adıyla söylenir.
 HYBRID_REGRESSION_SOURCES = {
     'htpb': {
-        'citation': 'Doran et al., AIAA 2007-5352 (HTPB/N2O)',
+        # Künye SAYININ OKUNDUĞU yeri söyler: Doran'ın bildirisi ücretlidir ve
+        # okunmadı; eğri Rezaei Şekil 11'den sayısallaştırıldı.
+        'citation': ('Doran et al., AIAA 2007-5352 (HTPB/N2O), in Rezaei et '
+                     'al., Scientia Iranica B 25(1) 2018, Fig. 11'),
         'independent': True,
-        'basis': 'G_ox-based fit, r[mm/s] = 0.132 * G_ox[g/cm2.s]^0.555',
+        'basis': ('G_ox-based fit, r[mm/s] = 0.417 * G_ox[g/cm2.s]^0.347, '
+                  'digitized from the secondary source; the original paper '
+                  'was not read'),
     },
     'paraffin': {
         'citation': ('Karabeyoglu et al., J. Propulsion and Power 20(6) 2004 '
@@ -127,13 +178,13 @@ HYBRID_REGRESSION_SOURCES = {
         'basis': 'G_ox-based fit, a=0.087, n=0.615',
     },
     'abs': {
-        'citation': ('Whitmore & Peterson, J. Propulsion and Power 29(3), '
-                     '2013 (ABS/N2O measured close to HTPB/N2O)'),
-        'independent': False,
-        'basis': ('BORROWED: this is the HTPB/N2O coefficient pair reused for '
-                  'ABS, not an independent ABS regression fit. No separate '
-                  'published ABS/N2O (a, n) pair is carried in this '
-                  'repository; do not report it as an ABS measurement.'),
+        'citation': ('Whitmore & Stoddard, Aerospace 7(4), 43, 2020, '
+                     'Table 4 (N2O/ABS, secondary compilation)'),
+        'independent': True,
+        'basis': ('G_ox-based fit, r[mm/s] = 0.0742 * G_ox[g/cm2.s]^0.799, '
+                  'read from a secondary compilation: the table reprints the '
+                  'authors\' earlier N2O/ABS work, which was not read; the '
+                  'table gives no flux range for this row'),
     },
 }
 #: Hakemli korelasyonu bulunamayan yakıtlar — çift DOĞRULANMAMIŞ.
@@ -476,7 +527,7 @@ class PropellantDatabase:
                 'formula': 'C15H17N',
                 'density': 1050,
                 'heat_of_formation': -200.0,
-                # ABS/N2O ≈ HTPB/N2O (Whitmore & Peterson, JPP 2013) — merkezi tablodan
+                # Whitmore & Stoddard 2020 Tablo 4 (ikincil) — merkezi tablodan
                 'regression_a': HYBRID_REGRESSION_COEFFICIENTS['abs']['a'],
                 'regression_n': HYBRID_REGRESSION_COEFFICIENTS['abs']['n'],
                 # OH-D21-04: çiftin kökeni kaydın KENDİSİNDE.

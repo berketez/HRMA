@@ -223,7 +223,12 @@
     function collectInputs() {
         try {
             if (typeof window.collectAllParameters === 'function') {
-                return window.collectAllParameters();       // solid / liquid
+                const g = window.collectAllParameters();     // solid / liquid
+                // V310/E10: sıvı sayfası hesap gövdesini İKİ toplayıcıdan
+                // kurar (dış kabuk, kapak cıvatası, besleme hattı ikincide);
+                // dağılım, hesaplanan motorun girdileriyle örneklenmeli.
+                return typeof window.collectClosureAndFeedLineParams === 'function'
+                    ? Object.assign(g, window.collectClosureAndFeedLineParams()) : g;
             }
         } catch (e) { /* aşağı düş */ }
         try {

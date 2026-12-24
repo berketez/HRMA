@@ -1,0 +1,1131 @@
+{
+ "schema": "hrma-engine-mass/1",
+ "date_checked": "2026-12-22",
+ "engines": [
+  {
+   "id": "RS-25",
+   "family": "SSME",
+   "cycle": "staged_combustion",
+   "fuel": "lh2",
+   "oxidizer": "lox",
+   "design_ambient": "vacuum",
+   "thrust_n": 2278823.9,
+   "chamber_pressure_pa": 20642903.3,
+   "expansion_ratio": 69,
+   "mixture_ratio": 6.03,
+   "dry_mass_kg": 3526.227,
+   "source": "hrma/data/validation_records/liquid/liq-rs25-109pct-spec.json",
+   "confidence": "high"
+  },
+  {
+   "id": "RS-68A",
+   "family": "RS-68",
+   "cycle": "gas_generator",
+   "fuel": "lh2",
+   "oxidizer": "lox",
+   "design_ambient": "vacuum",
+   "thrust_n": 3545232.6,
+   "chamber_pressure_pa": 10735137.1,
+   "expansion_ratio": 21.5,
+   "mixture_ratio": 5.97,
+   "dry_mass_kg": 6699.559,
+   "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 1-3, p. 18",
+   "confidence": "high"
+  },
+  {
+   "id": "LE-5A",
+   "family": "LE-5",
+   "cycle": "expander",
+   "fuel": "lh2",
+   "oxidizer": "lox",
+   "design_ambient": "vacuum",
+   "thrust_n": 121500.0,
+   "chamber_pressure_pa": 3720000.0,
+   "expansion_ratio": 130,
+   "mixture_ratio": 5.0,
+   "dry_mass_kg": 255,
+   "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 11-2, p. 404",
+   "confidence": "high",
+   "note": "expander bleed; the closed expander key is the nearest HRMA 3.0.7 cycle"
+  },
+  {
+   "id": "LE-5B-2",
+   "family": "LE-5",
+   "cycle": "expander",
+   "fuel": "lh2",
+   "oxidizer": "lox",
+   "design_ambient": "vacuum",
+   "thrust_n": 137200.0,
+   "chamber_pressure_pa": 3580000.0,
+   "expansion_ratio": 110,
+   "mixture_ratio": 5.0,
+   "dry_mass_kg": 298,
+   "source": "hrma/data/validation_records/liquid/liq-le5b2-h2a-spec.json",
+   "confidence": "high",
+   "note": "expander bleed; the closed expander key is the nearest HRMA 3.0.7 cycle"
+  },
+  {
+   "id": "LE-7",
+   "family": "LE-7",
+   "cycle": "staged_combustion",
+   "fuel": "lh2",
+   "oxidizer": "lox",
+   "design_ambient": "vacuum",
+   "thrust_n": 1080000.0,
+   "chamber_pressure_pa": 12200000.0,
+   "expansion_ratio": 52,
+   "mixture_ratio": 6.0,
+   "dry_mass_kg": 1720,
+   "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 11-2, p. 404",
+   "confidence": "high"
+  },
+  {
+   "id": "LE-7A",
+   "family": "LE-7",
+   "cycle": "staged_combustion",
+   "fuel": "lh2",
+   "oxidizer": "lox",
+   "design_ambient": "vacuum",
+   "thrust_n": 1098000.0,
+   "chamber_pressure_pa": 12300000.0,
+   "expansion_ratio": 47,
+   "mixture_ratio": 5.9,
+   "dry_mass_kg": 1800,
+   "source": "hrma/data/validation_records/liquid/liq-le7a-h2a-spec.json",
+   "confidence": "high"
+  },
+  {
+   "id": "LE-9",
+   "family": "LE-9",
+   "cycle": "expander",
+   "fuel": "lh2",
+   "oxidizer": "lox",
+   "design_ambient": "vacuum",
+   "thrust_n": 1471000.0,
+   "chamber_pressure_pa": 10000000.0,
+   "expansion_ratio": 37,
+   "mixture_ratio": 5.9,
+   "dry_mass_kg": 2400,
+   "source": "hrma/data/validation_records/liquid/liq-le9-h3-spec.json",
+   "confidence": "high",
+   "note": "expander bleed; the closed expander key is the nearest HRMA 3.0.7 cycle"
+  },
+  {
+   "id": "Vulcain",
+   "family": "Vulcain",
+   "cycle": "gas_generator",
+   "fuel": "lh2",
+   "oxidizer": "lox",
+   "design_ambient": "vacuum",
+   "thrust_n": 1120000.0,
+   "chamber_pressure_pa": 11200000.0,
+   "expansion_ratio": 45,
+   "mixture_ratio": 5.35,
+   "dry_mass_kg": 1585,
+   "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 11-2, p. 404",
+   "confidence": "high"
+  },
+  {
+   "id": "HM-7",
+   "family": "HM-7",
+   "cycle": "gas_generator",
+   "fuel": "lh2",
+   "oxidizer": "lox",
+   "design_ambient": "vacuum",
+   "thrust_n": 62700.0,
+   "chamber_pressure_pa": 3620000.0,
+   "expansion_ratio": 45,
+   "mixture_ratio": 5.1,
+   "dry_mass_kg": 155,
+   "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 11-2, p. 404",
+   "confidence": "high"
+  },
+  {
+   "id": "RL10A-3",
+   "family": "RL10",
+   "cycle": "expander",
+   "fuel": "lh2",
+   "oxidizer": "lox",
+   "design_ambient": "vacuum",
+   "thrust_n": 73400.0,
+   "chamber_pressure_pa": 3275000.0,
+   "expansion_ratio": 61,
+   "mixture_ratio": 5.0,
+   "dry_mass_kg": 132,
+   "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 11-2, p. 404",
+   "confidence": "high"
+  },
+  {
+   "id": "RL10A-4-2",
+   "family": "RL10",
+   "cycle": "expander",
+   "fuel": "lh2",
+   "oxidizer": "lox",
+   "design_ambient": "vacuum",
+   "thrust_n": 99190.0,
+   "chamber_pressure_pa": 4205801.9,
+   "expansion_ratio": 84.1,
+   "mixture_ratio": 5.5,
+   "dry_mass_kg": 168,
+   "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 1-3, p. 18",
+   "confidence": "medium",
+   "note": "Table 1-3 row is shifted in print; Pc 610 psia, eps 84.1 and 168 kg read as the RL10A-4-2 entries; mixture ratio 5.5 is the mid of the printed 4.9-5.8 band rounded to the Purdue RL10A-4 value"
+  },
+  {
+   "id": "RL10B-2",
+   "family": "RL10",
+   "cycle": "expander",
+   "fuel": "lh2",
+   "oxidizer": "lox",
+   "design_ambient": "vacuum",
+   "thrust_n": 110000.0,
+   "chamber_pressure_pa": 4360000.0,
+   "expansion_ratio": 285,
+   "mixture_ratio": 5.88,
+   "dry_mass_kg": 275,
+   "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 11-2, p. 404; area ratio 285 from Table 1-3, p. 18 and Table 8-1, p. 274 (Table 11-2 prints 385)",
+   "confidence": "high"
+  },
+  {
+   "id": "CE-20",
+   "family": "CE-20",
+   "cycle": "gas_generator",
+   "fuel": "lh2",
+   "oxidizer": "lox",
+   "design_ambient": "vacuum",
+   "thrust_n": 200000.0,
+   "chamber_pressure_pa": 6000000.0,
+   "expansion_ratio": 100,
+   "mixture_ratio": 5.05,
+   "dry_mass_kg": 588,
+   "source": "hrma/data/validation_records/liquid/liq-ce20-lvm3-spec.json",
+   "confidence": "medium"
+  },
+  {
+   "id": "J-2",
+   "family": "J-2",
+   "cycle": "gas_generator",
+   "fuel": "lh2",
+   "oxidizer": "lox",
+   "design_ambient": "vacuum",
+   "thrust_n": 1023091.0,
+   "chamber_pressure_pa": 5260699.8,
+   "expansion_ratio": 27.5,
+   "mixture_ratio": 5.5,
+   "dry_mass_kg": 1578.501,
+   "source": "hrma/data/validation_records/liquid/liq-j2-sa503-1968-mr55-spec.json",
+   "confidence": "high"
+  },
+  {
+   "id": "F-1",
+   "family": "F-1",
+   "cycle": "gas_generator",
+   "fuel": "rp1",
+   "oxidizer": "lox",
+   "design_ambient": "sea_level",
+   "thrust_n": 6672332.4,
+   "chamber_pressure_pa": 6653440.8,
+   "expansion_ratio": 16,
+   "mixture_ratio": 2.27,
+   "dry_mass_kg": 8444.076,
+   "source": "dry mass: Purdue University AAE propulsion database (web page, manufacturer data reproduced), page f1; other inputs: hrma/data/validation_records/liquid/liq-f1-sa503-1968-spec.json",
+   "confidence": "medium"
+  },
+  {
+   "id": "H-1",
+   "family": "H-1",
+   "cycle": "gas_generator",
+   "fuel": "rp1",
+   "oxidizer": "lox",
+   "design_ambient": "sea_level",
+   "thrust_n": 911885.4,
+   "chamber_pressure_pa": 4826330.1,
+   "expansion_ratio": 8,
+   "mixture_ratio": 2.23,
+   "dry_mass_kg": 911.267,
+   "source": "Purdue University AAE propulsion database (web page, manufacturer data reproduced), page h1",
+   "confidence": "medium"
+  },
+  {
+   "id": "RS-27A",
+   "family": "H-1",
+   "cycle": "gas_generator",
+   "fuel": "rp1",
+   "oxidizer": "lox",
+   "design_ambient": "sea_level",
+   "thrust_n": 889644.3,
+   "chamber_pressure_pa": 4826330.1,
+   "expansion_ratio": 12,
+   "mixture_ratio": 2.245,
+   "dry_mass_kg": 1146.682,
+   "source": "Purdue University AAE propulsion database (web page, manufacturer data reproduced), page rs27a",
+   "confidence": "medium",
+   "note": "H-1 derivative (same turbopump family)"
+  },
+  {
+   "id": "MA-5A sustainer",
+   "family": "MA-5",
+   "cycle": "gas_generator",
+   "fuel": "rp1",
+   "oxidizer": "lox",
+   "design_ambient": "sea_level",
+   "thrust_n": 269117.4,
+   "chamber_pressure_pa": 5074541.4,
+   "expansion_ratio": 25,
+   "mixture_ratio": 2.27,
+   "dry_mass_kg": 469.468,
+   "source": "Purdue University AAE propulsion database (web page, manufacturer data reproduced), page ma5a",
+   "confidence": "medium",
+   "note": "the page prints 60 500 lb under vacuum with 220 s, a sea-level specific impulse; read as sea-level thrust"
+  },
+  {
+   "id": "NK-33",
+   "family": "NK-33",
+   "cycle": "staged_combustion",
+   "fuel": "rp1",
+   "oxidizer": "lox",
+   "design_ambient": "vacuum",
+   "thrust_n": 1507947.1,
+   "chamber_pressure_pa": 14541043.1,
+   "expansion_ratio": 27.7,
+   "mixture_ratio": 2.59,
+   "dry_mass_kg": 1236.039,
+   "source": "mass and thrust: Purdue University AAE propulsion database (web page, manufacturer data reproduced), page aj26nk33a; other inputs: hrma/data/validation_records/liquid/liq-nk33-n1-spec.json",
+   "confidence": "medium",
+   "preburner": "ox_rich"
+  },
+  {
+   "id": "RD-120",
+   "family": "RD-120",
+   "cycle": "staged_combustion",
+   "fuel": "rp1",
+   "oxidizer": "lox",
+   "design_ambient": "vacuum",
+   "thrust_n": 833565.2,
+   "chamber_pressure_pa": 16279039.0,
+   "expansion_ratio": 106.7,
+   "mixture_ratio": 2.6,
+   "dry_mass_kg": 1125,
+   "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 11-3, pp. 408-409",
+   "confidence": "high",
+   "preburner": "ox_rich",
+   "throat_diameter_m": 0.1835
+  },
+  {
+   "id": "RD-253",
+   "family": "RD-253",
+   "cycle": "staged_combustion",
+   "fuel": "udmh",
+   "oxidizer": "n2o4",
+   "design_ambient": "vacuum",
+   "thrust_n": 1637710.5,
+   "chamber_pressure_pa": 14709975.0,
+   "expansion_ratio": 26.2,
+   "mixture_ratio": 2.67,
+   "dry_mass_kg": 1080,
+   "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 11-3, pp. 408-409",
+   "confidence": "high",
+   "preburner": "ox_rich",
+   "throat_diameter_m": 0.2797
+  }
+ ],
+ "turbopumps": {
+  "source": "NASA SP-8107 (1974) Table I, p. 3 (read from the page image)",
+  "pump_source": "NASA SP-8107 (1974) Table II, p. 4",
+  "rows": [
+   {
+    "assembly": "A-7",
+    "weight_lbm": 332,
+    "specific_power_hp_lbm": 2.22,
+    "drive": "monopropellant",
+    "in_fit": false,
+    "pumps": [
+     {
+      "propellant": "oxygen",
+      "speed_rpm": 4718,
+      "power_hp": 320,
+      "weight_flow_lbm_s": 205,
+      "head_ft": 616
+     },
+     {
+      "propellant": "alcohol",
+      "speed_rpm": 4718,
+      "power_hp": 418,
+      "weight_flow_lbm_s": 150,
+      "head_ft": 1139
+     }
+    ]
+   },
+   {
+    "assembly": "MB-3",
+    "weight_lbm": 562,
+    "specific_power_hp_lbm": 5.4,
+    "drive": "gas_generator",
+    "in_fit": true,
+    "pumps": [
+     {
+      "propellant": "oxygen",
+      "speed_rpm": 6303,
+      "power_hp": 1830,
+      "weight_flow_lbm_s": 456,
+      "head_ft": 1651
+     },
+     {
+      "propellant": "RJ-1",
+      "speed_rpm": 6303,
+      "power_hp": 1210,
+      "weight_flow_lbm_s": 202,
+      "head_ft": 2337
+     }
+    ]
+   },
+   {
+    "assembly": "LR87-AJ-3",
+    "weight_lbm": 720,
+    "specific_power_hp_lbm": 5.11,
+    "drive": "gas_generator",
+    "in_fit": true,
+    "pumps": [
+     {
+      "propellant": "oxygen",
+      "speed_rpm": 7949,
+      "power_hp": null,
+      "weight_flow_lbm_s": 412.7,
+      "head_ft": 1510
+     },
+     {
+      "propellant": "RP-1",
+      "speed_rpm": 8780,
+      "power_hp": null,
+      "weight_flow_lbm_s": 183.3,
+      "head_ft": 2881
+     }
+    ]
+   },
+   {
+    "assembly": "LR91-AJ-3",
+    "weight_lbm": 204,
+    "specific_power_hp_lbm": 7.25,
+    "drive": "gas_generator",
+    "in_fit": true,
+    "pumps": [
+     {
+      "propellant": "oxygen",
+      "speed_rpm": 8945,
+      "power_hp": null,
+      "weight_flow_lbm_s": 175.6,
+      "head_ft": 1613
+     },
+     {
+      "propellant": "RP-1",
+      "speed_rpm": 25207,
+      "power_hp": null,
+      "weight_flow_lbm_s": 74.1,
+      "head_ft": 3024
+     }
+    ]
+   },
+   {
+    "assembly": "H-1",
+    "weight_lbm": 520,
+    "specific_power_hp_lbm": 7.98,
+    "drive": "gas_generator",
+    "in_fit": true,
+    "pumps": [
+     {
+      "propellant": "oxygen",
+      "speed_rpm": 6680,
+      "power_hp": 2340,
+      "weight_flow_lbm_s": 537,
+      "head_ft": 1851
+     },
+     {
+      "propellant": "RP-1",
+      "speed_rpm": 6680,
+      "power_hp": 1670,
+      "weight_flow_lbm_s": 240,
+      "head_ft": 2719
+     }
+    ]
+   },
+   {
+    "assembly": "MA-5 sustainer",
+    "weight_lbm": 229,
+    "specific_power_hp_lbm": 7.27,
+    "drive": "gas_generator",
+    "in_fit": true,
+    "pumps": [
+     {
+      "propellant": "oxygen",
+      "speed_rpm": 10160,
+      "power_hp": 1018,
+      "weight_flow_lbm_s": 193.2,
+      "head_ft": 1879
+     },
+     {
+      "propellant": "RP-1",
+      "speed_rpm": 10160,
+      "power_hp": 620,
+      "weight_flow_lbm_s": 91.6,
+      "head_ft": 2616
+     }
+    ]
+   },
+   {
+    "assembly": "MA-5 booster",
+    "weight_lbm": 875,
+    "specific_power_hp_lbm": 3.59,
+    "drive": "gas_generator",
+    "in_fit": true,
+    "pumps": [
+     {
+      "propellant": "oxygen",
+      "speed_rpm": 6314,
+      "power_hp": 1800,
+      "weight_flow_lbm_s": 458,
+      "head_ft": 1679
+     },
+     {
+      "propellant": "RP-1",
+      "speed_rpm": 6314,
+      "power_hp": 1151,
+      "weight_flow_lbm_s": 211,
+      "head_ft": 2184
+     }
+    ]
+   },
+   {
+    "assembly": "F-1",
+    "weight_lbm": 3150,
+    "specific_power_hp_lbm": 16.6,
+    "drive": "gas_generator",
+    "in_fit": true,
+    "pumps": [
+     {
+      "propellant": "oxygen",
+      "speed_rpm": 5488,
+      "power_hp": 30200,
+      "weight_flow_lbm_s": 4070,
+      "head_ft": 3097
+     },
+     {
+      "propellant": "RP-1",
+      "speed_rpm": 5488,
+      "power_hp": 22100,
+      "weight_flow_lbm_s": 1715,
+      "head_ft": 5168
+     }
+    ]
+   },
+   {
+    "assembly": "YLR81-BA-11",
+    "weight_lbm": 60.5,
+    "specific_power_hp_lbm": 5.81,
+    "drive": "gas_generator",
+    "in_fit": true,
+    "pumps": [
+     {
+      "propellant": "IRFNA",
+      "speed_rpm": 25389,
+      "power_hp": null,
+      "weight_flow_lbm_s": 39.3,
+      "head_ft": 1360
+     },
+     {
+      "propellant": "UDMH",
+      "speed_rpm": 14410,
+      "power_hp": null,
+      "weight_flow_lbm_s": 15.3,
+      "head_ft": 2110
+     }
+    ]
+   },
+   {
+    "assembly": "YLR87-AJ-7",
+    "weight_lbm": 484,
+    "specific_power_hp_lbm": 10.7,
+    "drive": "gas_generator",
+    "in_fit": true,
+    "pumps": [
+     {
+      "propellant": "N2O4",
+      "speed_rpm": 8382,
+      "power_hp": 2560,
+      "weight_flow_lbm_s": 550,
+      "head_ft": 1740
+     },
+     {
+      "propellant": "A-50",
+      "speed_rpm": 9209,
+      "power_hp": 2480,
+      "weight_flow_lbm_s": 274,
+      "head_ft": 3381
+     }
+    ]
+   },
+   {
+    "assembly": "YLR91-AJ-7",
+    "weight_lbm": 256,
+    "specific_power_hp_lbm": 8.3,
+    "drive": "gas_generator",
+    "in_fit": true,
+    "pumps": [
+     {
+      "propellant": "N2O4",
+      "speed_rpm": 8405,
+      "power_hp": 960,
+      "weight_flow_lbm_s": 207,
+      "head_ft": 1713
+     },
+     {
+      "propellant": "A-50",
+      "speed_rpm": 23685,
+      "power_hp": 1090,
+      "weight_flow_lbm_s": 115,
+      "head_ft": 2981
+     }
+    ]
+   },
+   {
+    "assembly": "RL10A-3-3",
+    "weight_lbm": 76.1,
+    "specific_power_hp_lbm": 9.03,
+    "drive": "expander",
+    "in_fit": false,
+    "pumps": [
+     {
+      "propellant": "oxygen",
+      "speed_rpm": 12100,
+      "power_hp": 94,
+      "weight_flow_lbm_s": 28.2,
+      "head_ft": 1120
+     },
+     {
+      "propellant": "hydrogen",
+      "speed_rpm": 30250,
+      "power_hp": 592,
+      "weight_flow_lbm_s": 5.6,
+      "head_ft": 31800
+     }
+    ]
+   },
+   {
+    "assembly": "J-2 oxidizer",
+    "weight_lbm": 305,
+    "specific_power_hp_lbm": 7.73,
+    "drive": "gas_generator",
+    "in_fit": true,
+    "pumps": [
+     {
+      "propellant": "oxygen",
+      "speed_rpm": 8753,
+      "power_hp": 2358,
+      "weight_flow_lbm_s": 460.4,
+      "head_ft": 2185
+     }
+    ]
+   },
+   {
+    "assembly": "J-2 fuel",
+    "weight_lbm": 369,
+    "specific_power_hp_lbm": 21.6,
+    "drive": "gas_generator",
+    "in_fit": true,
+    "pumps": [
+     {
+      "propellant": "hydrogen",
+      "speed_rpm": 27130,
+      "power_hp": 7977,
+      "weight_flow_lbm_s": 83.6,
+      "head_ft": 38000
+     }
+    ]
+   },
+   {
+    "assembly": "SSME HPOTP",
+    "weight_lbm": 555,
+    "specific_power_hp_lbm": 50.0,
+    "drive": "staged_combustion",
+    "in_fit": false,
+    "pumps": [
+     {
+      "propellant": "oxygen",
+      "speed_rpm": 31000,
+      "power_hp": 27400,
+      "weight_flow_lbm_s": null,
+      "head_ft": null
+     }
+    ]
+   },
+   {
+    "assembly": "SSME HPFTP",
+    "weight_lbm": 701,
+    "specific_power_hp_lbm": 108.9,
+    "drive": "staged_combustion",
+    "in_fit": false,
+    "pumps": [
+     {
+      "propellant": "hydrogen",
+      "speed_rpm": 37400,
+      "power_hp": 76400,
+      "weight_flow_lbm_s": 160.5,
+      "head_ft": 193900
+     }
+    ]
+   }
+  ]
+ },
+ "components": [
+  {
+   "engine": "LE-7",
+   "item": "thrust_chamber",
+   "mass_kg": 707.604,
+   "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 8-1, p. 274"
+  },
+  {
+   "engine": "LE-7",
+   "item": "gimbal",
+   "mass_kg": 25.991,
+   "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 8-1, p. 274"
+  },
+  {
+   "engine": "RS-27A",
+   "item": "thrust_chamber",
+   "mass_kg": 331.122,
+   "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 8-1, p. 274 (RS-27, area ratio 8; the engine record is the RS-27A, area ratio 12)"
+  },
+  {
+   "engine": "RS-27A",
+   "item": "gimbal",
+   "mass_kg": 31.751,
+   "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 8-1, p. 274 (RS-27)"
+  },
+  {
+   "engine": "RL10B-2",
+   "item": "thrust_chamber_upper_bound",
+   "mass_kg": 68.039,
+   "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 8-1, p. 274 (\"<150\" lbf)"
+  },
+  {
+   "engine": "RS-25",
+   "item": "turbopump_fuel_hp",
+   "mass_kg": 351.534,
+   "source": "NASA MSFC, R. Ryan, \"The SSME Weight Growth History\" (NTRS 20090017765), chart 11"
+  },
+  {
+   "engine": "RS-25",
+   "item": "turbopump_oxidizer_hp",
+   "mass_kg": 260.816,
+   "source": "NASA MSFC, R. Ryan, \"The SSME Weight Growth History\" (NTRS 20090017765), chart 11"
+  },
+  {
+   "engine": "RS-25",
+   "item": "gimbal",
+   "mass_kg": 47.627,
+   "source": "Boeing/Rocketdyne, Space Shuttle Main Engine Orientation (1998), gimbal bearing section (enginehistory.org copy)"
+  },
+  {
+   "engine": "J-2",
+   "item": "turbopump",
+   "mass_kg": 305.721,
+   "source": "NASA SP-8107 (1974) Table I, p. 3 (read from the page image)"
+  },
+  {
+   "engine": "F-1",
+   "item": "turbopump",
+   "mass_kg": 1428.816,
+   "source": "NASA SP-8107 (1974) Table I, p. 3 (read from the page image)"
+  },
+  {
+   "engine": "H-1",
+   "item": "turbopump",
+   "mass_kg": 235.868,
+   "source": "NASA SP-8107 (1974) Table I, p. 3 (read from the page image)"
+  },
+  {
+   "engine": "MA-5A sustainer",
+   "item": "turbopump",
+   "mass_kg": 103.873,
+   "source": "NASA SP-8107 (1974) Table I, p. 3 (read from the page image) (MA-5 sustainer)"
+  },
+  {
+   "engine": "RL10A-3",
+   "item": "turbopump",
+   "mass_kg": 34.518,
+   "source": "NASA SP-8107 (1974) Table I, p. 3 (read from the page image) (RL10A-3-3)"
+  }
+ ],
+ "design_example": {
+  "engine": "A-2 stage engine (SP-125 worked example, LOX/LH2, 150 000 lbf)",
+  "status": "design example, not flight hardware; not used in any fit or score",
+  "source": "NASA SP-125 (Huzel & Huang, 1967) Table 2-1, current status column",
+  "items_lbm": {
+   "thrust_chamber": 730,
+   "gimbal_bearing": 52,
+   "turbopump_fuel": 250,
+   "mount_fuel_pump": 27,
+   "turbopump_oxidizer": 224,
+   "mount_oxidizer_pump": 28,
+   "fuel_feed_system": 95,
+   "oxidizer_feed_system": 87,
+   "controls": 111,
+   "exhaust_system": 96,
+   "propellant_utilization": 12,
+   "start_system": 135
+  },
+  "dry_total_lbm": 1850
+ },
+ "hardware": {
+  "basis": "Hardware between the tank outlets and the injector, outside the chamber, nozzle and turbopump. No engine with a published total only is used here.",
+  "feed": {
+   "size_field": "mass_flow_kg_s",
+   "rows": [
+    {
+     "engine": "RS-27A",
+     "mass_flow_kg_s": 338.2,
+     "mass_kg": 547.941,
+     "kind": "published",
+     "source": "dry mass 1146.682 (Purdue engine database) less thrust chamber 331.122 and gimbal 31.751 (Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 8-1, p. 274) less turbopump 235.868 kg (NASA SP-8107 Table I)"
+    },
+    {
+     "engine": "A-2 stage engine",
+     "mass_flow_kg_s": 156.762,
+     "mass_kg": 268.073,
+     "kind": "published design example",
+     "source": "NASA SP-125 (Huzel & Huang, 1967) Table 2-1, current status column; design example, not flight hardware: pump mounts 27+28, feed systems 95+87, controls 111, exhaust 96, propellant utilization 12, start system 135 lbm; flow 288+57.6 lb/s, Table 3-3"
+    },
+    {
+     "engine": "HRMA liquid example, 25 kN",
+     "mass_flow_kg_s": 10.006,
+     "mass_kg": 20.555,
+     "kind": "HRMA drawn parts",
+     "source": "HRMA full CAD assembly of its own sized parts (25 kN LOX/RP-1; docs/scofield/raw/OH/V310/cad-besleme-bagla/olcum): lines, valves, strainers, bellows and their fasteners; user supplied mount: gimbal 5 deg, actuator arm 255 mm, Inconel 718, 10 g line load"
+    },
+    {
+     "engine": "HRMA space example, 20 kN",
+     "mass_flow_kg_s": 7.854,
+     "mass_kg": 14.347,
+     "kind": "HRMA drawn parts",
+     "source": "HRMA full CAD assembly of its own sized parts (20 kN LOX/RP-1; docs/scofield/raw/OH/V310/cad-besleme-bagla/olcum): lines, valves, strainers, bellows and their fasteners; user supplied mount: gimbal 5 deg, actuator arm 255 mm, Inconel 718, 10 g line load"
+    }
+   ]
+  },
+  "gimbal": {
+   "size_field": "thrust_vacuum_n",
+   "rows": [
+    {
+     "engine": "LE-7",
+     "thrust_vacuum_n": 1080000.0,
+     "mass_kg": 25.991,
+     "kind": "published",
+     "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 8-1, p. 274"
+    },
+    {
+     "engine": "RS-27A",
+     "thrust_vacuum_n": 1049508.7,
+     "mass_kg": 31.751,
+     "kind": "published",
+     "source": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 8-1, p. 274"
+    },
+    {
+     "engine": "RS-25",
+     "thrust_vacuum_n": 2278823.9,
+     "mass_kg": 47.627,
+     "kind": "published",
+     "source": "Boeing/Rocketdyne, Space Shuttle Main Engine Orientation (1998), gimbal bearing section (enginehistory.org copy)"
+    },
+    {
+     "engine": "A-2 stage engine",
+     "thrust_vacuum_n": 667233.2,
+     "mass_kg": 23.587,
+     "kind": "published design example",
+     "source": "NASA SP-125 (Huzel & Huang, 1967) Table 2-1, current status column; design example, not flight hardware: gimbal bearing 52 lbm"
+    },
+    {
+     "engine": "HRMA liquid example, 25 kN",
+     "thrust_vacuum_n": 29369.8,
+     "mass_kg": 4.762,
+     "kind": "HRMA drawn parts",
+     "source": "HRMA full CAD assembly of its own sized parts (25 kN LOX/RP-1; docs/scofield/raw/OH/V310/cad-besleme-bagla/olcum): yokes, ring, pins and joint fasteners; user supplied mount: gimbal 5 deg, actuator arm 255 mm, Inconel 718, 10 g line load"
+    },
+    {
+     "engine": "HRMA space example, 20 kN",
+     "thrust_vacuum_n": 23453.9,
+     "mass_kg": 3.174,
+     "kind": "HRMA drawn parts",
+     "source": "HRMA full CAD assembly of its own sized parts (20 kN LOX/RP-1; docs/scofield/raw/OH/V310/cad-besleme-bagla/olcum): yokes, ring, pins and joint fasteners; user supplied mount: gimbal 5 deg, actuator arm 255 mm, Inconel 718, 10 g line load"
+    }
+   ]
+  }
+ },
+ "small_engine_check": {
+  "engine": "S5.92 (Fregat)",
+  "cycle": "gas_generator",
+  "fuel": "udmh",
+  "oxidizer": "n2o4",
+  "thrust_vacuum_n": 19600.0,
+  "isp_vacuum_s": 327.0,
+  "chamber_pressure_pa": 9800000.0,
+  "mixture_ratio": 2.0,
+  "dry_mass_kg": 75.0,
+  "source": "Starsem press file ST-07, \"Soyuz-Fregat qualification flight\" (February 2000), p. 3",
+  "note": "area ratio not printed; not used in any fit. S5.98M (19.62 kN) 95 kg: Wikipedia only, source not verified"
+ },
+ "excluded": [
+  {
+   "engine": "YF-73",
+   "reason": "four chambers; HRMA 3.0.7 has one"
+  },
+  {
+   "engine": "YF-75",
+   "reason": "Sutton & Biblarz, Rocket Propulsion Elements, 9th ed. (2017), Table 11-2, p. 404 lists 550 kg beside \"2 required\": one engine or the pair is not stated"
+  },
+  {
+   "engine": "RD-170 / RD-180 / LR87-AJ-11 / MA-5A booster",
+   "reason": "more than one chamber per engine; HRMA 3.0.7 has one"
+  },
+  {
+   "engine": "LR91-AJ-11",
+   "reason": "Aerozine-50 is not a fuel of the HRMA 3.0.7 liquid form"
+  },
+  {
+   "engine": "SSME (Table 11-2), RS-68 (Table 11-2), LE-5B-3",
+   "reason": "same hardware as a listed engine (RS-25, RS-68A, LE-5B-2)"
+  },
+  {
+   "engine": "RD-0120, Vinci, Vulcain 2.1, Merlin 1D",
+   "reason": "no dry mass from a source that was read"
+  }
+ ],
+ "calibration": {
+  "basis": "HRMA 3.1.0 POST /calculate_liquid with the published thrust, chamber pressure, area ratio, mixture ratio and cycle: drawn chamber + nozzle mass and pump shaft powers (tools/motor_kutlesi/bugun_olc.py)",
+  "rows": [
+   {
+    "engine": "RS-25",
+    "family": "SSME",
+    "fuel": "lh2",
+    "dry_mass_kg": 3526.227,
+    "drawn_thrust_chamber_kg": 1848.0982,
+    "oxidizer_pump_w": 14057010.8,
+    "fuel_pump_w": 58944432.4,
+    "oxidizer_pump_rpm": 3450.88,
+    "fuel_pump_rpm": 34051.27,
+    "volume_flow_m3_s": 1.42812634,
+    "mass_flow_kg_s": 517.62052,
+    "thrust_vacuum_n": 2278823.9
+   },
+   {
+    "engine": "RS-68A",
+    "family": "RS-68",
+    "fuel": "lh2",
+    "dry_mass_kg": 6699.559,
+    "drawn_thrust_chamber_kg": 1884.4157,
+    "oxidizer_pump_w": 10919226.1,
+    "fuel_pump_w": 47929668.3,
+    "oxidizer_pump_rpm": 2700.85,
+    "fuel_pump_rpm": 21665.74,
+    "volume_flow_m3_s": 2.47882782,
+    "mass_flow_kg_s": 855.46963,
+    "thrust_vacuum_n": 3545232.6
+   },
+   {
+    "engine": "LE-7",
+    "family": "LE-7",
+    "fuel": "lh2",
+    "dry_mass_kg": 1720,
+    "drawn_thrust_chamber_kg": 1015.0726,
+    "oxidizer_pump_w": 3815534.5,
+    "fuel_pump_w": 13445577.5,
+    "oxidizer_pump_rpm": 4984.7,
+    "fuel_pump_rpm": 53058.44,
+    "volume_flow_m3_s": 0.68695157,
+    "mass_flow_kg_s": 248.25754,
+    "thrust_vacuum_n": 1080000.0
+   },
+   {
+    "engine": "LE-7A",
+    "family": "LE-7",
+    "fuel": "lh2",
+    "dry_mass_kg": 1800,
+    "drawn_thrust_chamber_kg": 939.3492,
+    "oxidizer_pump_w": 3918701.8,
+    "fuel_pump_w": 14085330.8,
+    "oxidizer_pump_rpm": 4941.63,
+    "fuel_pump_rpm": 52919.47,
+    "volume_flow_m3_s": 0.70761117,
+    "mass_flow_kg_s": 253.21555,
+    "thrust_vacuum_n": 1098000.0
+   },
+   {
+    "engine": "Vulcain",
+    "family": "Vulcain",
+    "fuel": "lh2",
+    "dry_mass_kg": 1585,
+    "drawn_thrust_chamber_kg": 955.4096,
+    "oxidizer_pump_w": 3409380.5,
+    "fuel_pump_w": 12068051.2,
+    "oxidizer_pump_rpm": 4941.23,
+    "fuel_pump_rpm": 50479.76,
+    "volume_flow_m3_s": 0.79443565,
+    "mass_flow_kg_s": 259.39972,
+    "thrust_vacuum_n": 1120000.0
+   },
+   {
+    "engine": "HM-7",
+    "family": "HM-7",
+    "fuel": "lh2",
+    "dry_mass_kg": 155,
+    "drawn_thrust_chamber_kg": 163.6276,
+    "oxidizer_pump_w": 60096.1,
+    "fuel_pump_w": 186645.7,
+    "oxidizer_pump_rpm": 20867.48,
+    "fuel_pump_rpm": 120000.0,
+    "volume_flow_m3_s": 0.04476569,
+    "mass_flow_kg_s": 14.56026,
+    "thrust_vacuum_n": 62700.0
+   },
+   {
+    "engine": "CE-20",
+    "family": "CE-20",
+    "fuel": "lh2",
+    "dry_mass_kg": 588,
+    "drawn_thrust_chamber_kg": 671.7272,
+    "oxidizer_pump_w": 311288.9,
+    "fuel_pump_w": 1039123.2,
+    "oxidizer_pump_rpm": 11886.48,
+    "fuel_pump_rpm": 85618.29,
+    "volume_flow_m3_s": 0.1402468,
+    "mass_flow_kg_s": 45.03628,
+    "thrust_vacuum_n": 200000.0
+   },
+   {
+    "engine": "J-2",
+    "family": "J-2",
+    "fuel": "lh2",
+    "dry_mass_kg": 1578.501,
+    "drawn_thrust_chamber_kg": 1090.9792,
+    "oxidizer_pump_w": 1484684.1,
+    "fuel_pump_w": 5362516.6,
+    "oxidizer_pump_rpm": 5090.91,
+    "fuel_pump_rpm": 48705.62,
+    "volume_flow_m3_s": 0.71710994,
+    "mass_flow_kg_s": 242.1533,
+    "thrust_vacuum_n": 1023091.0
+   },
+   {
+    "engine": "F-1",
+    "family": "F-1",
+    "fuel": "rp1",
+    "dry_mass_kg": 8444.076,
+    "drawn_thrust_chamber_kg": 37149.8954,
+    "oxidizer_pump_w": 15606136.8,
+    "fuel_pump_w": 36539213.4,
+    "oxidizer_pump_rpm": 1772.77,
+    "fuel_pump_rpm": 5901.56,
+    "volume_flow_m3_s": 2.44203915,
+    "mass_flow_kg_s": 2471.68629,
+    "thrust_vacuum_n": 7813786.3
+   },
+   {
+    "engine": "H-1",
+    "family": "H-1",
+    "fuel": "rp1",
+    "dry_mass_kg": 911.267,
+    "drawn_thrust_chamber_kg": 617.4011,
+    "oxidizer_pump_w": 1537665.9,
+    "fuel_pump_w": 2374126.7,
+    "oxidizer_pump_rpm": 4779.41,
+    "fuel_pump_rpm": 13483.06,
+    "volume_flow_m3_s": 0.33440436,
+    "mass_flow_kg_s": 338.77387,
+    "thrust_vacuum_n": 1019873.5
+   },
+   {
+    "engine": "RS-27A",
+    "family": "H-1",
+    "fuel": "rp1",
+    "dry_mass_kg": 1146.682,
+    "drawn_thrust_chamber_kg": 1249.3388,
+    "oxidizer_pump_w": 1535908.9,
+    "fuel_pump_w": 2680396.0,
+    "oxidizer_pump_rpm": 4782.13,
+    "fuel_pump_rpm": 13538.7,
+    "volume_flow_m3_s": 0.33351657,
+    "mass_flow_kg_s": 337.97502,
+    "thrust_vacuum_n": 1049196.4
+   },
+   {
+    "engine": "NK-33",
+    "family": "NK-33",
+    "fuel": "rp1",
+    "dry_mass_kg": 1236.039,
+    "drawn_thrust_chamber_kg": 2203.8486,
+    "oxidizer_pump_w": 9698521.9,
+    "fuel_pump_w": 5315941.0,
+    "oxidizer_pump_rpm": 4033.22,
+    "fuel_pump_rpm": 15171.91,
+    "volume_flow_m3_s": 0.43867757,
+    "mass_flow_kg_s": 450.53186,
+    "thrust_vacuum_n": 1507947.1
+   },
+   {
+    "engine": "RD-120",
+    "family": "RD-120",
+    "fuel": "rp1",
+    "dry_mass_kg": 1125,
+    "drawn_thrust_chamber_kg": 7322.3991,
+    "oxidizer_pump_w": 6017457.1,
+    "fuel_pump_w": 3467740.2,
+    "oxidizer_pump_rpm": 5589.41,
+    "fuel_pump_rpm": 18326.96,
+    "volume_flow_m3_s": 0.22810221,
+    "mass_flow_kg_s": 234.33155,
+    "thrust_vacuum_n": 833565.2
+   },
+   {
+    "engine": "RD-253",
+    "family": "RD-253",
+    "fuel": "udmh",
+    "dry_mass_kg": 1080,
+    "drawn_thrust_chamber_kg": 2261.7638,
+    "oxidizer_pump_w": 6157108.1,
+    "fuel_pump_w": 5704866.3,
+    "oxidizer_pump_rpm": 4636.36,
+    "fuel_pump_rpm": 15359.92,
+    "volume_flow_m3_s": 0.43924736,
+    "mass_flow_kg_s": 517.70779,
+    "thrust_vacuum_n": 1637710.5
+   }
+  ],
+  "skipped": [
+   {
+    "engine": "LE-5A",
+    "reason": "HRMA 3.1.0 refused the request: turbopump_cycle_not_closed"
+   },
+   {
+    "engine": "LE-5B-2",
+    "reason": "HRMA 3.1.0 refused the request: turbopump_cycle_not_closed"
+   },
+   {
+    "engine": "LE-9",
+    "reason": "HRMA 3.1.0 refused the request: turbopump_cycle_not_closed"
+   },
+   {
+    "engine": "RL10A-3",
+    "reason": "HRMA 3.1.0 refused the request: turbopump_cycle_not_closed"
+   },
+   {
+    "engine": "RL10A-4-2",
+    "reason": "HRMA 3.1.0 refused the request: turbopump_cycle_not_closed"
+   },
+   {
+    "engine": "RL10B-2",
+    "reason": "HRMA 3.1.0 refused the request: turbopump_cycle_not_closed"
+   },
+   {
+    "engine": "MA-5A sustainer",
+    "reason": "HRMA 3.1.0 refused the request: fixed_nozzle_separated_at_design_ambient"
+   }
+  ]
+ }
+}

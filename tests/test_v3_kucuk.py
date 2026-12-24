@@ -968,7 +968,7 @@ def fea_ornek_kati(client, ornek_motorlar):
 _YUK_MODELI = {
     'distribution': 'isentropic_1d', 'p_c_pa': 4.0e6, 'gamma': 1.1338,
     'end_force': {'force_n': 12345.0, 'r0_m': 0.03},
-    'scope': ('YALNIZ BASINÇ YÜKLEMESİ: iç yüzey basıncı + kapalı uç eşdeğer '
+    'scope': ('PRESSURE LOAD ONLY: internal surface pressure + the equivalent '
               'eksenel kuvveti.'),
     'force_balance': {'measured': True, 'holds': True, 'rel_error': 2.5e-5,
                       'tol': 1.0e-3},

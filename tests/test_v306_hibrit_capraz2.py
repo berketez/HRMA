@@ -100,8 +100,9 @@ def test_kunye_kullanilan_ciftin_kaynagi():
     assert g['citation'] is None
     assert g['independent_fit'] is None and g['basis'] is None
     assert g['catalogue_citation'].startswith('Doran')
-    katalog = SimpleNamespace(fuel_type='htpb', rho_f=920.0, a=3.68e-05,
-                              n=0.555, oxidizer_type='n2o',
+    # 3.1.0 (karar K1): katalog çifti 3,68e-5 / 0,555 -> 1,876e-4 / 0,347.
+    katalog = SimpleNamespace(fuel_type='htpb', rho_f=920.0, a=1.876e-04,
+                              n=0.347, oxidizer_type='n2o',
                               combustion_analyzer=None)
     k = ck.build_hybrid_data_sources({}, katalog, motor,
                                      {})['fuel']['regression']

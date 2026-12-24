@@ -1778,6 +1778,10 @@
             'panel.structural.mvReasonMelting',
             'The wall temperature is at or above the melting point of its '
             + 'material.'],
+        wall_temperature_not_solved: [
+            'panel.structural.mvReasonNotSolved',
+            'The temperature of the load-carrying wall was not solved, so no '
+            + 'strength verdict is given.'],
         wall_temperature_above_derating_curve_data: [
             'panel.structural.mvReasonDerating',
             'The wall temperature is above the end of the strength-derating '
@@ -2570,7 +2574,10 @@
                 (${U.tf('panel.structural.massBreakdown',
                         { chamber: U.fmt(wt.chamber_weight), nozzle: U.fmt(wt.nozzle_weight),
                           caps: U.fmt(wt.end_caps_weight) },
-                        'chamber {chamber} · nozzle {nozzle} · end caps {caps} kg')})</p>`;
+                        'chamber {chamber} · nozzle {nozzle} · end caps {caps} kg')}${
+                wt.joint_weight == null ? '' : ' · ' + U.tf('panel.structural.massJoints',
+                        { joints: U.fmt(wt.joint_weight) },
+                        'flanges, retainer and bolts {joints} kg')})</p>`;
         }
 
         // ---- Öneriler ----

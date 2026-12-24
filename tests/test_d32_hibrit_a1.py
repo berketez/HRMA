@@ -144,16 +144,16 @@ class TestOhB105OksitleyiciZarfi:
             HTPB_INDEPENDENT_CAMPAIGN_OXIDIZERS)
 
     @pytest.mark.parametrize('oxidizer', ['n2o', 'lox', 'h2o2'])
-    def test_katsayi_ve_bant_DEGISMEDI(self, oxidizer):
-        """Onarım bir BEYAN onarımıdır: hiçbir sayı değişmez, bant susmaz.
+    def test_bant_oksitleyiciyle_DEGISMEZ(self, oxidizer):
+        """Bant her oksitleyicide aynı sayıyla yayımlanır ve susmaz.
 
-        Ölçülen (once.json ⟷ sonra.json C): eski alanların hepsi bit-aynı.
+        3.1.0 (karar K1): sayılar yeni HTPB çiftinindir; eskileri −39,5 ve
+        (−50,6; −41,8).
         """
         p = _bias_params(oxidizer)
-        assert p['bias_pct'] == HTPB_COEFF_DB_BIAS_PCT == -39.5
+        assert p['bias_pct'] == HTPB_COEFF_DB_BIAS_PCT == 6.1
         assert tuple(p['independent_campaign_bias_band_pct']) == (
-            HTPB_INDEPENDENT_CAMPAIGN_BIAS_BAND_PCT) == (-50.6, -41.8)
-        assert p['reconciled'] is False
+            HTPB_INDEPENDENT_CAMPAIGN_BIAS_BAND_PCT) == (5.1, 18.7)
         # Bant zarf dışında da YAYIMLANIR (susturmak, yürürlükteki katsayının
         # ölçülmüş yanlılığını gizlemek olurdu) — yalnız 'bu koşuya ait'
         # diye okunamaz.

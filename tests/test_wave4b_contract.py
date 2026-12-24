@@ -52,6 +52,8 @@ from pathlib import Path
 import pytest
 from scipy.special import jnp_zeros
 
+from tests.support.sayi_kahinleri import vana_kapanma_tepesi
+
 warnings.filterwarnings('ignore')
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -570,11 +572,13 @@ class TestWaterHammerContract:
                    for msg in wh_unsafe['warnings'])
 
     def test_slow_closure_reduction(self, wh_safe):
-        """Yavaş kapanma (t_close > t_c) → Michaud lineer azaltma:
-        dP_slow = dP_jouk·(t_c/t_close), t_c = 2L/a (Wylie & Streeter).
+        """Yavaş kapanma (t_close > t_c = 2L/a), vana tanımsız → azaltma YOK.
 
-        WH_SAFE senaryosu 50 ms kapanma ile kritik süreyi (~29 ms) aşar →
-        uygulanan artış tam Joukowsky'nin ALTINDA olmalı."""
+        E8 (23 Ara), SAYI 5 (39523421c): eski beklenti Michaud'nun doğrusal
+        HIZ azaltmasıydı (dP·t_c/t_close = 39,92 bar). Vana hızı değil
+        AÇIKLIĞI yönetir; vananın ve hattın düşümleri bilinmiyorsa azaltma
+        kanıtlanamaz, tam Joukowsky (69,18 bar) kalır ve nedeni söylenir.
+        Düşümler verilince artış orifis yasasıyla çözülür (sonraki test)."""
         assert wh_safe['closure_regime'] == 'slow', (
             "50 ms kapanma kritik süreyi aşmalı (yavaş rejim)")
         a = wh_safe['wave_speed_m_s']
@@ -582,15 +586,37 @@ class TestWaterHammerContract:
         t_c_s = 2.0 * L / a                                   # 2L/a el hesabı
         t_close_s = WH_SAFE_INPUT['valve_closure_time_ms'] / 1e3
         assert t_close_s > t_c_s, "senaryo yavaş rejimi tetiklemeli"
-        jouk = wh_safe['joukowsky_pressure_rise_bar']
-        applied_hand = jouk * (t_c_s / t_close_s)             # Michaud azaltma
+        rho = wh_safe['fluid_properties']['density_kg_m3']
+        jouk = rho * a * WH_SAFE_INPUT['flow_velocity_m_s'] / 1e5   # el hesabı
         assert wh_safe['applied_pressure_rise_bar'] == pytest.approx(
-            applied_hand, rel=1e-9), (
-            f"yavaş kapanma azaltması el hesabıyla uyuşmuyor: "
-            f"{wh_safe['applied_pressure_rise_bar']:.4f} != "
-            f"{applied_hand:.4f} bar")
-        # Azaltma gerçekten indirir: uygulanan < tam Joukowsky.
-        assert wh_safe['applied_pressure_rise_bar'] < jouk
+            jouk, rel=1e-9), (
+            f"vana tanımsızken artış tam Joukowsky olmalı: "
+            f"{wh_safe['applied_pressure_rise_bar']:.4f} != {jouk:.4f} bar")
+        assert any('valve_pressure_drop_bar' in str(msg)
+                   for msg in wh_safe['warnings']), wh_safe['warnings']
+
+    def test_slow_closure_with_valve_data_follows_orifice_law(self, wh_safe):
+        """Dört düşüm verilince yavaş kapanma artışı düşer; değer bağımsız
+        Allievi zinciri + orifis yasasıyla aynıdır (SAYI 5)."""
+        from hrma.analysis.water_hammer import WaterHammerAnalyzer
+        dusum = {'valve_pressure_drop_bar': 2.0, 'line_pressure_drop_bar': 1.5,
+                 'downstream_pressure_drop_bar': 4.0,
+                 'chamber_pressure_bar': 12.5}
+        w = WaterHammerAnalyzer().analyze(**WH_SAFE_INPUT, **dusum)
+        assert w['closure_regime'] == 'slow'
+        beklenen = vana_kapanma_tepesi(
+            w['fluid_properties']['density_kg_m3'], w['wave_speed_m_s'],
+            WH_SAFE_INPUT['flow_velocity_m_s'], WH_SAFE_INPUT['line_length_m'],
+            WH_SAFE_INPUT['valve_closure_time_ms'] / 1e3,
+            *(1e5 * dusum[k] for k in (
+                'line_pressure_drop_bar', 'valve_pressure_drop_bar',
+                'downstream_pressure_drop_bar', 'chamber_pressure_bar'))) / 1e5
+        assert w['applied_pressure_rise_bar'] == pytest.approx(beklenen,
+                                                               rel=1e-9)
+        # Azaltma gerçekten indirir, ama Michaud'nun söylediği kadar değil.
+        jouk = wh_safe['joukowsky_pressure_rise_bar']
+        michaud = jouk * w['critical_closure_time_ms'] / 50.0
+        assert michaud < w['applied_pressure_rise_bar'] < jouk
 
     def test_instantaneous_no_reduction(self, wh_unsafe):
         """Kapanma süresi verilmezse ani rejim: uygulanan = tam Joukowsky."""
@@ -1142,7 +1168,8 @@ TERS_MUAFIYET = {
                                 '`column_separation`',
         'model': 'model adı — panel hükmü (`status`) ve basınçları basıyor',
     }),
-    'cfd': (('panels/cfd_panel.js',), {
+    # 3.1.0: akış sonucunu iki ekran basar; 2B katsayılar ve karar yeni ekranda.
+    'cfd': (('panels/cfd_panel.js', '../ui/js/analiz/cfd.js'), {
         # ÖH D19 / P7B3-30 kardeşi P7B4-09: çözücünün çıkış sınır ölçümü
         # (subsonic_cells / cells_total / anchored / unanchored_warning /
         # _basis) uca AYNEN taşındı. Panel bu bloğu ayrı bir kutu olarak
@@ -1156,6 +1183,17 @@ TERS_MUAFIYET = {
                      'çizmiyor; kullanıcıya ulaşan yüzü panelin bastığı '
                      '`inputs.back_pressure_basis` cümlesidir (P7B4-09), '
                      'blok makine-okur dayanak olarak yayımlanır',
+        # 3.1.0 (A13): 2B katsayılar ve kullanılabilirlik kararı.
+        'discharge_coefficient_2d_order_observed':
+            'ağ ailesinde ölçülen mertebe; ekran belirsizliği (%) basar',
+        'isp_ratio_2d_to_1d_order_observed':
+            'bkz. `discharge_coefficient_2d_order_observed`',
+        'nozzle_performance_2d': 'ham debi ve itki (kg/s, N); ekran bunların '
+                                 '1B değere oranını basar',
+        'outlet_backflow_cells': 'kararın girdisi; ekranda karar nedeninin '
+                                 'cümlesi olarak çıkar',
+        'section_mach': 'kesit boyunca akı ağırlıklı Mach dizisi; dışa '
+                        'aktarım ve kıyas içindir',
     }),
     'fea/structural': (('fea_panel.js',), {
         'input_field': 'köprünün hangi istek alanını kullandığı — tanı '

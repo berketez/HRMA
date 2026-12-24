@@ -94,7 +94,7 @@ class TestF02Merdiven:
         assert u['neden_kodu'] is None and u['richardson_guvenilir'] is True
         assert 1.7 <= u['p'] <= 2.3
         assert u['GCI_fine21'] <= u['tol']
-        assert 'SAĞLANDI' in u['beyan'] and 'GCI' in u['beyan']
+        assert 'convergence ACHIEVED' in u['beyan'] and 'GCI' in u['beyan']
 
     def test_yayimlanan_seviye_en_ince_ve_alan_o_meshin(self, d26):
         u = d26.meta['uzamsal_yakinsama']
@@ -122,7 +122,7 @@ class TestF02Merdiven:
         assert u['denetlendi'] is False and u['hukum'] == 'not_evaluated'
         assert u['neden_kodu'] == 'refiner_yok'
         assert u['converged'] is None and u['rel_change'] is None
-        assert 'DENETLENMEDİ' in u['beyan']
+        assert 'WAS NOT CHECKED' in u['beyan']
         assert res.published_mesh.n_axial == 16
 
     def test_ara_seviye_gecmis_tutmaz_yayimlanan_tutar(self, d26):
@@ -170,16 +170,16 @@ class TestF02HukumKurali:
     def test_dk_t7_kaba_uclu_p_0_45_not_converged_p_dusuk(self, monkeypatch):
         """ÖLÇÜLDÜ (DK T7 / once/t7_ozet.json): 2582,5 → 2598,0 → 2609,3 K,
         p ≈ 0,45 < 1,0 → asimptotik aralık dışı; eski tek inceltme bunu
-        'SAĞLANDI %0,68' diye yayımlıyordu (OH-DK-08)."""
+        'convergence ACHIEVED %0,68' diye yayımlıyordu (OH-DK-08)."""
         blok, res, mesh = _stub_merdiven(
             monkeypatch, [2582.5458, 2598.0102, 2609.3272])
         assert blok['hukum'] == 'not_converged'
         assert blok['neden_kodu'] == 'p_dusuk'
         # Ş4: insan metni iç kodu taşımaz (kod yalnız neden_kodu'nda)
         assert 'p_dusuk' not in blok['neden'] and 'p_dusuk' not in blok['beyan']
-        assert blok['neden'].startswith('gözlenen mertebe 0.450')
+        assert blok['neden'].startswith('observed order 0.450')
         assert blok['gci']['p'] < ta.SPATIAL_P_MIN_ASYMPTOTIC
-        assert blok['converged'] is False and 'SAĞLANMADI' in blok['beyan']
+        assert blok['converged'] is False and 'NOT ACHIEVED' in blok['beyan']
         # kaba seviyenin kalan hata kestirimi beyanlı ve emniyetsiz yönde (+)
         assert blok['seviyeler'][0]['kalan_hata_kestirimi_K'] > 0.0
         # Denetçi Ş7: p < p_min → dışdeğer/kalan hata sayısı DURUR (değişmez),
@@ -187,7 +187,7 @@ class TestF02HukumKurali:
         assert blok['richardson_guvenilir'] is False
         assert blok['peak_wall_T_ext_K'] == pytest.approx(
             293.15 + blok['gci']['f_ext'])
-        assert 'GÜVENİLMEZ' in blok['beyan']
+        assert 'NOT RELIABLE' in blok['beyan']
         # yayımlanan yine en ince
         assert mesh.n_axial == 64 and res.peak_wall_T == pytest.approx(2609.3272)
 
@@ -209,7 +209,7 @@ class TestF02HukumKurali:
         assert 'gci_buyuk' not in blok['neden'] and 'gci_buyuk' not in blok['beyan']
         # p ≥ p_min: dışdeğer asimptotik aralıkta — güvenilir (Ş7)
         assert blok['richardson_guvenilir'] is True
-        assert 'GÜVENİLMEZ' not in blok['beyan']
+        assert 'NOT RELIABLE' not in blok['beyan']
 
     def test_iraksayan_dizide_gci_yok(self, monkeypatch):
         blok, _, _ = _stub_merdiven(monkeypatch, [1300.0, 1320.0, 1360.0])
@@ -236,7 +236,7 @@ class TestF02HukumKurali:
         assert blok['inceltme_hatasi']['tip'] == 'RuntimeError'
         assert blok['gci'] is None and blok['converged'] is None
         assert mesh.n_axial == 32          # çözülen en ince yayımlanır
-        assert 'ÖLÇÜLEMEDİ' in blok['beyan']
+        assert 'COULD NOT BE MEASURED' in blok['beyan']
 
     def test_yayim_politikasi_coarse_secilirse_kaba(self, monkeypatch):
         monkeypatch.setattr(ta, 'SPATIAL_PUBLISH_LEVEL', 'coarse')
@@ -663,7 +663,7 @@ class TestB2CPveKopru:
         assert rc['threshold_ladder'] == {'allowable_K': 811.0, 'service_K': 811.0,
                                           'melting_K': 1705.0}
         assert o['material_limits']['temperature_limits']['allowable_K'] == 811.0
-        assert 'ÖLÇÜLÜR' in o['meta']['mesh_politikasi']['beyan']
+        assert 'is MEASURED' in o['meta']['mesh_politikasi']['beyan']
         assert not any('DENETLENMEZ' in s for s in o['meta']['not_modelled'])
         # Denetçi Ş4/Ş7: makine kanalı — converged'da neden kodu yok,
         # dışdeğer asimptotik (güvenilir).
@@ -687,7 +687,7 @@ class TestB2CPveKopru:
         assert sc['levels'][0]['residual_error_estimate_K'] == pytest.approx(
             57.6622, abs=5e-3)
         assert o['peak_wall_T_K'] == pytest.approx(2609.3272, abs=5e-3)
-        assert 'GÜVENİLMEZ' in sc['declaration']
+        assert 'NOT RELIABLE' in sc['declaration']
 
     def test_neden_kodu_sozlesmesi_ingilizce_ve_tam(self):
         """Çözücünün her neden kodu köprüde İngilizce bir sözleşme koduna

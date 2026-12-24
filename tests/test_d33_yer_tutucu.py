@@ -206,6 +206,19 @@ ALAN_GENISLIGI = {
     ('launch_site.html', 'ls-a-chutearea'): 106,
     ('launch_site.html', 'ls-a-chutecd'): 106,
     ('launch_site.html', 'ls-a-chutedelay'): 238,
+    # V310/E10 (23 Ara): 3.1.0'ın beş isteğe bağlı hibrit girdisi (tank tam
+    # dolma sıcaklığı; kapak cıvatası, besleme hattı cidarı, vana kapanma
+    # süresi, ateşleme penceresi). Python Playwright, 1440x900 ve 1280x800, en +
+    # tr: 305 / 367 px, dil fark etmiyor; dar olanı yazıldı. Aynı koşuda komşu
+    # iki alan (``feed_line_length_m``, ``feed_line_inner_diameter_mm``) da 305
+    # veriyor, tablodaki 312 eski form düzeninindir. Ölçüm:
+    # docs/scofield/raw/OH/V310/kirmizi-ekran-belge/betik/olc_d33.py +
+    # alan_genisligi.json.
+    ('advanced.html', 'max_tank_temperature_k'): 305,
+    ('advanced.html', 'closure_bolt_count'): 305,
+    ('advanced.html', 'feed_line_wall_thickness_mm'): 305,
+    ('advanced.html', 'valve_closure_time_ms'): 305,
+    ('advanced.html', 'ignition_window_s'): 305,
 }
 
 #: Çeviri anahtarı ARANMAYAN yer tutucular ve GEREKÇESİ.
@@ -441,10 +454,34 @@ def test_muafiyet_kumesi_beklenen_boyutta():
     boşsa 2B çözücünün varsayılanı sonuçta beyanlı). Dil taşımaz (kardeş bekçi
     ``test_muafiyet_gercekten_dilsiz`` üçünü de ölçer). Küme yeniden 18'e
     inmek için bu üç alanın tireyi bırakması gerekir; tablo bunu yakalar.
+
+    V310/E10 (23 Ara): tavan 21 -> 26. 3.1.0 hibrit formuna boş bırakılabilen
+    beş girdi ekledi (``max_tank_temperature_k``, ``closure_bolt_count``,
+    ``feed_line_wall_thickness_mm``, ``valve_closure_time_ms``,
+    ``ignition_window_s``); yer tutucuları aynı uzun tire. Boş bırakılınca ne
+    olduğu her birinin İPUCU metninde iki dilde yazar (``adv.tip.*``). Küme
+    aşağıda ADLARIYLA da kilitlidir: tavanın altında kalan bir değiş tokuş da
+    görünür.
     """
     tire = [k for k in MUAFLAR if k['metin'] == UZUN_TIRE]
     sayi = [k for k in MUAFLAR if SAYI_ORNEGI.match(k['metin'])]
     assert len(tire) + len(sayi) == len(MUAFLAR)
-    assert len(MUAFLAR) <= 21, (
-        'muafiyet kümesi büyümüş (%d > 21): yeni muafiyet eklenmişse '
+    assert len(MUAFLAR) <= 26, (
+        'muafiyet kümesi büyümüş (%d > 26): yeni muafiyet eklenmişse '
         'gerekçesi bu dosyaya yazılmalı' % len(MUAFLAR))
+    yeni = {'max_tank_temperature_k', 'closure_bolt_count',
+            'feed_line_wall_thickness_mm', 'valve_closure_time_ms',
+            'ignition_window_s'}
+    assert yeni <= {k['kimlik'] for k in tire if k['dosya'] == 'advanced.html'}
+    ipucu = (JS_DIZINI / 'i18n_advanced.js').read_text(encoding='utf-8')
+    for kimlik in sorted(yeni):
+        govde = (SABLONLAR / 'advanced.html').read_text(encoding='utf-8')
+        parca = govde[:govde.index('id="%s"' % kimlik)]
+        anahtar = re.findall(r'class="tooltip-text" data-i18n="([^"]+)"',
+                             parca)[-1]
+        metin = re.findall(r"'%s': '((?:[^'\\]|\\.)*)'"
+                           % re.escape(anahtar), ipucu)
+        assert len(metin) == 2 and 'Leave empty' in metin[0] \
+            and 'boş bırak' in metin[1], (
+                '%s: ipucu, boş bırakılınca ne olduğunu iki dilde söylemeli'
+                % kimlik)

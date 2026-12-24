@@ -363,3 +363,20 @@ def test_panel_testi_uclu_kaynagi_import_ediyor():
     assert kaynaklar == {'hrma.constants'}, (
         'test_panel_units_v2626.py MOTOR_TYPES sabitini %s kaynağından '
         'alıyor; beklenen hrma.constants.' % (sorted(kaynaklar) or 'HİÇBİR'))
+
+
+def test_cad_limits_her_satiri_tanim_yerinden_cozulur():
+    """CAD sayaç tavanları (``hrma.constants.CAD_LIMITS``): satır sayı TAŞIMAZ,
+    tek bir kaynak gösterir ve ``cad_limit`` onu çözer. Aşım yolları
+    ``tests/test_cad_plan_v2.py::TestCadLimits``te."""
+    from hrma.constants import CAD_LIMITS
+    from hrma.export.motor_assembly import cad_limit
+    assert CAD_LIMITS
+    for ad, satir in CAD_LIMITS.items():
+        kaynak = {'max_from', 'range_from', 'bound_field'} & set(satir)
+        assert len(kaynak) == 1, (ad, sorted(satir))
+        assert satir['fields'] and satir['basis'], ad
+        c = cad_limit(ad)
+        if kaynak != {'bound_field'}:
+            assert c['lo'] is None or c['lo'] <= c['hi'], (ad, c)
+            assert isinstance(c['hi'], (int, float)) and c['hi'] > 0, (ad, c)

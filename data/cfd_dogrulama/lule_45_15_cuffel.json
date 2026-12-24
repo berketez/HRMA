@@ -1,0 +1,27 @@
+{
+ "case": "nozzle_45_15_cuffel_back_massier",
+ "description_tr": "45°–15° konik lüle, küçük boğaz eğriliği (r_c/r_th = 0,625); hava, T_t = 1500 °R, soğutulmuş duvar. Geometri ve duvar basıncı JPL TR 32-654 Şekil 4'ten; debi katsayısı Cuffel–Back–Massier (AIAA J. 7, 1364, 1969) değerinin VNAP2 raporundaki aktarımı.",
+ "geometry_in": {
+  "_kaynak": "JPL TR 32-654 (1964) s. 5, Şekil 4 üstündeki basılı ölçüler (240 dpi sayfa görüntüsünden okundu); VNAP2 LA-8872 s. 51 Şekil 10 ile aynı",
+  "inlet_radius": 2.5, "inlet_corner_radius": 0.8, "inlet_corner_start_z": 0.310,
+  "convergent_half_angle_deg": 45.0, "throat_radius": 0.8, "throat_curvature_radius": 0.5,
+  "throat_z": 2.554, "divergent_half_angle_deg": 15.0, "exit_z": 7.285,
+  "tangency_z": [0.876, 2.200, 2.683], "contraction_area_ratio": 9.76, "expansion_area_ratio": 6.63,
+  "_alan_orani_notu": "Basılı 15° ve z = 7,285 in ile kurulan kontur 6,57 verir; %1 fark kaynağın kendi yuvarlamasıdır, kontur ölçülerden kurulur.",
+  "vnap2_convergent_half_angle_deg": 44.9
+ },
+ "gas": {"fluid": "hava", "gamma": 1.35, "_gamma_kaynak": "JPL TR 32-654 s. 12: 1500 °R'de bir boyutlu kıyas γ = 1,35 ile"},
+ "discharge_coefficient": {
+  "measured": 0.985, "vnap2_inviscid": 0.983,
+  "_kaynak": "VNAP2, LA-8872 (Cline 1981) s. 22–23; özgün makale okunmadı: kaynak doğrulanmadı",
+  "fig8_range_high_pressure": [0.98, 1.0],
+  "_fig8_kaynak": "JPL TR 32-654 s. 12 metni: yüksek p_t'de iki lülede de yaklaşık 0,98–1,00; toplam debi hatası ±%1 (s. 2)"
+ },
+ "sonic_point_xi_over_rth": {"measured_range": [0.13, 0.14], "_kaynak": "JPL TR 32-654 Tablo 1, 1500 °R soğutulmuş duvar"},
+ "wall_pressure_fig4": {
+  "_yontem": "JPL TR 32-654 Şekil 4, 240 dpi; eksen çapaları p/p_t 0 → y 904, 1 → y 38; z 0 → x 31, 4 in → x 898. Yapışık akış imlerinin küme merkezi gözle okundu.",
+  "okuma_payi_p": 0.012, "okuma_payi_z_in": 0.03,
+  "z_in":     [0.807, 1.024, 1.195, 1.403, 1.753, 1.933, 2.099, 2.256, 2.464, 2.473, 2.667, 2.694, 2.828, 3.123, 3.622, 3.972, 4.618],
+  "p_over_pt": [1.000, 1.000, 0.998, 0.995, 0.990, 0.975, 0.950, 0.859, 0.528, 0.490, 0.241, 0.219, 0.195, 0.184, 0.128, 0.095, 0.059]
+ }
+}

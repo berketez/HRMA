@@ -441,8 +441,11 @@ def test_k3_lox_tank_basinci_motor_sonucuna_girmez():
         kod, j = _post('/calculate', dict(g, tank_pressure=tp))
         assert kod == 200
         m = dict(j['motor'])
-        for k in ('tank_pressure', 'tank_pressure_bar'):
-            m.pop(k, None)
+        for k in ('tank_pressure', 'tank_pressure_bar', 'identity'):
+            m.pop(k, None)          # identity: girdinin özeti (3.1.0)
+        if isinstance(m.get('motor_geometry'), dict):
+            m['motor_geometry'] = {k: v for k, v in m['motor_geometry'].items()
+                                   if k != 'identity'}
         sonuc.append(json.dumps(m, sort_keys=True, default=str))
     assert sonuc[0] == sonuc[1]
 

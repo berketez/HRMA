@@ -14,6 +14,7 @@ from hrma.engines import cea_bridge as cb
 from hrma.engines.combustion_analysis import CombustionAnalyzer
 from hrma.engines.injector_design import design_injector
 from hrma.engines.nozzle_design import NozzleDesigner
+from tests.support.sayi_kahinleri import n2o_deligi_akisi
 
 HTPB = {'htpb': 100.0}
 
@@ -298,12 +299,19 @@ class TestB405KazanilmamisFlipHukmu:
         kodlar = [w.get('code') for w in (r.get('warnings') or [])]
         assert 'warn.injector.hydraulic_flip_risk_ox' not in kodlar
 
-    @pytest.mark.parametrize('t_m,beklenen_ld', [(0.002, 0.8248),
-                                                 (0.015, 6.1861)])
-    def test_plaka_verilince_hukum_kazanilir(self, t_m, beklenen_ld):
+    @pytest.mark.parametrize('t_m', [0.002, 0.015])
+    def test_plaka_verilince_hukum_kazanilir(self, t_m):
+        """E8 (23 Ara), SAYI 6 (72964a5a4): boğulmuş N2O'da SPI payı boğulma
+        basıncında alınır, delik büyür (L/D 0,8248 → 0,8018). Çap artık
+        yanıttan değil CoolProp + Dyer/HEM kapalı formülünden:
+        d = √(4ṁ/(Cd·G·π·N)); pay (binde 1) DEĞİŞMEDİ."""
         spec = _ox_spec('n2o')
         spec['orifice_length_m'] = t_m
         ox = design_injector(spec)['ox_circuit']
+        d_delik = math.sqrt(4.0 * spec['mdot_ox'] / (
+            ox['cd'] * n2o_deligi_akisi(spec['T_ox_K'], spec['Pc_bar'])
+            * math.pi * ox['n_orifices']))
+        beklenen_ld = t_m / d_delik
         assert ox['l_over_d'] == pytest.approx(beklenen_ld, rel=1e-3)
         assert ox['hydraulic_flip_risk'] is False
         assert ox['hydraulic_flip_risk_basis'].startswith('Nurick criterion')

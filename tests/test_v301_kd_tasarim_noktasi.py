@@ -56,10 +56,25 @@ def _sessiz(fn, *a, **k):
 # ---------------------------------------------------------------------------
 class TestPortKapisiBoyutlandirmaKisiti:
 
-    def test_300N_zarf_disi_adiyla_port_kapisi(self, client):
-        """Eski akış: çekirdek 6,76 mm -> motorun kendi kapısından 422
-        ``port_smaller_than_throat``. Artık zarf reddi, bağlayan kısıt ADIYLA."""
+    def test_300N_ulasilabilir_ve_yuzde_birde(self, client):
+        """3.1.0 (G4): %10 payla döngü ilk turda (port kapısından geçmeyen
+        keşif geometrisinde) duruyor, ulaşılabilen 300 N / 3 s motoru zarf
+        dışı diye geri çevriliyordu. %1 payla döngü sürer ve portu boğazdan
+        büyük motoru bulur (çap oranının karesi, bağımsız)."""
         kod, g = _post(client, dict(D26_GOVDE, thrust=300))
+        assert kod == 200, g.get('error')
+        dp = g['design_point']
+        assert dp['achieved'] is True
+        assert abs(dp['achieved_average_thrust_N'] / 300.0 - 1.0) <= 0.01
+        assert (dp['published_geometry_mm']['core_diameter_mm']
+                / g['throat_diameter']) ** 2 > 1.0
+
+    def test_zarf_disi_adiyla_port_kapisi(self, client):
+        """Eski akış: çekirdek motorun kendi kapısından geçmiyor, 422
+        ``port_smaller_than_throat``. Artık zarf reddi, bağlayan kısıt ADIYLA
+        (a = 0,005, 5000 N / 4 s: istenen web portu boğuyor)."""
+        kod, g = _post(client, dict(D22_GOVDE, burn_rate_a=0.005,
+                                    burn_rate_n=0.35, burn_time=4.0))
         assert kod == 422, kod
         assert g['status'] == DESIGN_STATUS_TARGET_NOT_MET
         assert g.get('error_code') != 'port_smaller_than_throat'
@@ -68,7 +83,7 @@ class TestPortKapisiBoyutlandirmaKisiti:
         zarf = dp['envelope']
         assert zarf['binding_constraint'] == 'port_to_throat'
         assert 0.0 < zarf['best_candidate_port_to_throat_ratio'] <= 1.0
-        assert zarf['min_average_thrust_N'] > 300.0
+        assert zarf['min_average_thrust_N'] > 5000.0
         kayit = g['error_i18n']
         assert kayit['code'] == 'warn.solid.bates_envelope_port'
         # Yazılan oran 1'e yuvarlanıp metinle çelişmez (aşağı yuvarlama).
@@ -83,7 +98,7 @@ class TestPortKapisiBoyutlandirmaKisiti:
         """Zarfın sınırı (+%1) 200 verir; yayımlanan oran yanıtın kendi
         çekirdeği ve boğazıyla kurulan oranla AYNI sayıdır (BATES portu
         dairedir: A_p/A_t = (d_çekirdek / d_boğaz)²)."""
-        _kod, g = _post(client, dict(D26_GOVDE, thrust=300))
+        _kod, g = _post(client, dict(D26_GOVDE, thrust=250))
         f_min = g['design_point']['envelope']['min_average_thrust_N']
         kod2, g2 = _post(client, dict(D26_GOVDE, thrust=f_min * 1.01))
         assert kod2 == 200, g2.get('error')
@@ -112,13 +127,14 @@ class TestPortKapisiBoyutlandirmaKisiti:
 
     def test_tohum_geometrinin_port_hukmu_zarf_reddini_golgelemez(
             self, client):
-        """a = 0,005, 5000 N / 3 s: tohum Ø100/500/30 portu boğuluyor
-        (oran 0,08), istenen tasarım da zarfın dışında. Eski akış: tohumun
+        """a = 0,005, 5000 N / 4 s: tohum Ø100/500/30 portu boğuluyor
+        (oran 0,08), istenen tasarım da zarfın dışında (3 s'lik istek %1
+        payla artık çözülüyor). Eski akış: tohumun
         çekirdeği hakkında 422 ``port_smaller_than_throat`` ("çekirdeği
         büyütün" — tasarım kipinde çekirdeği boyutlandırıcı seçer). Doğru
         cevap zarf reddidir."""
         kod, g = _post(client, dict(D22_GOVDE, burn_rate_a=0.005,
-                                    burn_rate_n=0.35))
+                                    burn_rate_n=0.35, burn_time=4.0))
         assert kod == 422
         assert g['status'] == DESIGN_STATUS_TARGET_NOT_MET, g.get('error')
         zarf = g['design_point']['envelope']

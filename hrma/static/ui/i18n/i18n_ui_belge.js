@@ -1,0 +1,95 @@
+/* Belge ekranlarının sözlüğü (formüller, kılavuz, sürüm notları, ayarlar).
+   Yalnız ekranın kendi yazıları: formül, kılavuz, not ve ayar metinleri kendi
+   kaynaklarındadır. Kalıp: static/js/i18n.js başlığındaki sözleşme. */
+(function (global) {
+    'use strict';
+    var DICT = {
+        en: {
+            'bl.icindekiler': 'Contents',
+            'bl.icerigeGec': 'Skip to content',
+            'bl.geri': 'Back',
+            'bl.don': 'Previous screen',
+            'bl.formulAra': 'Search formulas',
+            'bl.kilavuzAra': 'Search the guide',
+            'bl.notlardaAra': 'Search the notes',
+            'bl.tumu': 'All',
+            'bl.motorTuru': 'Motor type',
+            'bl.formulBasligi': '{n} of {t} topics',
+            'bl.bulunamadi': 'Nothing found for “{q}”.',
+            'bl.bolumBulundu': 'Found in {n} sections',
+            'bl.yerdeBulundu': 'Found in {n} places',
+            'bl.bolum14': 'Go to section 14',
+            'bl.degiskenler': 'Variables',
+            'bl.tablo': 'Table',
+            'bl.yazdir': 'Print',
+            'bl.pdfAc': 'Open PDF',
+            'bl.kapat': 'Close',
+            'bl.buyut': 'Enlarge the picture',
+            'bl.kilavuzHakkinda': 'About this guide',
+            'bl.ek': 'Appendix',
+            'bl.ekler': 'Appendices',
+            'bl.onceki': 'Previous',
+            'bl.sonraki': 'Next',
+            'bl.oncekiSonraki': 'Previous and next section',
+            'bl.kilavuzYok': 'The guide text is not part of this installation. The complete guide is available as a PDF.',
+            'bl.okunamadi': 'Could not be read: {neden}',
+            'bl.surumler': 'Versions',
+            'bl.kurulu': 'installed',
+            'bl.kuruluSurum': 'installed version',
+            'bl.acik': 'on',
+            'bl.kapali': 'off',
+            'bl.yok': 'none',
+            'bl.ay.aninda': 'Changes take effect immediately.',
+            'bl.ay.arayuzDili': 'Interface language',
+            'bl.ay.yeniSurum': 'New version',
+            'bl.ay.atlanan': 'Skipped version',
+            'bl.ay.degisti': '{ad}: {eski} → {yeni}'
+        },
+        tr: {
+            'bl.icindekiler': 'İçindekiler',
+            'bl.icerigeGec': 'İçeriğe geç',
+            'bl.geri': 'Geri',
+            'bl.don': 'Önceki ekran',
+            'bl.formulAra': 'Formüllerde ara',
+            'bl.kilavuzAra': 'Kılavuzda ara',
+            'bl.notlardaAra': 'Notlarda ara',
+            'bl.tumu': 'Tümü',
+            'bl.motorTuru': 'Motor türü',
+            'bl.formulBasligi': '{t} konudan {n} tanesi',
+            'bl.bulunamadi': '“{q}” bulunamadı.',
+            'bl.bolumBulundu': '{n} bölümde bulundu',
+            'bl.yerdeBulundu': '{n} yerde bulundu',
+            'bl.bolum14': '14. bölüme git',
+            'bl.degiskenler': 'Değişkenler',
+            'bl.tablo': 'Tablo',
+            'bl.yazdir': 'Yazdır',
+            'bl.pdfAc': 'PDF’i aç',
+            'bl.kapat': 'Kapat',
+            'bl.buyut': 'Görüntüyü büyüt',
+            'bl.kilavuzHakkinda': 'Kılavuz hakkında',
+            'bl.ek': 'Ek',
+            'bl.ekler': 'Ekler',
+            'bl.onceki': 'Önceki',
+            'bl.sonraki': 'Sonraki',
+            'bl.oncekiSonraki': 'Önceki ve sonraki bölüm',
+            'bl.kilavuzYok': 'Kılavuzun metni bu kurulumda yok. Kılavuzun tamamı PDF olarak açılır.',
+            'bl.okunamadi': 'Okunamadı: {neden}',
+            'bl.surumler': 'Sürümler',
+            'bl.kurulu': 'kurulu',
+            'bl.kuruluSurum': 'kurulu sürüm',
+            'bl.acik': 'açık',
+            'bl.kapali': 'kapalı',
+            'bl.yok': 'yok',
+            'bl.ay.aninda': 'Değişiklikler hemen etkili olur.',
+            'bl.ay.arayuzDili': 'Arayüz dili',
+            'bl.ay.yeniSurum': 'Yeni sürüm',
+            'bl.ay.atlanan': 'Atlanan sürüm',
+            'bl.ay.degisti': '{ad}: {eski} → {yeni}'
+        }
+    };
+    if (global.I18N && global.I18N.register) {
+        global.I18N.register(DICT, 'i18n_ui_belge.js');
+    } else {
+        (global.__I18N_PENDING = global.__I18N_PENDING || []).push(DICT);
+    }
+})(typeof window !== 'undefined' ? window : this);
