@@ -616,7 +616,9 @@
     //: Kapsam künyesi makine kodu taşımıyor; köprünün sabit kapsam metninin
     //: ÖNEKİ okunur (bridge.py ``_yuk_modeli_kur`` ``kapsam``). Önek tutmazsa
     //: kapsam satırı basılmaz (uydurma kapsam iddiası yok).
-    const YUK_KAPSAMI_YALNIZ_BASINC_ONEKI = 'YALNIZ BASINÇ YÜKLEMESİ';
+    //: A24: API dili İngilizce; eski gövde (kayıtlı sonuç) Türkçe önek taşır.
+    const YUK_KAPSAMI_YALNIZ_BASINC_ONEKLERI = ['PRESSURE LOAD ONLY',
+        'YALNIZ BASINÇ YÜKLEMESİ'];
     const MM_PER_M = 1000;
     const N_PER_KN = 1000;
 
@@ -631,7 +633,9 @@
             gamma: isNum(lm.gamma) ? lm.gamma : null,
             end_force_n: isNum(uc.force_n) ? uc.force_n : null,
             pressure_only: typeof lm.scope === 'string'
-                && lm.scope.indexOf(YUK_KAPSAMI_YALNIZ_BASINC_ONEKI) === 0,
+                && YUK_KAPSAMI_YALNIZ_BASINC_ONEKLERI.some(function (o) {
+                    return lm.scope.indexOf(o) === 0;
+                }),
             balance: null,
         };
         const fb = lm.force_balance;
@@ -792,9 +796,9 @@
 
     function katmanAdi(rol) {
         switch (rol) {
-        case 'liner': return T('fea.layerLiner', 'LINER');
-        case 'channels': return T('fea.layerRibs', 'CHANNEL RIBS (smeared)');
-        case 'closeout': return T('fea.layerCloseout', 'CLOSEOUT');
+        case 'liner': return T('fea.layerLiner', 'Liner');
+        case 'channels': return T('fea.layerRibs', 'Channel ribs (smeared)');
+        case 'closeout': return T('fea.layerCloseout', 'Closeout');
         default: return String(rol);
         }
     }
@@ -813,11 +817,11 @@
         let metin = TF('fea.badgeLayerPrimary',
             { layer: ad, mat: k.material, sf: fmt(k.sf, 2),
               y: fmt(k.yield_mpa, 0), proof: fmt(k.proof, 2) },
-            '{layer} ({mat}): SAFETY FACTOR {sf} under the pressure loads '
+            '{layer} ({mat}): safety factor {sf} under the pressure loads '
             + '(ASME P_L+P_b, at its own yield {y} MPa); proof factor {proof} '
             + '(NASA-STD-5012C)');
         metin += ' ' + ((k.sf !== null && k.proof !== null && k.sf >= k.proof)
-            ? T('fea.proofMet', 'met') : T('fea.proofNotMet', 'NOT met'));
+            ? T('fea.proofMet', 'met') : T('fea.proofNotMet', 'Not met'));
         if (k.engine_sf !== null) {
             metin += ' — ' + TF('fea.layerEngineSf', { v: fmt(k.engine_sf, 2) },
                 'the engine\u2019s own layer check gives {v}');
@@ -875,7 +879,7 @@
         if (m.olculdu) {
             html += badge(esc(TF('fea.badgeSupport',
                 { d: fmt(m.fark_pct, 1), lim: fmt(m.esik_pct, 1) },
-                'SUPPORT: forward end of the pressure body, where the thrust '
+                'Support: forward end of the pressure body, where the thrust '
                 + 'is taken out; with the thrust taken at the aft end of the '
                 + 'body the verdict changes {d}% (limit {lim}%)')),
                 m.asildi ? 'warn' : 'info');
@@ -993,6 +997,15 @@
         }
     }
 
+    // Akma / en büyük zar gerilmesi (von Mises); veri yoksa null.
+    function zarKatsayisi(fea) {
+        const s = (((fea || {}).meta || {}).hukum || {}).scl_lineerlestirme;
+        const akma = ((fea || {}).scalars || {}).yield_strength_pa;
+        if (!s || !isNum(s.P_m_maks_pa) || !(s.P_m_maks_pa > 0) || !isNum(akma)
+                || (fea.two_layer && fea.two_layer.solved)) return null;
+        return akma / s.P_m_maks_pa;
+    }
+
     // Manşet kaynağı (uçun makine etiketi) kullanıcı dilinde.
     function kaynakAdi(kaynak) {
         if (kaynak === 'nodal/SPR field') {
@@ -1001,7 +1014,9 @@
         // V306/KATI-MODEL (M-KATI-10): asgari emniyet katsayısı ASME
         // P_L+P_b lineerleştirmesidir (scalars._basis), düğüm alanı değil.
         if (kaynak === 'asme_linearised') {
-            return T('fea.sfSourceLinearised', 'ASME P_L+P_b, linearised');
+            return T('fea.sfSourceAsmeLimit', 'ASME limit: yield / larger of '
+                + '(1.5 \u00d7 membrane, membrane + bending); the verdict uses '
+                + 'this row, limit 1');
         }
         return String(kaynak);
     }
@@ -1109,6 +1124,9 @@
                 headline_source: scalars.headline_source || null,
                 min_safety_factor: isNum(scalars.min_safety_factor)
                     ? scalars.min_safety_factor : null,
+                // Motorla aynı tanım: akma / en büyük zar gerilmesi. Katmanlı
+                // cidarda katman rozetleri kendi sayılarını taşır.
+                membrane_safety_factor: zarKatsayisi(fea),
                 // V306/KATI-MODEL (M-KATI-10): tepe (düğüm) katsayısı ve
                 // köprünün dayanım hükmü (verildi / geri çekme gerekçeleri)
                 // rozet satırına taşınır.
@@ -1324,7 +1342,7 @@
                     'What this shows:')}</strong>
                 <span data-i18n="fea.intro">${T('fea.intro',
                     'An axisymmetric finite element run on the chamber/nozzle wall of '
-                    + 'THIS result: the solver refines the mesh until the peak von Mises '
+                    + 'This result: the solver refines the mesh until the peak von Mises '
                     + 'stress stops changing. You do not set the mesh — but you can see '
                     + 'it: the wireframe, the element quality map and the convergence '
                     + 'history are all drawn from the run itself. If an input is '
@@ -1379,7 +1397,7 @@
                 <summary style="cursor:pointer; font-family:var(--hd-mono);
                     font-size:0.75rem; color:var(--hd-ink-dim, #7d97a5);"
                     data-i18n="fea.basisTitle">${T('fea.basisTitle',
-                    'Method / basis and what is NOT modelled (as declared by the solver)')}</summary>
+                    'Method / basis and what is not modelled (as declared by the solver)')}</summary>
                 <div id="fea_basis_text" style="font-family:var(--hd-mono);
                     font-size:0.72rem; color:var(--hd-ink-dim, #7d97a5);
                     margin:6px 0 0; white-space:pre-wrap;"></div>
@@ -1654,7 +1672,7 @@
             set: adlar(ik.compared),
             fea: (ik.fea_min !== null) ? fmt(ik.fea_min, 2) : '?',
             ratio: (ik.ratio !== null) ? fmt(ik.ratio, 2) : '?' },
-            'ENGINE’S OWN SAFETY FACTOR {v} — station: {station} (the '
+            'Engine’s own safety factor {v} — station: {station} (the '
             + 'same wall as this mesh; stations compared: {set}). This run’s '
             + 'minimum {fea} is {ratio}x that; the lower number governs the '
             + 'design');
@@ -1665,7 +1683,7 @@
             && ik.governing.indexOf('chamber_hoop') !== -1);
         if (ik.reads_back || kopruTotoloji) {
             metin += ' — ' + T('fea.badgeEngineSfTautological',
-                'the engine SIZED the wall with the same stress model it '
+                'the engine sized the wall with the same stress model it '
                 + 'evaluates, so this number is not an independent '
                 + 'verification either');
         }
@@ -1678,7 +1696,7 @@
             }).join('; ');
             html += badge(esc(TF('fea.badgeHeadlineStations', {
                 v: fmt(ik.headline, 2), reasons: nedenler },
-                'PERFORMANCE SUMMARY MINIMUM {v} belongs to other stations — '
+                'Performance summary minimum {v} belongs to other stations — '
                 + '{reasons}; it is not compared with this run')), 'info');
         }
         return html;
@@ -1698,12 +1716,12 @@
             // TR'de toUpperCase() 'Hibrit' → 'HIBRIT' basıyordu ('HİBRİT').
             const _rozetYerel = (typeof window !== 'undefined' && window.I18N
                 && window.I18N.lang === 'tr') ? 'tr-TR' : 'en-US';
-            html += badge(T('fea.badgeEngine', 'ENGINE') + ': '
+            html += badge(T('fea.badgeEngine', 'Engine') + ': '
                 + esc(String(turAdi).toLocaleUpperCase(_rozetYerel)), 'info');
         }
         html += badge(TF('fea.badgeMesh',
             { elems: vm.mesh_info.n_elems, nodes: vm.mesh_info.n_nodes },
-            'MESH {elems} elements / {nodes} nodes'), 'info',
+            'Mesh {elems} elements / {nodes} nodes'), 'info',
             // P11B3-27: sıralama sözleşmesi rozetin ipucunda; alan
             // gelmiyorsa ipucu HİÇ kurulmaz (uydurma tanım yazılmaz).
             vm.mesh_info.node_order || undefined);
@@ -1717,12 +1735,12 @@
                 { n: _dy.duzeltilen,
                   pct: (_dy.sapma_yuzde !== null)
                       ? fmt(_dy.sapma_yuzde, 1) : '?' },
-                'OUTER SURFACE MODIFIED at {n} station(s) · wall {pct}% vs '
+                'Outer surface modified at {n} station(s) · wall {pct}% vs '
                 + 'requested'), 'warn');
         }
         html += badge(kaynakliRozet(TF('fea.badgeVm',
             { v: fmt(vm.scalars.von_mises_max_mpa, 1) },
-            'PEAK von MISES {v} MPa (Gauss points)'),
+            'Peak von Mises {v} MPa (Gauss points)'),
             vm.scalars.headline_source), 'info');
         const _sfGeriCekildi = (vm.scalars.hukum_verildi === false);
         if (vm.scalars.min_safety_factor !== null || _sfGeriCekildi) {
@@ -1758,11 +1776,11 @@
             // üstündeyken iki 'düğüm/SPR' sayısı birbirini tutmuyordu).
             let sfMetni = kaynakliRozet(TF('fea.badgeSf',
                 { v: fmt(vm.scalars.min_safety_factor, 2) },
-                'MIN SAFETY FACTOR {v} (Gauss points)'),
+                'Min safety factor {v} (Gauss points)'),
                 'asme_linearised');
             if (derate === false) {
                 sfMetni += ' — ' + T('fea.badgeSfRoomTempYield',
-                    'room-temperature yield, NOT derated for wall temperature');
+                    'room-temperature yield, not derated for wall temperature');
             } else if (derate === true) {
                 sfMetni += ' — ' + T('fea.badgeSfDeratedYield',
                     'yield derated to the wall temperature reported by the engine');
@@ -1778,9 +1796,16 @@
                     return T('panel.fea.withheld.' + k, k);
                 }).join('; ');
                 html += badge(TF('fea.badgeSfWithheld', { reasons: ad },
-                    'NO SAFETY FACTOR PUBLISHED — the solver WITHHELD the strength '
+                    'No safety factor published — the solver withheld the strength '
                     + 'verdict: {reasons}'), 'warn');
             } else {
+                if (vm.scalars.membrane_safety_factor !== null) {
+                    html += badge(TF('fea.badgeSfMembrane',
+                        { v: fmt(vm.scalars.membrane_safety_factor, 2) },
+                        'Safety factor on membrane stress {v}: yield / largest '
+                        + 'membrane stress, the definition the engine uses (the '
+                        + 'verdict comes from the ASME row)'), 'info');
+                }
                 html += badge(sfMetni, kind);
             }
             // V306/KATI-MODEL (M-KATI-10): tepe (düğüm) gerilmesi akmanın
@@ -1796,7 +1821,7 @@
                 html += badge(TF('fea.badgePeakAboveYield',
                     { sf: fmt(vm.scalars.peak_safety_factor, 2),
                       min: fmt(vm.scalars.min_safety_factor, 2) },
-                    'PEAK (nodal) STRESS ABOVE YIELD: nodal safety factor {sf} '
+                    'Peak (nodal) stress above yield: nodal safety factor {sf} '
                     + '— a local peak stress (ASME "F"), which the plastic-'
                     + 'collapse check excludes; the verdict {min} is the '
                     + 'linearised P_L+P_b stress'), 'warn');
@@ -1814,7 +1839,7 @@
                 if ((mk && mk.motor_sf_totolojik === true)
                         || (ik && ik.reads_back === true)) {
                     mMetni += ' — ' + T('fea.badgeEngineSfTautological',
-                        'the engine SIZED the wall with the same stress model '
+                        'the engine sized the wall with the same stress model '
                         + 'it evaluates, so this number is not an independent '
                         + 'verification either');
                 }
@@ -1854,7 +1879,7 @@
                     + 'governs the design');
                 if (vm.motor_karsilastirma.motor_sf_totolojik === true) {
                     motorMetni += ' — ' + T('fea.badgeEngineSfTautological',
-                        'the engine SIZED the wall with the same stress model '
+                        'the engine sized the wall with the same stress model '
                         + 'it evaluates, so this number is not an independent '
                         + 'verification either');
                 }
@@ -1862,7 +1887,7 @@
             }
         } else {
             html += badge(T('fea.badgeSfMissing',
-                'SAFETY FACTOR NOT PUBLISHED (no yield strength in the material record)'),
+                'Safety factor not published (no yield strength in the material record)'),
                 'dim');
         }
         if (vm.two_layer && vm.two_layer.solved) {
@@ -1873,7 +1898,7 @@
             // Eksik alan adları API yanıtında (two_layer.missing) kalır;
             // ekranda ham alan adı basılmaz.
             html += badge(esc(T('fea.badgeTwoLayerNotSolved',
-                'TWO-LAYER WALL NOT SOLVED as two layers: the engine did not '
+                'Two-layer wall not solved as two layers: the engine did not '
                 + 'publish all layer data; the closeout-only solution is '
                 + 'shown')), 'warn');
         }
@@ -1884,10 +1909,10 @@
             html += badge(conv.converged
                 ? TF('fea.badgeConverged',
                      { n: conv.rounds, pct: fmt(conv.final_rel_change_pct, 2) },
-                     'CONVERGED in {n} rounds to {pct}%')
+                     'Converged in {n} rounds to {pct}%')
                 : TF('fea.badgeNotConverged',
                      { n: conv.rounds, pct: fmt(conv.final_rel_change_pct, 2) },
-                     'NOT CONVERGED after {n} rounds (last change {pct}%)'),
+                     'Not converged after {n} rounds (last change {pct}%)'),
                 conv.converged ? 'ok' : 'warn');
         }
         if (vm.flags) {
@@ -1922,7 +1947,7 @@
         }
         if (carpetFallback) {
             html += badge(T('fea.badgeFallback',
-                'CONTOUR UNAVAILABLE — node point map drawn instead'), 'dim');
+                'Contour unavailable — node point map drawn instead'), 'dim');
         }
         /* OH-FT-01 — sunucunun uyarı kayıtları rozet olarak basılır.
            Metin SUNUCUDAN gelen anahtarın çevirisidir; panel kendi
@@ -2102,7 +2127,7 @@
         parts.push(TF('fea.unitNote', { }, 'Units: the solver returns Pa; the '
             + 'panel only divides by 1e6 to plot MPa. No smoothing, no '
             + 'resampling, no rescaling of the field is applied.'));
-        parts.push(T('fea.axisNote', 'Axes are NOT equally scaled: the wall is '
+        parts.push(T('fea.axisNote', 'Axes are not equally scaled: the wall is '
             + 'thin compared with the engine length, so the radial axis is '
             + 'stretched to make the wall visible.'));
         // Sunucu skaler beyanı yayımlamıyorsa (eski gövde) eski not
@@ -2147,7 +2172,7 @@
             html += `<p style="margin:8px 0 4px; color:${MISSING_COLOR};"
                 data-decl-count="${vm.not_modelled.length}">${esc(TF(
                 'fea.notModelledCount', { n: vm.not_modelled.length },
-                '{n} physics items are NOT modelled in this structural run:'))}</p>`;
+                '{n} physics items are not modelled in this structural run:'))}</p>`;
             html += '<ul style="margin:0 0 0 18px;">'
                 + vm.not_modelled.map(function (t) {
                     return `<li style="margin:4px 0;">${esc(SRV(t))}</li>`;
@@ -2183,7 +2208,7 @@
                 }
             } else {
                 s.push({ ad: 'distribution', metin: T('fea.loadModelFallback',
-                    'Wall pressure: UNIFORM P_c FALLBACK — gamma or the contour '
+                    'Wall pressure: uniform P_c fallback — gamma or the contour '
                     + 'was missing or invalid, so the isentropic p(x) was not '
                     + 'applied.') });
             }
@@ -2195,7 +2220,7 @@
             }
             if (lm.pressure_only) {
                 s.push({ ad: 'scope', metin: T('fea.loadModelScopePressureOnly',
-                    'Load scope: PRESSURE LOADING ONLY — thermal load and '
+                    'Load scope: pressure loading only — thermal load and '
                     + 'temperature-dependent strength are outside this '
                     + 'result.') });
             }
@@ -2210,13 +2235,13 @@
                     : TF('fea.loadModelBalanceFails',
                         { err: lm.balance.rel_error.toExponential(2),
                           tol: lm.balance.tol.toExponential(0) },
-                        'Force balance DOES NOT HOLD: FEA support reaction vs '
+                        'Force balance does not hold: FEA support reaction vs '
                         + 'analytic net axial pressure force, relative error '
                         + '{err} exceeds the tolerance {tol}.') });
             } else if (lm.balance && lm.balance.measured === false) {
                 s.push({ ad: 'force_balance', metin: T(
                     'fea.loadModelBalanceNotMeasured',
-                    'Force balance NOT MEASURED (no support reaction or '
+                    'Force balance not measured (no support reaction or '
                     + 'analytic net force was available).') });
             }
         }
@@ -2283,7 +2308,7 @@
             if (vm.mode === 'idle') {
                 els.chip.innerHTML = isBusy ? '' : chipHtml(
                     T('fea.chipIdle',
-                      'NOT RUN YET — press "Run structural analysis" to solve the '
+                      'Not run yet — press "Run structural analysis" to solve the '
                       + 'wall of the current result'), '');
             } else if (vm.mode === 'not_modelled') {
                 const missing = vm.missing.length
@@ -2292,17 +2317,17 @@
                     : '';
                 els.chip.innerHTML = chipHtml(
                     T('fea.chipNotModelled',
-                      'NOT MODELLED — the solver result does not carry the inputs '
+                      'Not modelled — the solver result does not carry the inputs '
                       + 'the FEA needs; nothing is drawn'),
                     [missing, vm.reason, notModelledDetay(vm)]
                         .filter(Boolean).join('\n'));
             } else if (vm.mode === 'error') {
                 els.chip.innerHTML = chipHtml(
-                    T('fea.chipError', 'RUN FAILED — no field is drawn'), vm.error);
+                    T('fea.chipError', 'Run failed — no field is drawn'), vm.error);
             } else {
                 els.chip.innerHTML = chipHtml(
                     T('fea.chipInvalid',
-                      'DATA INCONSISTENT — the response carries no usable mesh grid; '
+                      'Data inconsistent — the response carries no usable mesh grid; '
                       + 'nothing is plotted'), '');
             }
             return;
@@ -2313,7 +2338,7 @@
             els.badges.innerHTML = '';
             els.chip.innerHTML = chipHtml(
                 T('fea.chipGridMismatch',
-                  'MESH INCONSISTENT — the node grid does not match the declared '
+                  'Mesh inconsistent — the node grid does not match the declared '
                   + 'node count; nothing is plotted'), '');
             return;
         }
@@ -4275,7 +4300,7 @@
             + ' font-family:var(--hd-mono, monospace); font-size:0.75rem;'
             + ' color:var(--hd-ink-dim, #7d97a5);" data-i18n="fea.basisTitle">'
             + esc(T('fea.basisTitle',
-                    'Method / basis and what is NOT modelled (as declared by '
+                    'Method / basis and what is not modelled (as declared by '
                     + 'the solver)')) + '</summary>'
             + '<div id="' + p + 'btext_' + seq + '" style="font-family:'
             + 'var(--hd-mono, monospace); font-size:0.72rem;'
@@ -4644,7 +4669,7 @@
             throw new Error(TF('panel.grain.missingInputs',
                 { fields: eksik.join(', ') },
                 'These inputs have no value and none of them has a default: '
-                + '{fields}. The request was NOT sent — the calculation needs '
+                + '{fields}. The request was not sent — the calculation needs '
                 + 'a value for each of them.'));
         }
         return body;

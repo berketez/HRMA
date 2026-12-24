@@ -84,8 +84,20 @@ def _regule_seri(sonuc):
 
 @pytest.fixture(scope='module')
 def varsayilan():
-    """HTPB varsayılanı: n = 0,555 > 0,5, yani O/F yanma boyunca ARTAR."""
+    """HTPB varsayılanı: n = 0,347 < 0,5, yani O/F yanma boyunca AZALIR.
+
+    3.1.0'a kadar n = 0,555'ti ve regüle O/F artıyordu (karar K1).
+    """
     return _kos()
+
+
+@pytest.fixture(scope='module')
+def kayma_kucuk():
+    """n = 0,555: ṁ_f neredeyse sabit, iki beslemede de kayma eşiğin altında.
+
+    3.1.0 öncesinin HTPB çiftidir (ölçüldü: regüle %3,9, boşalma %7,3).
+    """
+    return _kos(regression_n=0.555, regression_a=3.68e-5)
 
 
 @pytest.fixture(scope='module')
@@ -218,9 +230,20 @@ def test_blowdown_of_orani_kendi_debilerinden(varsayilan):
     assert mo[-1] < mo[0], 'blowdown beslemesinde ṁ_ox düşmeli'
 
 
-def test_blowdown_ve_reguleli_ayri_kayma_veriyor(varsayilan):
-    """İki besleme aynı motorda farklı O/F kayması üretir (tek durum yetmez)."""
-    _, sonuc = varsayilan
+def test_blowdown_ve_reguleli_ayri_kayma_veriyor(varsayilan, kayma_kucuk):
+    """İki besleme aynı motorda farklı O/F kayması üretir (tek durum yetmez).
+
+    3.1.0 — İDDİA YENİDEN YAZILDI. "Regüle yukarı, boşalma aşağı" n > 0,5'e
+    özgüdür: regülede O/F ∝ D^(2n−1). Yeni HTPB çiftinde (n = 0,347) iki
+    besleme de aşağı kayar ve boşalma daha çok kayar, çünkü ṁ_ox da düşer
+    (O/F ∝ ṁ_ox^(1−n)). Ölçüldü (O/F 2,5): regüle 2,151, boşalma 1,814.
+    Zıt yön iddiası n = 0,555 fikstüründe sınanmaya devam eder.
+    """
+    _, yeni = varsayilan
+    b = yeni['of_shift']
+    assert (b['blowdown']['of_ratio_final'] < b['regulated']['of_ratio_final']
+            < b['design_point']['of_ratio'])
+    _, sonuc = kayma_kucuk
     blok = sonuc['of_shift']
     reg_son = blok['regulated']['of_ratio_final']
     bd_son = blok['blowdown']['of_ratio_final']
@@ -450,8 +473,20 @@ def test_uyari_esik_ustunde_cikiyor(ussu_yuksek):
     assert p['feed_mode'] in ('regulated', 'blowdown')
 
 
-def test_uyari_esik_altinda_cikmiyor(varsayilan):
+def test_varsayilan_htpb_bosalmada_uyari_ALIR(varsayilan):
+    """3.1.0: yeni HTPB çiftiyle varsayılan motorun boşalma kayması eşiği
+    aşıyor (ölçüldü %27,5; eski çiftle %7,3) ve kullanıcı bunu görüyor."""
     _, sonuc = varsayilan
+    assert (sonuc['of_shift']['blowdown']['of_shift_fraction']
+            > OF_SHIFT_WARN_FRACTION)
+    kayit, = _uyarilar(sonuc)
+    assert kayit['params']['feed_mode'] == 'blowdown'
+
+
+def test_uyari_esik_altinda_cikmiyor(kayma_kucuk):
+    # 3.1.0: fikstür varsayılan HTPB'den n = 0,555'e taşındı; varsayılan artık
+    # eşiğin üstünde (yukarıdaki bekçi), sınanan kural değişmedi.
+    _, sonuc = kayma_kucuk
     blok = sonuc['of_shift']
     # Önkoşul gerçek: hem regüleli hem blowdown eşiğin altında
     assert blok['regulated']['of_shift_fraction'] <= OF_SHIFT_WARN_FRACTION

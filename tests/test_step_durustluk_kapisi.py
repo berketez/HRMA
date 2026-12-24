@@ -347,8 +347,9 @@ class TestGercekVeriRegresyonu:
         files = _quiet(step_export.generate_step_assembly,
                        _d32_panel_plakali(hybrid_results),
                        out_dir=str(tmp_path))
-        assert set(files) == {'chamber', 'nozzle', 'fuel_grain',
-                              'injector', 'assembly'}
+        # CV-8: planın öteki parçaları (oda astarları) ayrı dosyadır.
+        assert {'chamber', 'nozzle', 'fuel_grain',
+                'injector', 'assembly'} <= set(files)
         for key, path in files.items():
             assert os.path.getsize(path) > 2000, f'{key} neredeyse boş'
 

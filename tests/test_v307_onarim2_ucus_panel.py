@@ -103,40 +103,40 @@ class TestRozetIkiNeden:
         SONRA: nedeni adıyla söyleyen rozet + rijit referans apoje etiketiyle."""
         out = _rozet(tmp_path, OZET_PENCERE,
                      _yayim('BAGLASIK_KOSU_KARARSIZ_PENCERE', 3.535), 'pencere')
-        assert 'STABILITY NOT EVALUATED' not in out, out
-        assert '[err]SLOSH-INDUCED INSTABILITY WINDOW IN THE BURN (from t = 3.54 s)' in out, out
+        assert 'stability not evaluated' not in out.lower(), out
+        assert '[err]slosh-induced instability window in the burn (from t = 3.54 s)' in out.lower(), out
         assert 'depends on the initial disturbance' in out
-        assert '[warn]SLOSH-FREE REFERENCE RUN — APOGEE 5.15 km (5153.9 m) @ 30.4 s AGL' in out, out
+        assert '[warn]slosh-free reference run — apogee 5.15 km (5153.9 m) @ 30.4 s agl' in out.lower(), out
         # bağlaşık apoje / "zirve bulunamadı" uydurulmaz
-        assert 'APOGEE NOT REPORTED' not in out and 'null' not in out and 'NaN' not in out
+        assert 'apogee not reported' not in out.lower() and 'null' not in out and 'NaN' not in out
 
     def test_sinir_asimi_sinirini_t_gecersiz_bas_s_den_alir(self, tmp_path):
         out = _rozet(tmp_path, dict(OZET_PENCERE),
                      _yayim('BAGLASIK_KOSU_DOGRUSAL_SINIRI_ASTI', 27.9277), 'asim')
-        assert 'LINEAR VALIDITY LIMIT AT t = 27.93 s' in out, out
-        assert 'SLOSH-INDUCED' not in out
-        assert 'SLOSH-FREE REFERENCE RUN' in out
+        assert 'linear validity limit at t = 27.93 s' in out.lower(), out
+        assert 'slosh-induced' not in out.lower()
+        assert 'slosh-free reference run' in out.lower()
 
     def test_sinir_bilinmiyorsa_fail_closed_ve_tire_yok(self, tmp_path):
         for neden, parca in (('BAGLASIK_KOSU_KARARSIZ_PENCERE', 'instability window'),
                              ('BAGLASIK_KOSU_DOGRUSAL_SINIRI_ASTI', 'passed the linear validity limit')):
             out = _rozet(tmp_path, OZET_PENCERE, _yayim(neden, None), 'null')
-            assert '[err]COUPLED RUN OUTSIDE VALIDITY — ' in out, out
+            assert '[err]coupled run outside validity — ' in out.lower(), out
             assert parca in out and 'whole coupled run' in out
-            assert 't = —' not in out and 'STABILITY NOT EVALUATED' not in out
+            assert 't = —' not in out and 'stability not evaluated' not in out.lower()
 
     def test_neden_yoksa_rijit_rozeti_yok(self, tmp_path):
         ozet = dict(OZET_PENCERE, apogee=3207.5647, apogee_time=21.29, stable=True)
         out = _rozet(tmp_path, ozet, _yayim(None, None), 'gecerli')
-        assert 'SLOSH-FREE REFERENCE RUN' not in out and 'COUPLED' not in out
+        assert 'slosh-free reference run' not in out.lower() and 'coupled' not in out.lower()
         # M7-UCUS-14: metre çözünürlüğü aynı rozette (sürüm notu 3 207,6 m)
-        assert '[info]APOGEE 3.21 km (3207.6 m) @ 21.3 s AGL' in out, out
+        assert '[info]apogee 3.21 km (3207.6 m) @ 21.3 s agl' in out.lower(), out
 
     def test_rijit_apoje_yoksa_sayi_uydurulmaz(self, tmp_path):
         veri = _yayim('BAGLASIK_KOSU_KARARSIZ_PENCERE', 3.535)
         veri['calkanti']['rijit_karsilastirma'] = {'apogee': None, 'apogee_time': None}
         out = _rozet(tmp_path, OZET_PENCERE, veri, 'rijit_yok')
-        assert 'SLOSH-FREE REFERENCE RUN' not in out
+        assert 'slosh-free reference run' not in out.lower()
 
 
 # ===========================================================================
@@ -199,13 +199,13 @@ def test_irtifa_basligi_iki_nedeni_ayirir():
 
 def test_yeni_anahtarlar_iki_dilde():
     for anahtar, tr_parca, en_parca in (
-            ('sixdof.coupledWindow', 'KARARSIZLIK PENCERESİ', 'INSTABILITY WINDOW'),
-            ('sixdof.coupledWholeInvalid', 'GEÇERLİLİK DIŞINDA', 'OUTSIDE VALIDITY'),
+            ('sixdof.coupledWindow', 'kararsızlık penceresi', 'instability window'),
+            ('sixdof.coupledWholeInvalid', 'geçerlilik dışında', 'outside validity'),
             ('sixdof.coupledReasonWindow', 'kararsızlık penceresi', 'instability window'),
             ('sixdof.coupledReasonLimit', 'doğrusal geçerlilik sınırını', 'linear validity limit'),
             ('sixdof.chartAltCoupledWindow', 'yalnız o ana kadar', 'only up to'),
             ('sixdof.chartAltCoupledNoLimit', 'çizilmedi', 'not drawn'),
-            ('sixdof.badgeRigidRefApogee', 'ÇALKANTISIZ REFERANS KOŞU', 'SLOSH-FREE REFERENCE RUN'),
+            ('sixdof.badgeRigidRefApogee', 'Çalkantısız referans koşu', 'Slosh-free reference run'),
             ('sixdof.badgeApogee', '({m} m)', '({m} m)')):
         assert tr_parca in _sozluk(anahtar, 'tr'), anahtar
         assert en_parca in _sozluk(anahtar, 'en'), anahtar
@@ -272,10 +272,10 @@ def test_marj_bandi_negatif_kararsiz_sifir_bir_sinirda():
     p = subprocess.run([NODE], input=betik, capture_output=True, text=True, timeout=30)
     assert p.returncode == 0, p.stderr
     e = json.loads(p.stdout)
-    assert e[0].startswith('UNSTABLE — centre of pressure ahead') and 'MARGINAL' not in e[0]
-    assert e[1].startswith('UNSTABLE — centre of pressure ahead')
-    assert e[2] == e[3] == e[4] == 'MARGINAL (0 to 1 calibre)'
-    assert e[5] == e[6] == 'STABLE'
+    assert e[0].startswith('Unstable — centre of pressure ahead') and 'marginal' not in e[0].lower()
+    assert e[1].startswith('Unstable — centre of pressure ahead')
+    assert e[2] == e[3] == e[4] == 'Marginal (0 to 1 calibre)'
+    assert e[5] == e[6] == 'Stable'
 
 
 def test_marj_esigi_sunucu_sabitiyle_ayni():
@@ -285,8 +285,8 @@ def test_marj_esigi_sunucu_sabitiyle_ayni():
     # bandın eski tek etiketi kullanılmıyor; eşik literali tek yerde
     assert "T('sixdof.bandUnstable'," not in PANEL
     assert 'alt <= 1.0' not in PANEL and 'sm < 1.0' not in PANEL
-    assert 'KARARSIZ' in _sozluk('sixdof.bandUnstableNeg', 'tr')
-    assert 'SINIRDA' in _sozluk('sixdof.bandMarginal', 'tr') and '{lim}' in _sozluk('sixdof.bandMarginal', 'tr')
+    assert 'Kararsız' in _sozluk('sixdof.bandUnstableNeg', 'tr')
+    assert 'Sınırda' in _sozluk('sixdof.bandMarginal', 'tr') and '{lim}' in _sozluk('sixdof.bandMarginal', 'tr')
 
 
 # ===========================================================================
@@ -369,8 +369,8 @@ def test_rozet_ray_cikisini_ve_hucum_acisi_nedenini_yazar(tmp_path):
             'rail_exit_alpha_deg': 15.214, 'thrust_to_weight_at_ignition': 3.7231,
             'flight_verdict': {'flight': 'apogee', 'stability': 'alpha_above_linear_limit'}}
     out = _rozet(tmp_path, ozet, {'alpha_window': {'linear_limit_deg': 15}}, 'ray')
-    assert '[info]RAIL EXIT 18.4 m/s @ t = 0.577 s' in out, out
-    assert '[info]THRUST/WEIGHT AT IGNITION 3.72' in out, out
+    assert '[info]rail exit 18.4 m/s @ t = 0.577 s' in out.lower(), out
+    assert '[info]thrust/weight at ignition 3.72' in out.lower(), out
     assert ('the static margin is adequate (1.51 / 1.69 cal); the cause is the flight '
             'itself: the vehicle leaves the rail at 18.4 m/s (t = 0.577 s) and the relative '
             'wind there is at 15.2 deg') in out, out
@@ -379,12 +379,12 @@ def test_rozet_ray_cikisini_ve_hucum_acisi_nedenini_yazar(tmp_path):
         out = _rozet(tmp_path, dict(ozet, stable=None),
                      {'calkanti': {'yayim': {'neden_kodu': 'BAGLASIK_KOSU_KARARSIZ_PENCERE',
                                              't_gecersiz_bas_s': t_sinir}}}, 'ray_pen')
-        assert ('RAIL EXIT' in out) is var, (t_sinir, out)
+        assert ('rail exit' in out.lower()) is var, (t_sinir, out)
 
 
 def test_ray_cikisi_anahtarlari_iki_dilde():
-    for anahtar, tr in (('sixdof.badgeRailExit', 'RAY ÇIKIŞI'),
-                        ('sixdof.badgeThrustWeight', 'İTKİ/AĞIRLIK'),
+    for anahtar, tr in (('sixdof.badgeRailExit', 'Ray çıkışı'),
+                        ('sixdof.badgeThrustWeight', 'itki/ağırlık'),
                         ('sixdof.verdictAlphaRailCause', 'statik marj yeterli'),
                         ('sixdof.verdictAlphaFlightCause', 'uçuşun kendisi')):
         assert tr in _sozluk(anahtar, 'tr'), anahtar
@@ -402,5 +402,5 @@ def test_n2o_alt_simgeli_ve_alfa_simgesi():
         assert 'N2O' not in _sozluk('sixdof.srcMotorBlowdown', dil)
         alfa = _sozluk('sixdof.badgeMaxAlpha', dil)
         assert 'α {a}' in alfa and 'alfa' not in alfa and 'alpha' not in alfa
-    assert "'ENGINE CURVE (N₂O tank blowdown)'" in PANEL
-    assert "'MAX α {a} deg'" in PANEL and "'MAX alpha {a} deg'" not in PANEL
+    assert "'Engine curve (N₂O tank blowdown)'" in PANEL
+    assert "'Max α {a} deg'" in PANEL and 'max alpha {a} deg' not in PANEL.lower()

@@ -236,9 +236,11 @@ def test_k1_termal_hazne_astari_motorla_ayni(motorlar, vaka):
         sz = blok['sizing']
         assert blok['verdict'] == 'LINER_REQUIRED'
         assert _ayni(sz['recession_rate_mm_s'], cl['recession_rate_mm_s'])
-        assert _ayni(sz['recession_allowance_mm'], cl['thickness']), (
-            'güvertenin gerileme payı motorun yayımladığı astar kalınlığına '
-            'eşit değil')
+        # v3.1.0 A33: motor da iletim payını ekler; iki taraf tek kural.
+        assert _ayni(sz['recession_allowance_mm'],
+                     cl['insulation']['recession_allowance_mm'])
+        assert _ayni(sz['required_thickness_mm'], cl['thickness']), (
+            'güvertenin astar kalınlığı motorunkine eşit değil')
     else:
         assert cl.get('thickness') is None
         assert blok['verdict'] == 'NOT_SIZED'

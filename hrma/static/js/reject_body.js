@@ -177,7 +177,10 @@
                              (typeof r.part === 'string') ? r.part : '');
             var yedek = (typeof r.part === 'string' ? r.part : '') + ': '
                 + (typeof r.reason === 'string' ? r.reason : '');
-            return _ceviri(r.reason_key, p, yedek);
+            // yanıttaki alan yolu ("(structural_analysis.chamber_structure
+            // .safety_factor)") kullanıcıya bir şey söylemez, dar panelden taşar
+            return String(_ceviri(r.reason_key, p, yedek))
+                .replace(/ ?\([a-z]\w*(?:\[\d+\])?(?:\.\w+(?:\[\d+\])?)+\)/g, '');
         }).filter(function (t) { return t; });
     }
 

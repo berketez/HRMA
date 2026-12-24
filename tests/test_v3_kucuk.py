@@ -660,10 +660,13 @@ class TestProjeYuklemeUyarisi:
         """Kâhin: değişiklik ÖNCESİ load_project'ın f-string biçimi (dal
         tabanı 1b4bbff7, projects.py:546-551) — geriye uyum."""
         from hrma import __version__ as surum
-        assert proje_yaniti['warnings'] == [
+        assert proje_yaniti['warnings'][:2] == [
             'Project was saved with app version 2.6.26; '
             'current version is %s' % surum,
             "Project file is missing the 'created_at' stamp"]
+        # 3.1.0 (H4): eski projede hangi sayıların değiştiği de söylenir
+        (degisen,) = proje_yaniti['warnings'][2:]
+        assert '2.6.26' in degisen and '3.1.0' in degisen
 
     def test_kayitlar_kod_parametre_birebir(self, proje_yaniti):
         from hrma import __version__ as surum
@@ -671,7 +674,10 @@ class TestProjeYuklemeUyarisi:
             {'code': 'warn.project.app_version_mismatch', 'severity': 'warning',
              'params': {'saved_version': '2.6.26', 'current_version': surum}},
             {'code': 'warn.project.missing_stamp', 'severity': 'warning',
-             'params': {'stamp': 'created_at'}}]
+             'params': {'stamp': 'created_at'}},
+            {'code': 'warn.project.results_changed_liquid',
+             'severity': 'info',
+             'params': {'saved_version': '2.6.26', 'changed_in': '3.1.0'}}]
 
     def test_i18n_en_sunucu_metniyle_ayni_tr_turkce(self, proje_yaniti):
         metin = _I18N_COMMON.read_text(encoding='utf-8')
@@ -698,7 +704,8 @@ class TestProjeYuklemeUyarisi:
             'Proje 2.6.26 uygulama sürümüyle kaydedilmiş; geçerli sürüm %s'
             % surum,
             "Proje dosyasında 'created_at' damgası yok"], tr
-        assert en[:2] == proje_yaniti['warnings'], en
+        assert en[:3] == proje_yaniti['warnings'], en
+        assert '3.1.0 sürümünden beri' in tr[2], tr
 
     @needs_node
     @pytest.mark.parametrize('bozma', ['eksik_kayit', 'bilinmeyen_kod',
@@ -716,7 +723,7 @@ class TestProjeYuklemeUyarisi:
         o = _node_json(_PROJE_KOSUCU, {'yanit': y})
         tr = [m for m, k in o['tr'] if k == 'warn']
         if bozma == 'eksik_kayit' or bozma == 'kayit_yok':
-            assert tr[:2] == proje_yaniti['warnings'], tr
+            assert tr[:3] == proje_yaniti['warnings'], tr
         else:
             assert tr[0] == proje_yaniti['warnings'][0], tr
             assert tr[1] == "Proje dosyasında 'created_at' damgası yok", tr
@@ -900,7 +907,7 @@ class TestCfdRuntimeBasisTr:
             "en kötü süre: 18,5 s — viskozsuz (Euler) koşusu, seviye 'coarse', "
             "arka uç 'numba', kaynak CFD_RESOLUTION_WORST_CASE_S. "
             "propellant_type 'apcp' TNT eşdeğeri tablosuyla eşleşti"), o['tr'][0]
-        assert ("ÖLÇÜLMEDİ (CFD_VISCOUS_WORST_CASE_S tablosunda bu hücrenin "
+        assert ("Ölçülmedi (CFD_VISCOUS_WORST_CASE_S tablosunda bu hücrenin "
                 "değeri yok; yerine tahmin yayımlanmaz) — viskoz, türbülans "
                 "'sa_neg' koşusu") in o['tr'][1], o['tr'][1]
         assert o['tr'][2] == cevrilmez
@@ -968,7 +975,7 @@ def fea_ornek_kati(client, ornek_motorlar):
 _YUK_MODELI = {
     'distribution': 'isentropic_1d', 'p_c_pa': 4.0e6, 'gamma': 1.1338,
     'end_force': {'force_n': 12345.0, 'r0_m': 0.03},
-    'scope': ('YALNIZ BASINÇ YÜKLEMESİ: iç yüzey basıncı + kapalı uç eşdeğer '
+    'scope': ('PRESSURE LOAD ONLY: internal surface pressure + the equivalent '
               'eksenel kuvveti.'),
     'force_balance': {'measured': True, 'holds': True, 'rel_error': 2.5e-5,
                       'tol': 1.0e-3},
@@ -1026,7 +1033,7 @@ class TestFeaYukModeli:
             'Wall pressure: 1-D isentropic static pressure p(x) along the '
             'nozzle (gamma = 1.1338), P_c in the chamber cylinder.')
         assert satir['end_force'].startswith('Closed-end axial force 12.35 kN')
-        assert satir['scope'].startswith('Load scope: PRESSURE LOADING ONLY')
+        assert satir['scope'].startswith('Load scope: pressure loading only')
         assert satir['force_balance'] == (
             'Force balance holds: FEA support reaction vs analytic net axial '
             'pressure force, relative error 2.50e-5 (tolerance 1e-3).')
@@ -1040,8 +1047,8 @@ class TestFeaYukModeli:
         satir = dict((a, m) for a, m in ev['satirlar'])
         # ÖH 14 Eki (ana model): TR tek terim kuralı nozzle → 'nozul' (d27 P12aB2-05).
         assert satir['distribution'].startswith('Cidar basıncı: nozul boyunca')
-        assert satir['scope'].startswith('Yük kapsamı: YALNIZ BASINÇ')
-        assert satir['force_balance'].startswith('Kuvvet dengesi TUTMUYOR')
+        assert satir['scope'].startswith('Yük kapsamı: yalnız basınç')
+        assert satir['force_balance'].startswith('Kuvvet dengesi tutmuyor')
 
     @pytest.mark.parametrize('bozma', ['kod', 'kapsam', 'denge'])
     def test_fail_closed(self, fea_ornek_kati, bozma):
@@ -1560,7 +1567,7 @@ class TestKk3GuverteOndalik:
             'wetted_integral_contour_basis']['exit_diameter_source']
         assert kaynak.startswith('NOT GIVEN')
         metin = _panel_tr('thermal', _THERMAL_JS, veri)
-        assert 'NOT GIVEN' not in metin and 'VERİLMEDİ — ne exit_diameter' in metin
+        assert 'NOT GIVEN' not in metin and 'Verilmedi — ne exit_diameter' in metin
 
     def test_yapisal_cidar_ve_burn_time_tr(self, client, ornek_motorlar):
         akis = _dock_akisi(client, 'solid', ornek_motorlar['solid'])

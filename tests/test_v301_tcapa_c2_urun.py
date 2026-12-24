@@ -236,7 +236,7 @@ def test_yapisal_guverte_malzeme_rozeti_makine_anahtari_basmaz():
     src = _oku(KOK / 'hrma' / 'static' / 'js' / 'panels' / 'structural_panel.js')
     assert "String(dp.material).toUpperCase()" not in src, (
         "güverte rozeti yine 'MALZEME: STEEL' basıyor")
-    i = src.index("T('common.material', 'MATERIAL')")
+    i = src.index("T('common.material', 'Material')")
     assert 'matAd' in src[i:i + 120]
 
 

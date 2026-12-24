@@ -414,7 +414,7 @@ def test_k5_karsilastirma_panel_basliklari_tr():
               'Isp vs Total Mass', 'Isp Comparison<br>sea level']
     tr = _tr_cevir(kaynak)
     assert tr == ['İtki Karşılaştırması', 'Isp Karşılaştırması',
-                  'Toplam İtki Karşılaştırması', 'Isp - Toplam Kütle',
+                  'Toplam İmpuls Karşılaştırması', 'Isp - Toplam Kütle',
                   'Isp Karşılaştırması<br>deniz seviyesi']
 
 

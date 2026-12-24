@@ -300,7 +300,7 @@ class TestP11B107SahneDili:
         # Şart korundu: anahtarın İngilizceden farklı bir Türkçe
         # karşılığı olmalı.
         import re as _re
-        assert "'ÖN'" in ortak
+        assert "'viz3d.cad.front': 'Ön'" in ortak
         _iso = _re.findall(r"'viz3d\.cad\.iso':\s*'([^']*)'", ortak)
         assert len(_iso) == 2 and 'ISO' in _iso, _iso
         assert [d for d in _iso if d != 'ISO'], _iso

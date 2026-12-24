@@ -49,7 +49,7 @@ from hrma.constants import G_0
 from hrma.data.propellant_database import (
     HYBRID_FUEL_DENSITY_KG_M3,
     HYBRID_REGRESSION_COEFFICIENTS,
-    HYBRID_REGRESSION_SOURCES,
+    hybrid_regression_pair,
 )
 from hrma.engines import cea_bridge
 
@@ -92,7 +92,8 @@ FUEL_DENSITY_CATALOGUE = (
 #: Regresyon katalogunun yeri (künye metni).
 REGRESSION_CATALOGUE = (
     'hrma/data/propellant_database.py::HYBRID_REGRESSION_COEFFICIENTS '
-    '(citations: HYBRID_REGRESSION_SOURCES)')
+    '(citations: HYBRID_REGRESSION_SOURCES; HTPB with oxygen: '
+    'HYBRID_REGRESSION_PAIRS_BY_OXIDIZER)')
 
 ADVISORY_NOTE = (
     'Advisory comparison only. It does not change any number HRMA publishes '
@@ -254,8 +255,10 @@ def build_hybrid_data_sources(request_data: Dict, engine, motor_results: Dict,
     # --- Regresyon çifti: çözücünün kullandığı (engine.a, engine.n) ------
     a = _sonlu(getattr(engine, 'a', None))
     n = _sonlu(getattr(engine, 'n', None))
-    kat = HYBRID_REGRESSION_COEFFICIENTS.get(yakit)
-    kunye = HYBRID_REGRESSION_SOURCES.get(yakit) or {}
+    # Çift ve künye yakıt + oksitleyiciden (HTPB oksijende ayrı bağıntı).
+    kat = (hybrid_regression_pair(yakit, getattr(engine, 'oxidizer_type', None))
+           if yakit in HYBRID_REGRESSION_COEFFICIENTS else None)
+    kunye = kat or {}
     a_istek = _istek_sayisi(request_data, 'regression_a')
     n_istek = _istek_sayisi(request_data, 'regression_n')
     esit = None
@@ -1098,14 +1101,18 @@ def _build_solid_cea_identical(motor, results: Dict) -> Dict[str, Any]:
     anahtar = motor._cea_composition_key()
     pc = _sonlu(getattr(motor, 'P_c', None))
     pa = _sonlu(getattr(motor, 'ambient_pressure_bar', None))
-    if pc is None or pa is None or pc <= 0 or pa <= 0 or pc <= pa:
+    if pc is None or pa is None or pc <= 0 or pa < 0 or pc <= pa:
         return _unavailable(
             'operating_point_not_defined',
             'chamber pressure and ambient pressure must be finite with '
             'Pc > Pa; got %r, %r' % (pc, pa), kind=CEA_KIND_SOLID_IDENTICAL,
             propellant_key=anahtar,
             hrma_thermochemistry_source=_SOLID_THERMO_SOURCE_CEA)
-    sol = solid_cea_solution(anahtar, pc, pa)
+    # E6: ortam lüle tasarım tabanının (1 kPa) altındaysa ya da sıfırsa
+    # "P_e = P_ortam" optimumu yoktur: hazne satırları kıyaslanır, lüle
+    # satırları adıyla atlanır.
+    pa_lule = motor._nozzle_design_pressure_bar()
+    sol = solid_cea_solution(anahtar, pc, max(pa, pa_lule))
     if sol.get('status') != 'available':
         r = sol.get('reason') or {}
         return _unavailable(r.get('code', 'cea_call_failed'),
@@ -1116,6 +1123,14 @@ def _build_solid_cea_identical(motor, results: Dict) -> Dict[str, Any]:
                                 _SOLID_THERMO_SOURCE_CEA))
     oda = sol['chamber']
     lule = sol.get('nozzle')
+    if pa < pa_lule:
+        lule = None
+        sol = dict(sol, nozzle_reason={
+            'code': 'optimum_expansion_not_applicable',
+            'message': 'below %g bar ambient (vacuum included) HRMA expands '
+                       'the nozzle to %g bar, not to the ambient pressure, so '
+                       'the CEA optimum for P_e = P_ambient is not the same '
+                       'nozzle' % (pa_lule, pa_lule)})
     c_th = _sonlu(motor._c_star_theoretical())
     kat = 'NASA CEA at this Pc (thermochemistry_source = nasa_cea_at_pc)'
     satirlar = [

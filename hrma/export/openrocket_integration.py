@@ -999,7 +999,20 @@ class OpenRocketExporter:
         # üretilmez; hangi alanın eksik olduğu çıktıda yazılıdır.
         motor_missing = self._flight_estimate_missing_motor_fields(motor_data)
         missing = list(vehicle_missing) + motor_missing
-        if missing:
+        # 3.1.0 (G1): motorundan hafif araç uçurulmaz; kural bütün uçuş
+        # yollarıyla aynı işlevde (flight_vehicle.dry_mass_refusal). Alt sınır
+        # .eng'e yazılan motor kuru kütlesinin kendisidir.
+        from hrma.analysis.flight_vehicle import dry_mass_refusal
+        ret = dry_mass_refusal(
+            _finite_positive(vehicle.get('dry_mass')),
+            self.resolve_inert_mass(
+                motor_data if isinstance(motor_data, dict) else {})[0],
+            'dry_mass') if not vehicle_missing else None
+        if ret is not None:
+            flight_data = None
+            flight_status = 'not_computed'
+            flight_reason = ret['message']
+        elif missing:
             flight_data = None
             flight_status = 'not_computed'
             flight_reason = (
@@ -1030,6 +1043,7 @@ class OpenRocketExporter:
             'flight_performance_status': flight_status,
             'flight_performance_missing_fields': missing,
             'flight_performance_reason': flight_reason,
+            'flight_performance_refusal': ret,
             'simulation_settings': settings,
             # Hangi ayar kimden geldi: istekten mi, dışa aktarıcı
             # varsayılanından mı, yoksa hiç verilmedi mi.
@@ -1565,6 +1579,10 @@ class OpenRocketExporter:
         if not isinstance(weight, dict) or not isinstance(breakdown, dict):
             return None
 
+        if weight.get('mass_source') == 'drawn_assembly':
+            # 3.1.0 (B29): iki toplam aynı parçalardandır; tank kabuğu kendi
+            # kaleminde. Uzlaştırılacak ikinci bir kuru kütle yoktur.
+            return None
         struct_total = _finite_positive(weight.get('total_weight'))
         cad_total = _finite_positive(breakdown.get('total_dry_mass'))
         if struct_total is None or cad_total is None:
@@ -1576,13 +1594,17 @@ class OpenRocketExporter:
             _nested(md, 'nozzle_design', 'geometry', 'estimated_mass'))
         end_caps = _finite_positive(weight.get('end_caps_weight'))
         injector = _finite_positive(breakdown.get('injector_mass'))
+        # 3.1.0: yapısal toplam oksitleyici tankının kabuğunu da içerir.
+        tank = _finite_positive(weight.get('oxidizer_tank_weight'))
 
         lines = [
             '; NOTE - two dry masses exist for this motor and they do not '
             'agree:',
             f';   .eng loaded mass uses structural_analysis total = '
             f'{struct_total:.3f} kg '
-            '(chamber + closures + rule-of-thumb nozzle; injector NOT included)',
+            '(chamber + closures + drawn nozzle' + (
+                '' if tank is None else f' + oxidizer tank shell {tank:.3f} kg')
+            + '; injector NOT included)',
             f';   CAD mass breakdown total = {cad_total:.3f} kg '
             '(chamber + as-drawn nozzle + injector; closures NOT included)',
             f';   difference = {abs(struct_total - cad_total):.3f} kg '
@@ -1607,8 +1629,10 @@ class OpenRocketExporter:
 
         return {
             'eng_total_kg': struct_total,
-            'eng_total_scope': ('chamber + closures + rule-of-thumb nozzle; '
-                                'injector not included'),
+            'eng_total_scope': ('chamber + closures + drawn nozzle'
+                                + ('' if tank is None else
+                                   ' + oxidizer tank shell')
+                                + '; injector not included'),
             'cad_total_kg': cad_total,
             'cad_total_scope': ('chamber + as-drawn nozzle + injector; '
                                 'closures not included'),
@@ -2047,7 +2071,24 @@ class OpenRocketExporter:
             l_mm = _finite_positive(dim.get('length'))
             if d_mm is None or l_mm is None:
                 continue
-            geo_m3 += math.pi / 4.0 * (d_mm / 1000.0) ** 2 * (l_mm / 1000.0)
+            # 3.1.0 A1 (CV-9): ``length`` boşluğun uçtan uca iç boyudur;
+            # başlıklı tankta iki başlık silindirin hacminden (2/3)·h'lik
+            # payları eksiltir (V = π/4·D²·(L − 2h/3), h başlık derinliği).
+            from hrma.analysis import tank_mass_properties as _tmp
+            tip = dim.get('head_type')
+            if tip == _tmp.HEAD_PROFILE:
+                try:
+                    geo_m3 += _tmp.ic_hacim(
+                        [[float(p[0]) / 1000.0, float(p[1]) / 1000.0]
+                         for p in dim.get('profile_rz_mm') or []])
+                except (TypeError, ValueError, IndexError):
+                    return None, None
+                adlar.append(ad)
+                continue
+            h_mm = (_tmp.HEAD_DEPTH_TO_RADIUS.get(tip, 0.0)
+                    if isinstance(tip, str) else 0.0) * d_mm / 2.0
+            geo_m3 += (math.pi / 4.0 * (d_mm / 1000.0) ** 2
+                       * ((l_mm - 2.0 * h_mm / 3.0) / 1000.0))
             adlar.append(ad)
         if not adlar or geo_m3 <= 0.0:
             return None, None
@@ -2549,7 +2590,25 @@ class OpenRocketExporter:
         # alanında DEĞİL: OpenRocket yanma sonu kütlesini yüklü − itici
         # olarak kurar. Yüklü = kuru + yüklü itici = motorun total_mass_kg'ı.
         _ayrim = (resolved or {}).get('propellant_split')
-        lines.append(f"; loaded mass: {MASS_SOURCE_LABELS[mass_source]}")
+        etiket = MASS_SOURCE_LABELS[mass_source]
+        agirlik = _nested(motor_data, 'structural_analysis',
+                          'weight_analysis') or {}
+        if mass_source == 'structural' and \
+                agirlik.get('mass_source') == 'drawn_assembly':
+            # 3.1.0 (B29): çizilen motorun bütün parçaları.
+            etiket = etiket.replace(
+                '(chamber + nozzle + end caps)', '(every drawn motor part: '
+                'case, flanges, bolts, nozzle, injector, igniter'
+                + (' + oxidizer tank shell); do not add the tank to the '
+                   'airframe again'
+                   if agirlik.get('oxidizer_tank_weight') else ')'))
+        elif mass_source == 'structural' and \
+                agirlik.get('oxidizer_tank_weight'):
+            # 3.1.0: hibritte oksitleyici tankının kabuğu motor dosyasında.
+            etiket = etiket.replace(
+                'end caps)', 'end caps + injector plate + oxidizer tank '
+                'shell); do not add the tank to the airframe again')
+        lines.append(f"; loaded mass: {etiket}")
         if inert_mass is not None:
             lines.append(f"; inert mass used: {inert_mass:.3f} kg")
         else:

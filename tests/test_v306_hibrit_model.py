@@ -695,8 +695,7 @@ process.stdout.write(JSON.stringify(spec.contextFromResults(r)));
 # Kalem 1 — M-HIBRIT-22: grafit lüle = ek (erozyon) + yapısal gövde
 # ---------------------------------------------------------------------------
 def test_grafit_luele_ek_ve_govde(ornek):
-    from hrma.analysis.structural_analysis import (
-        STRUCTURAL_DESIGN_PRESSURE_FACTOR, nozzle_throat_wall_sizing)
+    from hrma.analysis.structural_analysis import nozzle_throat_wall_sizing
     from hrma.analysis.transient_ballistics import ThroatErosionModel
     from hrma.data.materials_db import get_material
     m = ornek['motor']
@@ -711,25 +710,31 @@ def test_grafit_luele_ek_ve_govde(ornek):
         m['chamber_pressure'])
     assert ek['erosion_recession_mm'] == pytest.approx(
         hiz * ek['burn_time_s'], rel=1e-12)
-    assert ek['thickness_mm'] == pytest.approx(
-        max(1.0, ek['erosion_recession_mm']), rel=1e-12)
-    # Gövde: kamara malzemesi, aynı boğaz kuralı, gövdenin iç yarıçapında.
+    # 3.1.0 (T27): ekin ve gövdenin eti tam motor montajının çizdiği
+    # parçalarındır; yanmanın götürdüğü (gerileme) onun içinde kalır.
+    from hrma.export.assembly_full import size_full_motor
+    parca = {p['id']: p for p in size_full_motor(m, 'hybrid')['parts']}
+    halka = next(p for i, p in sorted(parca.items())
+                 if i.split('-')[0] == 'H11')
+    assert ek['thickness_mm'] == halka['dims']['thickness_mm']['value']
+    assert ek['thickness_mm'] > ek['erosion_recession_mm']
+    # Gövde: kamara malzemesi, aynı boğaz kuralı, gövdenin en geniş cebinde.
     assert gov['material_key'] == m['chamber_material']
-    r_gov = m['throat_diameter'] / 2.0 + ek['thickness_mm'] / 1000.0
+    r_gov = parca['H10']['dims']['largest_pocket_diameter_mm'][
+        'value'] / 2000.0
     assert gov['inner_radius_mm'] == pytest.approx(r_gov * 1000.0,
                                                    rel=1e-12)
     kayit = get_material(gov['material_key'])
+    # 3.1.0 (karar K6): oda basıncı ve tek katsayı, 1,5 ayrıca çarpılmaz.
     boyut = nozzle_throat_wall_sizing(
-        m['chamber_pressure'] * 1e5 * STRUCTURAL_DESIGN_PRESSURE_FACTOR,
+        m['chamber_pressure'] * 1e5,
         r_gov, kayit['yield_strength'], gov['safety_factor_target'],
         m['nozzle_type'])
-    from hrma.engines.hybrid_rocket_engine import (
-        NOZZLE_HOUSING_SIZING_ROUND_UP_REL as PAY)
-    assert gov['thickness_mm'] == pytest.approx(
-        max(1.0, boyut['required_throat_thickness_m'] * 1000.0
-            * (1.0 + PAY)), rel=1e-12)
-    assert geo['wall_thickness'] == pytest.approx(
-        ek['thickness_mm'] + gov['thickness_mm'], rel=1e-12)
+    assert gov['required_thickness_mm'] == pytest.approx(
+        boyut['required_throat_thickness_m'] * 1000.0, rel=1e-9)
+    assert gov['thickness_mm'] == geo['wall_thickness'] == \
+        parca['H10']['dims']['wall_thickness_mm']['value']
+    assert gov['thickness_mm'] >= gov['required_thickness_mm']
 
 
 def test_yapisal_lule_denetimi_govdeyi_dogrular(ornek):
@@ -784,32 +789,46 @@ def test_l5_boyutlanan_govde_hedefin_altinda_okunmaz():
 
 
 def test_cizilen_lule_kutlesi_iki_malzemeyle_tek_sayi(ornek):
-    from hrma.analysis.structural_analysis import (
-        drawn_nozzle_insert_housing_mass_kg)
+    from hrma.analysis.structural_analysis import drawn_nozzle_shell_mass_kg
+    from hrma.data.materials_db import get_material
     from hrma.engines.nozzle_design import sample_nozzle_inner_contour
     m = ornek['motor']
     geo = m['nozzle_design']['geometry']
     pts, _meta = sample_nozzle_inner_contour(m)
-    beklenen = drawn_nozzle_insert_housing_mass_kg(
-        pts, geo['nozzle_construction'])
-    assert geo['estimated_mass'] == pytest.approx(beklenen, rel=1e-12)
+    # T27: tek parça katı, çizilen gövdenin etini ve malzemesini taşır.
+    beklenen = drawn_nozzle_shell_mass_kg(
+        pts, geo['wall_thickness'] / 1000.0,
+        get_material(m['chamber_material'])['density'])
+    # 3.1.0 (B29): ana parça katısının kütlesi kendi alanındadır; yayımlanan
+    # nozul kütlesi tam motorun nozul parçalarının toplamıdır (CAD ile aynı).
+    assert geo['single_shell_mass_kg'] == pytest.approx(beklenen, rel=1e-12)
+    parca = m['structural_analysis']['weight_analysis']['drawn_assembly'][
+        'parts']
+    assert geo['estimated_mass'] == pytest.approx(sum(
+        p['mass_kg'] for p in parca if p['item'] == 'nozzle'), rel=1e-12)
     assert ornek['cad_design']['performance_summary']['mass_breakdown'][
-        'nozzle_mass'] == pytest.approx(beklenen, rel=1e-12)
+        'nozzle_mass'] == pytest.approx(geo['estimated_mass'], rel=1e-12)
 
 
 def test_motor_zarfi_kasa_ile_ayni_ve_ana_sayfada(ornek):
+    """3.1.0: zarf çizilen en geniş parçadır (arka flanş); satır, uçan aracın
+    çapıyla aynı sayıdır. Nozulun kendisi kasanın dışına hâlâ taşmaz."""
     from hrma.analysis.flight_vehicle import normalize
     m = ornek['motor']
     kd = m['design_summary']['key_dimensions']
     ca = m['structural_analysis']['chamber_analysis']
     kasa_mm = ca['diameter'] + 2.0 * ca['wall_thickness_used_mm']
-    arac = normalize('hybrid', ornek)
+    arac = normalize('hybrid', ornek, assembly=True)
     assert kd['motor_envelope_diameter_mm'] == pytest.approx(
         arac['engine_od_m'] * 1000.0, rel=1e-12)
-    # Grafit ek + gövde artık kasanın dışına taşmıyor (örnekte çizilen lüle
-    # dış profili kasa dış çapını aşmaz; zarf = kasa).
-    assert kd['motor_envelope_diameter_mm'] == pytest.approx(kasa_mm,
-                                                            rel=1e-9)
+    assert kd['motor_envelope_diameter_mm'] > kasa_mm
+    # Motor çizilen ölçülerini yanıtta yayımlar (12a5e72c1): araç montajı
+    # yeniden kurmadan da aynı zarfı okur, kasaya düşmez.
+    assert normalize('hybrid', ornek)['engine_od_m'] == arac['engine_od_m']
+    # Nozul gövdesinin kendisi kasanın içindedir; genişleten flanştır.
+    en = m['structural_analysis']['weight_analysis']['drawn_assembly'][
+        'envelope_part']
+    assert en in ('H01-fwd', 'H01-aft', 'H04-flange', 'H12')
 
 
 def test_tasarim_raporunda_zarf_satiri():

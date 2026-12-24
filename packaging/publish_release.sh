@@ -1,6 +1,9 @@
 #!/bin/bash
 # HRMA GitHub Release yayınlayıcı.
 # Kullanım: bash packaging/publish_release.sh "Sürüm notları..."
+#           KURU=1 bash packaging/publish_release.sh   # kuru koşu (aşağıda)
+#           IMZA_ANAHTARI=zincir:hrma-yayin bash packaging/publish_release.sh
+#                                                      # manifesti burada imzala
 # Uygulama içi güncelleme kontrolü (hrma/utils/update_checker.py) bu
 # release'leri okur: tag v<sürüm>, asset'ler .dmg (mac) ve .exe (win).
 set -euo pipefail
@@ -15,6 +18,22 @@ DMG="$SRC/dist/HRMA-Setup-${VERSION}-macOS.dmg"
 EXE="$SRC/dist/HRMA-Setup-${VERSION}.exe"
 [ -f "$DMG" ] || { echo "HATA: $DMG yok — önce build_mac_app.sh + build_dmg.sh"; exit 1; }
 [ -f "$EXE" ] || { echo "HATA: $EXE yok — önce build_win_payload.sh + makensis"; exit 1; }
+
+# ---------------------------------------------------------------------------
+# KURU KOŞU (3.1.0) — KURU=1: gerçek yayının BÜTÜN denetimleri aynı sırayla
+# koşar (yayın kapısı, HEAD'in değişmediği, uzaktaki etiketin ölçümü), yalnız
+# `gh release create` ÇAĞRILMAZ; verilecek komut ve commit yazılır. Denetim
+# düşerse kuru koşu da aynı çıkış koduyla düşer: "kuru koşu geçti" cümlesi
+# "yayın bu noktaya kadar gelir" demektir. Etiket, sürüm ve dosya üretmez;
+# atlama defterine yazmaz. Değer yalnız 0/1: yazım yanlışı yayına DÜŞMEZ.
+# ---------------------------------------------------------------------------
+KURU="${KURU:-0}"
+case "$KURU" in
+    0) ;;
+    1) echo "KURU KOŞU — hiçbir şey yayınlanmaz, etiket açılmaz" ;;
+    *) echo "HATA: KURU yalnız 0 ya da 1 olabilir (şu an: '$KURU') — yayın YOK."
+       exit 1 ;;
+esac
 
 # ---------------------------------------------------------------------------
 # YAYINLANAN SHA — etiket bu commit'e açılır (3.0.6, YAYIN-1).
@@ -83,6 +102,49 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# İMZALI SÜRÜM MANİFESTİ + SBOM (3.1.0, G-5)
+#
+# Güncelleyici indirdiği dosyayı GitHub'ın verdiği özetle karşılaştırıyordu;
+# dosya da özet de aynı hesaptan gelir. Manifest (hrma/utils/update_manifest.py)
+# sürümü hesapta bulunmayan bir anahtarla bağlar ve varlık olarak yüklenir.
+#
+#   IMZA_ANAHTARI verilirse   : manifest burada üretilir ve imzalanır
+#                               (zincir:<hizmet> | dosya:<yol>).
+#   verilmezse                : dist/ altında DAHA ÖNCE imzalanmış manifest
+#                               beklenir (çevrimdışı makine / donanım anahtarı).
+# Gizli anahtarın kendisi bu betikten hiç geçmez; yalnız kaynağının adı geçer.
+# Kuru koşu dist/'e yazmaz: manifest geçici dizinde üretilir, kapı onu denetler.
+# Manifestin varlığını ve doğruluğunu KAPI zorlar (8/10); herkese açık sürüm
+# kapıyı atlayamadığı için imzasız çıkamaz.
+# ---------------------------------------------------------------------------
+PY="${PYTHON:-python3}"
+MANIFEST="$SRC/dist/HRMA-release-manifest.json"
+MANIFEST_DENETIM="$MANIFEST"
+SBOM_VARLIK=()
+MANIFEST_DOSYA=(--dosya "macos:$DMG" --dosya "windows:$EXE")
+for SBOM in "$SRC/dist/HRMA-${VERSION}-macOS.sbom.json" \
+            "$SRC/dist/HRMA-${VERSION}-Windows.sbom.json"; do
+    if [ -f "$SBOM" ]; then
+        SBOM_VARLIK+=("$SBOM")
+        MANIFEST_DOSYA+=(--dosya "any:$SBOM")
+    fi
+done
+if [ -n "${IMZA_ANAHTARI:-}" ]; then
+    if [ "$KURU" = "1" ]; then
+        MANIFEST_DIZINI="$(mktemp -d -t hrma_manifest.XXXXXX)"
+        trap 'rm -rf "$MANIFEST_DIZINI"' EXIT
+        MANIFEST_DENETIM="$MANIFEST_DIZINI/HRMA-release-manifest.json"
+    fi
+    if ! "$PY" "$SRC/tools/manifest_imzala.py" uret --surum "$VERSION" --commit "$YAYIN_SHA" \
+            "${MANIFEST_DOSYA[@]}" --cikti "$MANIFEST_DENETIM" \
+        || ! "$PY" "$SRC/tools/manifest_imzala.py" imzala --manifest "$MANIFEST_DENETIM" \
+            --anahtar "$IMZA_ANAHTARI"; then
+        echo "HATA: sürüm manifesti üretilemedi ya da imzalanamadı — yayın YOK."
+        exit 1
+    fi
+fi
+
+# ---------------------------------------------------------------------------
 # YAYIN KAPISI — v2.6.2 fiyaskosundan sonra eklendi (2026-07-27).
 #
 # v2.6.2, CI kırmızı bittikten 14 dakika sonra yayınlandı ve kullanıcının
@@ -142,6 +204,7 @@ if [ "${KAPIYI_ATLA:-0}" = "1" ]; then
     fi
 
     ATLAMA_KAYDI="$SRC/packaging/release_gate_bypass.log"
+    [ "$KURU" = "1" ] && ATLAMA_KAYDI="/dev/null"   # kuru koşu iz bırakmaz
     {
         printf '%s | v%s | HEAD %s | %s | %s\n' \
             "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" \
@@ -157,7 +220,7 @@ if [ "${KAPIYI_ATLA:-0}" = "1" ]; then
     echo "       $ATLAMA_KAYDI"
 else
     echo "Yayın kapısı çalışıyor..."
-    if ! bash "$SRC/packaging/release_gate.sh"; then
+    if ! HRMA_MANIFEST="$MANIFEST_DENETIM" bash "$SRC/packaging/release_gate.sh"; then
         echo
         echo "HATA: yayın kapısı kapalı — sürüm YAYINLANMADI."
         echo "Yukarıdaki KALDI satırlarını düzelt, sonra tekrar çalıştır."
@@ -195,6 +258,22 @@ fi
 
 echo "Yayınlanacak: v${VERSION} -> ${YAYIN_SHA}"
 ls -lh "$DMG" "$EXE"
+
+# --- Manifest son kez denetlenir -----------------------------------------------
+# Kapı ~15 dk sürer; bu arada dist/ altındaki paket yeniden derlenmişse kapının
+# denetlediği dosya ile yüklenecek dosya ayrışır. Yüklenen her dosya manifestte,
+# manifestteki her dosya yüklenenler arasında olmalıdır.
+MANIFEST_VARLIK=()
+if [ -f "$MANIFEST_DENETIM" ]; then
+    if ! "$PY" "$SRC/tools/manifest_imzala.py" denetle --manifest "$MANIFEST_DENETIM" \
+            --surum "$VERSION" --commit "$YAYIN_SHA" "${MANIFEST_DOSYA[@]}"; then
+        echo "HATA: imzalı manifest yüklenecek dosyaları anlatmıyor — yayın YOK."
+        exit 1
+    fi
+    MANIFEST_VARLIK=("$MANIFEST")
+else
+    echo "UYARI: imzalı sürüm manifesti yok ($MANIFEST)."
+fi
 
 # --- YAYIN-1: etiketin açılacağı commit son kez ölçülür -----------------------
 # (1) Kapı ~15 dk sürer; bu arada çalışma ağacında commit atılmışsa kapının
@@ -236,14 +315,26 @@ if [ -n "$ETIKET_KAYDI" ]; then
     echo "Etiket v${VERSION} uzakta zaten var ve yayınlanan commit'i gösteriyor."
 fi
 
+# Komut TEK yerde kurulur: kuru koşunun yazdığı ile yayının çalıştırdığı aynı
+# dizidir, ayrışamaz.
 # NOT: ${dizi[@]+"${dizi[@]}"} biçimi macOS'un bash 3.2'si için zorunlu —
 # orada `set -u` altında BOŞ bir dizinin "${dizi[@]}" açılımı hata verir.
-gh release create "v${VERSION}" "$DMG" "$EXE" \
-    --repo "$GH_DEPO" \
-    --target "$YAYIN_SHA" \
-    --title "HRMA v${VERSION}" \
-    ${GH_TASLAK[@]+"${GH_TASLAK[@]}"} \
-    "${NOT_ARGS[@]}"
+YAYIN_KOMUTU=(gh release create "v${VERSION}" "$DMG" "$EXE"
+    ${SBOM_VARLIK[@]+"${SBOM_VARLIK[@]}"}
+    ${MANIFEST_VARLIK[@]+"${MANIFEST_VARLIK[@]}"}
+    --repo "$GH_DEPO"
+    --target "$YAYIN_SHA"
+    --title "HRMA v${VERSION}"
+    ${GH_TASLAK[@]+"${GH_TASLAK[@]}"}
+    "${NOT_ARGS[@]}")
+if [ "$KURU" = "1" ]; then
+    printf 'KURU KOŞU — çalıştırılacak komut:\n '
+    printf ' %q' "${YAYIN_KOMUTU[@]}"
+    printf '\n'
+    echo "KURU KOŞU TAMAM: denetimler geçti; v${VERSION} -> ${YAYIN_SHA} YAYINLANMADI."
+    exit 0
+fi
+"${YAYIN_KOMUTU[@]}"
 
 # README YAYINDAN SONRA YAZILMAZ (3.0.7 SÜREÇ kalem 7).
 # Eskiden burada README'nin indirme bağlantıları yayından SONRA yeni sürüme

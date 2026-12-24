@@ -1,0 +1,58 @@
+[
+ {
+  "vaka": "kati",
+  "ni": 240,
+  "nj": 48,
+  "max_reliefs": 0,
+  "neden": "converged",
+  "kalinti": 5.978348170931831e-09,
+  "indirme": 0,
+  "cagri": 873,
+  "sure_s": 5.855810083,
+  "debi": 1.1478494482789425,
+  "itki": 1788.2160143531037,
+  "son_ret": ""
+ },
+ {
+  "vaka": "kati",
+  "ni": 240,
+  "nj": 48,
+  "max_reliefs": 3,
+  "neden": "converged",
+  "kalinti": 5.978348170931831e-09,
+  "indirme": 0,
+  "cagri": 873,
+  "sure_s": 6.5776905,
+  "debi": 1.1478494482789425,
+  "itki": 1788.2160143531037,
+  "son_ret": ""
+ },
+ {
+  "vaka": "back",
+  "ni": 256,
+  "nj": 48,
+  "max_reliefs": 0,
+  "neden": "converged",
+  "kalinti": 9.152803965996046e-09,
+  "indirme": 0,
+  "cagri": 1307,
+  "sure_s": 14.22428425,
+  "debi": 2.364079726065839,
+  "itki": 2532.561132586431,
+  "son_ret": ""
+ },
+ {
+  "vaka": "back",
+  "ni": 256,
+  "nj": 48,
+  "max_reliefs": 3,
+  "neden": "converged",
+  "kalinti": 9.152803965996046e-09,
+  "indirme": 0,
+  "cagri": 1307,
+  "sure_s": 11.499220125,
+  "debi": 2.364079726065839,
+  "itki": 2532.561132586431,
+  "son_ret": ""
+ }
+]

@@ -656,7 +656,7 @@ class TestP11B315MeshYakinsamasi:
 
     def test_zaman_adimi_rozeti_kapsamini_soyluyor(self):
         s = govde(JS / 'thermal_fea_panel.js')
-        assert 'TIME STEP CONVERGED (time axis only)' in s, (
+        assert 'Time step converged (time axis only)' in s, (
             'zaman adımı rozeti hâlâ çıplak "yakınsadı" gibi okunuyor')
 
     def test_beyan_yoksa_hukum_uydurulmaz(self):

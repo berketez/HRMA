@@ -479,16 +479,17 @@ class TestDrawingEndpointDeclaresItsUnits:
 
         seen = {}
 
-        def _capture(motor_data):
-            seen['motor_data'] = motor_data
+        def _capture(motor_data, *, lang):
+            seen.update(motor_data=motor_data, lang=lang)
             raise RuntimeError('bekci: uretici cagrildi, cizim uretilmiyor')
 
         monkeypatch.setattr(drawing_generator, 'generate_dxf', _capture)
         client.post('/api/export-dxf', json={'motor_data': {
             'chamber_diameter': 75.0, 'chamber_length': 460.0,
-            'throat_diameter': 17.93, 'exit_diameter': 46.38}})
+            'throat_diameter': 17.93, 'exit_diameter': 46.38}, 'lang': 'tr'})
 
         handed = seen['motor_data']
+        assert seen['lang'] == 'tr'      # 3.1.0: belge dili üreticiye gider
         assert handed['length_units'] == 'm'
         assert handed['chamber_diameter'] == pytest.approx(0.075)
         assert handed['throat_diameter'] == pytest.approx(0.01793)
@@ -501,14 +502,16 @@ class TestDrawingEndpointDeclaresItsUnits:
 
         seen = {}
 
-        def _capture(motor_data):
-            seen['motor_data'] = motor_data
+        def _capture(motor_data, *, lang):
+            seen.update(motor_data=motor_data, lang=lang)
             raise RuntimeError('bekci: uretici cagrildi')
 
         monkeypatch.setattr(drawing_generator, 'generate_drawing_pdf',
                             _capture)
         client.post('/api/export-drawings-pdf', json={'motor_data': {
             'chamber_diameter': 75.0, 'chamber_length': 460.0}})
+        # Dil gönderilmedi: belge iki dilli kalır (üretici None alır).
+        assert seen['lang'] is None
         assert seen['motor_data']['length_units'] == 'm'
         assert seen['motor_data']['chamber_diameter'] == pytest.approx(0.075)
 

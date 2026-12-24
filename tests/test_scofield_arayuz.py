@@ -621,7 +621,7 @@ def test_panel_ciziminde_cidar_sicakligi_rozeti_beyanla_ayni(
         assert 'NaN' not in ciz[ad]['html'], (
             f'{ad}: yapısal panel çiziminde NaN kullanıcıya ulaşıyor')
 
-    assert 'SOLVED' in ciz['cozulmus']['html'], (
+    assert 'solved' in ciz['cozulmus']['html'].lower(), (
         'Çözülmüş cidar sıcaklığıyla koşan panel bunu ekranda SÖYLEMİYOR; '
         'kullanıcı hükmün dayanağını göremez.')
     assert 'NOT EVALUATED' in ciz['sicaklik_yok']['html'], (

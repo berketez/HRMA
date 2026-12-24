@@ -31,6 +31,8 @@ from pathlib import Path
 
 import pytest
 
+from hrma.data.materials_db import get_material
+
 KOK = Path(__file__).resolve().parents[1]
 if str(KOK) not in sys.path:
     sys.path.insert(0, str(KOK))
@@ -144,26 +146,19 @@ class TestP16B214KasaCidarKapisi:
         r0, g0 = _kati_iste(C)
         assert r0.status_code == 200
         assert _case_analizi(g0).get('design_mode') == 'size'
-        # ÖH KİTAP p1b (B11, §28-36 Ş-3): eski 2,404567428606375 /
-        # 49,99496445310755 geri çözülmüş APCP dörtlüsündendi (MEOP ve
-        # tasarım noktası); CEA denge dörtlüsüyle ölçülen yeni taban.
-        # V301/K-D: 2,416737508317951 / 50,24800069377741 -> aşağıdakiler.
-        # İki birleşmenin ölçülmüş toplamı (iki SF de AYNI 0,96638 çarpanıyla
-        # kaydı, yani yalnız hoop yarıçapı ve MEOP değişti):
-        #   K-A KT-03: kasa = tane + 2·astar (+4 mm): 124,134 -> 128,134 mm
-        #     (CEA kapalı koşu: SF 2,3412936 / 48,6793964 = eski × 0,96879);
-        #   V301/N-CEA-2: termokimya motorun Pc'sinde CEA'dan, boyutlanan
-        #     tane 124,134 -> 124,453 mm (× 0,99752).
-        # Kanıt: docs/scofield/raw/OH/V301/kati-sivi/K-D/capa_olcum.json.
-        # V307 KATI-DOĞRULAMA faz 3 (B1, 16 Kas 2026): 2,33548899546175 / 48,558708697308894
-        # -> 2,3228447660418508 / 48,295814093953474 (iki SF de AYNI 0,99459
-        # çarpanıyla kaydı). Yük hedef itkilidir; iki fazlı nozul kaybı
-        # (%3,40) artık uygulandığı için boyutlandırma aynı itki için taneyi
-        # büyütüyor (kasa Ø 125,15 mm), hoop yarıçapı arttı. Tolerans aynı.
-        for t_mm, beklenen_sf in ((2.4, 2.3228447660418508),
-                                  (49.9, 48.295814093953474)):
+        # 3.1.0 — ÇAPA ELLE HESABA ÇEVRİLDİ: SF = sigma_y t / (P r). Ölçülmüş
+        # iki sayı (son hâli 2,32284 / 48,29581) boyutlandırılan tane her
+        # değiştiğinde kayıyordu; bu kez hedef itki payı %10 -> %1 oldu
+        # (dafa802ea), kasa iç çapı 129,15 (eski SF'den geri
+        # hesap) -> 130,69 mm. Yarıçap yanıtın kasa
+        # iç çapından, basınç istekten, akma veritabanından.
+        for t_mm in (2.4, 49.9):
             r, g = _kati_iste(C, case_thickness=t_mm)
             assert r.status_code == 200, 'meşru cidar %g reddedildi' % t_mm
+            ri = g['case_bore']['case_inner_diameter_mm'] / 2.0
+            sy = get_material(g['safety_analysis']['pressure_safety'][
+                'case_material'])['yield_strength'] / 1e6
+            beklenen_sf = sy * t_mm / (A2_KATI['chamber_pressure'] / 10.0 * ri)
             ca = _case_analizi(g)
             assert ca.get('design_mode') == 'verify'
             assert ca.get('wall_thickness_requested_mm') == pytest.approx(t_mm)

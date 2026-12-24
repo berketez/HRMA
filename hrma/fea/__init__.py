@@ -105,6 +105,8 @@ MODULE_STATUS = {
     "mesh_planar": "IMPLEMENTED",          # V2.7 Aşama C tane kesiti mesh'i;
                                            # doğrulama: tests/
                                            # test_fea_mesh_planar.py
+    "nozzle_wall": "IMPLEMENTED",          # çizilen nozul eti; doğrulama:
+                                           # tests/test_v310_cizilen_cidar.py
     "structural_axisym": "IMPLEMENTED",
     "thermal_axisym": "IMPLEMENTED",       # V2.7 Aşama A — doğrulama:
                                            # tests/fea/test_termal_dogrulama.py
@@ -132,10 +134,10 @@ def module_status_inventory() -> dict:
         "missing": sorted(set(moduller) - set(beyan)),
         "extra": sorted(set(beyan) - set(moduller)),
         "_basis": (
-            "pkgutil.iter_modules(hrma.fea.__path__) ile ÖLÇÜLEN paket "
-            "envanteri, MODULE_STATUS anahtarlarıyla küme olarak "
-            "kıyaslanır; anahtarı ADIYLA sorgulayan bekçiler eksik "
-            "anahtarı göremez (P8B2-15)."),
+            "the package inventory MEASURED with "
+            "pkgutil.iter_modules(hrma.fea.__path__) is compared as a set "
+            "with the keys of MODULE_STATUS; a guard that asks for a key "
+            "BY NAME cannot see a missing key (P8B2-15)."),
     }
 
 
@@ -144,14 +146,14 @@ def assert_module_status_complete() -> None:
     env = module_status_inventory()
     if env["missing"] or env["extra"]:
         raise AssertionError(
-            "hrma.fea.MODULE_STATUS paket envanteriyle uyuşmuyor "
-            "(P8B2-15). Beyan edilmeyen modül(ler): "
-            + (", ".join(env["missing"]) or "yok")
-            + "; pakette olmayan beyan(lar): "
-            + (", ".join(env["extra"]) or "yok")
-            + ". Bu sözlük 'çözücü durumunun makine tarafından okunur "
-              "hâli' diye yayımlanıyor; eksik anahtar çağırana modülün "
-              "durumunu değil sözlüğün deliğini gösterir.")
+            "hrma.fea.MODULE_STATUS does not match the package inventory "
+            "(P8B2-15). Undeclared module(s): "
+            + (", ".join(env["missing"]) or "none")
+            + "; declared module(s) that are not in the package: "
+            + (", ".join(env["extra"]) or "none")
+            + ". This table is published as the machine-readable state of "
+              "the solvers; a missing key shows the caller the gap in the "
+              "table, not the state of the module.")
 
 
 assert_module_status_complete()

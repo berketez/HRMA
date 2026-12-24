@@ -161,6 +161,78 @@ class TestOHD2312RotaCikarimi:
                        "s.post(yol, headers=H)"):
             assert d18._istemci_cagrisi_mi(self._ilk_cagri(kaynak)), kaynak
 
+    def test_rota_tablosu_url_map_ile_birebir(self):
+        """V310/E2: çözücünün rota tablosu Flask'ın KENDİ tablosudur.
+
+        Kök buydu: tablo yalnız ``app.py`` süslemelerini okuyordu, 3.1.0'ın
+        blueprint uçları (``/api/stress-jobs`` …) hiç görünmüyordu. Yeni bir
+        blueprint süzgecin dışında kalırsa burada adıyla kırmızı olur.
+        """
+        from hrma.app import app
+        gercek = {k.rule for k in app.url_map.iter_rules()}
+        cozucu = d18._butun_rotalar()
+        assert cozucu == gercek, (
+            'eksik: %s / fazla: %s'
+            % (sorted(gercek - cozucu), sorted(cozucu - gercek)))
+
+    @pytest.mark.parametrize('kaynak, beklenen', [
+        ("UC = '/api/analysis-jobs'\n"
+         "def test_x(client):\n    client.get(UC + '/capabilities')\n",
+         {'/api/analysis-jobs/capabilities'}),
+        ("UC = '/api/analysis-jobs'\n"
+         "def test_x(client, k):\n    client.post(f'{UC}/{k}/cancel')\n",
+         {'/api/analysis-jobs/<job_id>/cancel'}),
+        ("from hrma import api_gerilme as ag\n"
+         "def test_x(client, ad):\n"
+         "    u = f'{ag.SAVED}/{ad[\"id\"]}/open'\n    client.post(u)\n",
+         {'/api/stress-results/<name>/open'}),
+        ("from hrma import api_akis\n"
+         "def test_x(client, tur):\n    client.post(api_akis.LEGACY[tur])\n",
+         {'/api/cfd/nozzle', '/api/fea/structural', '/api/fea/thermal'}),
+        ("D = {'k': ('ad', '/calculate_solid'), 's': ('b', '/calculate')}\n"
+         "def test_x(client):\n"
+         "    for tip, (ad, uc) in D.items():\n        client.post(uc)\n",
+         {'/calculate_solid', '/calculate'}),
+        ("def test_x(client, html):\n"
+         "    for a in html:\n"
+         "        assert a.startswith('/static/'), a\n"
+         "        client.get(a)\n",
+         {'/static/<path:filename>'}),
+        ("def test_x(client):\n"
+         "    a = client.post('/api/stress-jobs').get_json()\n"
+         "    client.get(a['result_url'])\n",
+         {'/api/stress-jobs/<job_id>/result'}),
+    ], ids=['sabit_arti_literal', 'f_dizge', 'ithal_nitelik_yerel_ad',
+            'ithal_sozluk', 'sozluk_demeti', 'onek_kosulu',
+            'yanittaki_adres'])
+    def test_altinci_genisleme_kaliplari(self, kaynak, beklenen):
+        ortam = d18._ModulOrtami(ast.parse(kaynak))
+        cagri = max(d18._rota_cagrilari(ortam.agac), key=lambda c: c.lineno)
+        cozuldu, adaylar = d18._genis_cozum(ortam, cagri.args[0])
+        assert cozuldu and adaylar == beklenen, (cozuldu, adaylar)
+
+    @pytest.mark.parametrize('kaynak', [
+        # değerlerden biri bilinmiyor: bilinen kardeşi onu örtemez
+        "def test_x(client, a):\n"
+        "    uc = '/calculate'\n    if a:\n        uc = a.yol()\n"
+        "    client.post(uc)\n",
+        # iki kez atanan modül sabiti belirsizdir
+        "UC = '/api/cad/assembly'\nUC = '/api/stress-jobs'\n"
+        "def test_x(client):\n    client.get(UC + '/x')\n",
+        # bilinmeyen parça LİTERAL segmentin yerini tutamaz
+        "def test_x(client, a):\n    client.get(f'/api/{a}/nozzle')\n",
+        # adresi yazan uç bu dosyada hiç çağrılmıyor
+        "def test_x(client, a):\n    client.get(a['result_url'])\n",
+        # koşulsuz dış veri
+        "def test_x(client, html):\n"
+        "    for a in html:\n        client.get(a)\n",
+    ], ids=['kismi_bilgi', 'cift_atama', 'literal_segment', 'sahipsiz_adres',
+            'kosulsuz_dis_veri'])
+    def test_altinci_genisleme_tahmin_etmez(self, kaynak):
+        ortam = d18._ModulOrtami(ast.parse(kaynak))
+        cagri = max(d18._rota_cagrilari(ortam.agac), key=lambda c: c.lineno)
+        assert d18._genis_cozum(ortam, cagri.args[0]) == (False, set())
+
     def test_cozulemeyen_cagri_tavani_asilmadi(self):
         """Kör nokta BÜYÜYEMEZ (ÖK-22 yönünde sıkılaştırma)."""
         kalanlar = d18._cozulemeyen_rota_cagrilari()
@@ -507,7 +579,7 @@ OLU_GIRDI_ENVANTERI = {
 #       diye zaten okuyor; uç ölçümü okumuyordu. Beyan STATİK DEĞİL, her
 #       koşumda yanıttan okunur. Beyanlı ama bu uçta CANLI alan kırmızıdır
 #       (beyan çürümesi). Beyan yalnız ``URUN_BEYANI_OKUNAN_UCLAR``da okunur.
-#   (2) BAŞKA TÜKETİCİ (15 alan; V306 +mc_n_samples, ``BASKA_TUKETICI_BEYANI``) — ürünün beyan
+#   (2) BAŞKA TÜKETİCİ (17 alan; V306 +mc_n_samples, V310 +gövde ve yük, ``BASKA_TUKETICI_BEYANI``) — ürünün beyan
 #       etmediği alanlar bu uçta değil başka yerde tüketilir; tüketici ADIYLA
 #       yazılır ve ``test_baska_tuketici_beyani_olculuyor`` onu ÖLÇER (tane
 #       tipine bağlı alanlar o tipte, yörünge alanları yörünge ucunda canlı).
@@ -539,6 +611,12 @@ BASKA_TUKETICI_BEYANI = {
         # "thrust_curve"): kullanıcı GİREMEZ, itki eğrisinden doldurulur;
         # yörünge gövdesi de onu göndermez. Yutulan kullanıcı değeri yok.
         'traj_burn_time': (None, 'disabled derived display field'),
+        # 3.1.0 (G1): gövde kütlesi ve faydalı yük. Hesapla gövdesi taşımaz;
+        # flight_handoff.js seedVehicleMass() ikisini motorun kuru kütlesine
+        # ekler ve toplamı yukarıda ölçülen traj_initial_mass / traj_final_mass
+        # alanlarına yazar (uçuş ucuna o yoldan gider).
+        'airframe_mass': (None, 'seedVehicleMass'),
+        'payload_mass': (None, 'seedVehicleMass'),
         # Tane FEA panelinin istemci tarafı ağ çizimi onay kutusu
         # (hrma/static/js/fea_panel.js gShowMesh); hesap girdisi değil.
         'grainfea_show_mesh': (None, 'client-side FEA mesh overlay toggle'),
@@ -642,6 +720,15 @@ class TestP15B310SarsimKapsami:
         """Her hafif uçta matris koşar ve ÖLÜ GİRDİ envanteri aşılmaz."""
         import contextlib
         from tools import wiring_map
+        if yol == '/api/export-stl' and not kurulu_mu('build123d'):
+            # 3.1.0: taban çağrı birleşik gövde ister. Çekirdeksiz dilimde
+            # sözleşme adlı rettir (atlanmaz); matris step-export işinde.
+            from tests.support import uc_katalogu
+            from tests.test_d15_app_api_a3 import assert_tek_govde_stl
+            assert_tek_govde_stl(istemci.post(
+                '/api/export-stl', json=uc_katalogu.taban_yuk(yol),
+                headers=uc_katalogu.headers()))
+            return
         with contextlib.redirect_stdout(io.StringIO()), \
                 contextlib.redirect_stderr(io.StringIO()):
             rapor = wiring_map.measure_endpoint(istemci, yol)
@@ -688,6 +775,19 @@ class TestP15B310SarsimKapsami:
                 assert re.search(r'id="traj_burn_time"[^>]*\bdisabled\b'
                                  r'[^>]*data-derived-from="thrust_curve"',
                                  sayfa), 'gösterge artık devre dışı değil'
+            elif baglam == 'seedVehicleMass':
+                fh = (kok / 'hrma' / 'static' / 'js' / 'flight_handoff.js'
+                      ).read_text(encoding='utf-8')
+                g = fh[fh.index('function seedVehicleMass('):]
+                g = g[:g.index('\n    }\n')]
+                assert "oku('%s')" % alan in g
+                assert 'traj_initial_mass' in g and 'traj_final_mass' in g
+                assert 'id="%s"' % alan in sayfa
+                assert 'FH.seedVehicleMass(' in sayfa
+                hesap = sayfa[sayfa.index('function collectAllParameters('):]
+                hesap = hesap[:hesap.index('async function calculateSolid(')]
+                assert alan not in hesap, (
+                    'Hesapla gövdesi %s alanını taşıyor' % alan)
             else:
                 fea = (kok / 'hrma' / 'static' / 'js' / 'fea_panel.js'
                        ).read_text(encoding='utf-8')
@@ -751,7 +851,8 @@ class TestP15B310SarsimKapsami:
         # 14 -> 15 (V306/ONARIM-ALTYAPI kalem 1): mc_n_samples ADIYLA ve
         # ölçülen tüketiciyle (test_baska_tuketici_beyani_olculuyor) girdi;
         # tavan sayıyla eşit tutulur, sonraki her ekleme yine KIRMIZI.
-        assert toplam <= 15, 'başka tüketici beyanı büyüdü: %d' % toplam
+        # 15 -> 17 (3.1.0): airframe_mass ve payload_mass, tüketicisi adıyla.
+        assert toplam <= 17, 'başka tüketici beyanı büyüdü: %d' % toplam
 
     def test_olu_girdi_envanteri_bayat_uc_tasimaz(self):
         from tests.support import uc_katalogu

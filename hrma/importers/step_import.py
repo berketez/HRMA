@@ -523,6 +523,10 @@ _NON_CHAMBER_NAME_TOKENS = ('nozzle', 'fuel_grain', 'grain', 'injector',
                             'tank', 'liner', 'throat')
 
 
+#: Odanın adını taşıyan ama onu döşeyen parçaların ikinci sözcüğü.
+_CHAMBER_LINING_TOKENS = ('liner', 'insulation', 'insulator')
+
+
 def _name_tokens(name):
     """Parça adını küçük harfli sözcüklere böler.
 
@@ -542,6 +546,12 @@ def _chamber_name_rank(name):
     # parçasının içinde de geçebilir ("...x chamber pressure").
     head = toks[0]
     if head in _NON_CHAMBER_NAME_TOKENS:
+        return None
+    # 'chamber_liner_pre' oda değil, odanın içindeki astardır. Hibritin STEP
+    # paketinde ön oda astarı gövde borusunun ('case_tube') önüne geçiyor,
+    # astarın iç çapı ve eti "Oda çapı" ile "Cidar kalınlığı" diye forma
+    # yazılıyordu (24 Aralık 2026). Künye metni değil yalnız ikinci sözcük.
+    if len(toks) > 1 and toks[1] in _CHAMBER_LINING_TOKENS:
         return None
     for rank, token in enumerate(_CHAMBER_NAME_TOKENS):
         if head == token:

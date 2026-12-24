@@ -687,11 +687,11 @@
         // sözcük oturum diline bağlanır.
         if (v.motorType === 'liquid') {
             if (v.chamberLengthKaynakli && isFinite(v.chamberLengthMm)) {
-                total += '  •  ' + T('viz3d.label.chamber', 'CHAMBER') + ' '
+                total += '  •  ' + T('viz3d.label.chamber', 'Chamber') + ' '
                     + numTxt(v.chamberLengthMm, 0) + ' mm';
             }
         } else {
-            total += '  •  ' + T('viz3d.label.grain', 'GRAIN') + ' '
+            total += '  •  ' + T('viz3d.label.grain', 'Grain') + ' '
                 + numTxt(v.grainMm, 0) + ' mm';
         }
         return {
@@ -912,8 +912,8 @@
     //     np.interp'in uç değeri kontur ucunu bit-aynı korur, JSON double
     //     gidiş-dönüşü kayıpsızdır. 1e-9 bağıl tolerans saf float
     //     emniyetidir (ölçülen sinyalin 0 olduğu yerde bağ değildir).
-    //   * r_throat: yeniden örnekleme istasyonu gerçek boğaz noktasını
-    //     ıskalayabilir; ölçülen en kötü bağıl sapma 4,27e-3 (coarse,
+    //   * r_throat (3.0.x kuralında): düzgün istasyon gerçek boğaz noktasını
+    //     ıskalayabiliyordu; ölçülen en kötü bağıl sapma 4,27e-3 (coarse,
     //     küçük konik). Bu POLİGON-min uzaklığı kullanıcıya bilgi olarak
     //     beyan edilmeye devam eder (dr_throat_mm) ama KAPI artık onunla
     //     kurulmaz — aşağıdaki parti 33 hükmüne bak (beyan yeniden
@@ -925,15 +925,17 @@
     // yeniden-örnekleme sapması kılpayı dışarı taştı (canlı ölçüm, 18 Ağu:
     // dr_throat 0,147 mm / minR ≈ %0,98 > %0,86 → alan sahneye hiç
     // inemiyordu). Aileyi büyütmek yerine ucun YAYIMLADIĞI kural sahnede
-    // yeniden üretilir: "the wall polyline is resampled onto ni+1 uniform
-    // axial stations by linear interpolation" (grid._basis / koşum kartı).
-    // Sahne konturu aynı kurala sokulup DÜĞÜM-min ↔ DÜĞÜM-min
-    // karşılaştırılır; fark artık örnekleme yoğunluğundan bağımsız saf
-    // float gürültüsüdür (m→mm ölçek + JSON gidiş-dönüşü; ölçülen
-    // < 1e-12 bağıl). 1e-9 emniyet payı gerçek kontur uyuşmazlığının
-    // (yüzde-onlarca) >=6 dekad altındadır. Ucun kuralı değişirse
-    // tests/test_viz3d_cfd_alan.py::_kaynak_bagi_dogrula bağı kopar ve
-    // süit kırmızıya düşer — kural kopyası sürüklenemez.
+    // yeniden üretilir.
+    // 3.1.0 (SAYI 10): kural değişti. Uç, konturun boğaz noktasını (en
+    // küçük yarıçap) ZORUNLU istasyon yapar ve duvar eğrisi kontur
+    // noktalarından geçer (hrma/app.py::_cfd_build_grid ->
+    // grid_axisym.nozzle_axial_stations). Eski düzgün istasyon kuralı burada
+    // kalınca sahne konik nozulda %0,05, çanda %0,2 fark ölçüp her motorun
+    // CFD alanını 'contour_mismatch' ile reddediyordu.
+    // Fark saf float gürültüsüdür (m→mm ölçek + JSON gidiş-dönüşü); 1e-9
+    // emniyet payı gerçek kontur uyuşmazlığının >=6 dekad altındadır. Ucun
+    // kuralı yine değişirse tests/test_viz3d_cfd_alan.py kırmızıya düşer:
+    // oradaki alan ucun KENDİ ızgara işleviyle kurulur.
     var CFD_ALIGN_R_THROAT_REPRO_REL_TOL = 1e-9;
     // Radyal düzgünlük eşiği: yükün kendi beyanı "the radial distribution
     // is uniform from axis to wall" (grid._basis). Düzgün dağılımda bir
@@ -956,22 +958,13 @@
         return dims.Lch + (zMm - dims.contourPoints[0].z);
     }
 
-    // Ucun beyan ettiği yeniden örnekleme sahne konturunda yeniden
-    // üretilir: ni+1 düzgün z istasyonu, doğrusal interpolasyon, en küçük
-    // DÜĞÜM yarıçapı. cfdFieldAlignment'ın boğaz kapısı bunun çıktısıyla
-    // karşılaştırır (düğüm-min ↔ düğüm-min; polygon-min ile DEĞİL — o fark
-    // örnekleme yoğunluğuna bağlıdır ve kullanıcıya bilgi olarak ayrıca
-    // beyan edilir).
-    function cfdReproThroatNodeR(pts, ni) {
-        var z0 = pts[0].z, z1 = pts[pts.length - 1].z;
-        var minR = Infinity, seg = 0;
-        for (var k = 0; k <= ni; k++) {
-            var z = z0 + (z1 - z0) * k / ni;
-            while (seg < pts.length - 2 && pts[seg + 1].z < z) seg++;
-            var a = pts[seg], b = pts[seg + 1];
-            var r = (b.z === a.z) ? a.r
-                : a.r + (b.r - a.r) * (z - a.z) / (b.z - a.z);
-            if (r < minR) minR = r;
+    // Ucun ağındaki en küçük DÜĞÜM yarıçapı, sahne konturundan: boğaz noktası
+    // ağın zorunlu istasyonu olduğundan (SAYI 10) çözünürlükten bağımsız
+    // olarak konturun kendi en küçük yarıçapıdır.
+    function cfdReproThroatNodeR(pts) {
+        var minR = Infinity;
+        for (var k = 0; k < pts.length; k++) {
+            if (pts[k].r < minR) minR = pts[k].r;
         }
         return minR;
     }
@@ -1012,12 +1005,11 @@
         }
         var cRx = pts[pts.length - 1].r;
         var axLen = Math.max(cz1 - cz0, 1e-9);
-        // dr_throat_mm: kontur POLİGON minimumuna uzaklık — kullanıcıya
-        // beyan edilen bilgi (örnekleme istasyonu gerçek boğazı ne kadar
-        // ıskaladı). KAPI bununla değil, beyan yeniden üretimiyle kurulur:
-        // dr_throat_node_mm = |ızgara boğazı - aynı kuralla sahneden
-        // üretilen düğüm-min|.
-        var rtRepro = cfdReproThroatNodeR(pts, Math.round(ni));
+        // dr_throat_mm: kontur POLİGON minimumuna uzaklık (kullanıcıya
+        // beyan). dr_throat_node_mm: KAPI — ızgara boğazı ile aynı kuralla
+        // sahneden üretilen en küçük düğüm yarıçapı. SAYI 10'dan beri ikisi
+        // aynı sayıdır; alan adları yüzeyde kalır.
+        var rtRepro = cfdReproThroatNodeR(pts);
         var meas = {
             dz_inlet_mm: Math.abs(zi - cz0),
             dz_exit_mm: Math.abs(ze - cz1),
@@ -2253,6 +2245,16 @@
 
         plan.capT = alan('closure_cap');
         if (plan.capT !== null) plan.sources.closure_cap = kaynak('closure_cap');
+        // Karar K5 (3.1.0): katı motor çizilen kapağı kendi yazar
+        // (closure_type, closure_thickness_mm); bombelide profil 2:1 elips.
+        var secilen = ((md || {}).structural_analysis || {}).end_cap_analysis || {};
+        plan.capDished = false;
+        if (secilen.closure_type && isFinite(secilen.closure_thickness_mm)
+                && secilen.closure_thickness_mm > 0) {
+            plan.capT = +secilen.closure_thickness_mm;
+            plan.capDished = secilen.closure_type === 'dished';
+            plan.sources.closure_cap = 'structural_analysis.end_cap_analysis.closure_thickness_mm';
+        }
 
         if (tip !== 'solid') {
             plan.plateT = alan('injector_plate');
@@ -2564,6 +2566,7 @@
             motorType: md.viz_motor_type || 'hybrid',
             rc: rc, rGrainOut: rGrainOut });
         var capT = partPlan.capT;
+        var capDished = partPlan.capDished === true;
         // Kadraj payı (kamera, zemin, çip ölçeği). Artık hiçbir parça
         // çizmez (lüle flanşı düştü); kesir kaldı → DEVİR A6a cm-3-sahne.
         var flangeLip = clamp(0.10 * rc, 4, 18);
@@ -2625,7 +2628,9 @@
             nozType: nozType, Lc: Lc, Ld: Ld,
             thetaN: thetaN, thetaE: thetaE, halfAngle: halfAngle,
             Rn: Rn, Rconv: Rconv,
-            capT: capT, flangeLip: flangeLip,
+            capT: capT, capDished: capDished,
+            capLen: capT === null ? null : (capDished ? rc / 2 + capT : capT),
+            flangeLip: flangeLip,
             // A1a sahne-sahte-veri · CM-S1 — yayımlanan ölçülerden montaj
             // planı (çizilen / çizilmeyen parçalar + alan künyeleri).
             partPlan: partPlan,
@@ -3881,6 +3886,18 @@
                 { r: d.rcOut, z: 0 },
                 { r: 0, z: 0 }
             ];
+            if (d.capDished) {
+                // İç yüz: yarı eksenler rc ve rc/2; et iç yüze dik ve sabit
+                // (hrma/export/solid_closure.py ile aynı tanım).
+                var ic = [], dis = [], nK = 48, hK = d.rc / 2;
+                for (var kk = 0; kk <= nK; kk++) {
+                    var fk = kk / nK * Math.PI / 2, ck = kk === nK ? 0 : Math.cos(fk), sk = Math.sin(fk);
+                    var bk = Math.sqrt(hK * hK * ck * ck + d.rc * d.rc * sk * sk);
+                    ic.push({ r: d.rc * ck, z: -hK * sk });
+                    dis.push({ r: d.rc * ck + d.capT * hK * ck / bk, z: -(hK * sk + d.capT * d.rc * sk / bk) });
+                }
+                capPoly = dis.slice().reverse().concat(ic);
+            }
             closure.add(tagPart(
                 buildSolid(capPoly, mats.casing, mats.casingCut, cut),
                 'closure_cap', d.capT, plan.sources.closure_cap));
@@ -4226,7 +4243,7 @@
         // Modeli merkeze al
         // A1a sahne-sahte-veri · CM-S1: giriş borusu söküldü; model önde
         // yayımlanan kapakla (yoksa kamara iç yüzüyle) biter.
-        var zMin = -(d.capT > 0 ? d.capT : 0);
+        var zMin = -(d.capT > 0 ? d.capLen : 0);
         var zMax = np.zExit;
         this._zCenter = (zMin + zMax) / 2;
         this._totalLen = zMax - zMin;
@@ -5199,7 +5216,7 @@
             chamberOuterMm: 2 * d.rcOut,
             throatMm: d.dt,
             exitMm: d.de,
-            totalMm: this._nozzleInfo.zExit + (d.capT > 0 ? d.capT : 0),
+            totalMm: this._nozzleInfo.zExit + (d.capT > 0 ? d.capLen : 0),
             grainMm: d.Lg,
             // P11B1-05: sıvıda ODA etiketi BU alandan yazılır (d.Lg'den
             // değil); kaynak bayrağı false ise etiket hiç kurulmaz.

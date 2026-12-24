@@ -518,7 +518,7 @@ class TestImzalar:
                 '%s sözlükte iki dilde bulunmalı, bulunan: %d'
                 % (anahtar, len(degerler)))
             for deger in degerler:
-                assert any(v in deger for v in varyantlar), (
+                assert any(denetimler._kat(v) in denetimler._kat(deger) for v in varyantlar), (
                     'imza %r, %s karşılığında geçmiyor: %r'
                     % (varyantlar, anahtar, deger))
 
@@ -528,8 +528,9 @@ class TestImzalar:
         tanim = esikler.ROZET_IMZALARI[imza]
         assert tanim['kaynak_dosyalar'], imza
         for dosya in tanim['kaynak_dosyalar']:
-            metin = (ROOT / dosya).read_text(encoding='utf-8')
-            assert any(v in metin for v in tanim['varyantlar']), (imza, dosya)
+            metin = denetimler._kat((ROOT / dosya).read_text(encoding='utf-8'))
+            assert any(denetimler._kat(v) in metin
+                       for v in tanim['varyantlar']), (imza, dosya)
 
     def test_dar_yakinsama_imzasi_yakinsamayani_yakalamaz(self):
         """İngilizcede 'NOT CONVERGED' dizesi 'CONVERGED'i İÇERİR.

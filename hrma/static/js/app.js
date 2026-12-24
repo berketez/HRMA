@@ -22,7 +22,7 @@ function SRV(text) {
 // çeviri kanalından (SRV) eskisi gibi geçer.
 function HUKUM_SOZCUGU(kod) {
     return (kod === 'NOT_EVALUATED')
-        ? T('app.state.notEvaluated', 'NOT EVALUATED') : SRV(kod);
+        ? T('app.state.notEvaluated', 'Not evaluated') : SRV(kod);
 }
 
 /* ÖH D35 / OH-GT-25 — EKRAN SAYISI TEK KAYNAKTAN (i18n.js kanonu).
@@ -404,7 +404,7 @@ function eskiSonucBandi(goster) {
     bant.setAttribute('role', 'status');
     bant.setAttribute('data-i18n', 'common.staleResults');   // dil değişiminde çevrilir
     bant.textContent = T('common.staleResults',
-        'OLD RESULT: the last calculation failed; the results below belong to the previous successful calculation and do not reflect the current inputs.');
+        'Old result: the last calculation failed; the results below belong to the previous successful calculation and do not reflect the current inputs.');
     kap.insertBefore(bant, kap.firstChild);
     return bant;
 }
@@ -947,21 +947,21 @@ function structuralVerdictBlock(motorData, results) {
     const withheld = !!(sf && sf.verdict_withheld === true)
         || !!(dbasis && String(dbasis.verdict || '') === 'withheld');
     if (sf && sf.status) {
-        badges += badge(T('panel.structural.badgeStructure', 'STRUCTURE')
+        badges += badge(T('panel.structural.badgeStructure', 'Structure')
                         + ': ' + HUKUM_SOZCUGU(sf.status), statusColor(sf.status));
     }
     if (sf && sf.risk_level) {
-        badges += badge(T('common.risk', 'RISK') + ': ' + HUKUM_SOZCUGU(sf.risk_level),
+        badges += badge(T('common.risk', 'Risk') + ': ' + HUKUM_SOZCUGU(sf.risk_level),
                         statusColor(sf.risk_level));
     }
     if (withheld) {
-        badges += badge(T('panel.structural.verdictWithheld', 'VERDICT WITHHELD'),
+        badges += badge(T('panel.structural.verdictWithheld', 'Verdict withheld'),
                         AMBER);
     } else if (dbasis && String(dbasis.verdict || '') === 'issued') {
         // Fable Z5 denetimi ŞART 1: "hüküm üretildi" bir SÜREÇ durumudur,
         // GEÇME değil — nötr ton alır (C2/P17B2-11 ile aynı anlambilim).
         // Yeşil YALNIZ "geçti" demektir.
-        badges += badge(T('panel.structural.verdictIssued', 'VERDICT ISSUED'),
+        badges += badge(T('panel.structural.verdictIssued', 'Verdict issued'),
                         CYAN);
     }
     // ÖH D28 · OH-D26-21 — HÜKMÜN SONUCU DA SÖYLENİR (H1-Y3 panel ayağı).
@@ -977,14 +977,14 @@ function structuralVerdictBlock(motorData, results) {
     if (dbasis && dbasis.verdict_outcome
         && !(sf && sf.status && String(sf.status).toUpperCase()
              === String(dbasis.verdict_outcome).toUpperCase())) {
-        badges += badge(T('panel.structural.badgeVerdictOutcome', 'VERDICT OUTCOME')
+        badges += badge(T('panel.structural.badgeVerdictOutcome', 'Verdict outcome')
                         + ': ' + dbasis.verdict_outcome,
                         statusColor(dbasis.verdict_outcome));
     }
     if (dbasis && dbasis.verdict_risk_level
         && !(sf && sf.risk_level && String(sf.risk_level).toUpperCase()
              === String(dbasis.verdict_risk_level).toUpperCase())) {
-        badges += badge(T('common.risk', 'RISK') + ': '
+        badges += badge(T('common.risk', 'Risk') + ': '
                         + dbasis.verdict_risk_level,
                         statusColor(dbasis.verdict_risk_level));
     }
@@ -1181,10 +1181,10 @@ function defaultsDeclarationBlock(motorData, results) {
          style="margin-top:10px; padding:6px 8px; border-radius:6px;
          border:1px solid var(--hd-orange, #ff8c33);">`
         + satir(T('app.defaults.title',
-                  'INPUTS THE SOLVER SUPPLIED (not entered by you):'),
+                  'Inputs the solver supplied (not entered by you):'),
                 varsayilan, 'var(--hd-orange, #ff8c33)')
         + satir(T('app.fallbacks.title',
-                  'QUANTITIES THAT FELL BACK TO A SUBSTITUTE MODEL OR TABLE:'),
+                  'Quantities that fell back to a substitute model or table:'),
                 yedek, 'var(--hd-orange, #ff8c33)')
         + '</div>';
 }
@@ -1252,21 +1252,21 @@ function defaultsAppliedBlock(results) {
                         === 'n2o_saturation_at_tank_temperature') {
                     aciklama = TF('app.defaultsApplied.notUsedN2oSat',
                         { used: kullanilan },
-                        'listed as this server\'s default but NOT used in this run: the model used P_sat(T_tank) = {used} from the N₂O saturation table');
+                        'listed as this server\'s default but not used in this run: the model used P_sat(T_tank) = {used} from the N₂O saturation table');
                 } else if (kullanilan && kayit.used_by_model_source
                         === 'chamber_pressure_plus_design_pressure_drop') {
                     // V306/SAYI (NR-6): LOX / H₂O₂ tasarım ΔP kipi — devre
                     // tank basıncını okumaz; motorun beyanı (kaynak kodu).
                     aciklama = TF('app.defaultsApplied.notUsedDesignDp',
                         { used: kullanilan },
-                        'listed as this server\'s default but NOT used in this run: the injector circuit used the feed pressure from the design pressure-drop ratio, P_c·(1 + ΔP/P_c) = {used}');
+                        'listed as this server\'s default but not used in this run: the injector circuit used the feed pressure from the design pressure-drop ratio, P_c·(1 + ΔP/P_c) = {used}');
                 } else if (kullanilan) {
                     aciklama = TF('app.defaultsApplied.notUsedValue',
                         { used: kullanilan },
-                        'listed as this server\'s default but NOT used in this run: the model used {used}');
+                        'listed as this server\'s default but not used in this run: the model used {used}');
                 } else {
                     aciklama = T('app.defaultsApplied.notUsed',
-                        'listed as this server\'s default but NOT used in this run');
+                        'listed as this server\'s default but not used in this run');
                 }
             }
         }
@@ -1336,7 +1336,7 @@ function defaultsAppliedBlock(results) {
          font-family:var(--hd-mono, monospace); font-size:0.68rem;
          letter-spacing:0.02em; color:var(--hd-orange, #ff8c33);"><strong>${
         esc(T('app.defaultsApplied.title',
-              'VALUES THIS RUN ASSUMED FOR FIELDS YOU LEFT EMPTY:'))}</strong>${
+              'Values this run assumed for fields you left empty:'))}</strong>${
         satirlar.join('')}</div>`;
 }
 
@@ -1418,7 +1418,7 @@ function wallTemperatureQuestionsBlock(motorData) {
          border:1px solid var(--hd-ink-dim, #7d97a5);
          font-family:var(--hd-mono, monospace); font-size:0.68rem;
          letter-spacing:0.02em;"><strong>${esc(T('app.wallT.title',
-            'WALL TEMPERATURE: TWO RESULTS ANSWER TWO DIFFERENT QUESTIONS'))}</strong>
+            'Wall temperature: two results answer two different questions'))}</strong>
         <div style="margin-top:3px;"><strong>${esc(T('app.wallT.thisRun',
             'This result (main chain):'))}</strong> ${esc(TF('app.wallT.eqQuestion',
             { cls: sinifMetni },
@@ -1453,12 +1453,12 @@ const ZONE_NAME_KEYS = {
     post_chamber: ['app.zones.post', 'Post-combustion chamber'],
 };
 const ZONE_VERDICT_KEYS = {
-    PROTECTED_DURING_BURN: ['app.zones.vProtected', 'PROTECTED DURING BURN'],
-    NOT_PROTECTED: ['app.zones.vNotProtected', 'NOT PROTECTED'],
-    LINER_REQUIRED: ['app.zones.vLinerRequired', 'LINER REQUIRED'],
-    BARE_WALL_CRITICAL: ['app.zones.vBareCritical', 'BARE WALL: CRITICAL'],
-    BARE_WALL_WITHIN_LIMIT: ['app.zones.vBareOk', 'BARE WALL WITHIN LIMIT'],
-    NOT_PRESENT: ['app.zones.vAbsent', 'NOT PRESENT'],
+    PROTECTED_DURING_BURN: ['app.zones.vProtected', 'Protected during burn'],
+    NOT_PROTECTED: ['app.zones.vNotProtected', 'Not protected'],
+    LINER_REQUIRED: ['app.zones.vLinerRequired', 'Liner required'],
+    BARE_WALL_CRITICAL: ['app.zones.vBareCritical', 'Bare wall: critical'],
+    BARE_WALL_WITHIN_LIMIT: ['app.zones.vBareOk', 'Bare wall within limit'],
+    NOT_PRESENT: ['app.zones.vAbsent', 'Not present'],
 };
 
 function chamberWallZonesBlock(motorData) {
@@ -1524,7 +1524,7 @@ function chamberWallZonesBlock(motorData) {
             { T: numTxt(kasaT, 2) }, 'Structural chain case temperature: {T} K'))}</strong>
         — ${esc(blok.all_zones_protected
             ? T('app.zones.structuralDeclared',
-                'ASSUMPTION: under the grain the fuel protects the case; in the pre/post chambers the HRMA-sized liner keeps the case at this temperature (the Level-1 Q* liner model has no back-face temperature). The steady bare-wall temperature does not derate strength or fatigue.')
+                'Assumption: under the grain the fuel protects the case; in the pre/post chambers the HRMA-sized liner keeps the case at this temperature (the Level-1 Q* liner model has no back-face temperature). The steady bare-wall temperature does not derate strength or fatigue.')
             : T('app.zones.structuralBare',
                 'not every zone is protected: the structural chain keeps the bare-wall temperature (fail-closed)'))}</div>` : '';
     return `<div class="hd-chamber-zones" data-chamber-wall-zones="1"
@@ -1532,7 +1532,7 @@ function chamberWallZonesBlock(motorData) {
          border:1px solid var(--hd-ink-dim, #7d97a5);
          font-family:var(--hd-mono, monospace); font-size:0.68rem;
          letter-spacing:0.02em;"><strong>${esc(T('app.zones.title',
-            'CHAMBER WALL: THREE ZONES (HYBRID)'))}</strong>${satirlar}${yapi}
+            'Chamber wall: three zones (hybrid)'))}</strong>${satirlar}${yapi}
         <div style="margin-top:6px; color:${DIM};">${esc(T('app.zones.declaration',
             'Model: the fuel grain protects the case during the burn. Not modelled: the heat wave inside the grain and the post-burn heat soak (no sourced fuel thermal diffusivity: fuel_thermal.py).'))}</div>
         <div style="margin-top:2px; color:${DIM};">${esc(T('app.zones.source',
@@ -1726,7 +1726,7 @@ function headlineBasisBlock(motorData) {
                 I: num(tb.total_impulse_Ns, 0), t: num(tb.burn_duration_s, 2),
                 p: oran === null ? '—' : oran,
                 ev: bitis },
-            'The headline is the REGULATED design point (constant oxidizer flow). The self-pressurised N2O tank you selected blows down: impulse {I} N·s ({p} % of the headline), burn time {t} s, end: {ev}.'))
+            'The headline is the regulated design point (constant oxidizer flow). The self-pressurised N2O tank you selected blows down: impulse {I} N·s ({p} % of the headline), burn time {t} s, end: {ev}.'))
             + ' <a href="#blowdownPanel" class="hd-headline-link">'
             + esc(T('app.headline.blowdownLink', 'Tank Blowdown panel ↓')) + '</a>' });
     }
@@ -1901,15 +1901,15 @@ function displayPerformanceMetrics(motorData, results) {
         // displayCalculationResults tek çağıranı ve o da /calculate fetch'i.)
         // V306/DİL-HİBRİT (BAYAT DEVİR 5): künye koşumu kullanıcı diliyle
         // adlar; uç adı ("/calculate") ekranda basılmaz.
-        kunye.push(T('adv.js.sfCardRunMotor', 'RUN: MOTOR CALCULATION'));
+        kunye.push(T('adv.js.sfCardRunMotor', 'Run: motor calculation'));
         // Cidar nereden geldi? Sunucunun kendi kapı sınıfı — üç değerin
         // ikisinin sözlükte karşılığı var, üçüncüsü makine adıyla basılır.
         const dbasis = (results && results.structural_design_basis) || null;
         const wsrc = dbasis && String(dbasis.wall_thickness_source || '');
         if (wsrc === 'sized_by_hrma') {
-            kunye.push(T('panel.structural.wallSized', 'WALL: SIZED BY HRMA'));
+            kunye.push(T('panel.structural.wallSized', 'Wall: sized by HRMA'));
         } else if (wsrc === 'user_supplied' && dbasis.is_verification !== false) {
-            kunye.push(T('panel.structural.wallUser', 'WALL: AS SUPPLIED'));
+            kunye.push(T('panel.structural.wallUser', 'Wall: as supplied'));
         } else if (wsrc) {
             kunye.push('wall_thickness_source: ' + wsrc);
         }
@@ -1956,7 +1956,7 @@ function displayPerformanceMetrics(motorData, results) {
             // katsayısıdır; KAZANILMIŞ (doğrulanmış) asgari EK yayımlanmadı.
             kunye.push(T('app.metric.sfEarnedNone',
                 'Large number = smallest safety factor across stations; '
-                + 'no EARNED (verified) minimum safety factor is published'));
+                + 'no earned (verified) minimum safety factor is published'));
         }
         // Hükmün ÇEKİLDİĞİ sayı ayrı yayımlanıyorsa (Z4-A kanalı) ve karttaki
         // sayıdan FARKLIYSA künyeye girer; aynıysa tekrar edilmez.
@@ -2817,12 +2817,12 @@ function reportLabel(value, selectId) {
 const RAPOR_KOD_ETIKETI = {
     cylindrical_bore: ['adv.js.repGrainCylindricalBore', 'Cylindrical bore'],
     outer_surface: ['adv.js.repInhibitorOuterSurface', 'Outer surface'],
-    OPTIMIZED: ['adv.js.repStatusOptimized', 'OPTIMIZED'],
-    CALCULATED: ['adv.js.repStatusCalculated', 'CALCULATED'],
-    ESTIMATED_WITH_DEFAULTS: ['adv.js.repStatusEstimatedDefaults', 'ESTIMATED WITH DEFAULTS'],
-    TARGET_NOT_MET: ['adv.js.repStatusTargetNotMet', 'TARGET NOT MET'],
-    UNVALIDATED_ESTIMATE: ['adv.js.repStatusUnvalidated', 'UNVALIDATED ESTIMATE'],
-    NOT_CONVERGED: ['adv.js.repStatusNotConverged', 'NOT CONVERGED'],
+    OPTIMIZED: ['adv.js.repStatusOptimized', 'Optimized'],
+    CALCULATED: ['adv.js.repStatusCalculated', 'Calculated'],
+    ESTIMATED_WITH_DEFAULTS: ['adv.js.repStatusEstimatedDefaults', 'Estimated with defaults'],
+    TARGET_NOT_MET: ['adv.js.repStatusTargetNotMet', 'Target not met'],
+    UNVALIDATED_ESTIMATE: ['adv.js.repStatusUnvalidated', 'Unvalidated estimate'],
+    NOT_CONVERGED: ['adv.js.repStatusNotConverged', 'Not converged'],
 };
 function raporKodEtiketi(value) {
     if (typeof value === 'string'
@@ -2895,7 +2895,7 @@ function grainDesignSection(grainDesign) {
 // Tasarım özeti (backend: motor.design_summary).
 // NOT: design_summary.recommendation alanı motor tarafında Türkçe üretiliyor;
 // arayüz metinleri İngilizce olduğu için o alan BİLİNÇLİ olarak basılmıyor.
-function designSummarySection(designSummary) {
+function designSummarySection(designSummary, motor) {
     if (!designSummary || typeof designSummary !== 'object') return '';
 
     const dims = designSummary.key_dimensions || {};
@@ -2925,7 +2925,7 @@ function designSummarySection(designSummary) {
         // V306/HİBRİT-MODEL (M-HIBRIT-22): motor zarfı (kasa dış çapı ya da
         // çizilen lüle dış profili, hangisi büyükse) — 6-DOF ve uçuş aracının
         // gövde denetiminde kullandığı AYNI sayı; yayımlanmadıysa satır yok.
-        [T('app.rep.motorEnvelopeDia', 'Motor Envelope Diameter (largest outer diameter: case or drawn nozzle)'),
+        [T('app.rep.motorEnvelopeDia', 'Motor Envelope Diameter (widest drawn part, flanges included)'),
          reportNum(dims.motor_envelope_diameter_mm, 1), 'mm'],
     ] : []).concat([
         [T('app.rep.convLength', 'Convergent Section Length'),
@@ -2935,6 +2935,12 @@ function designSummarySection(designSummary) {
         [T('app.rep.dryMass', 'Dry Mass (estimate)'), reportNum(dims.dry_mass_estimate_kg, 2), 'kg'],
         [T('app.rep.totalMass', 'Total Mass (estimate)'), reportNum(dims.total_mass_kg, 2), 'kg'],
         [T('app.rep.totalImpulse', 'Total Impulse'), reportNum(perf.total_impulse_Ns, 0), 'N&middot;s'],
+    ]).concat((motor && typeof motor.liquid_feed_time_s === 'number') ? [
+        // 3.1.0 (karar K9): manşet sıvı besleme süresi; toplam ve kuyruk ayrı.
+        [T('app.rep.liquidFeed', 'Liquid Feed Time'), reportNum(motor.liquid_feed_time_s, 2), 's'],
+        [T('app.rep.gasTail', 'Gas Tail'), reportNum(motor.gas_tail_time_s, 2), 's'],
+        [T('app.rep.totalBurn', 'Total Burn Time'), reportNum(perf.burn_time_s, 2), 's']
+    ] : [
         [T('common.burnTime', 'Burn Time'), reportNum(perf.burn_time_s, 2), 's']
     ]);
     // P11B2-08 — "Total Mass" ile "Total Propellant Mass" arasındaki
@@ -3061,7 +3067,7 @@ ${loadedMassRows(motorData)}
     const topLevel = window.currentResults || {};
     html += nozzleAnglesSection(motorData.nozzle_angles || topLevel.nozzle_angles);
     html += grainDesignSection(motorData.grain_design || topLevel.grain_design);
-    html += designSummarySection(motorData.design_summary || topLevel.design_summary);
+    html += designSummarySection(motorData.design_summary || topLevel.design_summary, motorData);
 
     html += `
         <div class="report-section">
@@ -3408,15 +3414,15 @@ function displayWarnings(warnings, validation) {
             + T('app.warn.validationStatus', 'Validation status:') + ' '
             + `${escWarn(warnToText(validation.overall_status))}</div>`;
     }
-    const critLabel = T('app.warn.critical', 'CRITICAL');
-    const warnLabel = T('app.warn.warning', 'WARNING');
+    const critLabel = T('app.warn.critical', 'Critical');
+    const warnLabel = T('app.warn.warning', 'Warning');
     critical.forEach(w => { html += item(critLabel, w, 'warning-critical'); });
     regular.forEach(w => { html += item(warnLabel, w, 'warning-regular'); });
     // P11B2-06: burada tüm kanal amber basılıyordu. Motorun erime hükümleri
     // (warn.thermal.wall_exceeds_melting vb.) severity:'critical' taşıyor ama
     // ekranda sıradan bir uyarıdan ayırt edilemiyordu — hem rozet metni hem
     // sınıf (dolayısıyla kırmızı kenar/renk) artık kaydın kendi önemine bağlı.
-    const infoLabel = T('app.warn.info', 'INFO');
+    const infoLabel = T('app.warn.info', 'Info');
     injector.forEach(w => {
         if (warnIsCritical(w)) html += item(critLabel, w, 'warning-critical');
         else if (warnIsInfo(w)) html += item(infoLabel, w, 'warning-info');
@@ -3498,9 +3504,9 @@ async function exportReport() {
 
     const inj = currentResults.injector || {};
     const f = (v, d) => (typeof v === 'number' && isFinite(v)) ? numTxt(v, d) : 'N/A';
-    let report = T('app.txt.title', 'HYBRID ROCKET MOTOR ANALYSIS REPORT') + '\n';
+    let report = T('app.txt.title', 'Hybrid rocket motor analysis report') + '\n';
     report += '=====================================\n\n';
-    report += T('app.txt.performance', 'MOTOR PERFORMANCE') + ':\n';
+    report += T('app.txt.performance', 'Motor performance') + ':\n';
     report += `${T('app.metric.ispDesign', 'Isp (design point, at design-altitude ambient)')}: ${f(motor.isp, 1)} s\n`;
     report += `${T('app.metric.thrust', 'Thrust')}: ${f(motor.thrust, 0)} N\n`;
     report += `${T('app.metric.pc', 'Chamber Pressure')}: ${f(motor.chamber_pressure, 1)} bar\n`;
@@ -3520,7 +3526,7 @@ async function exportReport() {
         });
     } catch (e) {
         report += T('app.txt.injRowsFailed',
-                    'INJECTOR ROWS COULD NOT BE WRITTEN — this section is incomplete')
+                    'Injector rows could not be written — this section is incomplete')
                   + ': ' + (e && e.message ? e.message : String(e)) + '\n';
     }
     report += '\n';
@@ -3553,7 +3559,7 @@ async function exportReport() {
         // Toplayıcı çökerse rapor SESSİZ kalmaz: eksikliği yazar.
         cozucu = [];
         report += T('app.txt.warnCollectFailed',
-                    'WARNING CHANNELS COULD NOT BE READ — this report is '
+                    'Warning channels could not be read — this report is '
                     + 'incomplete') + ': ' + (e && e.message ? e.message : String(e))
                   + '\n\n';
     }
@@ -3562,7 +3568,7 @@ async function exportReport() {
         return (typeof t === 'string' && t) ? t : '';
     };
     if (kritik.length > 0) {
-        report += T('app.txt.criticalWarnings', 'CRITICAL WARNINGS') + ':\n';
+        report += T('app.txt.criticalWarnings', 'Critical warnings') + ':\n';
         kritik.forEach(w => {
             const t = satirla(w);
             if (t) report += `- ${t}\n`;
@@ -3595,7 +3601,7 @@ function ceaKarsilastirmaMetni(sonuc) {
     const cc = sonuc && sonuc.cea_comparison;
     if (!cc || cc.schema !== 'hrma.cea_comparison/1') return '';
     const f = (v, d) => (typeof v === 'number' && isFinite(v)) ? numTxt(v, d) : '—';
-    let m = T('app.txt.ceaTitle', 'NASA CEA COMPARISON (advisory)') + ':\n';
+    let m = T('app.txt.ceaTitle', 'NASA CEA comparison (advisory)') + ':\n';
     if (cc.status !== 'available') {
         const kod = cc.reason && cc.reason.code ? String(cc.reason.code) : '—';
         return m + TF('app.txt.ceaUnavailable', { code: kod },
@@ -3826,7 +3832,7 @@ function handleError(error, context = 'Unknown') {
         : '';
     // Show detailed error to user
     const detailedError = `
-${T('app.err.detected', 'ERROR DETECTED')}
+${T('app.err.detected', 'Error detected')}
 
 ${T('app.err.source', 'Source')}: ${errorSource}
 ${T('app.err.context', 'Context')}: ${baglamMetni}
@@ -4687,7 +4693,8 @@ function stlPencereMetni(cad) {
 // V301/H-PANEL (NK-24): yörünge için son hesaptan bu yana değişen MOTOR
 // alanları. Araç/yörünge alanları (kütle, Cd, fırlatma) motoru değiştirmez
 // ve karşılaştırmaya girmez. Son hesap yoksa null döner.
-const YORUNGE_MOTOR_DISI_ALANLAR = ['vehicle_mass_dry', 'vehicle_reference_area_m2',
+const YORUNGE_MOTOR_DISI_ALANLAR = ['vehicle_mass_dry', 'airframe_mass_kg',
+    'payload_mass_kg', 'vehicle_reference_area_m2',
     'drag_coefficient', 'vehicle_length', 'launch_angle', 'launch_altitude',
     'wind_speed', 'wind_direction', 'calculate_trajectory', 'motor_name',
     'motor_description'];
@@ -5284,7 +5291,9 @@ function displayInjectorTable(injectorData, yalnizSatirlar) {
         injectorRows.push([T('app.rep.plateGoverning', 'Plate Governing Load Case'),
                            plk.governing_load_case === 'startup_shutdown'
                                ? T('app.rep.plateCaseStartup', 'start/shutdown')
-                               : T('app.rep.plateCaseOperating', 'operating'), '-']);
+                               : plk.governing_load_case === 'start_ram'
+                                   ? T('app.rep.plateCaseRam', 'start ram')
+                                   : T('app.rep.plateCaseOperating', 'operating'), '-']);
         injectorRows.push([T('app.rep.plateLoadStartup',
                              'Plate Load, Start/Shutdown (feed pressure against vacuum)'),
                            fmt(plkSt.delta_P_bar, 2), 'bar']);
@@ -5324,6 +5333,7 @@ function displayInjectorTable(injectorData, yalnizSatirlar) {
                 motor_design_target: ['app.rep.plateTargetSfMotor',
                                       '{sf} (design target of this motor\'s structural sizing)'],
                 user: ['app.rep.plateTargetSfUser', '{sf} (entered safety factor)'],
+                start_ram_yield: ['app.rep.plateTargetSfRam', '{sf} (no yielding when the valve opens into the empty manifold)'],
                 default: ['app.rep.plateTargetSfDefault', '{sf} (HRMA default for injector plates)']
             }[plk.required_safety_factor_source];
             injectorRows.push([T('app.rep.plateTargetSf', 'Plate Target Safety Factor (on yield)'),

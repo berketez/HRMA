@@ -268,6 +268,185 @@
     </style>
     <link rel="stylesheet" href="/static/css/fonts.css">
     <link rel="stylesheet" href="/static/css/theme.css">
+    <style>
+        /* V3.1.0/DÜNYA (22 Ara 2026) — YENİ ARAYÜZ DİLİ (Berke 22 Ara, BRIF_E §0).
+           Nötr koyu yüzey, tek vurgu camgöbeği (yalnız seçili ve odak), hiyerarşi
+           boyut ve ağırlıkla; büyük harfli aralıklı etiket, ışıma, renkli çerçeve
+           yok. Renkler hrma/static/ui/css (yeni arayüz) belirteçleriyle aynıdır.
+           Kurallar theme.css'ten SONRA yüklenir; işlev ve kimlikler değişmez. */
+        #ls-shell {
+            --yuz: rgba(20,21,24,0.88); --yuz2: #1a1c1f; --ay: #f3f4f5; --kul: #b3b8be; --kul2: #9299a0;
+            --ciz2: rgba(255,255,255,0.08); --dolu: rgba(255,255,255,0.10); --cam: #45e2f5;
+            --bas: "Inter","Helvetica Neue","Segoe UI",system-ui,sans-serif;
+            /* Betiklerin satır içi yazdığı tema belirteçleri de nötr tona iner
+               (paket listesi, görev izleme ekranı): camgöbeği çizgi kalmaz. */
+            --hd-line: rgba(255,255,255,0.09); --hd-line-strong: rgba(255,255,255,0.24);
+            --hd-ink: #e6e8ea; --hd-ink-strong: #f3f4f5; --hd-ink-dim: #a9aeb4; --hd-ink-faint: #9299a0;
+            background: #000; color: var(--ay); font-family: var(--bas); font-feature-settings: "cv11","ss03";
+        }
+        #ls-shell #ls-stage { background: #000; }
+        #ls-shell #ls-topbar {
+            height: 52px; padding: 0 20px; gap: 10px; background: #111214;
+            border-bottom: 1px solid #000; backdrop-filter: none;
+        }
+        #ls-shell #ls-topbar h1 { font: 650 16px/1.25 var(--bas); letter-spacing: -0.01em; color: var(--ay); text-shadow: none; margin: 0; }
+        #ls-shell #ls-topbar .sub { font-size: 12.5px; color: var(--kul2); }
+        #ls-shell #ls-topbar a, #ls-shell #ls-topbar button, #ls-shell .ls-link {
+            height: 30px; padding: 0 12px; display: inline-flex; align-items: center; border: 0; border-radius: 7px;
+            background: none; box-shadow: none; color: #c3c7cb; font: 500 13.5px/1 var(--bas); text-decoration: none;
+            text-shadow: none; transition: background-color 200ms, color 200ms;
+        }
+        #ls-shell #ls-topbar a:hover, #ls-shell #ls-topbar button:not(:disabled):hover { background: var(--dolu); color: #fff; }
+        #ls-shell #ls-topbar button:disabled { opacity: 0.4; }
+
+        #ls-shell .ls-panel, #ls-shell #ls-scalebar, #ls-shell #ls-notes, #ls-shell #ls-cursor {
+            background: var(--yuz); border: 0; box-shadow: 0 0 0 0.5px rgba(255,255,255,0.12), 0 12px 34px rgba(0,0,0,0.45);
+            backdrop-filter: blur(18px); color: var(--ay); font-family: var(--bas); font-variant-numeric: tabular-nums;
+        }
+        /* A34 (23 Ara 2026) — "?" BALONLARI KESİLİYORDU. Balon ekrana göre
+           konumlanır (position: fixed, field_help.js), ama arka plan
+           bulanıklığı taşıyan kutu onu kendine bağlar ve kaydırma kesmesi
+           (overflow: auto) balonun panelden taşan yarısını gizler. Kaydırılan
+           üç kutuda bulanıklık yok; zemin aynı oranda koyulur. */
+        #ls-shell #ls-left, #ls-shell #ls-right, #ls-shell #ls-notes { backdrop-filter: none; background: rgba(20,21,24,0.94); }
+        #ls-shell .ls-panel { border-radius: 14px; padding: 6px 16px 12px; }
+        #ls-shell .ls-panel, #ls-shell #ls-notes { scrollbar-width: thin; scrollbar-color: #3a3c40 transparent; }
+        #ls-shell .ls-basis summary { font: 550 13px/1.6 var(--bas); color: var(--ay); }
+        #ls-shell .ls-panel h2 {
+            font: 600 14px/1.3 var(--bas); letter-spacing: 0; text-transform: none; color: var(--ay);
+            text-shadow: none; border: 0; padding: 0; margin: 0;
+        }
+        #ls-shell .ls-panel h3 { font: 550 13px/1.4 var(--bas); color: var(--ay); margin: 2px 0 4px; }
+        #ls-shell #ls-right > h2 { margin: 12px 0 8px; }
+        #ls-shell .ls-sep { background: var(--ciz2); margin: 14px 0; }
+        #ls-shell .ls-ince { height: 1px; background: var(--ciz2); margin: 12px 0; }
+
+        #ls-shell .ls-grup { border-top: 1px solid var(--ciz2); }
+        #ls-shell .ls-grup:first-child { border-top: 0; }
+        #ls-shell .ls-grup-bas {
+            width: 100%; height: 40px; padding: 0; border: 0; background: none; box-shadow: none; cursor: pointer;
+            display: flex; align-items: center; justify-content: space-between; text-align: left;
+        }
+        #ls-shell .ls-grup-bas::after {
+            content: ""; width: 7px; height: 7px; margin-right: 3px; flex: none;
+            border-right: 1.6px solid var(--kul2); border-bottom: 1.6px solid var(--kul2);
+            transform: rotate(-45deg); transition: transform 200ms;
+        }
+        #ls-shell .ls-grup[data-acik="1"] > .ls-grup-bas::after { transform: rotate(45deg); }
+        #ls-shell .ls-grup-ic { padding-bottom: 14px; }
+        #ls-shell .ls-grup[data-acik="0"] > .ls-grup-ic { display: none; }
+
+        #ls-shell .ls-row { align-items: flex-end; }      /* iki satıra saran etikette kutular hizalı */
+        #ls-shell .ls-field label {
+            font: 500 12.5px/1.35 var(--bas); color: var(--kul); text-transform: none; letter-spacing: 0; margin-bottom: 4px;
+        }
+        #ls-shell .ls-field input, #ls-shell .ls-field select {
+            height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: rgba(255,255,255,0.075);
+            color: var(--ay); font: 500 13.5px/1 var(--bas); font-variant-numeric: tabular-nums; box-shadow: none;
+        }
+        #ls-shell .ls-field input[type="file"] { padding: 6px 8px; }
+        #ls-shell .ls-field input:focus, #ls-shell .ls-field select:focus { outline: 2px solid var(--cam); outline-offset: 0; }
+        #ls-shell .ls-field input.ls-locked { background: transparent; box-shadow: inset 0 0 0 1px var(--ciz2); color: var(--kul); }
+        #ls-shell .ls-field input.ls-input-invalid, #ls-shell .ls-field select.ls-input-invalid { outline: 2px solid var(--hd-orange, #ff8c33); }
+
+        #ls-shell .ls-btn, #ls-shell .ls-iconbtn, #ls-shell .ls-cta {
+            min-height: 32px; border: 0; border-radius: 16px; background: rgba(255,255,255,0.11); color: var(--ay);
+            font: 550 13.5px/1.2 var(--bas); letter-spacing: 0; text-transform: none; text-shadow: none; box-shadow: none;
+            transition: background-color 200ms, opacity 200ms;
+        }
+        #ls-shell .ls-btn:hover:not(:disabled), #ls-shell .ls-iconbtn:hover:not(:disabled) { background: rgba(255,255,255,0.19); transform: none; }
+        #ls-shell .ls-iconbtn { padding: 0 8px; font-size: 12.5px; }
+        /* Üç düğme tek satıra sığar (TR/EN); genişlik metinle orantılı. */
+        #ls-shell .ls-btnrow { gap: 6px; }
+        #ls-shell .ls-btnrow .ls-iconbtn { flex: 1 1 auto !important; padding: 0 6px !important; font-size: 12px; white-space: nowrap; }
+        #ls-shell .ls-btn.accent, #ls-shell .ls-cta { background: #f3f4f5; color: #0b0c0d; }
+        #ls-shell .ls-btn.accent { min-height: 36px; border-radius: 18px; }
+        #ls-shell .ls-btn.accent:hover:not(:disabled), #ls-shell .ls-cta:hover { background: #fff; }
+        #ls-shell button:focus-visible, #ls-shell a:focus-visible, #ls-shell summary:focus-visible { outline: 2px solid var(--cam); outline-offset: 2px; }
+        #ls-shell .ls-metin-dugme {
+            border: 0; background: none; box-shadow: none; padding: 2px 6px; border-radius: 6px; cursor: pointer;
+            font: 550 12.5px/1.3 var(--bas); color: var(--ay); text-decoration: none;
+        }
+        #ls-shell .ls-metin-dugme:hover { background: var(--dolu); }
+
+        #ls-shell .ls-kv { font-size: 13px; padding: 4px 0; }
+        #ls-shell .ls-kv .k { color: var(--kul); }
+        #ls-shell .ls-kv .v, #ls-shell .ls-ev .t, #ls-shell #ls-tlabel { font-family: var(--bas); font-variant-numeric: tabular-nums; }
+        #ls-shell .ls-kv .v { color: var(--ay); font-weight: 550; }
+        #ls-shell .ls-hint, #ls-shell #ls-status { font-size: 12px; line-height: 1.5; color: var(--kul2); }
+        #ls-shell .ls-hint.ls-note-warn { color: var(--hd-orange, #ff8c33); }
+        #ls-shell #ls-tile-netoff, #ls-shell #ls-tile-netwarn { font-size: 12px; line-height: 1.5; color: var(--kul2); }
+        #ls-shell #ls-tile-netwarn { color: var(--hd-orange, #ff8c33); }
+        #ls-shell .ls-check { font-size: 13px; color: var(--ay); }
+        #ls-shell .ls-check input, #ls-shell #ls-tile-network { accent-color: var(--cam); }
+        #ls-shell #ls-time { accent-color: var(--cam); }
+        #ls-shell .tooltip-icon { background: var(--dolu); color: var(--kul); border: 0; box-shadow: none; font-weight: 600; }
+        #ls-shell .tooltip-icon:hover { background: rgba(255,255,255,0.2); color: #fff; }
+        #ls-shell .tooltip-text { background: #2b2d31; color: var(--ay); border: 0; border-radius: 10px;
+            box-shadow: 0 0 0 0.5px rgba(255,255,255,0.18), 0 12px 34px rgba(0,0,0,0.55); font-family: var(--bas); }
+
+        #ls-shell #ls-cursor { top: 14px; font-size: 12.5px; color: var(--kul); padding: 7px 14px; }
+        #ls-shell #ls-cursor b { color: var(--ay); font-weight: 550; }
+        #ls-shell #ls-scalebar { font-size: 12.5px; color: var(--kul); border-radius: 12px; padding: 9px 13px; max-width: 420px; }
+        #ls-shell #ls-scalebar b { color: var(--ay); font-weight: 550; }
+        #ls-shell #ls-scalebar .bar { height: 3px; background: var(--ay); }
+        #ls-shell #ls-sun { margin-top: 3px; }
+        #ls-shell #ls-notes { width: 300px; border-left: 0; border-radius: 12px; padding: 7px 8px 7px 13px; font-size: 12px; color: var(--kul); }
+        #ls-shell #ls-notes[data-acik="1"] { width: 340px; max-height: 46vh; }
+        #ls-shell .ls-not-bas { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        #ls-shell #ls-notes-body { padding: 6px 4px 6px 0; border-top: 1px solid var(--ciz2); margin-top: 7px; }
+        #ls-shell .ls-not { margin-top: 6px; color: var(--ay); }
+        #ls-shell #ls-notes .warn { color: var(--hd-orange, #ff8c33); }
+        #ls-shell #ls-tile-detail-off {
+            position: absolute; z-index: 15; left: 50%; bottom: 16px; transform: translateX(-50%);
+            display: flex; align-items: center; gap: 4px;
+        }
+        #ls-shell .ls-cta { height: 36px; padding: 0 18px; border-radius: 18px; cursor: pointer; white-space: nowrap;
+            box-shadow: 0 8px 26px rgba(0,0,0,0.5); }
+        #ls-shell #ls-tile-detail-off .tooltip-icon { width: 20px; height: 20px; background: rgba(20,21,24,0.8); color: var(--ay); }
+
+        #ls-shell .ls-sehir-lejant { font-size: 12px; color: var(--kul); margin: 6px 0 10px; }
+        #ls-shell #ls-city-legend-row { display: flex; flex-wrap: wrap; gap: 5px 12px; margin-top: 5px; align-items: center; }
+        #ls-shell #ls-city-legend-row span { display: inline-flex; align-items: center; gap: 5px; }
+        #ls-shell #ls-city-legend-row i { display: inline-block; border-radius: 50%; background: #f2f6fa; box-shadow: 0 0 0 1px #080d14; }
+        #ls-shell #ls-city-legend-row i.bas { background: transparent; border: 3px solid #ffd17a; box-sizing: border-box; }
+        #ls-shell #ls-labels .ls-lbl-country { color: rgba(214,224,232,0.9); }
+        /* V3.1.0/DÜNYA-AKIŞ — uçur çubuğu, harita düğmeleri, uçuşa bağlı sağ panel */
+        #ls-shell .ls-ucur-cubuk {
+            position: sticky; bottom: -12px; z-index: 2; margin: 8px -16px -12px; padding: 12px 16px 14px;
+            background: #17181b; border-top: 1px solid var(--ciz2);
+        }
+        #ls-shell .ls-ucur-cubuk .ls-btn { margin-top: 0; }
+        #ls-shell .ls-ucur-cubuk #ls-status { margin-top: 0; min-height: 0; max-height: 24vh; overflow-y: auto; scrollbar-width: thin; }
+        #ls-shell .ls-ucur-cubuk #ls-status:not(:empty) { margin-top: 8px; }
+        #ls-shell #ls-fly[aria-disabled="true"] { background: rgba(255,255,255,0.13); color: var(--kul); }
+        #ls-shell #ls-ucur-not { margin-top: 8px; }
+        #ls-shell #ls-ucur-not[hidden] { display: none; }
+        #ls-stage:not(.ls-ucus-var) #ls-right { display: none; }
+        #ls-shell #ls-izle-yeri { margin-bottom: 8px; }
+        #ls-shell #ls-izle-yeri .ls-trk-ac {
+            width: 100%; min-height: 36px; border: 0; border-radius: 18px; background: #f3f4f5; color: #0b0c0d;
+            font: 550 13.5px/1.2 var(--bas); cursor: pointer;
+        }
+        #ls-shell #ls-izle-yeri .ls-trk-ac:hover { background: #fff; }
+        #ls-harita-dug {
+            position: absolute; z-index: 20; top: 14px; right: 14px; display: flex; flex-direction: column;
+            border-radius: 12px; overflow: hidden; background: var(--yuz); backdrop-filter: blur(18px);
+            box-shadow: 0 0 0 0.5px rgba(255,255,255,0.12), 0 12px 34px rgba(0,0,0,0.45);
+        }
+        #ls-stage.ls-ucus-var:not(.ls-trk-on) #ls-harita-dug { right: 328px; }
+        #ls-shell #ls-harita-dug button {
+            width: 38px; height: 38px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+            display: grid; place-items: center; cursor: pointer; color: var(--ay); transition: background-color 200ms;
+        }
+        #ls-shell #ls-harita-dug button + button { border-top: 1px solid var(--ciz2); }
+        #ls-shell #ls-harita-dug button:hover { background: var(--dolu); }
+        #ls-shell #ls-harita-dug button:focus-visible { outline-offset: -3px; }
+        #ls-harita-dug svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+        #ls-shell #ls-cursor[hidden] { display: none; }
+        #ls-stage.ls-trk-on #ls-tile-detail-off { bottom: calc(var(--ls-trk-cubuk, 120px) + 12px); }
+        @media (prefers-reduced-motion: reduce) { #ls-shell * { transition: none !important; } }
+    </style>
 </head>
 <body>
 <div id="ls-shell">
@@ -296,12 +475,18 @@
         <!-- ÖH harita-detay K3: şehir ve ülke etiketleri (Natural Earth).
              Öğeleri launch_site_labels.js bir kez kurar ve yeniden kullanır. -->
         <div id="ls-labels"></div>
-        <div id="ls-cursor"><span data-i18n="site.cursorReadout">Cursor</span>: <b id="ls-cur-lat">--</b>, <b id="ls-cur-lon">--</b></div>
+        <div id="ls-cursor" hidden><span data-i18n="site.cursorReadout">Cursor</span>: <b id="ls-cur-lat">--</b>, <b id="ls-cur-lon">--</b></div>
 
         <!-- SOL: saha seçimi + çözümü -->
         <div class="ls-panel" id="ls-left">
-            <h2 data-i18n="site.selected">Selected site</h2>
+            <section class="ls-grup" id="ls-g-saha" data-acik="1">
+            <button type="button" class="ls-grup-bas" aria-expanded="true" aria-controls="ls-gi-saha"><h2 data-i18n="site.selected">Selected site</h2></button>
+            <div class="ls-grup-ic" id="ls-gi-saha">
             <div class="ls-hint" data-i18n="site.selectHint">Rotate with drag, zoom with wheel, click the globe to pick a point.</div>
+            <div class="ls-field" style="margin-top:10px">
+                <label><span data-i18n="site.presets">Launch sites</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="site.help.presets">Shortcut list of known sites: choosing one writes its latitude and longitude into the fields, moves the globe there and resolves the site (elevation, local gravity, surface atmosphere), as Resolve site does; until that finishes the flight waits for it by name. Not a limit — any point can be picked on the globe.</span></span></label>
+                <select id="ls-presets"></select>
+            </div>
             <div class="ls-row" style="margin-top:10px">
                 <div class="ls-field">
                     <label><span data-i18n="site.lat">Latitude</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="site.help.lat">Site latitude, decimal degrees (WGS84, north positive). Apply moves the globe there; Resolve site and Fly this site read it (the flight uses it for Earth rotation). Empty or not a number: those buttons do nothing. Accepted −90 to 90.</span></span></label>
@@ -313,6 +498,25 @@
                 </div>
             </div>
             <button class="ls-btn" id="ls-apply" data-i18n="site.apply">Apply</button>
+            <label class="ls-check">
+                <input type="checkbox" id="ls-online">
+                <span data-i18n="site.online">Use online enrichment (Open-Meteo)</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="site.help.online">Off (default): Resolve site uses only packaged offline data. On: it first tries Open-Meteo over the internet for elevation and current surface temperature/pressure, which sends the coordinates to that service; any failure falls back to the offline data.</span></span>
+            </label>
+            <button class="ls-btn" id="ls-resolve" data-i18n="site.resolve">Resolve site</button>
+            <div id="ls-resolve-out" style="margin-top:8px; display:none">
+                <div class="ls-kv"><span class="k" data-i18n="site.elevation">Elevation</span><span class="v" id="ls-r-elev">--</span></div>
+                <div class="ls-kv"><span class="k" data-i18n="site.temp">Temperature</span><span class="v" id="ls-r-temp">--</span></div>
+                <div class="ls-kv"><span class="k" data-i18n="site.pressure">Pressure</span><span class="v" id="ls-r-press">--</span></div>
+                <!-- V3.1.0/DÜNYA-AKIŞ: saha artık her seçimde çözülür; kısa özet
+                     görünür, kalanı açılır bölümde (araç bölümü aşağı kaymasın). -->
+                <details class="ls-basis"><summary><span data-i18n="site.siteDetails">Site details</span></summary>
+                <div class="ls-kv"><span class="k" data-i18n="site.terrainRelief">Terrain relief (3×3 cell)</span><span class="v" id="ls-r-relief">--</span></div>
+                <div class="ls-kv"><span class="k" data-i18n="site.gravityLocal">Local gravity g(φ,h)</span><span class="v" id="ls-r-glocal">--</span></div>
+                <div class="ls-kv"><span class="k" data-i18n="site.gravityStd">Standard g₀ (Isp uses this)</span><span class="v" id="ls-r-gstd">--</span></div>
+                <div class="ls-kv"><span class="k" data-i18n="site.earthRotSpeed">Earth rotation speed (info only)</span><span class="v" id="ls-r-erot">--</span></div>
+                </details>
+            </div>
+            </div></section>
 
             <!-- A1 — Uçurulan araç köprüsü.
                  /launch-site ayrı bir sayfa: motor formu ve currentResults
@@ -320,8 +524,9 @@
                  sonucu /api/flight-vehicle'dan tek şemaya çevirtip localStorage'a
                  yazar; burası onu okur. Kayıtlı .hrma projesi de seçilebilir
                  (proje yalnız girdi sakladığı için sunucuda YENİDEN hesaplanır). -->
-            <div class="ls-sep"></div>
-            <h2 data-i18n="site.vehicleSection">Vehicle to fly</h2>
+            <section class="ls-grup" id="ls-g-arac" data-acik="1">
+            <button type="button" class="ls-grup-bas" aria-expanded="true" aria-controls="ls-gi-arac"><h2 data-i18n="site.vehicleSection">Vehicle to fly</h2></button>
+            <div class="ls-grup-ic" id="ls-gi-arac">
             <div class="ls-kv">
                 <span class="k" data-i18n="site.flyingVehicle">Vehicle</span>
                 <span class="v" id="ls-vehicle-name">--</span>
@@ -350,6 +555,10 @@
             </div>
             <div class="ls-hint" id="ls-vehicle-note" style="margin-top:6px"></div>
 
+            </div></section>
+            <section class="ls-grup" id="ls-g-motor" data-acik="0">
+            <button type="button" class="ls-grup-bas" aria-expanded="false" aria-controls="ls-gi-motor"><h2 data-i18n="site.grpMotor">From the motor</h2></button>
+            <div class="ls-grup-ic" id="ls-gi-motor">
             <!-- Motordan gelen, KİLİTLİ alanlar: kullanıcı bunları elle
                  değiştiremez; değiştirirse gösterilen araç artık hesaplanan
                  motor olmaz. Salt okunur + kilit rozeti. -->
@@ -369,11 +578,15 @@
                     <input id="ls-v-propmass" type="number" readonly class="ls-locked">
                 </div>
                 <div class="ls-field">
-                    <label><span data-i18n="site.vInertMass">Flying inert mass (kg)</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="site.help.vInertMass">Inert mass the motor adds to the vehicle in flight (kg), read-only, from the selected vehicle: the motor dry mass (case or chamber, nozzle, injector); for a liquid engine also the propellant tank dry structure and the loaded-minus-nominal (reserve) propellant when the result publishes them. The breakdown is shown under the vehicle name. It is added to Airframe dry mass and the sum is flown as the dry mass. If the vehicle does not provide it, the flight is refused by name.</span></span></label>
+                    <label><span data-i18n="site.vInertMass">Flying inert mass (kg)</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="site.help.vInertMass">Inert mass the motor adds to the vehicle in flight (kg), read-only, from the selected vehicle: the motor dry mass (case or chamber, nozzle, injector; on a hybrid also the shell of the oxidizer tank when HRMA sizes it); for a liquid engine also the propellant tank dry structure and the loaded-minus-nominal (reserve) propellant when the result publishes them. The breakdown is shown under the vehicle name. It is added to Airframe dry mass and the sum is flown as the dry mass. If the vehicle does not provide it, the flight is refused by name.</span></span></label>
                     <input id="ls-v-inertmass" type="number" readonly class="ls-locked">
                 </div>
             </div>
 
+            </div></section>
+            <section class="ls-grup" id="ls-g-govde" data-acik="0">
+            <button type="button" class="ls-grup-bas" aria-expanded="false" aria-controls="ls-gi-govde"><h2 data-i18n="site.grpAirframe">Airframe and fins</h2></button>
+            <div class="ls-grup-ic" id="ls-gi-govde">
             <!-- Kullanıcı alanları: gövde ve kanatlar motordan türetilemez. -->
             <div class="ls-row" style="margin-top:8px">
                 <div class="ls-field">
@@ -446,6 +659,15 @@
                 </div>
             </div>
             <div class="ls-hint" id="ls-fin-note" style="margin-top:2px"></div>
+            <div class="ls-hint" data-i18n="site.airframeHint">Airframe dry mass excludes the flying inert mass shown above — the solver adds them together.</div>
+            <!-- V306/UÇUŞ NR-12: gövde alanlarının HANGİ kaynaktan geldiği
+                 (aracın tanımı / kayıtlı proje / motordan türetme kuralı) ve
+                 önceki araçtan kalan (kullanıcının yazdığı) alanlar. -->
+            <div class="ls-hint" id="ls-airframe-note" style="margin-top:4px"></div>
+            </div></section>
+            <section class="ls-grup" id="ls-g-firlat" data-acik="0">
+            <button type="button" class="ls-grup-bas" aria-expanded="false" aria-controls="ls-gi-firlat"><h2 data-i18n="site.grpLaunch">Launch and wind</h2></button>
+            <div class="ls-grup-ic" id="ls-gi-firlat">
             <!-- ÖH D28 / P12bB4-05 — ÖLÇÜLEN KUSUR: uçuş yükü, arayüzde HİÇ
                  alanı olmayan sabit bir 6 m/s / 270° rüzgârı sessizce
                  gönderiyordu. Ölçüldü (aynı araç, yalnız wind_speed
@@ -463,7 +685,7 @@
                     <input id="ls-a-windspeed" type="number" step="0.5" min="0" value="0">
                 </div>
                 <div class="ls-field">
-                    <label><span data-i18n="site.windDir">Wind direction (deg)</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="site.help.windDir">Direction the wind blows FROM (degrees from north); accepted 0–360. The same direction is used over the whole flight, independent of altitude (high-altitude wind is not modelled). Empty or not a number: not sent — the solver applies its own declared default and names it under the result.</span></span></label>
+                    <label><span data-i18n="site.windDir">Wind direction (deg)</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="site.help.windDir">Direction the wind blows from (degrees from north); accepted 0–360. The same direction is used over the whole flight, independent of altitude (high-altitude wind is not modelled). Empty or not a number: not sent — the solver applies its own declared default and names it under the result.</span></span></label>
                     <input id="ls-a-winddir" type="number" step="5" min="0" max="360" value="270">
                 </div>
             </div>
@@ -477,6 +699,10 @@
                     <input id="ls-a-azim" type="number" step="1" value="90">
                 </div>
             </div>
+            </div></section>
+            <section class="ls-grup" id="ls-g-parasut" data-acik="0">
+            <button type="button" class="ls-grup-bas" aria-expanded="false" aria-controls="ls-gi-parasut"><h2 data-i18n="site.grpChute">Parachute</h2></button>
+            <div class="ls-grup-ic" id="ls-gi-parasut">
             <!-- V307/FS-UÇUŞ-2 (A4) — PARAŞÜT: motor sayfalarının yörünge
                  panelindeki AYNI üç girdi, düzlemsel çözücünün kurtarma
                  modeliyle aynı kural ve sabitler (launch_site_flight.
@@ -497,6 +723,7 @@
                     <input id="ls-a-chutedelay" type="number" step="0.5" min="0" placeholder="—">
                 </div>
             </div>
+            </div></section>
             <!-- V307/FS-KÜÇÜK (kalem 5) — ÇALKANTI: TANKLARIN ARAÇTAKİ YERİ.
                  Motor sayfasının 6-DOF panelindeki AYNI girdiler ve AYNI blok
                  (calkanti: motor_type, motor_sonucu, arac_duzeni); hüküm ve
@@ -505,32 +732,6 @@
                  kurulur; metinler motor sayfasının sözlüğünden (talep üzerine
                  yüklenir). Katı motorda tek satır. -->
             <div id="ls-slosh-form" hidden></div>
-            <div class="ls-hint" data-i18n="site.airframeHint">Airframe dry mass EXCLUDES the flying inert mass shown above — the solver adds them together.</div>
-            <!-- V306/UÇUŞ NR-12: gövde alanlarının HANGİ kaynaktan geldiği
-                 (aracın tanımı / kayıtlı proje / motordan türetme kuralı) ve
-                 önceki araçtan kalan (kullanıcının yazdığı) alanlar. -->
-            <div class="ls-hint" id="ls-airframe-note" style="margin-top:4px"></div>
-
-            <div class="ls-field" style="margin-top:10px">
-                <label><span data-i18n="site.presets">Shortcuts (not a limit — any point is selectable)</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="site.help.presets">Shortcut list of known sites: choosing one writes its latitude and longitude into the fields, moves the globe there and resolves the site (elevation, local gravity, surface atmosphere), as Resolve site does; until that finishes the flight waits for it by name. Not a limit — any point can be picked on the globe.</span></span></label>
-                <select id="ls-presets"></select>
-            </div>
-
-            <div class="ls-sep"></div>
-            <label class="ls-check">
-                <input type="checkbox" id="ls-online">
-                <span data-i18n="site.online">Use online enrichment (Open-Meteo)</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="site.help.online">Off (default): Resolve site uses only packaged offline data. On: it first tries Open-Meteo over the internet for elevation and current surface temperature/pressure, which sends the coordinates to that service; any failure falls back to the offline data.</span></span>
-            </label>
-            <button class="ls-btn" id="ls-resolve" data-i18n="site.resolve">Resolve site</button>
-            <div id="ls-resolve-out" style="margin-top:10px; display:none">
-                <div class="ls-kv"><span class="k" data-i18n="site.elevation">Elevation</span><span class="v" id="ls-r-elev">--</span></div>
-                <div class="ls-kv"><span class="k" data-i18n="site.terrainRelief">Terrain relief (3×3 cell)</span><span class="v" id="ls-r-relief">--</span></div>
-                <div class="ls-kv"><span class="k" data-i18n="site.gravityLocal">Local gravity g(φ,h)</span><span class="v" id="ls-r-glocal">--</span></div>
-                <div class="ls-kv"><span class="k" data-i18n="site.gravityStd">Standard g₀ (Isp uses this)</span><span class="v" id="ls-r-gstd">--</span></div>
-                <div class="ls-kv"><span class="k" data-i18n="site.temp">Temperature</span><span class="v" id="ls-r-temp">--</span></div>
-                <div class="ls-kv"><span class="k" data-i18n="site.pressure">Pressure</span><span class="v" id="ls-r-press">--</span></div>
-                <div class="ls-kv"><span class="k" data-i18n="site.earthRotSpeed">Earth rotation speed (info only)</span><span class="v" id="ls-r-erot">--</span></div>
-            </div>
 
             <!-- FS-HARİTA-PAKET — V307/FS-HARİTA-KÜRE (16 Kas 2026): "Harita paketleri".
                  Liste, onay, ilerleme, iptal ve silme launch_site_map_packs.js'tedir
@@ -540,8 +741,10 @@
                  notlar kutusuna (#ls-notes, karo künyesinin ardına) taşınır ve
                  yalnız paket bindirmesi ya da paket yer adı ekrandayken görünür.
                  Gövdesindeki metin i18n EN değeriyle aynıdır (künye emniyet yedeği). -->
-            <div class="ls-sep"></div>
-            <h2 data-i18n="site.mapPacksTitle">Map packs (offline detail)</h2>
+            <section class="ls-grup" id="ls-g-harita" data-acik="0">
+            <button type="button" class="ls-grup-bas" aria-expanded="false" aria-controls="ls-gi-harita"><h2 data-i18n="site.grpMap">Map</h2></button>
+            <div class="ls-grup-ic" id="ls-gi-harita">
+            <h3 data-i18n="site.mapPacksTitle">Map packs (offline detail)</h3>
             <div class="ls-hint"><span data-i18n="site.mapPacksHint">Close-range map detail (roads, buildings, water, place names) for the area around a launch site, from OpenStreetMap; launch site packs also carry a Copernicus Sentinel-2 satellite image (10 m). Nothing is downloaded until you confirm.</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="site.help.mapPacks">A map pack adds OpenStreetMap roads, buildings, water and place names to the globe around one launch site, down to street level (zoom level 15), and works offline once installed. Launch site packs also carry a satellite image under the map lines: a cloud-free mosaic that HRMA made from Copernicus Sentinel-2 scenes, 10 m per pixel, levels 9 to 13 (enlarged above that); places with no clear observation stay empty and show the globe’s own texture. A pack is one file (map data) or two files (map data and satellite image) from HRMA’s own GitHub release; their sizes, source and licences are shown before you confirm. Outside an installed pack’s box, and with no pack installed, the globe looks as before.</span></span></div>
             <div class="ls-hint" id="ls-packs-usage" role="status"></div>
             <details id="ls-packs" class="ls-basis">
@@ -553,19 +756,99 @@
             <script src="/static/js/launch_site_map_packs.js"></script>
             <script>document.addEventListener('DOMContentLoaded', function () { if (window.LaunchSiteMapPacks) window.LaunchSiteMapPacks.bind({ liste: 'ls-packs-list', ozet: 'ls-packs-usage', kunye: 'ls-pack-attr', notlar: 'ls-notes', kunyeSonrasi: 'ls-tile-attr' }); });</script>
             <!-- /FS-HARİTA-PAKET -->
+            <div class="ls-ince"></div>
+            <!-- K5a — AĞ ANAHTARI (gizlilik; karar §28-33, tasarım §4.1-2).
+                 Karo isteği bakılan bölgeyi sağlayıcıya söyler; dış istek
+                 YALNIZ bu anahtar açıkken gider, varsayılan KAPALI. Kapı
+                 sunucudadır (tile_cache.resolve_tile, fail-closed); anahtar
+                 kalıcıdır (bu tarayıcının yerel deposu, okunamazsa kapalı).
+                 Metinler i18n sözlüğünden, textContent ile basılır. -->
+            <label class="ls-hint" style="margin-top:6px; display:flex; align-items:center; gap:6px">
+                <input type="checkbox" id="ls-tile-network">
+                <span data-i18n="site.tileNetworkToggle">Online satellite tiles (NASA GIBS)</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="site.help.tileNetwork">Off (default): no map request leaves this computer; areas outside the map cache show the packaged offline texture. On: satellite tiles are fetched from NASA GIBS and each request tells the provider which area you are viewing. The choice is stored in this browser.</span></span>
+            </label>
+            <div id="ls-tile-netwarn" class="warn" style="margin-top:3px; display:none"
+                 data-i18n="site.tileNetworkWarn">Online tiles are on: each tile request tells the provider (NASA GIBS) which area you are looking at.</div>
+            <div id="ls-tile-netoff" style="margin-top:3px; display:none"
+                 data-i18n="site.tileNetworkOffNote">Online tiles are off: no request leaves this computer. Areas not in the map cache show the packaged offline texture (~2 km) or the global base texture.</div>
+            <div style="margin-top:6px; display:flex; align-items:center; gap:8px">
+                <button class="ls-iconbtn" id="ls-clear-tiles" style="width:auto; padding:0 10px"
+                        data-i18n="site.clearTileCache">Clear map cache</button>
+                <span class="ls-hint" id="ls-tile-usage"></span>
+            </div>
+            <div class="ls-ince"></div>
+            <label class="ls-check">
+                <input type="checkbox" id="ls-terminator" checked>
+                <span data-i18n="site.terminatorToggle">Day and night on the globe</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="site.help.terminator">Shades the night side of the Earth. The Sun position is computed from the UTC time written in the lower left box (US Naval Observatory formula, about 1 arcminute); you can change that time below. Shading starts at sunrise or sunset and is full 18 degrees below the horizon (end of astronomical twilight); it fades out close to the ground so the map stays readable.</span></span>
+            </label>
+            <!-- V3.1.0/A34 (23 Ara 2026) — ŞEHİR IŞIKLARI VE FIRLATMA SAATİ.
+                 Kutu varsayılan açık; durum satırı yalnız ışık çizilemiyorsa
+                 ya da katman kendini kapattıysa görünür (neden, küreden
+                 okunur). Saat YALNIZ görüntüyü değiştirir; uçuş isteğine
+                 girmez, uçuş sonucunu geçersiz kılmaz. -->
+            <label class="ls-check">
+                <input type="checkbox" id="ls-city-lights" checked>
+                <span data-i18n="site.cityLightsToggle">City lights on the night side</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="site.help.cityLights">Draws the night lights measured by the Suomi NPP satellite (NASA Black Marble, 2016, about 3 km per pixel). Position and relative brightness are data; the warm colour is added for display. The picture is a 2016 composite of cloud-free nights, not the lights of the chosen date. Lights appear between sunset and 12 degrees of Sun depression and fade out below 1300 km camera altitude together with the night shading (none below 800 km).</span></span>
+            </label>
+            <div class="ls-hint" id="ls-city-lights-state" role="status" hidden></div>
+            <div class="ls-field" style="margin-top:8px">
+                <label for="ls-sky-when"><span data-i18n="site.launchTime">Launch time (UTC)</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="site.help.launchTime">Turns day and night, the city lights and the stars to this moment; the view then stays at that moment. It opens at your computer's clock. It changes only the picture: the flight solution does not use a date. Years 2000 to 2099. Star positions are for the year 2000; by 2099 they drift by about 1.4 degrees.</span></span></label>
+                <input id="ls-sky-when" type="datetime-local" step="60" min="2000-01-01T00:00" max="2099-12-31T23:59" style="color-scheme:dark">
+            </div>
+            <div class="ls-btnrow" style="margin:6px 0 8px">
+                <button type="button" class="ls-btn" id="ls-sky-now" style="flex:0 0 74px" data-i18n="site.launchTimeNow">Now</button>
+                <button type="button" class="ls-btn" id="ls-sky-midnight" style="flex:1; white-space:nowrap; padding:0 8px" data-i18n="site.launchTimeMidnight">Midnight at site</button>
+            </div>
+            <div class="ls-hint ls-note-warn" id="ls-sky-when-err" role="alert" data-i18n="site.launchTimeInvalid" hidden>Enter a full date and time between 2000 and 2099. The view has not changed.</div>
+            <!-- V3.1.0/DÜNYA: şehir işaretlerinin göstergesi. Yarıçaplar
+                 launch_site_cities.js SINIFLAR tablosundan basılır. -->
+            <div class="ls-sehir-lejant" id="ls-city-legend" hidden>
+                <span data-i18n="site.cityLegend">Cities by population</span>
+                <div id="ls-city-legend-row"></div>
+            </div>
+            </div></section>
+            <!-- V3.1.0/DÜNYA-AKIŞ (22 Ara 2026) — UÇUR ÇUBUĞU. Düğme sağ
+                 paneldeydi, girdiler solda; araç seçili değilken de etkin
+                 görünüyordu. Çubuk panel kaysa da görünür kalır (yapışkan);
+                 NK-48'in kusuru (durum satırı kaydırınca kayboluyordu) bu
+                 yüzden geri gelmez: durum satırı düğmenin hemen altındadır. -->
+            <div class="ls-ucur-cubuk" id="ls-ucur-cubuk">
+            <button class="ls-btn accent" id="ls-fly" data-i18n="site.launch">Fly this site</button>
+            <div class="ls-hint" id="ls-ucur-not" data-i18n="site.flyNeedsVehicle">Choose a vehicle first: Source above.</div>
+            <div id="ls-status" role="status" aria-live="polite"></div>
+            </div>
         </div>
 
-        <!-- SAĞ: uçuş yolu + oynatım -->
-        <div class="ls-panel" id="ls-right">
-            <h2 data-i18n="site.flight">Flight path</h2>
-            <button class="ls-btn accent" id="ls-fly" data-i18n="site.launch">Fly this site</button>
-            <!-- v3.0.1 (NK-48, son kullanıcı testi): durum satırı sol panelin
-                 EN ALTINDAYDI; uzun araç künyesi paneli kaydırınca "Uçuş
-                 çözülüyor…" ve "araç kararsız — oynatma kapalı" iletileri hiç
-                 görünmüyordu (oynatma düğmeleri açıklamasız kapalı kalıyordu).
-                 Uçuşu başlatan düğmenin hemen altına taşındı. -->
-            <div id="ls-status" role="status" aria-live="polite"></div>
+        <!-- HARİTA DÜĞMELERİ (V3.1.0/DÜNYA-AKIŞ): yakınlaştırma, saha ve tüm
+             Dünya haritanın kenarında durur; eskiden son ikisi uçuş panelinin
+             içindeydi, yakınlaştırma düğmesi yoktu. -->
+        <div id="ls-harita-dug">
+            <button type="button" id="ls-zoom-in" data-i18n-title="site.zoomIn" title="Zoom in"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg></button>
+            <button type="button" id="ls-zoom-out" data-i18n-title="site.zoomOut" title="Zoom out"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12"/></svg></button>
+            <button type="button" id="ls-view-site" data-i18n-title="site.viewSite" title="Zoom to site"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="4.5"/><path d="M10 2v3.5M10 14.5V18M2 10h3.5M14.5 10H18"/></svg></button>
+            <button type="button" id="ls-view-globe" data-i18n-title="site.viewGlobe" title="View whole Earth"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M3 10h14M10 3c2.6 2.2 2.6 11.8 0 14M10 3c-2.6 2.2-2.6 11.8 0 14"/></svg></button>
+        </div>
 
+        <!-- SAĞ: uçuş sonucu. Uçuş yokken görünmez (boş "--" satırları yerine
+             harita); önce sonuç, sonra olaylar, elle oynatma açılır bölümde. -->
+        <div class="ls-panel" id="ls-right">
+            <h2 data-i18n="site.summaryHead">Flight summary (whole solution)</h2>
+            <div id="ls-izle-yeri"></div>
+
+
+            <div class="ls-kv"><span class="k" data-i18n="site.apogeeReadout">Apogee</span><span class="v" id="ls-apogee">--</span></div>
+            <div class="ls-kv"><span class="k" data-i18n="site.rangeReadout">Downrange at end of solution</span><span class="v" id="ls-range">--</span></div>
+            <!-- V307/FS-KÜÇÜK (kalem 5): 6-DOF'un çalkantı bölümü (yanıtın
+                 calkanti bloğu, aynen; kendi hüküm kuralı yok). -->
+            <div id="ls-slosh-out" hidden></div>
+
+            <div style="margin-top:8px">
+                <div class="ls-hint" data-i18n="site.events">Events (derived from the solution)</div>
+                <div id="ls-events"></div>
+            </div>
+            <section class="ls-grup" id="ls-g-oynat" data-acik="0">
+            <button type="button" class="ls-grup-bas" aria-expanded="false" aria-controls="ls-gi-oynat"><h2 data-i18n="site.grpPlayOnMap">Play on the map</h2></button>
+            <div class="ls-grup-ic" id="ls-gi-oynat">
             <div class="ls-player">
                 <button class="ls-iconbtn" id="ls-playpause" data-i18n-title="site.play"
                         title="Play" aria-label="Play">&#9658;</button>
@@ -581,8 +864,6 @@
             </div>
             <div class="ls-btnrow">
                 <button class="ls-iconbtn" id="ls-reset" data-i18n-title="site.reset" title="Reset" style="width:auto;flex:1" data-i18n="site.reset">Reset</button>
-                <button class="ls-iconbtn" id="ls-view-site" data-i18n-title="site.viewSite" title="Zoom to site" style="width:auto;flex:1" data-i18n="site.viewSite">Zoom to site</button>
-                <button class="ls-iconbtn" id="ls-view-globe" data-i18n-title="site.viewGlobe" title="View whole Earth" style="width:auto;flex:1" data-i18n="site.viewGlobe">View whole Earth</button>
             </div>
 
             <label class="ls-check">
@@ -595,7 +876,6 @@
                 <span data-i18n="site.follow">Camera follows rocket</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="site.help.follow">Display only: the camera follows the rocket during playback. The flight is not recalculated.</span></span>
             </label>
 
-            <div class="ls-sep"></div>
             <!-- ÖH D18 / P12aB4-10: CANLI OKUMA ile TÜM-ÇÖZÜM ÖZETİ ayrı
                  bloklarda. Eskiden dört satır da aynı `.ls-kv` kalıbındaydı
                  ve ikisi (Apoje, yatay mesafe) oynatım boyunca SABİT terminal
@@ -612,15 +892,7 @@
                  doğrusal geçerlilik sınırından sonraysa (yanıtın calkanti.yayim
                  kaydı) okumalar işaretli ve neden burada. -->
             <div class="ls-hint ls-note-warn" id="ls-live-invalid" role="status" hidden></div>
-
-            <div class="ls-sep"></div>
-            <h2 data-i18n="site.summaryHead">Flight summary (whole solution)</h2>
-            <div class="ls-kv"><span class="k" data-i18n="site.apogeeReadout">Apogee</span><span class="v" id="ls-apogee">--</span></div>
-            <div class="ls-kv"><span class="k" data-i18n="site.rangeReadout">Downrange at end of solution</span><span class="v" id="ls-range">--</span></div>
-            <!-- V307/FS-KÜÇÜK (kalem 5): 6-DOF'un çalkantı bölümü (yanıtın
-                 calkanti bloğu, aynen; kendi hüküm kuralı yok). -->
-            <div id="ls-slosh-out" hidden></div>
-
+            </div></section>
             <div class="ls-sep"></div>
             <h2 data-i18n="site.legend">Legend</h2>
             <div class="ls-legend">
@@ -635,10 +907,6 @@
                 <b data-i18n="site.ballistic">Ballistic flight — not an orbit</b>
                 <div data-i18n="site.ballisticHint">The path is a suborbital, ballistic trajectory: the vehicle does not enter orbit and falls back to the ground.</div>
             </div>
-            <div style="margin-top:8px">
-                <div class="ls-hint" data-i18n="site.events">Events (derived from the solution)</div>
-                <div id="ls-events"></div>
-            </div>
         </div>
 
         <!-- Ölçek göstergesi (hep ekranda) -->
@@ -646,11 +914,20 @@
             <span data-i18n="site.scale">Scale</span>: <b id="ls-scale-len">--</b>
             <div class="bar" id="ls-scale-line" style="width:100px"></div>
             <span data-i18n="site.camAltitude">Camera altitude</span>: <b id="ls-scale-cam">--</b>
+            <!-- V3.1.0/DÜNYA: gece/gündüz sınırının ait olduğu an + sahadaki Güneş. -->
+            <div id="ls-sun" hidden></div>
         </div>
 
-        <!-- Dürüstlük notları -->
-        <div id="ls-notes">
-            <div><span class="warn" data-i18n="site.earthRotNote">Earth rotation is in the flight solution: the flight is solved in a frame turning with the Earth — the Coriolis acceleration from the site latitude acts on the ascent and the descent, and the centrifugal part is inside the local gravity (WGS84). The flight equations use a flat Earth (tangent plane at the pad); the drawn path converts north/east to latitude/longitude with the local radii of curvature, a first-order projection whose error grows with downrange.</span></div>
+        <!-- Dürüstlük notları. V3.1.0/DÜNYA: kutu açılışta tek satırdır (harita
+             kaynakları + düğme); bütün notlar aynı kutunun içinde, düğmeyle
+             açılır. Kısa cümle görünür, uzun metin "?" ipucundadır. -->
+        <div id="ls-notes" data-acik="0">
+            <div class="ls-not-bas">
+                <span id="ls-credit"></span>
+                <button type="button" class="ls-metin-dugme" id="ls-notes-toggle" aria-expanded="false" aria-controls="ls-notes-body" data-i18n="site.notesButton">Notes</button>
+            </div>
+            <div id="ls-notes-body" hidden>
+            <div class="ls-not"><span data-i18n="site.earthRotShort">Earth rotation is in the flight solution.</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip"><span data-i18n="site.earthRotNote">Earth rotation is in the flight solution: the flight is solved in a frame turning with the Earth — the Coriolis acceleration from the site latitude acts on the ascent and the descent, and the centrifugal part is inside the local gravity (WGS84). The flight equations use a flat Earth (tangent plane at the pad); the drawn path converts north/east to latitude/longitude with the local radii of curvature, a first-order projection whose error grows with downrange.</span></span></span></div>
             <!-- ÖH D28 / P12bB4-05 (ikinci ayak) — rüzgâr artık panelde
                  sorulan bir girdi; geriye yükte sabit kalan BEŞ gövde
                  ölçüsü kaldı (burun boyu/tipi, kanatçık kök/uç veteri,
@@ -665,7 +942,10 @@
                  okuduğu `LS_FIXED_AIRFRAME` nesnesinden yer tutucularla
                  basılır (renderFixedAirframeNote). Gömülü sayı, nesne
                  değişince sessizce yalana dönüşürdü. -->
-            <div style="margin-top:5px" id="ls-fixed-airframe-note"></div>
+            <div class="ls-not"><span data-i18n="site.fixedAirframeShort">Nose shape and rail length are fixed here.</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip"><span id="ls-fixed-airframe-note"></span></span></span></div>
+            <div class="ls-not" id="ls-city-note" hidden><span data-i18n="site.cityMarksNote">City marks: GeoNames (geonames.org), CC BY 4.0. The size shows the population class, not the city limits or its lights.</span></div>
+            <div class="ls-not" id="ls-city-vec-note" hidden><span data-i18n="site.cityVectorNote">Built-up areas and main roads: Natural Earth 1:10 million, generalised; not a current survey.</span></div>
+            <div class="ls-not" id="ls-city-lights-note" hidden><span data-i18n="site.cityLightsNote">City lights: NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA GSFC (Black Marble, 2016). The warm colour is added for display.</span></div>
             <!-- ÖH D18 / P12aB4-07: bu not, GIBS karosu (~500 m) çizilirken
                  de basılıyordu; ekranda aynı anda 18 kat çelişen iki
                  çözünürlük beyanı duruyordu. Kapı artık `getScaleInfo()`
@@ -737,37 +1017,19 @@
                  uydurulmaz, karo düşmediyse not hiç çıkmaz. -->
             <div id="ls-tile-offline" class="warn" style="margin-top:5px; display:none"
                  data-i18n="site.tileOffline">Some satellite tiles could not be downloaded (offline, or the tile server is unreachable) — those areas show the packaged offline texture (~2 km) or the global base texture, not finer satellite imagery.</div>
-            <div style="margin-top:6px; display:flex; align-items:center; gap:8px">
-                <button class="ls-iconbtn" id="ls-clear-tiles" style="width:auto; padding:0 10px"
-                        data-i18n="site.clearTileCache">Clear map cache</button>
-                <span class="ls-hint" id="ls-tile-usage"></span>
-            </div>
-            <!-- K5a — AĞ ANAHTARI (gizlilik; karar §28-33, tasarım §4.1-2).
-                 Karo isteği bakılan bölgeyi sağlayıcıya söyler; dış istek
-                 YALNIZ bu anahtar açıkken gider, varsayılan KAPALI. Kapı
-                 sunucudadır (tile_cache.resolve_tile, fail-closed); anahtar
-                 kalıcıdır (bu tarayıcının yerel deposu, okunamazsa kapalı).
-                 Metinler i18n sözlüğünden, textContent ile basılır. -->
-            <label class="ls-hint" style="margin-top:6px; display:flex; align-items:center; gap:6px">
-                <input type="checkbox" id="ls-tile-network">
-                <span data-i18n="site.tileNetworkToggle">Online satellite tiles (NASA GIBS)</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="site.help.tileNetwork">Off (default): no map request leaves this computer; areas outside the map cache show the packaged offline texture. On: satellite tiles are fetched from NASA GIBS and each request tells the provider which area you are viewing. The choice is stored in this browser.</span></span>
-            </label>
-            <div id="ls-tile-netwarn" class="warn" style="margin-top:3px; display:none"
-                 data-i18n="site.tileNetworkWarn">Online tiles are on: each tile request tells the provider (NASA GIBS) which area you are looking at.</div>
-            <div id="ls-tile-netoff" style="margin-top:3px; display:none"
-                 data-i18n="site.tileNetworkOffNote">Online tiles are off: no request leaves this computer. Areas not in the map cache show the packaged offline texture (~2 km) or the global base texture.</div>
             <!-- Gök küresi beyanı. Yıldızlar ve Samanyolu SAHNENİN İÇİNDEDİR
-                 (kamerayla döner), ama yönelim sayfa açılış anına SABİTTİR ve
-                 zaman kaynağı tarayıcı saatidir. İkisi de yazılmazsa kullanıcı
+                 (kamerayla döner), ama yönelim TEK BİR ANA sabittir: açılışta
+                 tarayıcı saati, sonra seçilen fırlatma saati. İkisi de yazılmazsa kullanıcı
                  canlı/doğrulanmış bir gökyüzü sanabilir.
                  İKİSİ DE BAŞTA GİZLİ: doku/katalog yüklenmeden "gökyüzü ESO
                  panoraması + Yale katalogudur" demek yanlış beyandır (çevrimdışı
                  kurulumda ya da varlık eksikse gökyüzü hiç çizilmez). Aşağıdaki
                  updateSkyNote() gerçek sahne durumuna bakıp açar. -->
             <div id="ls-skynote" style="margin-top:5px; display:none">
-                <span data-i18n="site.skyEpoch">Sky orientation (browser clock, UTC)</span>: <b id="ls-sky-time">--</b>
+                <span id="ls-sky-label" data-i18n="site.skyEpoch">Sky orientation (browser clock, UTC)</span>: <b id="ls-sky-time">--</b>
             </div>
             <div id="ls-sky-attr" style="margin-top:3px; display:none" data-i18n="site.skyAttribution">Sky: ESO/S. Brunier Milky Way panorama (CC BY 4.0) · Yale Bright Star Catalogue</div>
+            </div>
         </div>
     </div>
 </div>
@@ -780,6 +1042,8 @@
 <script src="/static/vendor/OrbitControls-0.128.0.js"></script>
 <script src="/static/js/launch_site_vectors.js"></script>
 <script src="/static/js/launch_site_labels.js"></script>
+<script src="/static/js/launch_site_sky.js"></script>
+<script src="/static/js/launch_site_cities.js"></script>
 <script src="/static/js/launch_site_globe.js"></script>
 <!-- FS-İZLEME -->
 <!-- V307/FS-İZLEME (9 Kas 2026): görev izleme ekranı. Kap, bağlama anında
@@ -789,9 +1053,13 @@
      betiğinden ÖNCE yapılır: setFlightPath sarmalayıcısı ilk uçuştan önce
      kurulmuş olur. -->
 <link rel="stylesheet" href="/static/css/launch_site_tracking.css">
+{# Sayı kutuları ekranın dilinde: tarayıcı ondalık ayırıcıyı kendi dilinden alır,
+   İngilizce sahada "28,6084" görünüyordu. Kutunun değeri değişmez. #}
+<link rel="stylesheet" href="/static/ui/css/sayi_kutusu.css">
+<script type="module" src="/static/ui/js/sayi_kutusu.js"></script>
 <div id="ls-trk" class="ls-trk" hidden></div>
 <script src="/static/js/launch_site_tracking.js"></script>
-<script>if (window.LaunchSiteTracking) window.LaunchSiteTracking.bind({});</script>
+<script>if (window.LaunchSiteTracking) window.LaunchSiteTracking.bind({ autoOpen: true, autoPlay: true, topbarId: 'ls-izle-yeri' });</script>
 <!-- /FS-İZLEME -->
 {# ÖH D24 · P4B3-27 — hazır saha listesi TEK KAYNAKTAN (LAUNCH_SITE_PRESETS).
    Veri Jinja ile SAYFAYA gömülür ama JS bloğunun İÇİNE değil: aşağıdaki
@@ -880,6 +1148,39 @@
            + 'rail sets the speed at which the vehicle leaves guidance.');
     }
 
+    // ---- Panel grupları (V3.1.0/DÜNYA) ----
+    // Uzun form gruplara ayrıldı; kapalı grubun başlığı görünür kalır.
+    // Uçuşu durduran alan (ls-input-invalid) ya da odak kapalı bir gruba
+    // düşerse grup kendiliğinden açılır: gizli bir hata alanı kalmaz.
+    function grupAc(id, ac) {
+        var g = el(id);
+        if (!g) return;
+        g.setAttribute('data-acik', ac ? '1' : '0');
+        var b = g.querySelector('.ls-grup-bas');
+        if (b) b.setAttribute('aria-expanded', ac ? 'true' : 'false');
+    }
+    (function () {
+        var hepsi = document.querySelectorAll('.ls-grup');
+        Array.prototype.forEach.call(hepsi, function (g) {
+            g.querySelector('.ls-grup-bas').addEventListener('click', function () {
+                grupAc(g.id, g.getAttribute('data-acik') !== '1');
+            });
+            if (typeof MutationObserver !== 'function') return;
+            new MutationObserver(function (l) {
+                l.forEach(function (m) {
+                    if (m.target.classList && m.target.classList.contains('ls-input-invalid')) grupAc(g.id, true);
+                });
+            }).observe(g, { attributes: true, attributeFilter: ['class'], subtree: true });
+        });
+        var nd = el('ls-notes-toggle');
+        nd.addEventListener('click', function () {
+            var ac = el('ls-notes').getAttribute('data-acik') !== '1';
+            el('ls-notes').setAttribute('data-acik', ac ? '1' : '0');
+            el('ls-notes-body').hidden = !ac;
+            nd.setAttribute('aria-expanded', ac ? 'true' : 'false');
+        });
+    })();
+
     // ---- Küreyi başlat ----
     var globe = new window.LaunchSiteGlobe(el('ls-globe'), {
         onReady: function () { setStatus(''); },
@@ -888,6 +1189,7 @@
                 setStatus(t('site.globeError', 'The 3D globe could not be started (WebGL required).'));
         },
         onCursor: function (ll) {
+            el('ls-cursor').hidden = false;
             el('ls-cur-lat').textContent = fmtLat(ll.lat);
             el('ls-cur-lon').textContent = fmtLon(ll.lon);
         },
@@ -896,14 +1198,48 @@
             el('ls-lon').value = ll.lon.toFixed(4);
             el('ls-resolve-out').style.display = 'none';
             sahaDegistiyseUcusuSil();
+            sahaSecildi();
         },
-        onTime: function (s) { updatePlayUI(s); }
+        onTime: function (s) { updatePlayUI(s); },
+        // V3.1.0/DÜNYA: küre üstündeki "Ayrıntı için harita paketi" düğmesi
+        // paket listesini gösterir; indirme listedeki onaydan başlar.
+        onDetailRequest: function () {
+            grupAc('ls-g-harita', true);
+            var liste = el('ls-packs');
+            if (!liste) return;
+            liste.open = true;
+            liste.scrollIntoView({ block: 'start' });
+            var ozet = liste.querySelector('summary');
+            if (ozet) ozet.focus({ preventScroll: true });
+        },
+        onNetworkSetting: function () {
+            grupAc('ls-g-harita', true);
+            var n = el('ls-tile-network');
+            n.scrollIntoView({ block: 'center' });
+            n.focus({ preventScroll: true });
+        }
     });
     // Başlangıç sahası: KSC
     globe.selectSite(28.6084, -80.6043, { silent: true });
     globe.viewGlobe();
     // Hata ayıklama / otomatik test için küre örneğini aç (zararsız tutamak)
     window.launchGlobe = globe;
+
+    // ---- Şehir işaretleri (V3.1.0/DÜNYA, launch_site_cities.js) ----
+    var sehirler = null, sehirVektor = null;
+    if (window.LaunchSiteCities && globe.scene) {
+        var sehirSecenek = {
+            THREE: window.THREE, scene: globe.scene, baseUrl: '/static/map/',
+            latLonToXYZ: window.LaunchSiteGlobe.latLonToXYZ, rEarthM: window.LaunchSiteGlobe.R_EARTH_M,
+            globeRadius: 100, srgb: function (h) { return new window.THREE.Color(h).convertSRGBToLinear(); },
+            adKatla: window.LaunchSiteLabels && window.LaunchSiteLabels.adKatla,
+            pixelRatio: function () { return globe.renderer.getPixelRatio(); }
+        };
+        sehirler = new window.LaunchSiteCities(sehirSecenek);
+        sehirVektor = new window.LaunchSiteCityVectors(sehirSecenek);
+    }
+    window.launchCities = sehirler;
+    window.launchCityVectors = sehirVektor;
 
     // ---- Şehir ve ülke etiketleri (ÖH harita-detay K3, tasarım §3.3) ----
     // Küre iç durumuna dokunulmaz: kare kancasıyla beslenir. Varlık yoksa ya
@@ -919,11 +1255,13 @@
             latLonToXYZ: window.LaunchSiteGlobe.latLonToXYZ,
             baseUrl: '/static/map/',
             getLang: function () { return (I18N && I18N.lang) || 'en'; },
+            cities: sehirler,
             // Paneller etiket katmanının üstünde durur: altlarına etiket
             // basılmaz (yarısı görünen ad olmasın). Kutular bindirmeye göre.
             getObstacles: function () {
                 var taban = el('ls-labels').getBoundingClientRect(), out = [];
-                LS_ETIKET_ENGELLERI.forEach(function (id) {
+                // Küre üstündeki ayrıntı düğmesi de engeldir (yalnız görünürken).
+                LS_ETIKET_ENGELLERI.concat('ls-tile-detail-off', 'ls-harita-dug', 'ls-trk-sag').forEach(function (id) {
                     var n = el(id);
                     if (!n || n.offsetParent === null) return;
                     var b = n.getBoundingClientRect();
@@ -931,43 +1269,174 @@
                         out.push([b.left - taban.left, b.top - taban.top,
                                   b.right - taban.left, b.bottom - taban.top]);
                 });
-                return out;
+                return (window.LaunchSiteTracking && window.LaunchSiteTracking.labelBoxes)
+                    ? out.concat(window.LaunchSiteTracking.labelBoxes()) : out;
             }
         });
         globe.addFrameListener(function (f) { labels.update(f); });
         labels.start();
     }
     window.launchLabels = labels;
+    // Dinleyiciler SONDAN BAŞA çağrılır (küre _emitFrame): şehir katmanı
+    // etiketten sonra eklenir ki aynı karede ondan ÖNCE güncellensin.
+    if (sehirler) {
+        globe.addFrameListener(function (f) { sehirVektor.update(f); });
+        globe.addFrameListener(function (f) { sehirler.update(f); sehirler.setNight(globe.getSunInfo()); });
+        sehirler.start();
+    }
 
-    // Gök küresinin hangi ana sabitlendiğini BEYAN ET. Yönelim bir kez
-    // hesaplanır (GMST), sonra donar; saat metni dilden bağımsız olduğu için
+    // Gösterge: örnek işaretler SINIFLAR tablosundan (ikinci sayı yok).
+    function sehirLejanti() {
+        var kutu = el('ls-city-legend'), sira = el('ls-city-legend-row');
+        if (!kutu || !sehirler || !sehirler.hazir()) return;
+        sira.textContent = '';
+        window.LaunchSiteCities.SINIFLAR.forEach(function (c) {
+            var o = document.createElement('span'), n = document.createElement('i');
+            n.style.width = n.style.height = (2 * c.r) + 'px';
+            o.appendChild(n);
+            var metin = c.nufus >= 1e6
+                ? tf('site.cityMillion', { n: fmtNum_(c.nufus / 1e6, 0) }, '{n} M+')
+                : (c.nufus > 0 ? tf('site.cityThousand', { n: fmtNum_(c.nufus / 1e3, 0) }, '{n} k+')
+                               : t('site.citySmall', 'smaller'));
+            o.appendChild(document.createTextNode(metin));
+            sira.appendChild(o);
+        });
+        var b = document.createElement('span'), bn = document.createElement('i');
+        bn.className = 'bas'; bn.style.width = bn.style.height = '10px';
+        b.appendChild(bn); b.appendChild(document.createTextNode(t('site.cityCapital', 'national capital')));
+        sira.appendChild(b);
+        kutu.hidden = false;
+    }
+
+    // Harita kaynakları: TEK satır, yalnız o an ekranda olan katmanlar.
+    function kunyeSatiri() {
+        var n = el('ls-credit');
+        if (!n) return;
+        var v = (globe && globe.getVectorInfo) ? globe.getVectorInfo() : null;
+        var ti = (globe && globe.getTileInfo) ? globe.getTileInfo() : null;
+        var gk = (globe && globe.getSkyInfo) ? globe.getSkyInfo() : null;
+        var li = labels ? labels.getInfo() : null;
+        var ad = ['NASA'];
+        if ((v && (v.durum === 'hazir' || v.legacyVisible)) || (li && li.durum === 'hazir')) ad.push('Natural Earth');
+        if ((sehirler && sehirler.hazir()) || (li && li.detay && li.detay.gorunur > 0)) ad.push('GeoNames');
+        if ((ti && ti.pack && ti.pack.active) || (li && li.paket && li.paket.gorunur > 0)) ad.push('OpenStreetMap');
+        if (gk && gk.milkyWay) ad.push('ESO');
+        var m = tf('site.creditShort', { names: ad.join(', ') }, 'Map: {names}');
+        if (globe && globe.getTileNetwork && globe.getTileNetwork())
+            m += ' · ' + t('site.netOnShort', 'online tiles on');
+        if (n.textContent !== m) n.textContent = m;
+        var cn = el('ls-city-note'), cv = el('ls-city-vec-note');
+        if (cn) cn.hidden = !(sehirler && sehirler.hazir());
+        if (cv) cv.hidden = !(sehirVektor && sehirVektor.getInfo().cizilenHucre > 0);
+        var ci = el('ls-city-lights-note'), gi = globe.getSunInfo ? globe.getSunInfo() : null;
+        if (ci) ci.hidden = !(gi && gi.isiklar && gi.isiklar.cizilen);
+    }
+
+    // Gece/gündüz sınırının ait olduğu an ve seçili sahada Güneş yüksekliği.
+    // An küreden okunur (açılışta tarayıcı saati, sonra seçilen fırlatma
+    // saati; UTC); burada ikinci bir saat üretilmez. Metin değişince yazılır.
+    var ISIK_ANAHTARI = { gunduz: ['site.sunDay', 'day'], sivil: ['site.sunCivil', 'civil twilight'],
+        denizci: ['site.sunNautical', 'nautical twilight'],
+        astronomik: ['site.sunAstro', 'astronomical twilight'], gece: ['site.sunNight', 'night'] };
+    function gunesSatiri() {
+        var n = el('ls-sun'), g = (globe && globe.getSunInfo) ? globe.getSunInfo() : null;
+        if (!n) return;
+        if (!g || !g.altGunes || !isFinite(g.epochMs)) { n.hidden = true; return; }
+        var la = parseFloat(el('ls-lat').value), lo = parseFloat(el('ls-lon').value);
+        var s = globe.sunAt(la, lo), an = new Date(g.epochMs).toISOString().slice(0, 16).replace('T', ' ');
+        var m = tf('site.sunTime', { time: an }, 'Sun at {time} UTC');
+        if (s) {
+            var k = ISIK_ANAHTARI[s.durum];
+            m += ' · ' + tf('site.sunAtSite', { deg: (s.yukseklikDeg < 0 ? '−' : '+') + fmtNum_(Math.abs(s.yukseklikDeg), 0),
+                                                state: t(k[0], k[1]) }, 'site {deg}°, {state}');
+        }
+        if (n.textContent !== m) n.textContent = m;
+        n.hidden = false;
+    }
+    el('ls-terminator').addEventListener('change', function () {
+        this.checked = !!(globe && globe.setTerminator && globe.setTerminator(this.checked === true));
+    });
+    if (!(globe.getSunInfo && globe.getSunInfo() && globe.getSunInfo().altGunes)) {
+        el('ls-terminator').checked = false; el('ls-terminator').disabled = true;
+    }
+
+    // ---- Şehir ışıkları (V3.1.0/A34) ----
+    // Kutunun durumu küreden okunur: ışık çizilemiyorsa ya da katman zayıf
+    // ekran kartında kendini kapattıysa kutu ve neden satırı bunu söyler.
+    function isikDurumSatiri() {
+        var kutu = el('ls-city-lights'), n = el('ls-city-lights-state');
+        var g = (globe && globe.getSunInfo) ? globe.getSunInfo() : null, i = g && g.isiklar, k = null;
+        if (!i || i.durum === 'desteklenmiyor') k = ['site.cityLightsUnsupported', 'City lights cannot be drawn on this graphics hardware.'];
+        else if (i.durum === 'hata') k = ['site.cityLightsError', 'The night light data could not be read, so no lights are drawn.'];
+        else if (!g.sinirAcik) k = ['site.cityLightsNoNight', 'No lights are drawn while day and night is off.'];
+        else if (i.yavasKapandi) k = ['site.cityLightsSlow', 'City lights were turned off because they slowed this graphics card down. Tick the box to keep them on.'];
+        kutu.disabled = !i || i.durum === 'desteklenmiyor' || i.durum === 'hata' || !g.sinirAcik;
+        kutu.checked = !!i && i.durum !== 'desteklenmiyor' && i.durum !== 'hata' && i.acik && !i.yavasKapandi;
+        var m = k ? t(k[0], k[1]) : '';
+        if (n.textContent !== m) n.textContent = m;
+        n.hidden = !k;
+    }
+    el('ls-city-lights').addEventListener('change', function () {
+        if (globe && globe.setCityLights) globe.setCityLights(this.checked === true);
+        isikDurumSatiri();
+    });
+    isikDurumSatiri();
+
+    // ---- Fırlatma saati (V3.1.0/A34): yalnız görüntü anı ----
+    // Alan ile küre TEK anı paylaşır: yazılan değer küreye gider, alan
+    // küredeki andan yeniden basılır. Geçersiz değer küreyi değiştirmez.
+    function anAlaniniBas() {
+        var g = (globe && globe.getSkyInfo) ? globe.getSkyInfo() : null, a = el('ls-sky-when');
+        var var_ = !!(g && isFinite(g.epochMs));
+        a.disabled = el('ls-sky-now').disabled = el('ls-sky-midnight').disabled = !var_;
+        if (var_) a.value = new Date(g.epochMs).toISOString().slice(0, 16);
+    }
+    function anSec(ms) {
+        var oldu = !!(globe && globe.setSkyTime && globe.setSkyTime(ms));
+        el('ls-sky-when').classList.toggle('ls-input-invalid', !oldu);
+        el('ls-sky-when-err').hidden = oldu;
+        if (oldu) { anAlaniniBas(); updateSkyNote(); gunesSatiri(); }
+        return oldu;
+    }
+    el('ls-sky-when').addEventListener('change', function () { anSec(Date.parse(this.value + 'Z')); });
+    el('ls-sky-now').addEventListener('click', function () { anSec(null); });
+    el('ls-sky-midnight').addEventListener('click', function () {
+        anSec(globe && globe.siteMidnightMs ? globe.siteMidnightMs(parseFloat(el('ls-lon').value)) : NaN);
+    });
+
+    // Gök küresinin hangi ana sabitlendiğini BEYAN ET. Yönelim açılışta ve
+    // kullanıcı fırlatma saati seçince hesaplanır (GMST), sonra donar; saat metni dilden bağımsız olduğu için
     // dil değişiminde yeniden basılmasına gerek yoktur (etiket + atıf data-i18n
-    // ile çevrilir). Zaman kaynağı tarayıcı saatidir; sunucu saati sorulmaz.
+    // ile çevrilir). Zaman kaynağı tarayıcı saati ya da seçilen saattir;
+    // etiket hangisi olduğunu söyler, sunucu saati sorulmaz.
     //
     // BEYAN SAHNEYE BAĞLI: epoch satırı ve ESO/Yale atfı ancak gerçekten çizilmiş
     // bir gökyüzü varsa görünür (Samanyolu mesh'i YA DA en az bir yıldız). Doku
     // ve katalog zaman uyumsuz yüklenir, ikisi de başarısız olabilir; koşulsuz
     // basılan atıf "ekranda gördüğün gökyüzü ESO panoramasıdır" demek olurdu ve
     // varlıklar gelmediğinde bu YANLIŞ BEYANDIR (ekran o durumda siyah kalır).
-    // 150 ms'lik döngüden çağrılır; bir kez açıldıktan sonra iş yapmaz.
-    var skyNoteShown = false;
+    // 150 ms'lik döngüden çağrılır; an değişmedikçe iş yapmaz.
+    var skyNoteEpoch = null;
     function updateSkyNote() {
-        if (skyNoteShown) return;
         var sky = (globe && globe.getSkyInfo) ? globe.getSkyInfo() : null;
         // WebGL başlatılamadıysa sahne hiç kurulmaz -> epoch da yoktur;
         // o durumda '--' KALIR, uydurma bir zaman yazılmaz.
-        if (!sky || !isFinite(sky.epochMs)) return;
+        if (!sky || !isFinite(sky.epochMs) || sky.epochMs === skyNoteEpoch) return;
         if (!sky.milkyWay && !(sky.starCount > 0)) return;   // gökyüzü henüz/hiç yok
         var out = el('ls-sky-time');
         if (out) {
             out.textContent = new Date(sky.epochMs).toISOString()
                 .slice(0, 16).replace('T', ' ');
         }
+        var etiket = el('ls-sky-label'), anahtar = sky.epochChosen ? 'site.skyEpochChosen' : 'site.skyEpoch';
+        etiket.setAttribute('data-i18n', anahtar);
+        etiket.textContent = t(anahtar, sky.epochChosen ? 'Sky orientation (chosen launch time, UTC)' : 'Sky orientation (browser clock, UTC)');
         el('ls-skynote').style.display = 'block';
         el('ls-sky-attr').style.display = 'block';
-        skyNoteShown = true;
+        skyNoteEpoch = sky.epochMs;
     }
     updateSkyNote();
+    anAlaniniBas();
 
     function setStatus(m) { el('ls-status').textContent = m || ''; }
     // ÖH D36 · OH-K-04 — imleç ve süre okumaları TR'de de noktalı basıyordu
@@ -1122,7 +1591,7 @@
                 msg += (msg ? ' ' : '') + srv(inertNote);
             } else if (v && v.engine_inert_mass_is_estimate) {
                 msg += (msg ? ' ' : '') + t('site.inertEstimate',
-                    'Engine inert mass is an estimate (~0.25 x propellant), not a computed structure.');
+                    'Flying inert mass is an estimate (~0.25 x propellant), not a computed structure.');
             }
             // --- ÖH D23 / OH-D19-19: PROJE YÜKLEME UYARILARI ------------
             // ÖLÇÜLDÜ (once.json OH-D19-19): /api/flight-vehicle
@@ -1380,6 +1849,7 @@
 
     function applyVehicle(v, noteKey, noteFallback, motorSonucu, motorSonucuYok) {
         currentVehicle = v || null;
+        ucurDugmesiBas();
         // V307/FS-KÜÇÜK (kalem 5): aracın motor sonucu (kayıtlı proje / dosya
         // kaynağında köprünün yeniden hesabı; yoksa null).
         // V307/FS-OTURUM (kalem 1): oturum kaynağında köprü kaydının çalkantı
@@ -1396,6 +1866,9 @@
         govdeyiKaynaktanKur(v);
         renderVehicleText();
         calkantiFormunuKur();
+        // V3.1.0/DÜNYA: araç gelince gövde alanları görünür olur (kullanıcının
+        // tamamlaması gereken girdiler kapalı grupta kalmasın).
+        if (v) grupAc('ls-g-govde', true);
     }
 
     // =====================================================================
@@ -1592,13 +2065,33 @@
     // 6-DOF isteğinin çalkantı bloğu: motor sayfasının sixdofBlok'uyla aynı
     // alanlar; yalnız sıvı/hibrit, motor sonucu ve yer varken. Dönüş: blok |
     // null | {gecersiz: [alan id]} (uçuş adıyla durur).
+    // 3.1.0: programın önerdiği halka perdeler tanka konup YENİDEN uçulabilir.
+    // Perde o motor sonucuna aittir; motor değişince kendiliğinden kalkar.
+    var calkantiPerde = null, calkantiPerdeMotoru = null;
+    // Hükmün önerisi -> istek alanı (sunucudaki bafl_girdisi_oneriden, 'nominal').
+    function perdeOneriden(h) {
+        var b = h && h.bafl_onerisi, o = {};
+        ((b && b.nominal && Array.isArray(b.nominal.tanklar)) ? b.nominal.tanklar : []).forEach(function (tk) {
+            if (!tk.oneri) return;
+            o[tk.tank_id] = { width_ratio: tk.oneri.width_ratio, halka_yukseklikleri_m: tk.oneri.halka_yukseklikleri_m,
+                halka_sayisi: tk.oneri.halka_sayisi, genlik_orani: b.genlik_orani };
+        });
+        return Object.keys(o).length ? o : null;
+    }
+    function perdeyleUcur(perde) {
+        calkantiPerde = perde; calkantiPerdeMotoru = perde ? currentMotorResult : null;
+        ucur();
+    }
     function calkantiBloguKur() {
         var mt = calkantiMotoru();
         if ((mt !== 'liquid' && mt !== 'hybrid') || !currentMotorResult) return null;
         var duzen = calkantiDuzeni();
         if (!duzen) return null;
         if (duzen.gecersiz) return duzen;
-        return { motor_type: mt, motor_sonucu: currentMotorResult, arac_duzeni: duzen };
+        var blok = { motor_type: mt, motor_sonucu: currentMotorResult, arac_duzeni: duzen };
+        if (calkantiPerde && calkantiPerdeMotoru === currentMotorResult) blok.perde_dizileri = calkantiPerde;
+        else { calkantiPerde = null; calkantiPerdeMotoru = null; }
+        return blok;
     }
 
     // Yanıtın calkanti bloğu (yoksa nedeni) sağ panelde; sayılar ve kodlar
@@ -1654,6 +2147,51 @@
     }
     var calkantiSonVeri = null;          // {d, g}: dil değişiminde yeniden basım
     var calkantiCizimSirasi = 0;
+    // 3.1.0 (22 Ara 2026): çalkantı hükmünün okunur özeti: hangi aralıkta kararsız,
+    // programın önerdiği perde ne ve pencereyi kapatıyor mu. Sayılar yanıttan; 0,1 s'den
+    // kısa boşlukla ardışık pencereler tek aralık yazılır, tam sınırlar ayrıntıda durur.
+    function calkantiOzu(h) {
+        var out = [], ar = [], tanklar = [];
+        (Array.isArray(h.pencereler) ? h.pencereler : []).forEach(function (w) {
+            var a = num_(w.t1), b = num_(w.t2), sonAr = ar[ar.length - 1];
+            if (a === null || b === null) return;
+            if (sonAr && a - sonAr[1] < 0.1) sonAr[1] = b; else ar.push([a, b]);
+            if (w.tank_id && tanklar.indexOf(calkantiTankAdi(w.tank_id)) < 0) tanklar.push(calkantiTankAdi(w.tank_id));
+        });
+        if (ar.length) {
+            out.push(tf('site.sloshWindowPlain', {
+                a: ar.map(function (x) { return fmtNum_(x[0], 1) + '–' + fmtNum_(x[1], 1); }).join('; '),
+                tank: tanklar.join(', ') || '—' }, 'Unstable at {a} s ({tank}).'));
+        }
+        var b_ = h.bafl_onerisi, n = b_ && b_.nominal && Array.isArray(b_.nominal.tanklar) ? b_.nominal.tanklar : [];
+        var cr = [];
+        n.forEach(function (tk) {
+            var o = tk.oneri, k = o && num_(o.halka_sayisi), w = o && num_(o.width_ratio);
+            if (k === null || k === undefined || w === null || w === undefined) return;
+            cr.push({ tank: calkantiTankAdi(tk.tank_id), k: fmtNum_(k, 0), w: fmtNum_(100 * w, 0) });
+        });
+        var kapandi_ = !!(b_ && b_.pencere_kapaniyor === true);
+        var son = kapandi_ ? 'site.sloshCurePlain' : 'site.sloshCurePartial';
+        if (cr.length > 1 && cr.every(function (x) { return x.k === cr[0].k && x.w === cr[0].w; })) {
+            cr = [{ tank: cr.map(function (x) { return x.tank; }).join(', '), k: cr[0].k, w: cr[0].w }];
+            son = kapandi_ ? 'site.sloshCurePlainAll' : 'site.sloshCurePartialAll';
+        }
+        cr.forEach(function (x) { out.push(tf(son, x, '{tank}: {k} ring baffles, width {w} % of the radius.')); });
+        return out;
+    }
+    // Uçulan tanklardaki perdeler (yanıttan; istekten değil). Yoksa null.
+    function calkantiPerdeSatiri(h) {
+        var l = [];
+        (Array.isArray(h.tanklar) ? h.tanklar : []).forEach(function (tk) {
+            var p = tk.perdeler, k = p && num_(p.halka_sayisi), w = p && num_(p.width_ratio);
+            if (k === null || k === undefined || w === null || w === undefined) return;
+            l.push(tf('site.sloshFittedTank', { tank: calkantiTankAdi(tk.tank_id), k: fmtNum_(k, 0), w: fmtNum_(100 * w, 0) },
+                '{tank} {k} rings, {w} % of the radius'));
+        });
+        return l.length ? tf('site.sloshFitted', { liste: l.join('; ') },
+            'Baffles fitted: {liste}. Their mass and strength are not in the calculation.') : null;
+    }
+
     function calkantiSonucunuBas(d, gonderildi) {
         var kok = el('ls-slosh-out');
         var benim = ++calkantiCizimSirasi;
@@ -1671,18 +2209,23 @@
             if (benim !== calkantiCizimSirasi) return;
             var H = window.HRMACalkanti;
             var parca = document.createDocumentFragment();
+            // 3.1.0: hüküm, aralık ve çare önde; sayılar "Çalkantı ayrıntısı" içinde.
+            var hedef = parca, ayrinti = document.createElement('details'), govde = document.createElement('div');
+            ayrinti.className = 'ls-basis ls-slosh-ayrinti';
+            ayrinti.appendChild(document.createElement('summary')).textContent = t('site.sloshDetails', 'Slosh details');
+            ayrinti.appendChild(govde);
             function ekle(metin, sinif, etiket) {
                 var e = document.createElement(etiket || 'div');
                 e.className = sinif || 'ls-hint';
                 e.textContent = metin;
-                parca.appendChild(e);
+                hedef.appendChild(e);
                 return e;
             }
             function kv(k, v) {
                 var r = document.createElement('div'); r.className = 'ls-kv';
                 var a = document.createElement('span'); a.className = 'k'; a.textContent = k;
                 var b = document.createElement('span'); b.className = 'v'; b.textContent = v;
-                r.appendChild(a); r.appendChild(b); parca.appendChild(r);
+                r.appendChild(a); r.appendChild(b); hedef.appendChild(r);
             }
             function hk(tablo, kod) {
                 var a = H && H.HK && H.HK[tablo] && H.HK[tablo][kod];
@@ -1721,12 +2264,22 @@
             var asildi = !!(h && h.dogrusal_sinir && h.dogrusal_sinir.asildi);
             if (h) {
                 var hd = H.HK.hukum && H.HK.hukum[h.genel_hukum];
-                var rozet = ekle(t('panel.calkanti.hk.rozet', 'SLOSH STABILITY') + ': ' + hk('hukum', h.genel_hukum),
+                var rozet = ekle(t('panel.calkanti.hk.rozet', 'Slosh stability') + ': ' + hk('hukum', h.genel_hukum),
                     'ls-slosh-rozet');
                 rozet.setAttribute('data-hukum', String(h.genel_hukum));
                 rozet.style.cssText = 'font-size:12px; font-weight:600; margin:4px 0;'
                     + ' color:' + ((hd && hd[2] === 'err') ? 'var(--hd-red, #ff5d73)'
                         : (hd && hd[2] === 'ok') ? 'var(--hd-green, #2dd4a8)' : 'var(--hd-ink-dim, #7d97a5)') + ';';
+                calkantiOzu(h).forEach(function (m) { ekle(m, 'ls-slosh-oz'); });
+                var takili = calkantiPerdeSatiri(h), oneri = perdeOneriden(h);
+                if (takili) ekle(takili, 'ls-slosh-oz');
+                if (takili || oneri) {
+                    var dg = ekle(takili ? t('site.sloshUnfit', 'Remove the baffles and fly again')
+                        : t('site.sloshFit', 'Fit these baffles and fly again'), 'ls-btn ls-slosh-perde', 'button');
+                    dg.type = 'button'; dg.id = 'ls-slosh-perde';
+                    dg.addEventListener('click', function () { dg.disabled = true; perdeyleUcur(takili ? null : oneri); });
+                }
+                hedef = govde;
                 ekle(hk('gerekce', h.gerekce_kodu));
                 if (Array.isArray(h.sebep) && h.sebep.length) {
                     ekle(t('panel.calkanti.hk.sebepBaslik', 'Why no verdict could be given:') + ' '
@@ -1751,17 +2304,20 @@
                 });
                 var ds = h.dogrusal_sinir;
                 if (ds && ds.asildi) {
+                    hedef = parca;
                     var kutu = ekle(tf('panel.calkanti.hk.dogrusalAsildi', {
                         t: sy(ds.t_ilk_asim_s, 3), tank: ds.tank_id_ilk_asim ? calkantiTankAdi(ds.tank_id_ilk_asim) : '—',
                         sinir: sy(ds.sinir, 2), oncesi: ns(ds.max_eta_R_sinir_oncesi, 4) },
                         'The wall wave amplitude passed the linear limit η/R = {sinir} at t = {t} s ({tank}). From that point on the slosh amplitude, force and moment, and the apogee and angle of attack of the coupled run are outside the validity of the linear model: they are not real values and are marked as such. Largest η/R before the limit: {oncesi}.'),
                         'ls-hint ls-slosh-sinir');
                     kutu.style.cssText = 'border:1px solid var(--hd-red, #ff5d73); border-radius:8px; padding:6px 8px; margin:6px 0;';
+                    hedef = govde;
                 } else if (ds) {
                     ekle(tf('panel.calkanti.hk.dogrusalIcinde', { m: ns(ds.max_eta_R, 3), sinir: sy(ds.sinir, 2) },
                         'The wall wave amplitude stayed inside the linear limit (largest η/R = {m}; limit {sinir}).'));
                 }
             }
+            hedef = govde;
             (Array.isArray(c.tanklar) ? c.tanklar : []).forEach(function (tk) {
                 var bagli = tk.durum === 'BAGLANDI';
                 var m = calkantiTankAdi(tk.tank_id) + ': ' + (bagli ? t('panel.calkanti.sd.tankBagli', 'coupled')
@@ -1790,7 +2346,7 @@
                     var ic = document.createElement('div');
                     ic.textContent = beyan.map(kodMetni).join(' ');
                     det.appendChild(oz); det.appendChild(ic);
-                    parca.appendChild(det);
+                    hedef.appendChild(det);
                 }
             });
             var rk = c.rijit_karsilastirma;
@@ -1820,6 +2376,7 @@
                     st.appendChild(su);
                 }
             }
+            if (govde.childNodes.length) parca.appendChild(ayrinti);
             kok.appendChild(parca);
             kok.hidden = false;
         });
@@ -2175,6 +2732,13 @@
 
     // ---- A3: uçuş gerektiren kontroller çözüm gelene kadar kapalı ----
     var FLIGHT_CONTROLS = ['ls-playpause', 'ls-reset', 'ls-exagg', 'ls-follow'];
+    // Araç yokken düğme sönük durur ve nedeni altında yazar; tıklanınca aynı
+    // neden alan işaretiyle gelir (`disabled` olsaydı neden söylenemezdi).
+    function ucurDugmesiBas() {
+        el('ls-fly').setAttribute('aria-disabled', currentVehicle ? 'false' : 'true');
+        el('ls-ucur-not').hidden = !!currentVehicle;
+    }
+    ucurDugmesiBas();
     function setFlightControlsEnabled(on) {
         FLIGHT_CONTROLS.forEach(function (id) {
             var e = el(id); if (!e) return;
@@ -2342,11 +2906,16 @@
     ['ls-lat', 'ls-lon'].forEach(function (id) {
         var e = el(id);
         if (e) e.addEventListener('change', sahaDegistiyseUcusuSil);
+        // V3.1.0/DÜNYA-AKIŞ: yazılan koordinat Enter ya da alandan çıkışla
+        // uygulanır; "Uygula" yalnız uygulanmamış bir yazım varken görünür.
+        if (e) e.addEventListener('input', function () { el('ls-apply').hidden = false; });
+        if (e) e.addEventListener('change', function () { el('ls-apply').click(); });
     });
+    el('ls-apply').hidden = true;
     el('ls-apply').addEventListener('click', function () {
         var la = parseFloat(el('ls-lat').value), lo = parseFloat(el('ls-lon').value);
         sahaDegistiyseUcusuSil();
-        if (isFinite(la) && isFinite(lo)) { globe.selectSite(la, lo, { frame: true }); }
+        if (isFinite(la) && isFinite(lo)) { el('ls-apply').hidden = true; globe.selectSite(la, lo, { frame: true }); sahaSecildi(); }
     });
 
     // Hazır saha kısayolları (kısıt değil; kullanıcı koordinat da girebilir).
@@ -2465,18 +3034,39 @@
         return ayniNokta(kisayolSahasi, la, lo) && sahaRakimi() === null;
     }
     el('ls-resolve').addEventListener('click', function () { sahayiCoz(); });
-    function sahayiCoz() {
+    // V3.1.0/DÜNYA-AKIŞ — SAHA KENDİLİĞİNDEN ÇÖZÜLÜR. ÖLÇÜLDÜ (3.0.7, örnek
+    // araç): haritadan ya da elle seçilen saha "Sahayı çöz"e basılmadan
+    // uçurulunca rakım 0 m alınıyordu; Spaceport America'da (1410 m) apoje
+    // 15 496 m çıkıyordu, doğrusu 18 276 m. Seçimde yalnız ÇEVRİMDIŞI rakım
+    // verisiyle çözülür. Çevrimiçi zenginleştirme açıkken seçim dışarı istek
+    // GÖNDERMEZ: o istek yalnız "Sahayı çöz" ya da "Uçur" ile çıkar.
+    var cozumSirasi = 0;
+    var surenCozum = null;   // {lat, lon, online, soz}: aynı saha için ikinci istek çıkmaz
+    function cozDugmesiBas(hata) {
+        el('ls-resolve').hidden = !(el('ls-online').checked || hata);
+    }
+    el('ls-online').addEventListener('change', function () { cozDugmesiBas(false); if (!this.checked) sahaSecildi(); });
+    cozDugmesiBas(false);
+    function sahaSecildi() {
+        if (!el('ls-online').checked && sahaRakimi() === null) sahayiCoz(true);
+    }
+    // sessiz: seçimle gelen çözüm durum satırını yalnız hata varsa yazar.
+    // Dönüş: rakım bu koordinat için bilindiyse true veren söz.
+    function sahayiCoz(sessiz) {
         var la = parseFloat(el('ls-lat').value), lo = parseFloat(el('ls-lon').value);
-        if (!isFinite(la) || !isFinite(lo)) return;
+        if (!isFinite(la) || !isFinite(lo)) return Promise.resolve(false);
         var online = el('ls-online').checked ? 1 : 0;
-        setStatus(t('site.resolving', 'Resolving…'));
-        fetch('/api/launch-site/resolve', {
+        if (surenCozum && surenCozum.online === online && ayniNokta(surenCozum, la, lo)) return surenCozum.soz;
+        var benim = ++cozumSirasi;
+        if (!sessiz) setStatus(t('site.resolving', 'Resolving…'));
+        var soz = fetch('/api/launch-site/resolve', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ latitude: la, longitude: lo, use_online: !!online })
         }).then(function (r) {
             if (!r.ok) throw new Error('nowire');
             return r.json();
         }).then(function (d) {
+            if (benim !== cozumSirasi) return false;   // bu arada başka saha seçildi
             var s = d.site || d;
             el('ls-resolve-out').style.display = 'block';
             el('ls-r-elev').textContent = fmtM(s.elevation_m);
@@ -2491,11 +3081,21 @@
             // M7-FS-13: rakım çözüldüğü koordinatla birlikte saklanır.
             cozulenSaha = (typeof s.elevation_m === 'number' && isFinite(s.elevation_m))
                 ? { lat: la, lon: lo, elev: s.elevation_m } : null;
-            setStatus('');
+            if (!sessiz) setStatus('');
+            cozDugmesiBas(cozulenSaha === null);
+            return cozulenSaha !== null;
         }).catch(function () {
+            if (benim !== cozumSirasi) return false;
             setStatus(t('site.resolveUnavailable',
                 'Site resolver endpoint is not wired yet.'));
+            cozDugmesiBas(true);
+            return false;
+        }).then(function (bilindi) {
+            if (benim === cozumSirasi) surenCozum = null;
+            return bilindi;
         });
+        surenCozum = { lat: la, lon: lo, online: online, soz: soz };
+        return soz;
     }
 
     // ---- Uçuş: 6-DOF çözücüyü çağır, yolu küreye koy ----
@@ -2652,7 +3252,16 @@
             var r = d.fin_rule || {};
             return tf('site.finRuleNotMet', {
                 max: fmtNum(num_(r.search_max_span_m), 3) },
-                'No fin span up to {max} m keeps the static margin above the stability threshold with these fin chords and this body. Enter the fin geometry, lengthen the fin chords or the body, or move mass forward. Nothing was flown.');
+                'No fin span up to {max} m keeps the static margin above the stability threshold with these fin chords and this body. Enter the fin geometry, lengthen the fin chords or the body, or move mass forward. Nothing was flown.')
+                // V310/UZAY-ONARIM (kalem 2): açık ve onu kapatan en küçük
+                // safra (sayılar yanıtın fin_rule.remedy bloğundan).
+                + ((r.remedy && num_(r.remedy.nose_ballast_kg) !== null) ? ' ' + tf('site.finRuleRemedy', {
+                    margin: fmtNum(num_(r.remedy.lowest_margin_cal), 2),
+                    mach: fmtNum(num_(r.remedy.lowest_margin_mach), 2),
+                    shift: fmtNum(num_(r.remedy.cg_shift_forward_m), 3),
+                    kg: fmtNum(num_(r.remedy.nose_ballast_kg), 1),
+                    station: fmtNum(num_(r.remedy.nose_ballast_station_m), 2) },
+                    'Lowest margin at that span: {margin} calibre at Mach {mach}. The centre of gravity must move {shift} m forward; about {kg} kg of ballast at the base of the nose ({station} m from the tip) does it.') : '');
         }
         // V307/FS-YÜK: yük yalnız motordan türetilen gövdenin bileşen
         // ağırlık merkezine konabilir (uçtaki tek kapı); bu sayfada gövdesi
@@ -3118,6 +3727,13 @@
     }
 
     el('ls-fly').addEventListener('click', function () {
+        // V3.1.0/DÜNYA-AKIŞ: rakımı bilinmeyen sahadan uçulmaz; önce saha
+        // çözülür (yukarıda), sonra uçuş. Araç yoksa ret doğrudan yazılır.
+        if (!currentVehicle || sahaRakimi() !== null) { ucur(); return; }
+        el('ls-fly').disabled = true;
+        sahayiCoz().then(function () { el('ls-fly').disabled = false; ucur(); });
+    });
+    function ucur() {
         var la = parseFloat(el('ls-lat').value), lo = parseFloat(el('ls-lon').value);
         if (!isFinite(la) || !isFinite(lo)) return;
 
@@ -3135,6 +3751,13 @@
             ? (alanIsaretle('ls-presets'), t('site.resolveShortcutFirst',
                 'The shortcut site has not been resolved yet, so its elevation, local gravity and surface atmosphere are not known: press Resolve site (or wait until it finishes) and fly again. Nothing was flown.'))
             : ucusReddi(veh);
+        // V3.1.0/DÜNYA-AKIŞ: kendiliğinden çözüm de rakım getirmediyse 0 m
+        // varsayılmaz, uçuş adıyla durur.
+        if (!red && sahaRakimi() === null) {
+            alanIsaretle('ls-lat');
+            red = t('site.siteElevationUnknown',
+                'The elevation of this site could not be read, so nothing was flown. Press Resolve site to try again.');
+        }
         if (red) {
             setFlightControlsEnabled(false);
             ucusSonucunuGecersizKil('refused');
@@ -3376,6 +3999,10 @@
                 var dEl = el('ls-status');
                 dEl.textContent = dEl.textContent ? dEl.textContent + ' ' + sigmazMetni : sigmazMetni;
             }
+            // V3.1.0/DÜNYA-AKIŞ: izleme ekranı açıkken planlama paneli gizlidir;
+            // "itici gövdeye sığmıyor" uyarısı orada da durur.
+            if (window.LaunchSiteTracking && window.LaunchSiteTracking.setPageNote)
+                window.LaunchSiteTracking.setPageNote(sigmaz.length ? sigmazMetni : '');
             var inisMetni = inisNotu(d, body);
             if (inisMetni) {
                 var inisEl = el('ls-status');
@@ -3409,13 +4036,19 @@
             ucusSonucunuGecersizKil('solver_error');
             setStatus(t('site.solveError', 'The flight solver returned an error.'));
         });
-    });
+    }
 
     // ---- Oynatım kontrolleri ----
     el('ls-playpause').addEventListener('click', function () { globe.toggle(); });
     el('ls-reset').addEventListener('click', function () { globe.resetPlay(); });
     el('ls-view-site').addEventListener('click', function () { globe.viewSite(); });
     el('ls-view-globe').addEventListener('click', function () { globe.viewGlobe(); });
+    el('ls-zoom-in').addEventListener('click', function () { globe.zoomStep(1); });
+    el('ls-zoom-out').addEventListener('click', function () { globe.zoomStep(-1); });
+    // Sağ panel yalnız çözülmüş uçuş varken durur.
+    document.addEventListener('hrma:launch-site-flight', function () {
+        el('ls-stage').classList.toggle('ls-ucus-var', !!window.LaunchSiteFlightResult);
+    });
     el('ls-exagg').addEventListener('change', function () {
         globe.setExaggeration(this.checked ? globe.readableExaggeration() : 1);
     });
@@ -3767,6 +4400,8 @@
         watchTiles();
         updateSkyNote();
         renderMapNotes(false);
+        kunyeSatiri(); gunesSatiri(); isikDurumSatiri();
+        if (el('ls-city-legend').hidden) sehirLejanti();
         var info = globe.getScaleInfo();
         if (!info) return;
         var lenM = info.metersPerPixel * 100;   // 100 px'lik bar
@@ -3837,6 +4472,7 @@
         // yok); son uçuşun yanıtından etkin dilde yeniden basılır.
         if (calkantiSonVeri) calkantiSonucunuBas(calkantiSonVeri.d, calkantiSonVeri.g);
         renderMapNotes(true);
+        kunyeSatiri(); gunesSatiri(); isikDurumSatiri(); sehirLejanti();
         texMagSig = '';
         // ÖH D20 / P12aB3-07: oynat/duraklat düğmesinin erişilebilir adı
         // (aria-label) data-i18n-* kapsamında değil; I18N.apply title'ı

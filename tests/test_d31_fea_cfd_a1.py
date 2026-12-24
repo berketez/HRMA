@@ -59,6 +59,8 @@ KOK = pathlib.Path(__file__).resolve().parents[1]
 if str(KOK) not in sys.path:
     sys.path.insert(0, str(KOK))
 
+from tests.fea.tek_et_araci import tek_etli_yol  # noqa: E402
+
 
 def _sessiz(fn, *a, **kw):
     with contextlib.redirect_stdout(io.StringIO()):
@@ -84,6 +86,15 @@ D31F_KATI = {
     'chamber_pressure': 40.0, 'thrust': 5000.0, 'burn_time': 3.0,
     'chamber_diameter': 100.0, 'grain_length': 500.0, 'core_diameter': 30.0,
     'expansion_ratio': 8.0}
+
+
+@pytest.fixture(scope='module', autouse=True)
+def _tek_etli_yol():
+    """Çapalar motorun tek cidarının nozul boyunca sürdüğü yolda ölçüldü
+    (3.0.x; bugün planın gövdesi çizilemediğinde sürülen yedek yol). Çizilen
+    gövdeli yolun sınaması bağımsız ağla: tests/fea/test_v310_nozul_govdesi.py."""
+    with tek_etli_yol():
+        yield
 
 
 @pytest.fixture(scope='module')

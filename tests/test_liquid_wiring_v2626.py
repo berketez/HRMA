@@ -561,11 +561,15 @@ def test_controls_mass_is_declared_as_a_fixed_allowance(base, big):
     method = _leaf(base, 'component_sizing.mass_method')
     assert 'feed_and_controls' not in method, 'iki kalem hâlâ tek satırda'
     assert 'NOT part of the engine dry mass' in method['controls_avionics']
-    assert 'scaling with mass flow' in method['feed_system']
+    # SAYI/K13: hat ve vana debiyle, yayımlanmış parçalara uyumdan.
+    assert 'W = propellant flow' in method['feed_system']
     path = 'component_sizing.component_masses'
     for r in (base, big):
         assert 'controls_avionics' not in _leaf(r, path)
         disari = _leaf(r, 'component_sizing.not_in_engine_dry_mass')
         assert [k['key'] for k in disari] == ['controls_avionics']
         assert disari[0]['mass_kg'] is None
-    _assert_moved(base, big, path + '.feed_system')
+    # SAYI/K13: 62,7 kN üstünde kalem bağıntılı toplamın içindedir; kendi
+    # kestirimi kayıtta durur.
+    _assert_moved(base, big,
+                  'component_sizing.engine_total.items_kg.feed_system')

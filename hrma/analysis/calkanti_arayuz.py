@@ -176,8 +176,8 @@ AKTARIM_DILI_VARSAYILAN = 'tr'
 #: (``slosh_analysis.silindir_tablosu``) ve motor bağlamasının
 #: (``slosh_motor_baglanti``) Türkçe künyesinden gelir; o dizgeler sözleşme
 #: okuyucularında ve tablolarda da durduğu için kaynakta değil EN aktarımda
-#: çevrilir (sayısal içerik aynı). Yüklenen geometrinin sonlu eleman / profil
-#: tablosu künyesi bu sürümde Türkçe kalır (3.0.8 listesi).
+#: çevrilir (sayısal içerik aynı). 3.1.0: yüklenen geometrinin sonlu eleman ve
+#: profil tablosu künyesi de çevrilir.
 _EN_KUNYE_SATIRLARI = {
     'κ1: Dodge 2000 Denk. (1.40); SP-8009 Tablo I':
         'κ1: Dodge 2000 Eq. (1.40); SP-8009 Table I',
@@ -197,7 +197,111 @@ _EN_KUNYE_SATIRLARI = {
         'Fig. 3.3 for h/d 0.251–4.503',
     'ξn: scipy.special.jnp_zeros (Dodge 2000 Denk. (1.41))':
         'ξn: scipy.special.jnp_zeros (Dodge 2000 Eq. (1.41))',
+    # V310/E10: SAYI 3'ten beri (ee7b2fcd8, tank başlığı 2:1 elips) motor
+    # tankının tablosu silindir kapalı biçiminden değil meridyen sonlu
+    # elemanından gelir (``tank_mass_properties.slosh_table_for_profile``);
+    # künyesi İngilizce dosyada Türkçe kalıyordu.
+    'Yöntem: slosh_fem_axisym (sonlu eleman, m = 1); biçim R = 1 m '
+    'tankta çözülüp yarıçapla ölçeklendi (boyutsuz κR, m1/m, z/R)':
+        'Method: slosh_fem_axisym (finite elements, m = 1); the shape is '
+        'solved in a tank with R = 1 m and scaled with the radius '
+        '(dimensionless κR, m1/m, z/R)',
+    'Geometri: motorun tank meridyeni (tank_mass_properties.'
+    'TankMeridian): boyutlandırma, kütle ve CAD ile aynı eğri':
+        'Geometry: the tank meridian of the engine (tank_mass_properties.'
+        'TankMeridian), the same curve as sizing, mass and CAD',
+    'Kütle özellikleri: tank_mass_properties (TANK §C)':
+        'Mass properties: tank_mass_properties (TANK §C)',
+    'Çeper ve halka sönümü ile yük bağıntıları (Dodge 2000; SP-8009) '
+    'silindirik gövde içindir: gövde yarıçapıyla, eşdeğer derinlik '
+    'V/(πR²) ile kullanılır; yüzey üst başlıktayken de aynı bağıntı '
+    '(beyan)':
+        'Wall and ring damping and the load relations (Dodge 2000; SP-8009) '
+        'are for the cylindrical barrel: they are used with the barrel '
+        'radius and the equivalent depth V/(πR²), also when the surface is '
+        'in the upper head (stated)',
+    # yüklenen geometri: sonlu eleman tablosu (``slosh_fem_axisym.se_tablosu``)
+    'Yöntem: sonlu eleman Ritz, m = 1 (cos θ) modu, Dodge 2000 Ek Denk. '
+    '(A.1) varyasyon ilkesi (Lawrence, Wang, Reddy 1958)':
+        'Method: Ritz finite elements, m = 1 (cos θ) mode, variational '
+        'principle of Dodge 2000 Appendix Eq. (A.1) (Lawrence, Wang, Reddy '
+        '1958)',
+    'Eleman: P2 eş parametrik üçgen; kareleme Dunavant 1985 (6 nokta, '
+    'derece 4), yüzey 3 noktalı Gauss–Legendre':
+        'Element: P2 isoparametric triangle; quadrature Dunavant 1985 (6 '
+        'points, degree 4), surface 3-point Gauss–Legendre',
+    'Eşdeğer model: CALKANTI §A.1.4 Denk. (A-7)–(A-10); m0, z0: Dodge 2000 '
+    'Denk. (3.1), (3.2), birinci modla kesilmiş':
+        'Equivalent model: CALKANTI §A.1.4 Eq. (A-7)–(A-10); m0, z0: Dodge '
+        '2000 Eq. (3.1), (3.2), truncated at the first mode',
+    'I0: küresel ıslak çeperde 0 (Dodge 2000 s. 48); diğerlerinde '
+    'hesaplanmadı (TANK §D.2)':
+        'I0: 0 on a spherical wetted wall (Dodge 2000 p. 48); not computed '
+        'for other shapes (TANK §D.2)',
+    # yüklenen geometri: silindir formülü eşdeğer derinlikle (``slosh_analysis``)
+    'Silindir formülü eşdeğer derinlik h_eş = V/(πR²) ile (CALKANTI '
+    '§A.1.3); R = profilin en büyük yarıçapı; konumlar serbest yüzeye '
+    'göre taşındı: z = h − h_eş + z_silindir':
+        'Cylinder formula with the equivalent depth h_eq = V/(πR²) '
+        '(CALKANTI §A.1.3); R = largest radius of the profile; positions '
+        'moved with the free surface: z = h − h_eq + z_cylinder',
+    'κ1: Dodge 2000 Denk. (1.40); m1/m: Dodge 2000 Tablo 3.2, SP-8009 '
+    'Tablo I; z1: SP-8009 Tablo I; Γ1: CALKANTI (A-10)':
+        'κ1: Dodge 2000 Eq. (1.40); m1/m: Dodge 2000 Table 3.2, SP-8009 '
+        'Table I; z1: SP-8009 Table I; Γ1: CALKANTI (A-10)',
+    'm0, z0: Dodge 2000 Denk. (3.1), (3.2), birinci modla kesilmiş; '
+    'z_km gerçek profilden (tank_mass_properties, TANK §C)':
+        'm0, z0: Dodge 2000 Eq. (3.1), (3.2), truncated at the first mode; '
+        'z_km from the real profile (tank_mass_properties, TANK §C)',
+    'I0: yayımlanmadı: SP-106 Tablo 6.1 düz tabanlı dik silindir içindir; '
+    'tank başlı tank için kaynaklı I0 yok':
+        'I0: not published: SP-106 Table 6.1 is for an upright flat-bottom '
+        'cylinder; there is no sourced I0 for a tank with heads',
 }
+#: Sayı taşıyan künye satırları: (Türkçe kalıp, İngilizce karşılığı).
+_EN_KUNYE_KALIPLARI = (
+    (re.compile(r'Yakınsama: (\d+) düzey; kabul κ1, m1 bağıl ≤ (\S+), '
+                r'z1 ≤ (\S+) R_ref'),
+     r'Convergence: \1 levels; accepted when κ1 and m1 change by ≤ \2 '
+     r'(relative) and z1 by ≤ \3 R_ref'),
+    (re.compile(r'Yakınsama: (\d+) düzey \((\S+) temel, ×2 inceltme\); kabul '
+                r'κ1, m1 bağıl ≤ (\S+), z1 ≤ (\S+) R_ref, mertebe ≥ (\S+) '
+                r'\(TANK §D\.5\); tabloda en ince düzey'),
+     r'Convergence: \1 levels (\2 base, ×2 refinement); accepted when κ1 and '
+     r'm1 change by ≤ \3 (relative) and z1 by ≤ \4 R_ref, order ≥ \5 (TANK '
+     r'§D.5); the table holds the finest level'),
+    (re.compile(r'Ağ: sıvı bölgesinin sonlu aralıklı aktarım eşlemesi '
+                r'\(Gordon–Hall 1973\); çeper düğümleri profil üstünde; yüzeye '
+                r'doğru inceltme (\S+) \(TANK §D\.3\)'),
+     r'Mesh: transfinite interpolation of the liquid region (Gordon–Hall '
+     r'1973); wall nodes on the profile; refinement towards the surface \1 '
+     r'(TANK §D.3)'),
+    (re.compile(r'AG_URETILEMEDI: (\d+) dolulukta SE ağı kurulamadı; bu '
+                r'satırlar RET, model alanları null \(sözleşme v307-2\)'),
+     r'AG_URETILEMEDI: the FE mesh could not be built at \1 fill levels; '
+     r'those rows are RET and their model fields are null (contract v307-2)'),
+    (re.compile(r'Kubbe bölgesi kapısı: hacimle \((\S+)\); silindirik bölüm '
+                r'r = R_ref olan kesintisiz düşey parça \(tam eşit iki düğüm '
+                r'yoksa r ≥ R_ref·\(1 − (\S+)\), ölçülen profilin '
+                r'çözünürlüğü\)'),
+     r'Head region gate: by volume (\1); the cylindrical barrel is the '
+     r'unbroken vertical part with r = R_ref (when no two nodes are exactly '
+     r'equal, r ≥ R_ref·(1 − \2), the resolution of the measured profile)'),
+    (re.compile(r'Kubbe bölgesi kapısı: hacimle \((\S+)\); silindirik bölüm '
+                r'r = R_ref olan kesintisiz düşey parça \(tam eşit iki düğüm '
+                r'yoksa r ≥ R_ref·\(1 − (\S+)\), ölçülen profilin '
+                r'çözünürlüğü\) — bu profilde yok, bütün satırlar RET'),
+     r'Head region gate: by volume (\1); the cylindrical barrel is the '
+     r'unbroken vertical part with r = R_ref (when no two nodes are exactly '
+     r'equal, r ≥ R_ref·(1 − \2), the resolution of the measured profile); '
+     r'this profile has none, every row is RET'),
+    (re.compile(r'Sapma \(TANK §D\.6, (\S+)\): yarım küre baş f1 ≤ %(\S+), '
+                r'm1 ≤ %(\S+); 2:1 elips baş f1 ≤ %(\S+), m1 ≤ %(\S+); başka '
+                r'baş biçimleri ölçülmedi'),
+     r'Deviation (TANK §D.6, \1): hemispherical head f1 ≤ \2%, m1 ≤ \3%; '
+     r'2:1 elliptical head f1 ≤ \4%, m1 ≤ \5%; other head shapes were not '
+     r'measured'),
+)
 _EN_KAYNAK_PARCALARI = (
     ('debi × süre', 'flow × time'),
     ('(ateşleme anındaki doyma yoğunluğu)', '(saturation density at ignition)'),
@@ -210,6 +314,9 @@ def _en_kunye(satir):
     if not isinstance(satir, str):
         return satir
     satir = _EN_KUNYE_SATIRLARI.get(satir, satir)
+    for kalip, en in _EN_KUNYE_KALIPLARI:
+        if kalip.fullmatch(satir):
+            satir = kalip.sub(en, satir)
     for tr, en in _EN_KAYNAK_PARCALARI:
         satir = satir.replace(tr, en)
     return satir
@@ -241,7 +348,7 @@ K4_KUNYE_EN = (
 KOD_METNI_EN = {
     'TANK_YOK': 'A solid motor has no liquid propellant tank; slosh does not apply.',
     'TANK_GEOMETRISI_YAYIMLANMADI': 'The motor result does not publish the diameter and length of this tank; no table can be built.',
-    'TANK_GEOMETRISI_DIK_SILINDIR_DEGIL': "The published tank volume does not satisfy V = π/4·D²·L; the motor's tank cannot be taken as a flat-capped upright cylinder.",
+    'TANK_GEOMETRISI_DIK_SILINDIR_DEGIL': 'The published tank volume does not match the published diameter, length and head shape; the tank is not used.',
     'YOGUNLUK_YAYIMLANMADI': 'The motor does not publish the liquid density of this tank.',
     'YUKLENEN_KUTLE_YAYIMLANMADI': 'The motor does not publish the liquid mass loaded into this tank.',
     'TUKETIM_YAYIMLANMADI': 'The motor does not publish the consumption of this tank (flow rate or blowdown history); no fill history.',
@@ -501,6 +608,21 @@ def _silindir_kapali_bicim_mi(tablo):
             and tablo.yontem == _tablo.YONTEM_KAPALI_BICIM)
 
 
+def _motor_govdesi(tablo):
+    """Motorun başlıklı tankının silindirik gövdesi ya da None (3.1.0 A1)."""
+    from hrma.analysis.tank_mass_properties import barrel_of_motor_tank
+    return barrel_of_motor_tank(tablo.geometri)
+
+
+def _bagintinin_derinligi(tablo, satir):
+    """Silindir bağıntılarının derinliği: düz silindirde h, başlıklı motor
+    tankında h_eş = V/(πR²) (CALKANTI §A.1.3)."""
+    if _silindir_kapali_bicim_mi(tablo):
+        return satir['h_m']
+    from hrma.analysis.tank_mass_properties import equivalent_depth_m
+    return equivalent_depth_m(tablo.geometri, satir['doluluk'])
+
+
 def zaman_ekseni(tablo, m_t, g_tek=None, nu=None):
     """Motorun m(t) serisinden zaman ekseni satırları (§A.6).
 
@@ -516,7 +638,8 @@ def zaman_ekseni(tablo, m_t, g_tek=None, nu=None):
     rho = tablo.sivi['rho_kg_m3']
     V = tablo.geometri['V_ic_m3']
     R = tablo.geometri['R_ref_m']
-    silindir = _silindir_kapali_bicim_mi(tablo)
+    silindir = (_silindir_kapali_bicim_mi(tablo)
+                or _motor_govdesi(tablo) is not None)
     noktalar = [(t, m, None) for t, m in zip(ts, ms)]
     for (t0, m0), (t1, m1) in zip(zip(ts, ms), zip(ts[1:], ms[1:])):
         if m1 == m0:
@@ -549,7 +672,8 @@ def zaman_ekseni(tablo, m_t, g_tek=None, nu=None):
             r['f1_sabit_geff_hz'] = w / (2.0 * math.pi)
             if silindir and nu is not None and s.get('h_m'):
                 r['zeta_ceper_sabit_geff'] = _sa.duz_ceper_sonumu(
-                    R, s['h_m'], nu, g_tek)
+                    R, _bagintinin_derinligi(tablo, dict(s, doluluk=d)), nu,
+                    g_tek)
         r['durum'] = s['durum']
         r['sebep'] = list(s['sebep'])
         satirlar.append(r)
@@ -558,7 +682,8 @@ def zaman_ekseni(tablo, m_t, g_tek=None, nu=None):
 
 def yukler(tablo, g):
     """İki genlik düzeyinde SP-8009 yükleri, doluluk ızgarasında (§A.4)."""
-    if not _silindir_kapali_bicim_mi(tablo):
+    govde = _motor_govdesi(tablo)
+    if not _silindir_kapali_bicim_mi(tablo) and govde is None:
         return {'durum': 'HESAPLANMADI',
                 'sebep': ['YUK_BAGINTISI_DIK_SILINDIR_ICIN']}
     R = tablo.geometri['R_ref_m']
@@ -572,11 +697,19 @@ def yukler(tablo, g):
     for s in tablo.satirlar:
         if s['durum'] == _tablo.DURUM_RET:
             continue
-        y = _sa.silindir_yukleri(R, s['h_m'], rho, g)
+        if govde is not None and not govde[0] <= s['h_m'] <= govde[1]:
+            continue        # yüzey başlıkta: bağıntının yarıçapı yok
+        h = _bagintinin_derinligi(tablo, s)
+        y = _sa.silindir_yukleri(R, h, rho, g)
         out['doluluk'].append(s['doluluk'])
+        # Taban basıncı gerçek iç tabanda: başlığın derinlik farkı eklenir.
+        ek_p = {'p_taban_Pa': rho * g * (s['h_m'] - h)}
         for d in duzeyler:
             for a in alanlar:
-                out['duzeyler'][d][a].append(y['duzeyler'][d][a])
+                v = y['duzeyler'][d][a]
+                if v is not None and govde is not None and a in ek_p:
+                    v = v + ek_p[a]
+                out['duzeyler'][d][a].append(v)
             out['duzeyler'][d]['sebep'].append(y['duzeyler'][d]['sebep'])
     return out
 
@@ -598,7 +731,7 @@ BAFL_HEDEF_KAYNAGI = 'HRMA_VARSAYILANI_6DOF_ZETA_MIN_DEGIL'
 
 def bafl_onerisi(tablo, d0):
     """Yüklü dolulukta tek halka bafl önerisi ve ×2 bandı (§A.5)."""
-    if not _silindir_kapali_bicim_mi(tablo):
+    if not _silindir_kapali_bicim_mi(tablo) and _motor_govdesi(tablo) is None:
         return {'durum': 'HESAPLANMADI',
                 'sebep': ['BAFL_BAGINTISI_DIK_SILINDIR_ICIN']}
     s = tablo.ara(d0) if d0 is not None else None
@@ -607,7 +740,8 @@ def bafl_onerisi(tablo, d0):
                 'sebep': ['YUKLU_DOLULUK_IZGARA_DISI']}
     R = tablo.geometri['R_ref_m']
     derinlik = _imza(_sa.CylindricalTankSlosh.analyze, 'baffle_depth_ratio')
-    ts = _sa.CylindricalTankSlosh(R, s['h_m'])
+    ts = _sa.CylindricalTankSlosh(
+        R, _bagintinin_derinligi(tablo, dict(s, doluluk=d0)))
     oneri = ts.recommend_baffle(depth_ratio=derinlik)
     out = {'durum': 'HESAPLANDI', 'doluluk': d0, 'h_m': s['h_m'],
            'derinlik_orani': derinlik,

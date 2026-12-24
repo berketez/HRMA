@@ -54,7 +54,11 @@ def test_pompa_yalniz_pompalida_anilir():
     assert 'pump work' in cumle('warn.validation.dp_pc_high')
     for kod in ('warn.validation.dp_pc_high_pressure_fed',
                 'warn.validation.dp_pc_self_pressurised'):
-        assert 'there is no pump' in cumle(kod), kod
+        # Pompasız beslemede pompa işi anılmaz; neden kendi beslemesindendir.
+        assert 'pump work' not in cumle(kod), kod
+    assert 'there is no pump' in cumle('warn.validation.dp_pc_high_pressure_fed')
+    assert 'set by the tank temperature' in cumle(
+        'warn.validation.dp_pc_self_pressurised')
     assert 'pump work' not in cumle('warn.validation.dp_pc_high_feed_not_stated')
     for kod in [k for k, _ in DP_PC_HIGH_CODE_BY_FEED.values()] + [
             DP_PC_HIGH_FEED_NOT_STATED[0]]:

@@ -621,11 +621,11 @@ def test_s2_kunye_imalat_tabani_baglayinca_bunu_soyler(istemci):
     # L-B (v3.0.1, SV-05): RP-1 rejeneratifte 2 mm cidarda istasyon marşı
     # tepe cidarı erime üstünde çözüyor -> yapı hükmü geri çekilir ve
     # safety_factor_basis tanı metnine döner. Kipe göre kurulan cümle
-    # GEÇERLİLİK İÇİ koşumda sınanır: film tipi (1B cidar çözücüsü yok,
-    # hüküm beyanlı hedef sıcaklıkta). Kalınlık ve gereksinim zarfı
-    # soğutma tipinden bağımsızdır.
+    # GEÇERLİLİK İÇİ koşumda sınanır: ablatif (arkasındaki kabuğun sıcaklığı
+    # çözülmez, hüküm beyanlı hedefte). 3.1.0'da film tipi de çözülüyor.
+    # Kalınlık ve gereksinim zarfı soğutma tipinden bağımsızdır.
     d = _sivi(istemci, chamber_pressure=30, mixture_ratio=2.2,
-              cooling_type='film_cooling', film_cooling_percent=5.0)
+              cooling_type='ablative', max_wall_temp=800)
     cs = d['structural_analysis']['chamber_structure']
     assert cs['design_mode'] == 'size'
     assert cs['model_validity_limit_exceeded'] is False
@@ -666,13 +666,16 @@ def _ornek_govdesi():
 
 @pytest.fixture(scope='module')
 def ornek_marssiz(istemci):
-    """L-B (v3.0.1, SV-05): ÖRNEK'in film tipli hâli. RP-1 rejeneratif
+    """L-B (v3.0.1, SV-05): ÖRNEK'in ablatif hâli. RP-1 rejeneratif
     örnekte istasyon marşı 2 mm cidarı 2876,6 K çözüyor (erime üstü) ve
     yapı hükmü geri çekiliyor; GEÇERLİLİK İÇİ referans gereken bekçiler
-    (FEA hedefi, imalat tabanı cümlesi) aynı geometriyi film tipinde koşar
-    (1B cidar çözücüsü yok, hüküm beyanlı 800 K hedefte)."""
+    (FEA hedefi, imalat tabanı cümlesi) aynı geometriyi ablatif tipte koşar
+    (kabuk sıcaklığı çözülmez, hüküm beyanlı 800 K hedefte)."""
     g = _ornek_govdesi()
-    g.update(cooling_type='film_cooling', film_cooling_percent=5.0)
+    # 3.1.0 (23 Ara): film tipinde gaz yüzü sıcaklığı artık çözülüyor
+    # (NASA SP-125 Eş. 4-34) ve bu motorda sınırın üstünde; geçerlilik içi
+    # ikiz ablatif tiptir (kabuk sıcaklığı beyanlı hedefte, sayılar aynı).
+    g.update(cooling_type='ablative')
     # V301/T-ÇAPA-D: ÖRNEK kulvarı (5fa435893) örnek sıvıyı CuCrZr + kullanıcı
     # cidarı 1 mm ile yeniden kurdu; bu fikstürün bekçileri (Ş2 FEA hedefi,
     # Ş5 imalat tabanı) HRMA'nın BOYUTLANDIRDIĞI cidarın fiziğini ölçer ve
@@ -1062,16 +1065,29 @@ def test_s6_a3_film_sogutmada_sigmayan_n_kritik(istemci):
     assert uy[0]['params']['n'] == 80
 
 
-def test_s6_a4_step_kunyesi_derinligi_yayimlanan_derinlik(istemci):
+@pytest.mark.parametrize('ek, derin', [
+    # Hız hedefi girilince kanal aranmaz; dört kanalda derinlik 2 mm
+    # başlangıcının üstüne çıkar (eski vaka).
+    ({'coolant_velocity_target': 40}, True),
+    # 4c9f12313: hedef girilmezse HRMA derinliği cidar sınırına göre seçer;
+    # derinlik 2 mm'nin iki yanına da düşebilir.
+    ({}, False)])
+def test_s6_a4_step_kunyesi_derinligi_yayimlanan_derinlik(istemci, ek, derin):
     """A4: derinliğin OTO-boyutlandığı vakada (kullanıcı N = 4) STEP
     künyesindeki h, yayımlanan channel_height_mm'dir (sabit 2,00 değil)."""
     from hrma.export.step_export import _cooling_channel_note
-    d = _sivi(istemci, cooling_channels=4)
+    d = _sivi(istemci, cooling_channels=4, **ek)
     cs = d['cooling_system']
+    h = cs['channel_height_mm']
     assert cs['channel_height_auto_sized'] is True
-    assert cs['channel_height_mm'] > 2.0 + 1e-6
+    # Vaka kapıyı sınıyor: künyenin basamağında (0,01 mm) 2,00'den ayrı.
+    assert abs(h - 2.0) >= 0.01 and (h > 2.0 or not derin), h
+    # Derinlik gerçekten çözülen kanalın: hız = ṁ / (N·ρ·w·h).
+    kesit = 4 * cs['channel_width_mm'] * h * 1e-6
+    assert cs['coolant_flow_rate'] / (kesit * cs['coolant_velocity']) == \
+        pytest.approx(d['fuel_density'], rel=1e-9)
     notu = _cooling_channel_note(d)
-    assert 'h=%.2f mm)' % cs['channel_height_mm'] in notu, notu
+    assert 'n=4, ' in notu and 'h=%.2f mm)' % h in notu, notu
 
 
 # L-B (v3.0.1, SV-08): film tipinde ceket yok (channel_count_fit None);

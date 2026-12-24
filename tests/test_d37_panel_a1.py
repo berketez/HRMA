@@ -329,7 +329,7 @@ class TestK2TauSecimi:
         assert 'mixing_residence_time → selected' in o['html']
         # null bayrak "ölçülmedi"dir, "hayır"a terfi etmez
         # V307/DİL-EKRAN (DİL-HİBRİT O5): '(null)' makine yazımı ekrandan düştü.
-        assert 'NOT MEASURED' in o['html'] and '(null)' not in o['html']
+        assert 'Not measured' in o['html'] and '(null)' not in o['html']
         assert 'sign change' in o['html']
         # Denetçi 4. tur Ş2(a) (kör noktalar W1, W2): dört hücre ALAN
         # ADIYLA okunur ve kendi beklenen değerine BİREBİR eşitlenir.
@@ -340,11 +340,11 @@ class TestK2TauSecimi:
         # ayraç; bant "min – max (min_candidate → max_candidate)".
         hucre = self._bayrak_hucreleri(o['html'])
         assert hucre == {
-            'is_tau_sensitive': 'YES',
+            'is_tau_sensitive': 'Yes',
             'frequency_hz_span': ('67,688 – 145,956 Hz '
                                   '(mixing_residence_time → selected), '
                                   'ratio 2,1563'),
-            'growth_is_tau_sensitive': 'NOT MEASURED',
+            'growth_is_tau_sensitive': 'Not measured',
             # V301/PANEL-SAYI (28 Eki, FİZİK-2 DEVİR 5): TR ekranda
             # ÇEVRİLEMEYEN sunucu gerekçesi hücreye İngilizce basılmaz;
             # hücrede sözlük cümlesi (bu koşum sözlüksüz: yedek metin),
@@ -369,8 +369,8 @@ class TestK2TauSecimi:
         """Denetçi 3. tur Ş3 (kör nokta Y1): ``false`` YAYIMLANAN bir
         değerdir (hrma/stability/chug.py ``chug_tau_sensitivity``: frekans
         ve büyüme bandı ikisi de ölçülüp duyarsız çıkınca ``birlesik =
-        False``). Ekranda "NO" basılır; "YES" (uydurma duyarlılık) ya da
-        "NOT MEASURED" (ölçülmüş olanı ölçülmemiş gösterme) basılmaz.
+        False``). Ekranda "No" basılır; "Yes" (uydurma duyarlılık) ya da
+        "Not measured" (ölçülmüş olanı ölçülmemiş gösterme) basılmaz.
 
         Blok sunucunun GERÇEK çıktısı: ``assess_chug`` ikinci aday τ ile
         (``alternative_taus``) koşulur; aday seçilen τ'ya eşit olduğundan
@@ -386,12 +386,12 @@ class TestK2TauSecimi:
         assert o['alan'] == ['is_tau_sensitive', 'frequency_hz_span',
                              'growth_is_tau_sensitive', 'growth_rate_1_s_span']
         hucre = self._bayrak_hucreleri(o['html'])
-        assert hucre['is_tau_sensitive'] == 'NO', hucre
-        assert hucre['growth_is_tau_sensitive'] == 'NO', hucre
-        assert not re.search(r'\bYES\b', o['html']), (
-            'ölçülmüş duyarsızlık "YES" diye basılıyor:\n' + o['html'])
-        assert 'NOT MEASURED' not in o['html'], (
-            'ölçülmüş duyarsızlık "NOT MEASURED" diye basılıyor:\n'
+        assert hucre['is_tau_sensitive'] == 'No', hucre
+        assert hucre['growth_is_tau_sensitive'] == 'No', hucre
+        assert not re.search(r'\b(?:YES|Yes)\b', o['html']), (
+            'ölçülmüş duyarsızlık "Yes" diye basılıyor:\n' + o['html'])
+        assert 'not measured' not in o['html'].lower(), (
+            'ölçülmüş duyarsızlık "Not measured" diye basılıyor:\n'
             + o['html'])
 
     # Denetçi 3. tur Ş4 (kör noktalar Y2, Y3): eşleşme toleransının SINIRI.
@@ -550,10 +550,10 @@ class TestK2TauSecimi:
         # Denetçi 2. tur Ş2 (kör nokta D4): hibrit örneğin GERÇEK yolu bu.
         # Ölçülmemiş duyarlılık "ÖLÇÜLMEDİ (null)" basar, "HAYIR"a terfi
         # etmez; gerekçe hükmün hemen ardından gelir.
-        assert 'NOT MEASURED — hybrid loop has a single candidate' \
+        assert 'Not measured — hybrid loop has a single candidate' \
             in o['html'], o['html']
-        assert not re.search(r'\bNO\b', o['html']), (
-            'ölçülmemiş τ duyarlılığı "NO" (tauNo) diye basılıyor:\n'
+        assert not re.search(r'\bNo\b', o['html']), (
+            'ölçülmemiş τ duyarlılığı "No" (tauNo) diye basılıyor:\n'
             + o['html'])
 
     def test_kaynak_yoksa_gri_ve_sayi_yok(self):
@@ -629,14 +629,14 @@ class TestK3TransientKesme:
         # `data-tp-cutoff-field` niteliğinde — ad+değer bağı orada okunur.
         # Ham alan adı rozet metninde YASAK (kullanıcıya görünen dil kuralı).
         assert self._rozet_metni(o['html']) == {
-            'residual_oxidizer_kg': 'OXIDIZER LEFT IN TANK 2,421 kg',
+            'residual_oxidizer_kg': 'Oxidizer left in tank 2,421 kg',
             'residual_impulse_at_cutoff_rate_Ns':
-                'IMPULSE CUT OFF (at the cut-off rate) 6449,6 N·s',
+                'Impulse cut off (at the cut-off rate) 6449,6 N·s',
             'residual_impulse_fraction_at_cutoff_rate':
-                'CUT-OFF IMPULSE FRACTION 0,2650',
-            'vapor_phase_integrated': 'VAPOR PHASE INTEGRATED: no',
+                'Cut-off impulse fraction 0,2650',
+            'vapor_phase_integrated': 'Vapor phase integrated: no',
             'vapor_tail_off_leaves_model_envelope':
-                'VAPOR TAIL-OFF OUTSIDE THE MODEL ENVELOPE: yes',
+                'Vapor tail-off outside the model envelope: yes',
         }
 
     def test_reguleli_kipte_null_alan_basilmaz(self):
@@ -648,7 +648,7 @@ class TestK3TransientKesme:
             vapor_tail_off_leaves_model_envelope=None))
         assert o['alan'] == ['vapor_phase_integrated'], o['alan']
         assert 'residual_oxidizer_kg' not in o['html']
-        assert 'OXIDIZER LEFT IN TANK' not in o['html']
+        assert 'oxidizer left in tank' not in o['html'].lower()
         assert ' 0 kg' not in o['html'] and 'null' not in o['html']
         # Denetçi 2. tur Ş5 (kör nokta D6): regüleli kipte tank yok →
         # `vapor_phase_integrated false` sınırlanan bir kuyruk bildirmez,
@@ -685,9 +685,9 @@ class TestK3TransientKesme:
         metin = self._rozet_metni(o['html'])
         evet_hayir = {True: 'yes', False: 'no'}
         assert metin['vapor_phase_integrated'] == (
-            f'VAPOR PHASE INTEGRATED: {evet_hayir[buhar]}'), metin
+            f'Vapor phase integrated: {evet_hayir[buhar]}'), metin
         assert metin['vapor_tail_off_leaves_model_envelope'] == (
-            'VAPOR TAIL-OFF OUTSIDE THE MODEL ENVELOPE: '
+            'Vapor tail-off outside the model envelope: '
             f'{evet_hayir[zarf]}'), metin
 
     # Denetçi 4. tur Ş4(i) (kör nokta W5): sayısal kesme rozetinin rengi de
@@ -699,15 +699,15 @@ class TestK3TransientKesme:
     # almaz. Değer yine AYNEN basılır (sıfır "yok" sayılmaz).
     @pytest.mark.parametrize('kg, ns, pay, renk, metin', [
         pytest.param(0.0, 0.0, 0.0, 'info',
-                     ('OXIDIZER LEFT IN TANK 0,000 kg',
-                      'IMPULSE CUT OFF (at the cut-off rate) 0,0 N·s',
-                      'CUT-OFF IMPULSE FRACTION 0,0000'),
+                     ('Oxidizer left in tank 0,000 kg',
+                      'Impulse cut off (at the cut-off rate) 0,0 N·s',
+                      'Cut-off impulse fraction 0,0000'),
                      id='sifir_artik_info'),
         pytest.param(2.4206156589045116, 6449.577218595157,
                      0.2650086602951435, 'warn',
-                     ('OXIDIZER LEFT IN TANK 2,421 kg',
-                      'IMPULSE CUT OFF (at the cut-off rate) 6449,6 N·s',
-                      'CUT-OFF IMPULSE FRACTION 0,2650'),
+                     ('Oxidizer left in tank 2,421 kg',
+                      'Impulse cut off (at the cut-off rate) 6449,6 N·s',
+                      'Cut-off impulse fraction 0,2650'),
                      id='pozitif_artik_warn'),
     ])
     def test_sayisal_kesme_rengi_degere_bagli(self, kg, ns, pay, renk,
@@ -940,14 +940,14 @@ class TestK5EkranOndaligi:
         """ % json.dumps(ozet))
         # V306/UÇUŞ (dil): azami hız rozeti ham 'max_speed' yerine etiketle
         # (sixdof.badgeMaxSpeed); bekçinin konusu ondalık ayırıcıdır.
-        for parca in ('MAX MACH 0,27', 'MARGIN 4,84 / 5,84 cal',
-                      'MAX SPEED 93,4 m/s', 'CNα 11,11 · CP 1,584 m',
-                      'MAX α 0,0 deg'):
+        for parca in ('Max Mach 0,27', 'Margin 4,84 / 5,84 cal',
+                      'Max speed 93,4 m/s', 'CNα 11,11 · CP 1,584 m',
+                      'Max α 0,0 deg'):
             assert parca in o['tr'], (parca, o['tr'])
         assert not re.search(r'\d\.\d', o['tr']), (
             'TR rozet metninde noktalı ondalık kaldı:\n' + o['tr'])
-        for parca in ('MAX MACH 0.27', 'MARGIN 4.84 / 5.84 cal',
-                      'MAX SPEED 93.4 m/s'):
+        for parca in ('Max Mach 0.27', 'Margin 4.84 / 5.84 cal',
+                      'Max speed 93.4 m/s'):
             assert parca in o['yok'], (parca, o['yok'])
 
     def test_sd_thrust_src_sabit_280_px_ile_kesilmez(self):

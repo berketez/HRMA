@@ -243,7 +243,7 @@ def test_p12ab1_06_kritik_tank_uyarisi_tek_anlamli():
     tr = sozluk(oku(JS / 'i18n_common.js'), 'tr')
     metin = tr['warn.liquid.tank_vessel_fail']
     assert 'KALDI' not in metin, metin
-    assert 'BAŞARISIZ' in metin, metin
+    assert 'başarısız' in metin, metin
     # Uyarının bilgi yükü korundu (kırpılmadı).
     for parca in ('{tank}', '{burst_margin}', 'AIAA S-080'):
         assert parca in metin, (parca, metin)
@@ -277,7 +277,10 @@ def test_p12ab4_12_propelan_kutlesi_yakit_denmiyor(anahtar):
     tr = sozluk(oku(JS / 'i18n_common.js'), 'tr')
     metin = tr[anahtar]
     assert not re.search(r'\byakıt', metin, re.I), (anahtar, metin)
-    assert re.search(r'\bpropelan', metin, re.I), (anahtar, metin)
+    # T25 terim tekliği: propellant'ın ekrandaki tek Türkçe adı "itici"
+    # (oksitleyici + yakıt); "propelan" ikinci bir ad olarak kalmıyor.
+    assert re.search(r'\b[iİ]tici', metin), (anahtar, metin)
+    assert not re.search(r'\bpropelan', metin, re.I), (anahtar, metin)
 
 
 @pytest.mark.parametrize('anahtar', PROPELAN_KUTLESI_ANAHTARLARI)
@@ -441,7 +444,7 @@ def test_p12ab2_09_curutme_kilidi_ciplak_birim_rozeti_yok():
     rozeti kalmamış (ölçüm a2/once.json M7: 0). Kilit, kusurun geri
     dönmesini engeller."""
     SIMGE = {'mm', 'bar', 'ms', 'kg', 'MJ', 'Pa', 'dB', 'deg', 'rad', 'Hz',
-             'kPa', 'MPa', 'um', 'Ra', 'psi', 'sec', 'kN'}
+             'kPa', 'MPa', 'um', 'Ra', 'psi', 'sec', 'kN', 'kW', 'Wh'}
     liq = oku(TPL / 'liquid.html')
     ciplak = []
     for i, l in enumerate(liq.split('\n'), 1):
