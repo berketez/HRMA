@@ -14,6 +14,7 @@ from hrma.data.materials_db import build_materials_view
 # kaynak. Aynı tablo /api/bolted-joint ucunu da besler; motor sonucundaki
 # cıvata bloğu artık ondan habersiz değil (v2.6.26).
 from hrma.analysis.bolted_joint import (PROOF_SF_ACCEPTANCE_LIMIT,
+                                        THREAD_STRESS_AREA_MM2,
                                         _bolt_class_props)
 
 # Kullanıcı tasarım emniyet katsayısı vermediğinde cıvata boyutlandırmasında
@@ -602,6 +603,15 @@ NOZZLE_MINIMUM_WALL_BASIS = (
     '(nozzle_design.NozzleDesigner._MIN_WALL_THICKNESS_M); not taken from a '
     'standard. Where the stress rule asks for less, this floor sets the '
     'thickness.')
+
+
+#: Hazne katsayısının künyesi, imalat tabanı yönettiğinde (sabit metin:
+#: sözlükte TR karşılığı vardır).
+CHAMBER_SF_AT_FLOOR_BASIS = (
+    'no wall thickness was supplied by the user and the stress rule asks for '
+    'less than the manufacturing floor, so HRMA used the floor; the safety '
+    'factor is therefore above the target and does not change with it, and '
+    'it is not a check of a wall you supplied')
 
 
 def safety_factor_target_earned(target, earned, governing,
@@ -1946,11 +1956,24 @@ class StructuralAnalyzer:
                     actual_throat_thickness_source)
 
         # End cap analysis
+        # 3.1.0 (T18): enjektörün önündeki kapak oda basıncını değil BESLEME
+        # basıncını tutar. Çağıran ``head_pressure_bar`` verirse (hibrit) ve
+        # oda basıncından büyükse kapak onunla boyutlanır; yoksa eski davranış.
+        head_pressure = max(chamber_pressure, 1e5 * float(
+            motor_data.get('head_pressure_bar') or 0.0))
         end_cap_analysis = self._analyze_end_caps(
-            design_pressure, chamber_diameter, mat_props,
+            head_pressure * design_pressure_factor, chamber_diameter, mat_props,
             design_safety_factor=design_safety_factor,
-            actual_thickness=actual_end_cap_thickness
+            actual_thickness=actual_end_cap_thickness,
+            minimum_thickness=self.head_minimum_thickness_m
         )
+        if motor_data.get('head_pressure_bar'):
+            end_cap_analysis.update(
+                head_pressure_bar=head_pressure / 1e5,
+                head_pressure_source=(
+                    'injector feed pressure'
+                    if head_pressure > chamber_pressure else
+                    'chamber pressure'))
 
         # Bolt/fastener analysis
         # P5B1-06: sıkma boyu ve üye malzemesi ön-yük modeline İLETİLİR.
@@ -1961,8 +1984,9 @@ class StructuralAnalyzer:
             _grip = float(_grip) if _grip is not None else None
         except (TypeError, ValueError):
             _grip = None
+        # T18: bu cıvatalar o kapağı tutar; yük kapağın gördüğü basınçtır.
         fastener_analysis = self._analyze_fasteners(
-            design_pressure, chamber_diameter, mat_props,
+            head_pressure * design_pressure_factor, chamber_diameter, mat_props,
             design_safety_factor=design_safety_factor,
             bolt_property_class=motor_data.get('bolt_property_class'),
             grip_length_m=_grip,
@@ -2315,9 +2339,33 @@ class StructuralAnalyzer:
             for izinli, sigma_th, _y in cases]
         return names[int(np.argmin(oranlar))]
 
+    #: [m] HRMA'nın boyutlandırdığı hazne cidarının imalat tabanı; ``None`` =
+    #: taban yok (eski davranış). Hibrit motor kendi tabanını yazar (H3).
+    chamber_minimum_thickness_m: Optional[float] = None
+    #: [m] Boyutlandırılan kapağın imalat tabanı; ``None`` = taban yok.
+    head_minimum_thickness_m: Optional[float] = None
+
     def _size_chamber_wall(self, pressure: float, radius: float,
                            safety_factor: float, cases,
                            reference_thickness: Optional[float]) -> Dict:
+        """Boyutlandırma + imalat tabanı (``chamber_minimum_thickness_m``).
+
+        Taban yalnız gerilme kuralının verdiği cidar ondan inceyse yönetir;
+        kuralın istediği et ``stress_rule_thickness_mm`` alanında kalır.
+        """
+        sonuc = self._size_chamber_wall_by_stress(
+            pressure, radius, safety_factor, cases, reference_thickness)
+        taban = self.chamber_minimum_thickness_m
+        if taban and sonuc['recommended_thickness'] < taban:
+            sonuc = dict(
+                sonuc, recommended_thickness=float(taban),
+                stress_rule_thickness_mm=(
+                    sonuc['recommended_thickness'] * 1000.0))
+        return sonuc
+
+    def _size_chamber_wall_by_stress(
+            self, pressure: float, radius: float, safety_factor: float,
+            cases, reference_thickness: Optional[float]) -> Dict:
         """Hazne cidarını BOYUTLANDIRIR — değerlendirmeyle aynı modelden.
 
         ``cases``: [(ad, derate_akma_Pa, ısıl_hoop_referansta_Pa), ...] —
@@ -2714,8 +2762,10 @@ class StructuralAnalyzer:
         # boyutlandırdıysa gerilme kuralı (imalat payıyla) yönetir.
         tanim = safety_factor_target_earned(
             safety_factor, hoop_safety_factor,
-            SF_GOVERNING_STRESS if design_mode == 'size'
-            else SF_GOVERNING_USER_WALL)
+            SF_GOVERNING_USER_WALL if design_mode != 'size'
+            else SF_GOVERNING_STRESS
+            if sizing.get('stress_rule_thickness_mm') is None
+            else SF_GOVERNING_MINIMUM_THICKNESS)
 
         return {
             **tanim,
@@ -2724,6 +2774,14 @@ class StructuralAnalyzer:
             # F003: hangi modda çalışıldı ve gerilme hangi kalınlıktan çıktı
             'design_mode': design_mode,                 # 'size' | 'verify'
             'wall_thickness_used_mm': evaluated_thickness * 1000,
+            # H3: gerilme kuralının istediği et; yalnız imalat tabanı
+            # yönettiğinde dolu.
+            **({} if design_mode != 'size' or sizing.get(
+                'stress_rule_thickness_mm') is None else {
+                    'stress_rule_thickness_mm':
+                        sizing['stress_rule_thickness_mm'],
+                    'manufacturing_floor_mm':
+                        self.chamber_minimum_thickness_m * 1000.0}),
             'design_safety_factor_target': safety_factor,
             'manufacturing_allowance_factor': MANUFACTURING_ALLOWANCE_FACTOR,
             # v2.6.26 — SABİT ÇIKTI BEYANI: bu çarpan bu tasarımdan
@@ -2760,8 +2818,12 @@ class StructuralAnalyzer:
             # boyutlandırılmış bir kesitin katsayısı hedefin ALTINA
             # düşmüşse, boyutlandırmanın kapsamadığı bir yük onu aşağı
             # çekmiştir; o sayı bir ÖLÇÜMDÜR.
+            # İmalat tabanının yönettiği cidar hedefi geri OKUMAZ (nozul
+            # bloğuyla aynı ölçüt): sayı hedefin üstündedir ve hedefle
+            # değişmez.
             'safety_factor_reads_back_target': bool(
                 design_mode == 'size'
+                and sizing.get('stress_rule_thickness_mm') is None
                 and hoop_safety_factor >= safety_factor * (1.0 - 1e-9)),
             # v2.6.27 (A3) — DEĞERLENDİRİLEN CİDARIN KAYNAĞI ADIYLA YAZILIR.
             # ``design_mode`` bu bilgiyi zaten taşıyordu ama okuyucunun onu
@@ -2774,7 +2836,9 @@ class StructuralAnalyzer:
             # kalın-cidar rejiminde YALANDI ("SF = target x allowance"
             # derken sayı 3,4556 idi).
             'safety_factor_basis': (
-                ('no wall thickness was supplied by the user, so HRMA sized '
+                (CHAMBER_SF_AT_FLOOR_BASIS
+                 if sizing.get('stress_rule_thickness_mm') is not None else
+                 'no wall thickness was supplied by the user, so HRMA sized '
                  'the wall with the SAME stress model used to evaluate it '
                  f'({sizing_stress_model}); the resulting SF reads back '
                  'target_SF x manufacturing allowance and is NOT an '
@@ -3030,7 +3094,8 @@ class StructuralAnalyzer:
     def _analyze_end_caps(self, pressure: float, diameter: float, mat_props: Dict,
                           derating: Optional[Dict] = None,
                           design_safety_factor: Optional[float] = None,
-                          actual_thickness: Optional[float] = None) -> Dict:
+                          actual_thickness: Optional[float] = None,
+                          minimum_thickness: Optional[float] = None) -> Dict:
         """Kapak (baş / enjektör tarafı) kalınlığı ve gerçek kapak gerilmesi.
 
         FİZİK DENETİMİ F004 (2026-07-25) — SİLİNDİR FORMÜLÜ DÜZ PLAKADAN
@@ -3068,6 +3133,8 @@ class StructuralAnalyzer:
             design_safety_factor: tasarım SF hedefi (None -> malzeme kaydı).
             actual_thickness: gerçek kapak kalınlığı [m]; verilirse doğrulama
                 modu (F003 ile aynı size/verify ayrımı).
+            minimum_thickness: imalat tabanı [m]; boyutlandırılan kapak bundan
+                ince çıkarsa taban alınır (doğrulama modunda etkisizdir).
         """
 
         radius = diameter / 2
@@ -3115,8 +3182,15 @@ class StructuralAnalyzer:
 
         # Değerlendirilen kapak kalınlığı: doğrulama modunda kullanıcının
         # gerçek kapağı, boyutlandırma modunda önerilen tipin kalınlığı.
+        rule_thickness = (dished_head_thickness if recommended_type == 'dished'
+                          else flat_head_thickness)
+        if minimum_thickness:
+            flat_head_thickness = max(flat_head_thickness, minimum_thickness)
+            dished_head_thickness = max(dished_head_thickness,
+                                        minimum_thickness)
         sized_thickness = (dished_head_thickness if recommended_type == 'dished'
                            else flat_head_thickness)
+        at_floor = bool(sized_thickness > rule_thickness)
         if actual_thickness is not None and float(actual_thickness) > 0:
             design_mode = 'verify'
             evaluated_thickness = float(actual_thickness)
@@ -3205,11 +3279,15 @@ class StructuralAnalyzer:
         # V306/HİBRİT-ÇAPRAZ (kalem 2): hedef ⟷ kazanılmış (tek tanım).
         tanim = safety_factor_target_earned(
             safety_factor, head_safety_factor,
-            SF_GOVERNING_STRESS if design_mode == 'size'
-            else SF_GOVERNING_USER_WALL)
+            SF_GOVERNING_USER_WALL if design_mode != 'size'
+            else SF_GOVERNING_MINIMUM_THICKNESS if at_floor
+            else SF_GOVERNING_STRESS)
 
         return {
             **tanim,
+            **({'stress_rule_thickness_mm': rule_thickness * 1000,
+                'manufacturing_floor_mm': minimum_thickness * 1000}
+               if at_floor and design_mode == 'size' else {}),
             'flat_head_thickness': flat_head_thickness * 1000,  # mm
             'dished_head_thickness': dished_head_thickness * 1000,  # mm
             'asme_ug34_flat_head_thickness': ug34_flat_thickness * 1000,  # mm
@@ -3281,7 +3359,7 @@ class StructuralAnalyzer:
             'safety_factor_is_tautological': bool(design_mode == 'size'),
             # P14H1-C4: bayrağın kesin ölçütü (hazne bloğuyla AYNI tanım).
             'safety_factor_reads_back_target': bool(
-                design_mode == 'size'
+                design_mode == 'size' and not at_floor
                 and head_safety_factor >= safety_factor * (1.0 - 1e-9)),
         }
     
@@ -3486,7 +3564,21 @@ class StructuralAnalyzer:
         standard_sizes = [0.006, 0.008, 0.010, 0.012, 0.014, 0.016, 0.018,
                           0.020, 0.022, 0.024, 0.030, 0.036,
                           0.042]  # M6 to M42
-        suitable_sizes = [size for size in standard_sizes if size >= required_bolt_diameter]
+
+        def _gerilme_alani_m2(d_m):
+            """Gerçek gerilme alanı (ISO 898-1 Ek A tablosu; H3).
+
+            Çap çözümü sabit 0,75 oranını kullanır; bu oran M6'da alanı %5,5,
+            M8'de %3 büyük gösterir ve seçilen cıvata hedefin altında
+            kalabilirdi. Seçim ve kazanılmış katsayı tablodan okunur."""
+            alan = THREAD_STRESS_AREA_MM2.get(f'M{int(round(d_m * 1000))}')
+            return (THREAD_STRESS_AREA_RATIO * np.pi * d_m ** 2 / 4
+                    if alan is None else alan * 1e-6)
+
+        suitable_sizes = [
+            size for size in standard_sizes
+            if float(_bolt_class_props(bolt_class, size * 1000.0)['S_p'])
+            * _gerilme_alani_m2(size) >= design_force_per_bolt * (1 - 1e-9)]
 
         if suitable_sizes:
             recommended_bolt_size = min(suitable_sizes)
@@ -3504,8 +3596,7 @@ class StructuralAnalyzer:
             bolt_class, recommended_bolt_size * 1000.0)['S_p'])
         # Daire alanı π·d²/4 — 4 GEOMETRİK sabittir (tamsayı), emniyet
         # katsayısı değil (test_d17_yapisal_sistem_a1 (1,0; 4,0] float bandı).
-        _at_secilen = (THREAD_STRESS_AREA_RATIO * np.pi
-                       * recommended_bolt_size ** 2 / 4)
+        _at_secilen = _gerilme_alani_m2(recommended_bolt_size)
         bolt_sf_earned = (_sp_secilen * _at_secilen / force_per_bolt
                           if force_per_bolt > 0 else float('inf'))
         bolt_sf_tanim = safety_factor_target_earned(
@@ -4469,11 +4560,14 @@ class StructuralAnalyzer:
                 'warn.structural.increase_wall_thickness', 'warning'))
             recommendations.append(_mk_warning(
                 'warn.structural.higher_strength_material', 'warning'))
-        if (_olculdu['chamber_hoop']
+        # Taban yöneten istasyonda sayı hedefin üstündedir ve kullanıcının
+        # donanımı ölçülmemiştir: "kalınlaştır" öğüdü verilmez.
+        if (_olculdu['chamber_hoop'] and 'chamber_hoop' not in taban_yonetir
                 and chamber_analysis['hoop_safety_factor'] < 3.0):
             recommendations.append(_mk_warning(
                 'warn.structural.increase_chamber_wall', 'warning'))
-        if _olculdu['nozzle'] and nozzle_analysis['safety_factor'] < 3.0:
+        if (_olculdu['nozzle'] and 'nozzle' not in taban_yonetir
+                and nozzle_analysis['safety_factor'] < 3.0):
             recommendations.append(_mk_warning(
                 'warn.structural.increase_nozzle_throat', 'warning'))
         recommendation_basis = (

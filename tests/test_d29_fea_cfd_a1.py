@@ -52,11 +52,25 @@ KOK = pathlib.Path(__file__).resolve().parents[1]
 if str(KOK) not in sys.path:
     sys.path.insert(0, str(KOK))
 
+from tests.fea.tek_et_araci import tek_etli_yol  # noqa: E402
+
 
 def _sessiz(fn, *a, **kw):
     with contextlib.redirect_stdout(io.StringIO()):
         with contextlib.redirect_stderr(io.StringIO()):
             return fn(*a, **kw)
+
+
+@pytest.fixture(scope='module', autouse=True)
+def _tek_etli_yol():
+    """Bu dosya DİK ötelemenin eğrilik tabanını sınar. 3.1.0'da nozulda çizilen
+    gövde radyal etle ağlanır (``nozzle_wall.OFFSET_MODE``) ve taban orada
+    uygulanmaz; dik öteleme, plan cidarı çizemediğinde ve soğutma ceketinin
+    dış kabuğunda sürer. Ölçüm motorları o yolda kurulur. Radyal ürün yolu:
+    tests/test_mesh_disyuzey_egrilik_tabani.py ve
+    tests/fea/test_v310_nozul_govdesi.py."""
+    with tek_etli_yol():
+        yield
 
 
 @pytest.fixture(scope='module')

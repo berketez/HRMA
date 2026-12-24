@@ -344,7 +344,11 @@ class TestWallThicknessAndMass:
         """Çok küçük/alçak basınçlı motorda üretilebilirlik tabanı devreye girer."""
         g = designer.design_nozzle(1e-5, 10.0, 5.0, 1.01325, 'bell',
                                    gamma=GAMMA)['geometry']
-        assert g['wall_thickness'] == pytest.approx(1.0, rel=1e-9)  # 1 mm
+        # 3.1.0 (T27): taban hazne cidarınınkidir (2 mm, tek sabit).
+        from hrma.engines.hybrid_rocket_engine import (
+            WALL_THICKNESS_SIZED_MIN_M)
+        assert g['wall_thickness'] == pytest.approx(
+            WALL_THICKNESS_SIZED_MIN_M * 1000.0, rel=1e-9)
         assert g['wall_thickness_basis'] == 'manufacturing_minimum'
 
     def test_mass_covers_both_sections_as_a_full_annulus(self, designer):

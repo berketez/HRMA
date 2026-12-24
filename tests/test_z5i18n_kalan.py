@@ -66,7 +66,7 @@ pytestmark = pytest.mark.filterwarnings('ignore::RuntimeWarning')
 Z5K_ANAHTARLAR = {
     'panel.structural.sfMinEarned': (
         'Minimum SF (earned)',
-        'Asgari EK (kazanılmış)'),
+        'En küçük emniyet katsayısı (kazanılmış)'),
     'panel.structural.sfTargetReadback': (
         'This safety factor reads the design target back — it was not '
         'measured on a wall you supplied.',

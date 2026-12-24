@@ -223,7 +223,12 @@
     function collectInputs() {
         try {
             if (typeof window.collectAllParameters === 'function') {
-                return window.collectAllParameters();       // solid / liquid
+                const g = window.collectAllParameters();     // solid / liquid
+                // V310/E10: sıvı sayfası hesap gövdesini İKİ toplayıcıdan
+                // kurar (dış kabuk, kapak cıvatası, besleme hattı ikincide);
+                // dağılım, hesaplanan motorun girdileriyle örneklenmeli.
+                return typeof window.collectClosureAndFeedLineParams === 'function'
+                    ? Object.assign(g, window.collectClosureAndFeedLineParams()) : g;
             }
         } catch (e) { /* aşağı düş */ }
         try {
@@ -519,7 +524,7 @@
         cubuguGuncelle(null, null);
         const durumEl = document.getElementById('ad_status_' + PANEL_ID);
         if (durumEl && durumEl.removeAttribute) durumEl.removeAttribute('data-onceki-tasarim');
-        setStatus(T('panel.uncertainty.submitting', 'SUBMITTING THE UNCERTAINTY RUN…'));
+        setStatus(T('panel.uncertainty.submitting', 'Submitting the uncertainty run…'));
 
         const payload = {
             motor_type: window.AnalysisDock.getMotorType(),
@@ -890,19 +895,19 @@
 
     function summaryCards(data) {
         return '<div style="display:flex; gap:10px; flex-wrap:wrap;">'
-            + U.statCard(T('panel.uncertainty.cardLevel', 'LEVEL'),
+            + U.statCard(T('panel.uncertainty.cardLevel', 'Level'),
                 escapeHtml(seviyeEtiketi(data.level)), '',
                 'info', T('panel.uncertainty.cardLevelTip', 'Requested analysis level'))
-            + U.statCard(T('panel.uncertainty.cardSamples', 'SAMPLES'), String(data.n_samples != null
+            + U.statCard(T('panel.uncertainty.cardSamples', 'Samples'), String(data.n_samples != null
                 ? data.n_samples : '—'), '', 'info',
                 T('panel.uncertainty.cardSamplesTip', 'Monte Carlo samples evaluated'))
-            + U.statCard(T('panel.uncertainty.cardFailed', 'FAILED'), String(data.failed_samples != null
+            + U.statCard(T('panel.uncertainty.cardFailed', 'Failed'), String(data.failed_samples != null
                 ? data.failed_samples : '—'), '',
                 (data.failed_samples > 0) ? 'warn' : 'ok',
                 T('panel.uncertainty.cardFailedTip', 'Samples that failed to evaluate and were excluded'))
-            + U.statCard(T('panel.uncertainty.cardSeed', 'SEED'), String(data.seed != null ? data.seed : '—'),
+            + U.statCard(T('panel.uncertainty.cardSeed', 'Seed'), String(data.seed != null ? data.seed : '—'),
                 '', 'dim', T('panel.uncertainty.cardSeedTip', 'Random seed (reproducibility)'))
-            + U.statCard(T('panel.uncertainty.cardTime', 'TIME'), fmtVal(data.timing_s), 's', 'dim',
+            + U.statCard(T('panel.uncertainty.cardTime', 'Run time'), fmtVal(data.timing_s), 's', 'dim',
                 T('panel.uncertainty.cardTimeTip', 'Wall-clock analysis time'))
             + samplerCards(data)
             + '</div>';
@@ -924,13 +929,13 @@
     function samplerCards(data) {
         var html = '';
         if (data.sampler) {
-            html += U.statCard(T('panel.uncertainty.cardSampler', 'SAMPLER'),
+            html += U.statCard(T('panel.uncertainty.cardSampler', 'Sampler'),
                 escapeHtml(String(data.sampler)), '', 'info',
                 T('panel.uncertainty.cardSamplerTip',
                   'Sampling scheme the calculation used to draw the inputs'));
         }
         if (data.uq_version) {
-            html += U.statCard(T('panel.uncertainty.cardUqVersion', 'UQ CORE'),
+            html += U.statCard(T('panel.uncertainty.cardUqVersion', 'UQ core'),
                 escapeHtml(String(data.uq_version)), '', 'dim',
                 T('panel.uncertainty.cardUqVersionTip',
                   'Version of the uncertainty core that produced this run'));
@@ -1062,7 +1067,7 @@
                 'Held at nominal'), duz(c.frozen_at_nominal));
         }
         if (c.sampler !== undefined && c.sampler !== null) {
-            satir('sampler', T('panel.uncertainty.cardSampler', 'SAMPLER'),
+            satir('sampler', T('panel.uncertainty.cardSampler', 'Sampler'),
                 '<span style="font-family:var(--hd-mono);">'
                 + escapeHtml(String(c.sampler)) + '</span>');
         }
@@ -1484,7 +1489,7 @@
     // ------------------------------------------------------------------
     window.AnalysisDock.register({
         id: PANEL_ID,
-        title: 'Uncertainty Quantification — Monte Carlo Confidence Bands',
+        title: 'Uncertainty Quantification — Monte Carlo Percentile Bands',
         titleKey: 'panel.uncertainty.title',
         category: 'UNCERTAINTY',
         endpoint: ENDPOINT,

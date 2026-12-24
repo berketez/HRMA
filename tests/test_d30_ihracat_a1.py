@@ -235,7 +235,7 @@ class TestOHD2909ReddinYoluIZLENEBILIR:
         d[parcalar[-1]] = deger
 
     @pytest.mark.parametrize('uc', [
-        '/api/export-stl',
+        pytest.param('/api/export-stl', marks=_STEP_GEREKLI),
         pytest.param('/api/export-step', marks=_STEP_GEREKLI)])
     def test_reddin_adlandirdigi_yolu_dolduran_govde_200_alir(
             self, istemci, uc):
@@ -245,6 +245,13 @@ class TestOHD2909ReddinYoluIZLENEBILIR:
             cevap, govde = _post(istemci, uc, {'motor_data': motor})
             if cevap.status_code == 200:
                 break
+            if (uc == '/api/export-stl' and not kurulu_mu('build123d')
+                    and govde.get('status') == 'combined_stl_not_available'):
+                # Çekirdeksiz ortam: eksik ALAN yoktur, eksik olan CAD
+                # çekirdeğidir; ret onu ve seçeneği (STL paketi) adlandırır.
+                assert 'build123d' in govde['error'], govde
+                assert 'STL package' in govde['error'], govde
+                return
             yollar = _adlandirilmis_yollar(govde)
             gorulen.append((cevap.status_code, yollar))
             assert yollar, (

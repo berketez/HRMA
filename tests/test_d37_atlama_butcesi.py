@@ -50,7 +50,8 @@ if str(DEPO) not in sys.path:                        # pragma: no cover
 
 from tests.support import kanit as K                 # noqa: E402
 from tools.atlama_kapisi import (                    # noqa: E402
-    ATLAMA_BUTCESI, KANIT_KAYNAGI, TOPLANAN_TABANI, kanit_sozlesmesi, kapi)
+    ATLAMA_BUTCESI, KANIT_KAYNAGI, TARAYICI_BUTCESI, TOPLANAN_TABANI,
+    kanit_sozlesmesi, kapi)
 
 #: docs'suz kopyada ölçülen toplama (24 Eylül 2026, ``--collect-only``).
 TOPLANAN_DOCSSUZ = 23714
@@ -272,6 +273,85 @@ def test_arac_ve_yaml_ayni_hukum(tmp_path, ad, junit, docs, beklenen,
         assert agac == ('hayir' if docs else 'evet'), (ad, agac)
 
 
+# ---------------------------------------------------------------------------
+# STEP işine devredilen MODÜL (3.1.0, E11)
+# ---------------------------------------------------------------------------
+_STEP_ISI = """jobs:
+  step-export:
+    steps:
+      - run: |
+          pytest tests/test_butun.py \\
+                 'tests/test_dugum.py::test_bir'
+  baska-is:
+    steps: []
+"""
+
+#: (ad, dosya, gerekçe, devredilir mi)
+MODUL_DEVRI = [
+    ('butun_dosya', 'test_butun', "could not import 'build123d'", True),
+    ('butun_dosya_ocp', 'test_butun', "could not import 'OCP'", True),
+    ('butun_dosya_gmsh', 'test_butun', 'gmsh kurulu değil: ağ yok', True),
+    # Dosyanın yalnız bir düğümü orada koşuyor: ötekiler kaybolurdu.
+    ('yalniz_dugum', 'test_dugum', "could not import 'build123d'", False),
+    ('listede_yok', 'test_yabanci', "could not import 'build123d'", False),
+    # CalculiX hiçbir CI işinde yok: gerekçe devredilmiş sayılamaz.
+    ('baska_gerekce', 'test_butun', 'CalculiX (ccx) yok', False),
+]
+
+
+@pytest.mark.parametrize('ad,dosya,gerekce,devir', MODUL_DEVRI,
+                         ids=[s[0] for s in MODUL_DEVRI])
+def test_modul_duzeyi_step_devri(tmp_path, ad, dosya, gerekce, devir):
+    """CAD isteyen dosya ana işte modül olarak atlanır, STEP işinde koşar."""
+    metin = repr((f'/x/tests/{dosya}.py', 9, 'Skipped: ' + gerekce))
+    xml = _junit().replace('</testsuite>', (
+        f'<testcase classname="" name="tests.{dosya}"><skipped '
+        'message="collection skipped">'
+        + metin.replace('<', '&lt;') + '</skipped></testcase></testsuite>'))
+    for kos in (_arac, _yaml):
+        kok = _tezgah(tmp_path / kos.__name__)
+        (kok / '.github/workflows').mkdir(parents=True)
+        (kok / '.github/workflows/tests.yml').write_text(_STEP_ISI, 'utf-8')
+        acik, cikti = kos(kok, xml)
+        assert acik is devir, (ad, kos.__name__, cikti[-500:])
+        assert (f'DEVREDILEN MODUL ::tests.{dosya}' in cikti) is devir, cikti
+        assert ('MODUL toplama' in cikti) is not devir, cikti
+
+
+@pytest.mark.parametrize('sayi,normal,acik,imza', [
+    (TARAYICI_BUTCESI, ATLAMA_BUTCESI, True, ''),
+    (TARAYICI_BUTCESI + 1, 0, False, 'tarayici testi atlandi'),
+    # Boşalan tarayıcı payı başka bir atlamaya yer açmaz.
+    (0, ATLAMA_BUTCESI + 1, False, 'test atlandi, butce')])
+def test_tarayici_atlamasi_ayri_butcede(tmp_path, sayi, normal, acik, imza):
+    satir = ('<testcase classname="tests.ui.test_x" name="t%d"><skipped '
+             'type="pytest.skip" message="could not import '
+             "'playwright.sync_api'\"/></testcase>")
+    xml = _junit(normal=normal).replace('</testsuite>', ''.join(
+        satir % i for i in range(sayi)) + '</testsuite>')
+    for kos in (_arac, _yaml):
+        sonuc, cikti = kos(_tezgah(tmp_path / kos.__name__), xml)
+        assert sonuc is acik, cikti[-500:]
+        assert 'tarayici=%d ' % sayi in cikti and imza in cikti, cikti[-500:]
+
+
+@pytest.mark.parametrize('dugum,gerekce,acik', [
+    (('tests.test_cad_kabul_denetim', 'test_small_assembly_end_to_end'),
+     'ekran kartı yok: pyvista koşturulmaz', True),
+    (('tests.test_cad_kabul_denetim', 'test_baska'),
+     'ekran kartı yok: pyvista koşturulmaz', False),
+    (('tests.test_cad_kabul_denetim', 'test_small_assembly_end_to_end'),
+     "could not import 'build123d'", False)])
+def test_step_isinde_ekransiz_istisna_dar(tmp_path, dugum, gerekce, acik):
+    """Ekran kartı isteyen tek düğüm adıyla ve gerekçesiyle ayrılır."""
+    xml = _junit(toplam=TOPLANAN_STEP_DOCSSUZ).replace('</testsuite>', (
+        '<testcase classname="%s" name="%s"><skipped type="pytest.skip" '
+        'message="%s"/></testcase></testsuite>' % (*dugum, gerekce)))
+    sonuc, cikti = _yaml(_tezgah(tmp_path), xml, 'step-export')
+    assert sonuc is acik, cikti
+    assert ('EKRANSIZ (hicbir CI isinde kosmaz)' in cikti) is acik, cikti
+
+
 def test_docs_VARKEN_gerekce_sessiz_kaybi_soyler(tmp_path):
     """(b) Kırmızının gerekçesi bütçe değil KANIT kuralı olmalı."""
     xml = _junit(kanit_test=1)
@@ -386,12 +466,16 @@ class TestGercekPytestCiktisi:
             "def test_c():\n    pass\n", encoding='utf-8')
         ortam = dict(os.environ, PYTHONPATH=str(kok))
         ortam.pop('HRMA_KANIT_ZORUNLU', None)
-        subprocess.run(
+        # Küçük ağaçta ``tools`` yoktur: dış koşunun eklentileri buraya geçmez.
+        for ad in ('PYTEST_ADDOPTS', 'PYTEST_PLUGINS'):
+            ortam.pop(ad, None)
+        kosu = subprocess.run(
             [sys.executable, '-m', 'pytest', 'tests', '-q',
              '-p', 'no:cacheprovider', '--junitxml=pytest-report.xml'],
             cwd=kok, env=ortam, capture_output=True, text=True, timeout=120)
         yol = kok / 'pytest-report.xml'
-        assert yol.is_file(), 'gerçek pytest junit raporu üretmedi'
+        assert yol.is_file(), ('gerçek pytest junit raporu üretmedi: '
+                               + (kosu.stdout + kosu.stderr)[-600:])
         return yol.read_text(encoding='utf-8')
 
     def test_uc_bicim_de_kanit_sinifinda(self, tmp_path, rapor):
@@ -403,6 +487,27 @@ class TestGercekPytestCiktisi:
             # modül kuralı DEVREYE GİRMEMELİ.
             assert not acik and 'toplandi' in cikti, cikti
             assert 'MODUL toplama' not in cikti and 'butce 7' not in cikti
+
+    def test_is_akisinin_eklentileri_alt_surece_gecmez(self, monkeypatch):
+        """CI aday 7'nin iki kırmızısının kökü: iş akışı iki depo eklentisi
+        yüklüyor, dilimleyici alt sürece geçmesin diye yalnız kendini
+        siliyordu; ikincisi ``tools``suz dizinde pytest'i çökertiyordu.
+        Değer iş akışından okunur, yani üçüncü eklenti de sınanır."""
+        import types
+        from tools import ci_dilim
+        akis = (DEPO / '.github/workflows/tests.yml').read_text('utf-8')
+        ek = re.search(r'^\s*PYTEST_ADDOPTS: "([^"]+)"', akis, re.M).group(1)
+        assert ek.count('-p tools.') >= 2, ek
+        monkeypatch.setenv('PYTEST_ADDOPTS', '-x %s --tb=short' % ek)
+        monkeypatch.setenv(ci_dilim.ORTAM_DEGISKENI, '3/16')
+        ayar = types.SimpleNamespace()
+        ci_dilim.pytest_configure(ayar)
+        assert ayar._hrma_ci_dilim == '3/16'
+        assert os.environ['PYTEST_ADDOPTS'] == '-x --tb=short'
+        assert ci_dilim.ORTAM_DEGISKENI not in os.environ
+        monkeypatch.setenv('PYTEST_ADDOPTS', ek)
+        ci_dilim.pytest_configure(ayar)
+        assert 'PYTEST_ADDOPTS' not in os.environ
 
     def test_step_export_de_ayni_siniflandirma(self, tmp_path, rapor):
         acik, cikti = _yaml(_tezgah(tmp_path), rapor, 'step-export')

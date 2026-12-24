@@ -363,6 +363,71 @@ def green_gauss_gradient(grid, phi, bc=None, skew_iters=None,
     return grad, info
 
 
+def wall_gradient_geometry(grid, geom):
+    """Duvar yüzünde tek yanlı İKİNCİ mertebe gradyanın sabitleri (j = nj).
+
+    t̂ = 1. hücre merkezi → duvar yüzü ortası; d1, d2 iki merkezin t̂ boyunca
+    duvara uzaklığı. Üç nokta türevi (Taylor; parabolde tam):
+        ∂φ/∂t̂ = c1(φ_w − φ₁) + c2(φ_w − φ₂*),
+        c1 = d2/(d1(d2 − d1)),  c2 = −d1/(d2(d2 − d1)),
+    φ₂* = φ₂ + ∇φ₂·(dik kaçıklık). Duvar boyunca türev yay boyunda üç nokta.
+    C++ karşılığı: gradients.hpp Geometry::WallStencil.
+    """
+    if 'wall_stencil' in geom:
+        return geom['wall_stencil']
+    mid = geom['mid_j'][:, -1]
+    xc2 = geom['xc'][:, -2]
+    t, d1 = geom['bt_j_hi'], geom['bl_j_hi']
+    v = mid - xc2
+    d2 = v[:, 0] * t[:, 0] + v[:, 1] * t[:, 1]
+    if not np.all(d2 > d1):
+        raise ValueError('duvara komşu iki hücre merkezi sıralı değil: üç '
+                         'nokta duvar türevi kurulamaz.')
+    s_w = grid.face_j_planar[:, -1]             # yalnız yön: birim normal
+    n_hat = s_w / np.linalg.norm(s_w, axis=-1)[:, None]
+    tt = t[:, 0] * n_hat[:, 1] - t[:, 1] * n_hat[:, 0]      # t̂·τ̂, τ̂ = (n_r, −n_z)
+    pt = -t[:, 1] * n_hat[:, 1] - t[:, 0] * n_hat[:, 0]     # p̂·τ̂, p̂ = (−t_r, t_z)
+    n = grid.ni
+    s = np.concatenate([[0.0], np.cumsum(
+        np.linalg.norm(mid[1:] - mid[:-1], axis=-1))])
+    arc = np.zeros((n, n)) if n < 3 else None
+    if n == 2:
+        h = s[1] - s[0]
+        arc[:] = [-1.0 / h, 1.0 / h]
+    idx = weights = None
+    if n > 2:
+        idx = np.clip(np.arange(n) - 1, 0, n - 3)
+        x, x0, x1, x2 = s, s[idx], s[idx + 1], s[idx + 2]
+        weights = np.stack([
+            ((x - x1) + (x - x2)) / ((x0 - x1) * (x0 - x2)),
+            ((x - x0) + (x - x2)) / ((x1 - x0) * (x1 - x2)),
+            ((x - x0) + (x - x1)) / ((x2 - x0) * (x2 - x1))], axis=-1)
+    geom['wall_stencil'] = {
+        't': t, 'perp': v - d2[:, None] * t,
+        'c1': d2 / (d1 * (d2 - d1)), 'c2': -(d1 / (d2 * (d2 - d1))),
+        'tt': tt, 'pt': pt, 'arc': arc, 'idx': idx, 'weights': weights}
+    return geom['wall_stencil']
+
+
+def wall_arc_derivative(stencil, wall):
+    """Duvar dizisinin (ni,) yay boyu türevi (üç nokta)."""
+    if stencil['idx'] is None:
+        return stencil['arc'] @ wall
+    i, w = stencil['idx'], stencil['weights']
+    return w[:, 0] * wall[i] + w[:, 1] * wall[i + 1] + w[:, 2] * wall[i + 2]
+
+
+def wall_gradient_second(stencil, phi, grad, phi_wall, slope):
+    """Duvar yüzü gradyanı (ni, 2), ikinci mertebe; ``slope`` = ∂φ_w/∂τ̂."""
+    t, p = stencil['t'], stencil['perp']
+    phi2 = phi[:, -2] + (grad[:, -2, 0] * p[:, 0] + grad[:, -2, 1] * p[:, 1])
+    rate = (stencil['c1'] * (phi_wall - phi[:, -1])
+            + stencil['c2'] * (phi_wall - phi2))
+    cross = (slope - rate * stencil['tt']) / stencil['pt']
+    return np.stack([rate * t[:, 0] - cross * t[:, 1],
+                     rate * t[:, 1] + cross * t[:, 0]], axis=-1)
+
+
 def face_gradients(grid, phi, grad=None, bc=None, corrected=True, geom=None,
                    skew_iters=None):
     """Yüz gradyanları — Blazek §5.3.2 düzeltmeli ortalama.

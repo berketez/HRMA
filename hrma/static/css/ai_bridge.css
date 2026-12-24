@@ -1,0 +1,207 @@
+/* ====================================================================
+   HRMA — "Yapay zekâ ile tasarla" sohbet paneli · 3.0.8
+   Siyah zemin, ince çizgi, tek vurgu rengi. Renkler theme.css tokenlerinden;
+   yedekler tokenin KENDİ değeridir. Bütün seçiciler .hrma-aib altında.
+   ==================================================================== */
+.hrma-aib {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-sizing: border-box;
+    width: 100%;
+    height: 100%;
+    min-height: 420px;
+    padding: 16px;
+    background: var(--hd-bg0, #04070d);
+    border: 1px solid var(--hd-line, rgba(0, 229, 255, 0.14));
+    border-radius: var(--hd-radius-sm, 8px);
+    color: var(--hd-ink, #cfe8f2);
+    font: 14px/1.55 var(--hd-sans, 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif);
+}
+.hrma-aib[hidden], .hrma-aib [hidden] { display: none !important; }
+.hrma-aib *, .hrma-aib *::before { box-sizing: border-box; }
+.hrma-aib p { margin: 0; }
+
+/* -- başlık ---------------------------------------------------------- */
+.hrma-aib-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+}
+.hrma-aib-title {
+    margin: 0;
+    color: var(--hd-ink-strong, #eaf7fb);
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+.hrma-aib-providers {
+    display: inline-flex;
+    border: 1px solid var(--hd-line-strong, rgba(0, 229, 255, 0.42));
+    border-radius: var(--hd-radius-sm, 8px);
+    overflow: hidden;
+}
+.hrma-aib .hrma-aib-provider {
+    min-height: 32px;
+    padding: 4px 16px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--hd-ink-dim, #7d97a5);
+}
+.hrma-aib .hrma-aib-provider[aria-pressed="true"] {
+    background: rgba(0, 229, 255, 0.14);
+    color: var(--hd-ink-strong, #eaf7fb);
+}
+.hrma-aib-state { color: var(--hd-ink-dim, #7d97a5); font-size: 13px; }
+.hrma-aib-state[data-state="ready"] { color: var(--hd-green, #2dd4a8); }
+.hrma-aib-state[data-state="problem"],
+.hrma-aib-state[data-state="approval"],
+.hrma-aib-state[data-state="signedOut"],
+.hrma-aib-state[data-state="offline"] { color: var(--hd-amber, #ffbe46); }
+.hrma-aib-head .hrma-aib-quiet { margin-left: auto; }
+
+/* -- düğmeler -------------------------------------------------------- */
+.hrma-aib-btn {
+    min-height: 36px;
+    padding: 6px 14px;
+    background: transparent;
+    border: 1px solid var(--hd-line-strong, rgba(0, 229, 255, 0.42));
+    border-radius: var(--hd-radius-sm, 8px);
+    color: var(--hd-ink-strong, #eaf7fb);
+    font: inherit;
+    font-weight: 500;
+    cursor: pointer;
+}
+.hrma-aib-btn:hover:not(:disabled) { border-color: var(--hd-cyan, #00e5ff); }
+.hrma-aib-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.hrma-aib-primary {
+    background: var(--hd-cyan, #00e5ff);
+    border-color: var(--hd-cyan, #00e5ff);
+    color: var(--hd-bg0, #04070d);
+}
+.hrma-aib-quiet { border-color: transparent; color: var(--hd-ink-dim, #7d97a5); }
+.hrma-aib :focus-visible { outline: 2px solid var(--hd-cyan, #00e5ff); outline-offset: 2px; }
+.hrma-aib-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* -- kurulum / giriş -------------------------------------------------- */
+.hrma-aib-setup {
+    display: grid;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--hd-line-strong, rgba(0, 229, 255, 0.42));
+    border-radius: var(--hd-radius-sm, 8px);
+}
+.hrma-aib-setup > p { max-width: 68ch; }
+.hrma-aib-login { display: grid; gap: 8px; }
+.hrma-aib-login > * + * { margin-top: 8px; }
+.hrma-aib-login summary { color: var(--hd-ink-dim, #7d97a5); cursor: pointer; }
+.hrma-aib-login .hrma-aib-input { flex: 1 1 220px; width: auto; min-height: 36px; }
+
+/* -- sohbet ----------------------------------------------------------- */
+.hrma-aib-log {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 160px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.hrma-aib-empty { max-width: 60ch; color: var(--hd-ink-dim, #7d97a5); }
+.hrma-aib-empty:not(:last-child) { display: none; }
+.hrma-aib-msg { max-width: 76ch; overflow-wrap: anywhere; }
+.hrma-aib-user {
+    align-self: flex-end;
+    max-width: min(60ch, 86%);
+    padding: 8px 12px;
+    background: var(--hd-panel-solid, #0a1524);
+    border-radius: var(--hd-radius-sm, 8px);
+    color: var(--hd-ink-strong, #eaf7fb);
+}
+.hrma-aib-pretext { white-space: pre-wrap; }
+.hrma-aib-assistant { display: grid; gap: 10px; }
+.hrma-aib-assistant ul, .hrma-aib-assistant ol { margin: 0; padding-left: 22px; }
+.hrma-aib-h { color: var(--hd-ink-strong, #eaf7fb); font-weight: 600; }
+.hrma-aib code { font: 13px/1.5 var(--hd-mono, 'JetBrains Mono', 'SF Mono', Consolas, monospace); }
+.hrma-aib-code {
+    margin: 0;
+    padding: 10px 12px;
+    max-height: 260px;
+    overflow: auto;
+    background: var(--hd-panel-solid, #0a1524);
+    border-radius: var(--hd-radius-sm, 8px);
+    color: var(--hd-ink, #cfe8f2);
+    font: 13px/1.5 var(--hd-mono, 'JetBrains Mono', 'SF Mono', Consolas, monospace);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.hrma-aib-tablewrap { overflow-x: auto; }
+.hrma-aib table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.hrma-aib th, .hrma-aib td {
+    padding: 5px 12px 5px 0;
+    border-bottom: 1px solid var(--hd-line, rgba(0, 229, 255, 0.14));
+    text-align: left;
+    vertical-align: top;
+}
+.hrma-aib th { color: var(--hd-ink-dim, #7d97a5); font-weight: 600; }
+
+.hrma-aib-line { font-size: 13px; overflow-wrap: anywhere; }
+.hrma-aib-note { color: var(--hd-ink-dim, #7d97a5); font-size: 13px; }
+.hrma-aib-tool { color: var(--hd-ink, #cfe8f2); font-variant-numeric: tabular-nums; }
+.hrma-aib-tool::before {
+    content: '';
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 9px;
+    border: 1.5px solid var(--hd-ink-dim, #7d97a5);
+    border-radius: 50%;
+}
+.hrma-aib-tool[data-tool="done"]::before {
+    background: var(--hd-green, #2dd4a8);
+    border-color: var(--hd-green, #2dd4a8);
+}
+.hrma-aib-tool[data-tool="failed"]::before { border-color: var(--hd-amber, #ffbe46); }
+.hrma-aib-error { color: var(--hd-red, #ff5d73); }
+.hrma-aib-detail { display: block; margin-top: 2px; color: var(--hd-ink-dim, #7d97a5); }
+.hrma-aib-warn { color: var(--hd-amber, #ffbe46); font-weight: 600; }
+
+.hrma-aib-card {
+    display: grid;
+    gap: 10px;
+    max-width: 68ch;
+    padding: 12px 14px;
+    border: 1px solid var(--hd-line-strong, rgba(0, 229, 255, 0.42));
+    border-radius: var(--hd-radius-sm, 8px);
+}
+.hrma-aib-card > .hrma-aib-btn { justify-self: start; }
+.hrma-aib-card[data-decision] { border-color: var(--hd-line, rgba(0, 229, 255, 0.14)); }
+
+/* -- yazma alanı ------------------------------------------------------- */
+.hrma-aib-composer { display: grid; gap: 10px; }
+.hrma-aib-input {
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--hd-panel-solid, #0a1524);
+    border: 1px solid var(--hd-line-strong, rgba(0, 229, 255, 0.42));
+    border-radius: var(--hd-radius-sm, 8px);
+    color: var(--hd-ink-strong, #eaf7fb);
+    font: inherit;
+    resize: vertical;
+}
+.hrma-aib-input::placeholder { color: var(--hd-ink-dim, #7d97a5); opacity: 1; }
+.hrma-aib-composer .hrma-aib-row { justify-content: flex-end; }
+.hrma-aib-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: auto;
+    color: var(--hd-ink, #cfe8f2);
+    cursor: pointer;
+}
+.hrma-aib-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--hd-cyan, #00e5ff); }
+.hrma-aib-alert { color: var(--hd-amber, #ffbe46); }
+.hrma-aib-alert:empty, .hrma-aib-note:empty { display: none; }
+.hrma-aib-privacy { color: var(--hd-ink-dim, #7d97a5); font-size: 12px; max-width: 90ch; }

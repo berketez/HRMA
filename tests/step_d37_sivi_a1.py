@@ -25,21 +25,39 @@ def _montaj_metni(d, onek):
     cikis = tempfile.mkdtemp(prefix=onek)
     dosyalar = _sessiz(generate_step_assembly, d, out_dir=cikis,
                        motor_type='liquid')
+    # STEP yazıcısı uzun dizgiyi 72. sütunda satıra böler; bölünme yeri sayının
+    # uzunluğuna göre kayar, bu yüzden satır sonları atılır.
     return open(dosyalar['assembly'], encoding='utf-8',
-                errors='replace').read()
+                errors='replace').read().replace('\n', '')
 
 
 def test_f18a_montaj_step_dosyasi_beyani_tasir(istemci):  # noqa: F811
-    """Uçtan uca: üretilen montaj STEP'inin KENDİ metninde beyan var."""
+    """Uçtan uca: çizilemeyen kanal, montaj STEP'inin KENDİ metninde beyanlı.
+
+    3.1.0: HRMA'nın seçtiği dar kanal CAD'de gerçekten açılır, o zaman beyan
+    yoktur. Kanal boyu yayımlanmayınca ceket zarf kalır ve beyan yanıttaki
+    sayıyı ve genişliği yazar."""
     d = _sivi(istemci)
-    n = d['cooling_system']['cooling_channels']
-    metin = _montaj_metni(d, 'hrma-d37-sivi-step-')
-    assert 'cooling_channels: NOT_MODELLED (n=%d, w=3.00 mm' % n in metin
+    assert 'NOT_MODELLED' not in _montaj_metni(d, 'hrma-d37-sivi-step-')
+    cs = d['cooling_system']
+    cs.pop('cooled_channel_length')
+    metin = _montaj_metni(d, 'hrma-d37-sivi-zarf-')
+    assert 'cooling_channels: NOT_MODELLED (n=%d, w=%.2f mm' % (
+        cs['cooling_channels'], cs['channel_width_mm']) in metin
 
 
 def test_d12_sigmayan_kullanici_n_step_dosyasinda(istemci):  # noqa: F811
-    """D12 uçtan uca: üretilen montaj STEP metninde n = kullanıcının N'si."""
+    """D12 uçtan uca: boğaza sığmayan kanal sayısıyla imalat dosyası çıkmaz.
+
+    3.1.0: 80 kanallı istekte eskiden dosya "NOT_MODELLED (n=80 …)" künyesiyle
+    çıkıyordu. Plan artık çözücünün ``channel_count_fit.n_max`` sınırını okur
+    ve üretici alanı adıyla reddeder (sığmayan kanal imal edilemez)."""
+    import pytest
+    from hrma.export.step_export import StepExportDataError
     d = _sivi(istemci, cooling_channels=80)
-    assert d['cooling_system']['channel_count_fit']['n_max'] != 80
-    metin = _montaj_metni(d, 'hrma-d37-sivi-step80-')
-    assert 'cooling_channels: NOT_MODELLED (n=80, w=3.00 mm' in metin
+    fit = d['cooling_system']['channel_count_fit']
+    assert fit['status'] == 'does_not_fit' and fit['n_max'] < 80
+    with pytest.raises(StepExportDataError) as ret:
+        _montaj_metni(d, 'hrma-d37-sivi-step80-')
+    assert 'cooling_system.cooling_channels' in str(ret.value)
+    assert '..%s' % float(fit['n_max']) in str(ret.value)

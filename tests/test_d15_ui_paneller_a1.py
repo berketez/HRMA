@@ -209,7 +209,7 @@ class TestProtectionGecerlilikHukmu:
                 eksik.append((ad, bas))
             # Gerekçe tabloda; hükmün KENDİSİ rozet sırasında da olmalı —
             # kullanıcı tabloyu okumadan önce rengi görür.
-            if 'MODEL NOT VALID' not in ciz[ad]:
+            if 'model not valid' not in ciz[ad].lower():
                 eksik.append((ad, 'MODEL NOT VALID rozeti'))
         assert not eksik, (
             'ucun geçerlilik hükmü ekrana inmiyor: ' + repr(eksik))
@@ -256,7 +256,7 @@ class TestProtectionGecerlilikHukmu:
         assert eriyen, ('ölçüm tabanı çürüdü: hiçbir vaka erimeye '
                         'ulaşmıyor — vakalar yenilenmeli')
         for ad, y in eriyen.items():
-            assert 'EXCEEDS MELTING' in ciz[ad], (
+            assert 'exceeds melting' in ciz[ad].lower(), (
                 ad + ': cidar erime noktasını aşıyor, ekranda tek işaret yok')
             assert 'melting_point_K' in ciz[ad], (
                 ad + ': erime noktası satırı ekranda yok')
@@ -273,7 +273,7 @@ class TestProtectionGecerlilikHukmu:
         for ad, y in tps_yanitlari.items():
             if y.get('model_valid') is not True:
                 continue
-            assert 'MODEL NOT VALID' not in ciz[ad], (
+            assert 'model not valid' not in ciz[ad].lower(), (
                 ad + ': uç koşumu geçerli ilan etti, ekran geçersiz diyor')
 
 

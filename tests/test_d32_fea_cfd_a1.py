@@ -102,7 +102,7 @@ class TestP8B104SartKanitYenilemesi:
         m = build_wall_mesh(kontur, b - a, 16, 4, offset_mode="radial")
         r = sa.solve_pressure(m, mat, p, axial_fix="both_ends")
         assert r.min_safety_factor is None
-        assert "VERİLMEDİ" in r.meta["safety_factor_durumu"]
+        assert "NOT GIVEN" in r.meta["safety_factor_durumu"]
         assert r.von_mises_nodal is not None and r.von_mises_nodal.size
 
     def test_KAYNAK_YORUMU_artik_Material_reddediyor_DEMIYOR(self):
@@ -186,7 +186,7 @@ class TestOHFT08KatIkinciKanal:
         assert kapi["uygulanir"] is True
         assert kapi["saint_venant_kat"] == pytest.approx(SAINT_VENANT_KAT)
         assert "kisit_yeri_duyarlilik_esigi" not in kapi
-        assert "İKİ kanaldan" in kapi["kat_etki_kanallari"]
+        assert "TWO channels" in kapi["kat_etki_kanallari"]
         assert "saint_venant_hukum_maskesi" in kapi["kat_etki_kanallari"]
         # Pay = eşik − ölçülen fark; işareti kapının hükmüyle tutarlı.
         assert kapi["pay"] == pytest.approx(

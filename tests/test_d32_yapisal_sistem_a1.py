@@ -232,8 +232,9 @@ class TestOHFT06IhracKatmaniyleCapraz:
     """Yeni eşleme GERÇEK tüketicinin okuduğu sayıyı gösteriyor mu?
 
     Sözleşme ancak ürün yolunda bağlanırsa sözleşmedir: ihraç katmanı
-    (``_front_cap_design``) DÜZ kapak modeller; eşlemenin 'flat' girdisi
-    onun imalata soktuğu sayıyı göstermek zorundadır.
+    (``_front_cap_design``) seçilen kapağı çizer (karar K5, 3.1.0;
+    öncesinde DÜZ kapağı çizerdi); eşlemenin o tipteki girdisi imalata
+    giren sayıyı göstermek zorundadır.
     """
 
     @pytest.fixture(scope='class')
@@ -257,26 +258,28 @@ class TestOHFT06IhracKatmaniyleCapraz:
         kapak = _front_cap_design(kati_yanit, wall_mm=2.4,
                                   bore_radius_mm=50.0, require_analysis=True)
         assert kapak['from_analysis'] is True
-        alan = cap['head_thickness_field_by_type']['flat']
+        tip = cap['closure_type']
+        assert kapak['type'] == tip
+        alan = cap['head_thickness_field_by_type'][tip]
         assert kapak['thickness_mm'] == pytest.approx(cap[alan], rel=0, abs=0), (
             f"ihraç katmanı {kapak['thickness_mm']!r} mm çiziyor ama "
-            f"head_thickness_field_by_type['flat'] -> {alan} = {cap[alan]!r} "
+            f"head_thickness_field_by_type[{tip!r}] -> {alan} = {cap[alan]!r} "
             "— eşleme imalatın okuduğu alanı göstermiyor")
 
-    def test_used_ile_imalat_kalinligi_ayri_buyukluk(self, kati_yanit):
-        """Kalemin ta kendisi: iki sayı AYRI büyüklüktür (ölçüm 5,045490x).
+    def test_used_ile_imalat_kalinligi_ayni_buyukluk(self, kati_yanit):
+        """Kalemin KAPANIŞI (karar K5, 3.1.0): iki sayı artık aynıdır.
 
-        Bu bekçi sayıları eşitlemeye ÇALIŞMAZ — ayrışmanın sürdüğünü ve
-        bloğun bunu artık ADIYLA söylediğini sınar.
+        3.0.x'te hüküm bombeli, çizim düz kapağındı (ölçüm 5,045490x) ve bu
+        bekçi ayrışmanın adıyla söylendiğini sınıyordu.
         """
         from hrma.export.cad_visualization import _front_cap_design
 
         cap = kati_yanit['structural_analysis']['end_cap_analysis']
         kapak = _front_cap_design(kati_yanit, wall_mm=2.4,
                                   bore_radius_mm=50.0, require_analysis=True)
-        if cap['head_thickness_used_type'] == 'flat':
-            pytest.skip('öneri düz kapak — iki sayı zaten aynı büyüklük')
-        assert kapak['thickness_mm'] != cap['head_thickness_used_mm']
-        # ...ve okuyucu farkı bloğun kendisinden çözebilmeli:
+        assert kapak['thickness_mm'] == cap['head_thickness_used_mm']
+        assert cap['head_thickness_used_type'] == kapak['type']
         assert cap['head_thickness_used_type'] == cap['recommended_type']
+        # öteki tipin kalınlığı adıyla durur, imalata girmez
+        assert cap['flat_head_thickness'] > 5.0 * kapak['thickness_mm']
         assert 'flat_head_thickness' in cap['head_thickness_used_basis']

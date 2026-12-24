@@ -367,6 +367,31 @@ def _etiket_govdesi(html: str, alan: str) -> str:
     return re.sub(r'<div class="tooltip">.*', '', m.group(1), flags=re.S)
 
 
+@pytest.fixture(scope='module')
+def cevrimde_zorunlu():
+    """İki yeni çevrimde boş bırakılınca çevrimin çözülmediği form alanları.
+
+    Şablondan değil çözücülerden ölçülür: girdi verilmeden koşulur,
+    ``missing`` listesi form alanı adına çevrilir. Uç aynı listeyi 422
+    gövdesinde ``missing_fields`` olarak yayımlar.
+    """
+    from hrma.engines.electric_pump_cycle import solve_electric_pump_cycle
+    from hrma.engines.expander_bleed_cycle import solve_expander_bleed_cycle
+    from hrma.engines.liquid_rocket_engine import CYCLE_SOLVER_INPUT_FIELDS
+    elektrik = solve_electric_pump_cycle(
+        55.0, 8.0, 2.6, 'rp1', burn_time_s=150.0, drive={}, isp_main_s=311.0)
+    # Seri düzen; ikinci türbinin oranı verilmedi, geri kalan her şey var.
+    seri = solve_expander_bleed_cycle(
+        36.0, 31.0, 5.0, 'lh2', turbine_pr=8.0, tit_K=400.0,
+        isp_main_s=440.0, turbine_arrangement='series')
+    eksik = set()
+    for s in (elektrik, seri):
+        assert s.converged is False
+        eksik |= {CYCLE_SOLVER_INPUT_FIELDS[k]
+                  for k in s.warnings[0]['params']['missing']}
+    return eksik
+
+
 def _bos_varsayilanli_alanlar(html: str) -> list[str]:
     etiketli = set(re.findall(r'<label for="([^"]+)"', html))
     bos = []
@@ -401,7 +426,8 @@ class TestL6IstegeBagli:
         for alan in zorunlu:
             assert 'optional-mark' not in _etiket_govdesi(html, alan), alan
 
-    def test_ornek_yuklenince_bos_kalan_her_alan_isaretli(self, uc):
+    def test_ornek_yuklenince_bos_kalan_her_alan_isaretli(
+            self, uc, cevrimde_zorunlu):
         html = _html()
         ornek = _ornek_alanlar()
         zorunlu = set(uc['bos_govde'][1]['missing_fields'])
@@ -414,6 +440,13 @@ class TestL6IstegeBagli:
             html))
         assert kipte_zorunlu == {'design_ambient_altitude_m',
                                  'design_ambient_pressure_bar'}
+        # 3.1.0 (cc9267de8): elektrikli pompanın iki verimi ve seri türbinin
+        # genişleme oranı yalnız kendi çevriminde görünür, ORADA ZORUNLUDUR.
+        # Zorunluluk çözücülerden ölçülür (cevrimde_zorunlu).
+        assert cevrimde_zorunlu == {
+            'electric_motor_efficiency', 'electric_inverter_efficiency',
+            'oxidizer_turbine_expansion_ratio'}
+        kipte_zorunlu |= cevrimde_zorunlu
         for alan in kipte_zorunlu:
             assert 'optional-mark' not in _etiket_govdesi(html, alan), alan
         bos = [a for a in _bos_varsayilanli_alanlar(html)

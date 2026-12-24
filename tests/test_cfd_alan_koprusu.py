@@ -817,7 +817,7 @@ class TestGuverteDenetimleri:
     def test_grup_basiliyor_ve_alan_yokken_gri(self, tmp_path):
         out = kos_guverte(tmp_path)
         b = out['before']
-        assert 'CFD FIELD' in b['hostHtml'], 'CFD denetim grubu hiç basılmamış'
+        assert 'CFD field</span>' in b['hostHtml'], 'CFD denetim grubu hiç basılmamış'
         assert all(d['disabled'] for d in b['buttons'].values()), (
             'alan yokken metrik düğmeleri açık — sahte düğme')
         assert b['off']['disabled'] is True, 'alan yokken kapat düğmesi açık'

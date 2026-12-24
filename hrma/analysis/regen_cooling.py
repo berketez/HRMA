@@ -158,6 +158,7 @@ dictionaries (chamber_pressure in bar) are supported via ``from_motor_data``.
 User-visible strings are English; inline comments may be Turkish.
 """
 
+import copy
 import math
 from typing import Dict, List, Optional
 
@@ -483,6 +484,12 @@ REGEN_MIN_INTERVALS_PER_SEGMENT = 2
 # geçişler düzeltmedir. Yakınsama ölçütü toplam ısıdaki bağıl değişimdir.
 REGEN_MARCH_MAX_PASSES = 8
 REGEN_MARCH_TOL = 1.0e-10
+#: SAYI/B27 — ``exit_diameter`` ile ``expansion_ratio`` birlikte geldiğinde
+#: ceketin nozul çıkışında bittiği sayılan bağıl pay (çap ↔ oran çevirisinin
+#: yuvarlaması; HRMA seçimi) ve ceketin nozuldan UZUN istendiğinin uyarı
+#: olarak söylendiği pay (elle yuvarlanmış oranlar uyarı üretmesin).
+JACKET_END_SAME_REL_TOL = 1.0e-9
+JACKET_END_WARN_REL_TOL = 1.0e-3
 # İstasyon dengesi sabit nokta iterasyonunun BAŞLANGIÇ tahmini için kaydın
 # ham ``allowable_temperature`` alanı yoksa kullanılan yedek (K). HÜKÜM EŞİĞİ
 # DEĞİLDİR (hüküm eşikleri ``materials_db.temperature_limits``ten, §28-31
@@ -773,9 +780,69 @@ CARBON_DEPOSIT_STATUS_OUT_OF_ENVELOPE = 'out_of_envelope'
 CARBON_DEPOSIT_STATUS_NOT_APPLICABLE = 'not_applicable'
 CARBON_DEPOSIT_STATUS_NOT_EVALUATED = 'not_evaluated'
 
+# ---------------------------------------------------------------------------
+# V310/UZAY-ONARIM — ÖLÇÜM ARALIĞININ KENARI: GÖSTERİLEN ⟷ HÜKME GİREN CİDAR
+# ---------------------------------------------------------------------------
+# ÖLÇÜLDÜ (22 Ara 2026 uzay denemesi, LOX/RP-1 20 kN, O/F 2,2; kanıt
+# docs/scofield/raw/OH/V310/uzay-onarim/): genişleme 14,7 → 14,9'da tepe
+# cidar 668 → 831 K, oda basıncı 42 → 40 bar'da 667 → 1353 K. Fizik değil,
+# çizelgenin bittiği yer: kenarın ötesinde R_d = 0 alınıyordu ve sayı bunu
+# söylemeden değişiyordu. İki soru ayrılır:
+#   * GÖSTERİLEN cidar (``carbon_deposit.display``): direnç zarfın kenar
+#     değerinde TUTULUR, sayı kenarda süreklidir ve "tahmin" etiketi taşır.
+#   * HÜKME giren cidar (``carbon_deposit.verdict``; summary.max_wall_hot_K
+#     ve istasyon dizileri): ölçüm aralığının dışındaki istasyonlarda
+#     birikimsiz cidardır (SP-8087 §3.4.1'in sorduğu durum). Tahmin hiçbir
+#     emniyet hükmüne girmez.
+# Tutmanın yönü (yön kanıtı; katsayısı KODA ALINMADI): NASA TP-2862 (1988)
+# kendi veri indirgemesinde Cook'un (kaynak 7) ampirik ifadesini kullanır,
+# R_d propellant kütle akısı G ile üstel AZALIR. Oda basıncı düşünce ya da
+# genişleme oranı artınca G düşer, yani tutulan değer o eğilimin tutucu
+# tarafındadır; oda basıncı 13,8 MPa'nın üstünde tersidir (tutulan direnç
+# fazla olabilir). SP-125 Şekil 4-25 de ε ile düzleşir (12'de 2043, 14'te
+# 2066, 14,8'de 2070 in²·s·°F/Btu). KARŞI KANIT: 4,1 MPa'nın altında bulunan
+# tek ölçüm (GOX/kerosen, 1,43 MPa, O/F 1; Aerospace 2022, 9(7), 343) yalıtım
+# GÖSTERMİYOR — birikimli akı 1,001, birikimsiz 0,937 MW/m² (+%6,8; yazarlar
+# pürüzlülüğe bağlıyor). ε 14,8'in ötesinde birikimi ölçen kaynak bulunamadı
+# (22 Ara 2026 taraması). Bu yüzden "applied" denmez, tahmin yalnız gösterilir
+# ve hüküm birikimsiz uçtan verilir.
+CARBON_DEPOSIT_LABEL_MEASURED = 'measured_range'
+CARBON_DEPOSIT_LABEL_ESTIMATE = 'estimate'
+CARBON_DEPOSIT_VERDICT_WITH_DEPOSIT = 'with_deposit'
+CARBON_DEPOSIT_VERDICT_NO_DEPOSIT = 'no_deposit'
+CARBON_DEPOSIT_VERDICT_NO_DEPOSIT_BEYOND = 'no_deposit_beyond_figure'
+CARBON_DEPOSIT_ESTIMATE_WARNING_CODE = 'warn.liquid.carbon_deposit_estimate'
+CARBON_DEPOSIT_ESTIMATE_BASIS = (
+    'ESTIMATE, not a measured-range result: outside the range of the data '
+    'the carbon deposit resistance is held at the edge value of NASA SP-125 '
+    'Fig. 4-25, so the displayed wall is continuous at the edge. The '
+    'insulating effect is NOT established there: the only measurement found '
+    'below the pressure range (GOX/kerosene, 1.43 MPa, O/F 1; Aerospace '
+    '2022, 9(7), 343) saw a 6.8 % HIGHER heat flux with the deposit, and '
+    'none was found beyond the figure. Direction of the hold: the '
+    'empirical deposit expression used in NASA TP-2862 decreases with the '
+    'propellant mass flux, so below the chamber-pressure range and beyond '
+    'the area ratio of the figure the held resistance is on the conservative '
+    'side of that trend; above the chamber-pressure range it may be too '
+    'large. The estimate enters no safety verdict')
+CARBON_DEPOSIT_VERDICT_BASIS = {
+    CARBON_DEPOSIT_VERDICT_WITH_DEPOSIT: (
+        'inside the measured range: the wall under the deposit (SP-125 Fig. '
+        '4-25) is compared with the allowable; the no-deposit wall is '
+        'compared with the melting point (SP-8087 sec. 3.4.1)'),
+    CARBON_DEPOSIT_VERDICT_NO_DEPOSIT: (
+        'outside the measured range: the wall WITHOUT any deposit is '
+        'compared with the allowable and the melting point; the estimate '
+        'with the held deposit is shown only'),
+    CARBON_DEPOSIT_VERDICT_NO_DEPOSIT_BEYOND: (
+        'stations inside the figure (area ratio up to 14.8) use the wall '
+        'under the deposit, stations beyond it the wall WITHOUT any '
+        'deposit; the peak of both is compared with the allowable'),
+}
 
-def carbon_deposit_resistance(area_ratio: float,
-                              supersonic: bool) -> Optional[float]:
+
+def carbon_deposit_resistance(area_ratio: float, supersonic: bool,
+                              hold_edge: bool = False) -> Optional[float]:
     """Karbon birikimi ısıl direnci R_d [m²·K/W] — TEK işlev (SP-125 Şk. 4-25).
 
     ``area_ratio`` = A/A_t (>= 1). Daralma tarafında (``supersonic=False``)
@@ -783,6 +850,10 @@ def carbon_deposit_resistance(area_ratio: float,
     Genişleme tarafında şeklin bittiği eps 14,8'in ötesi ŞEKİL DIŞIDIR:
     ``None`` döner (çağıran R_d = 0 kullanır ve istasyonu sayıp beyan eder —
     birikimsiz cidar daha sıcaktır, yani yön tutucudur).
+
+    ``hold_edge`` (V310): şeklin ötesinde ``None`` yerine kenar değeri (2070
+    in²·s·°F/Btu) döner. Yalnız GÖSTERİLEN tahmin kullanır
+    (``CARBON_DEPOSIT_ESTIMATE_BASIS``); hükme girmez.
     """
     ar = float(area_ratio)
     if not math.isfinite(ar) or ar <= 0.0:
@@ -794,7 +865,7 @@ def carbon_deposit_resistance(area_ratio: float,
     xs = [p[0] for p in tablo]
     ys = [p[1] for p in tablo]
     if ar > xs[-1]:
-        if supersonic:
+        if supersonic and not hold_edge:
             return None
         return ys[-1] * CARBON_DEPOSIT_RD_US_TO_SI
     return float(np.interp(ar, xs, ys)) * CARBON_DEPOSIT_RD_US_TO_SI
@@ -843,6 +914,31 @@ def carbon_deposit_envelope(oxidizer, fuel, mixture_ratio,
                        'the envelope; SP-125 Fig. 4-25 resistance applied')}
 
 
+def carbon_deposit_outside_range(mixture_ratio, chamber_pressure_pa,
+                                 area_ratio_max=None) -> List[Dict]:
+    """Ölçüm aralığının dışında kalan büyüklükler (V310).
+
+    Her kalem ``{'quantity', 'value', 'edge', 'ratio'}``; ``ratio`` =
+    değer/kenar. Aralığın içindeyse boş liste. ``area_ratio_max``: ceketin
+    genişleme tarafındaki en büyük A/A_t'si (verilmezse bakılmaz).
+    """
+    out = []
+
+    def _ekle(ad, deger, lo, hi):
+        kenar = lo if deger < lo else (hi if deger > hi else None)
+        if kenar is not None:
+            out.append({'quantity': ad, 'value': deger, 'edge': kenar,
+                        'ratio': deger / kenar})
+    _ekle('mixture_ratio', float(mixture_ratio),
+          *CARBON_DEPOSIT_MIXTURE_RATIO_BAND)
+    _ekle('chamber_pressure_pa', float(chamber_pressure_pa),
+          *CARBON_DEPOSIT_CHAMBER_PRESSURE_BAND_PA)
+    if area_ratio_max is not None:
+        _ekle('expansion_area_ratio', float(area_ratio_max), 0.0,
+              CARBON_DEPOSIT_RD_EXPANSION_US[-1][0])
+    return out
+
+
 def sieder_tate_factor(mu_bulk: float, mu_wall: float) -> float:
     """Sieder-Tate viskozite oranı çarpanı (mu_b/mu_w)^0,14.
 
@@ -856,6 +952,34 @@ def sieder_tate_factor(mu_bulk: float, mu_wall: float) -> float:
             raise ValueError(f'{ad} must be a positive finite viscosity '
                              f'[Pa*s]; got {deger!r}')
     return (float(mu_bulk) / float(mu_wall)) ** SIEDER_TATE_EXPONENT
+
+
+# ---------------------------------------------------------------------------
+# v3.1.0 T24 — SICAK CİDAR BANDI (üç yayımlanmış soğutucu bağıntısı)
+# ---------------------------------------------------------------------------
+# İkinci bağımsız denetim (bit-denetim-2, bulgu 4): metan ve hidrojende sıcak
+# cidar soğutucu bağıntısına çok duyarlı; ürün tek sayı yazıyor ve bunun
+# temkinli uç olduğunu söylemiyordu. Bant, seçilen kanalı aynı girdilerle
+# öteki iki bağıntıda yeniden çözer. Üçü de pürüzsüz, tam gelişmiş kanal
+# içindir: pürüz ve giriş artışı hiçbirinde sayılmaz.
+HOT_WALL_JACKSON = 'jackson'
+HOT_WALL_SIEDER_TATE = 'sieder_tate'
+HOT_WALL_GNIELINSKI = 'gnielinski'
+HOT_WALL_CORRELATIONS = (HOT_WALL_JACKSON, HOT_WALL_SIEDER_TATE,
+                         HOT_WALL_GNIELINSKI)
+HOT_WALL_CORRELATION_NAMES = {HOT_WALL_JACKSON: 'Jackson',
+                              HOT_WALL_SIEDER_TATE: 'Sieder\u2013Tate',
+                              HOT_WALL_GNIELINSKI: 'Gnielinski'}
+#: ``jackson_exponent_n``'in T_w <= T_pc değeri; sıvı tablosunda T_pc yok.
+JACKSON_EXPONENT_LIQUID = 0.4
+#: Üç bağıntı hükümdeki sayıya bu bağıl payın içindeyse uyarı çıkmaz
+#: (HRMA'nın eşiği, kaynak değil; bant yine yazılır).
+HOT_WALL_BAND_QUIET_REL = 0.05
+HOT_WALL_BAND_BASIS = (
+    'the same channel, coolant flow and jacket inlet pressure solved with '
+    'three published coolant-side correlations, all for a smooth, fully '
+    'developed channel (no roughness or entrance credit); the verdict and '
+    'the channel choice use used_K')
 
 
 def dittus_boelter_envelope(reynolds: float, prandtl: float,
@@ -879,15 +1003,15 @@ def dittus_boelter_envelope(reynolds: float, prandtl: float,
     violations = []
     if reynolds < DB_RE_MIN:
         violations.append(
-            f'Re={reynolds:.3g} < {DB_RE_MIN:.0g} (tam türbülanslı değil; '
-            'geçiş rejiminde korelasyon geçersizdir)')
+            f'Re={reynolds:.3g} < {DB_RE_MIN:.0g} (not fully turbulent; '
+            'the correlation is not valid in the transition regime)')
     if not (DB_PR_MIN <= prandtl <= DB_PR_MAX):
         violations.append(
-            f'Pr={prandtl:.3g} bandın [{DB_PR_MIN}, {DB_PR_MAX}] dışında')
+            f'Pr={prandtl:.3g} outside the band [{DB_PR_MIN}, {DB_PR_MAX}]')
     if length_over_diameter is not None and length_over_diameter < DB_LD_MIN:
         violations.append(
-            f'L/D={length_over_diameter:.3g} < {DB_LD_MIN:.0f} (giriş bölgesi; '
-            'yerel Nu tam gelişmiş değerin üzerindedir)')
+            f'L/D={length_over_diameter:.3g} < {DB_LD_MIN:.0f} (entrance region; '
+            'the local Nu is above the fully developed value)')
     return {
         'in_envelope': not violations,
         'violations': violations,
@@ -1145,6 +1269,112 @@ CIRCUIT_FAIL_TEMPERATURE_NONPHYSICAL = 'coolant_temperature_nonphysical'
 CIRCUIT_FAIL_INLET_NOT_CONVERGED = 'jacket_inlet_not_converged'
 
 
+# ---------------------------------------------------------------------------
+# v3.1.0 A33 — FİLM SOĞUTUCU MARŞI (NASA SP-125 Eş. 4-34, s. 116) ve
+# REJENERATİF + FİLM (s. 117): film varken gaz tarafı ısı akısı düzeltilmiş
+# adyabatik cidar sıcaklığıyla kurulur, h_g "practically" aynıdır. Düzeltilmiş
+# T_aw, aynı istasyondaki adyabatik film sıcaklığıdır (Eş. 4-34'ün çözümü).
+# ---------------------------------------------------------------------------
+#: Film marşında bir alt adımın en büyük geçiş birimi sayısı (h*dA/(m*eta*cp))
+#: ve istasyon başına alt adım tavanı (sayısal çözünürlük; fizik değil).
+FILM_MARCH_NTU_STEP = 0.02
+FILM_MARCH_MAX_SUBSTEPS = 4000
+#: Film varken marşın en çok geçiş sayısı (T_aw düzeltmesi önceki geçişin
+#: h_g'siyle kurulur; kapanış ölçütü aynı REGEN_MARCH_TOL).
+REGEN_FILM_MARCH_MAX_PASSES = 40
+REGEN_FILM_BASIS = (
+    'regenerative (or dump) cooling with an added film: the gas-side flux '
+    'uses the adiabatic wall temperature CORRECTED for the film instead of '
+    'the recovery temperature, with the unchanged Bartz coefficient (NASA '
+    'SP-125 p. 117). The corrected value is the adiabatic film temperature '
+    'of Eq. 4-34 (Hatch & Papell, p. 116), marched from the injector face '
+    'with this run\'s station coefficients. Where the film is colder than '
+    'the coolant the exchange is set to zero (no credit for the film cooling '
+    'the coolant)')
+
+
+def solve_film_wall_march(elements, mdot_film, efficiency, t_in_K,
+                          enthalpy_table):
+    """Film soğutucu enerji marşı (SP-125 Eş. 4-34'ün diferansiyel hâli).
+
+    Args:
+        elements: akış sırasıyla ``(dA [m2], h_g [W/m2K], T_aw [K])``.
+        mdot_film: film debisi [kg/s] (> 0).
+        efficiency: film soğutma verimi eta_c (0, 1].
+        t_in_K: filmin manifolddaki sıcaklığı T_co [K].
+        enthalpy_table: ``(T [K], H [J/kg])`` artan dizileri.
+
+    Returns:
+        ``{'outlet_K': [...], 'mean_flux_W_m2': [...], 'heat_W': [...]}``;
+        her eleman için çıkıştaki film (= gaz yüzü) sıcaklığı, ortalama akı
+        ve filme geçen ısı.
+    """
+    t_tab = np.asarray(enthalpy_table[0], dtype=float)
+    h_tab = np.asarray(enthalpy_table[1], dtype=float)
+    if not (mdot_film > 0 and 0 < efficiency <= 1):
+        raise ValueError('film march needs mdot_film > 0 and 0 < eta_c <= 1')
+    kapasite = float(mdot_film) * float(efficiency)      # kg/s
+    entalpi = float(np.interp(t_in_K, t_tab, h_tab))
+    t_film = float(t_in_K)
+    cikis, akilar, isilar = [], [], []
+    for d_alan, h_g, t_aw in elements:
+        d_alan, h_g, t_aw = float(d_alan), float(h_g), float(t_aw)
+        # Yerel c_p (tablo eğimi) yalnız adım boyunu seçer.
+        cp = float(np.interp(t_film + 1.0, t_tab, h_tab)
+                   - np.interp(t_film, t_tab, h_tab))
+        ntu = h_g * d_alan / (kapasite * max(cp, 1.0))
+        n = int(np.ceil(ntu / FILM_MARCH_NTU_STEP))
+        n = min(max(n, 1), FILM_MARCH_MAX_SUBSTEPS)
+        k = h_g * d_alan / n / kapasite
+        baslangic = entalpi
+        h_aw = float(np.interp(t_aw, t_tab, h_tab))
+        for _ in range(n):
+            # Orta nokta adımı; film T_aw'yi aşamaz (yön değişmez).
+            orta = entalpi + 0.5 * k * (t_aw - t_film)
+            t_orta = float(np.interp(orta, h_tab, t_tab))
+            yeni = entalpi + k * (t_aw - t_orta)
+            if (yeni - h_aw) * (entalpi - h_aw) < 0.0:
+                yeni = h_aw
+            entalpi = yeni
+            t_film = float(np.interp(entalpi, h_tab, t_tab))
+        isi = kapasite * (entalpi - baslangic)
+        cikis.append(t_film)
+        isilar.append(isi)
+        akilar.append(isi / d_alan if d_alan > 0 else 0.0)
+    return {'outlet_K': cikis, 'mean_flux_W_m2': akilar, 'heat_W': isilar}
+
+
+def film_enthalpy_table(fluid, pressure_pa, t_top_K):
+    """Film soğutucusunun ``(T, H)`` tablosu: ``((T, H), künye, sınır, eğim)``.
+
+    ``fluid``: CoolProp adı ya da ``'rp1'``. Tablo sınırının üstünde c_p SON
+    değerde tutulur. v3.1.0 A33: motorun ``_film_enthalpy_table``
+    gövdesinden taşındı (sayılar aynı).
+    """
+    if fluid == 'rp1':
+        sinir = float(rp1_properties(300.0)['table_t_max_K'])
+        t = np.linspace(200.0, sinir, 301)
+        cp = np.array([rp1_properties(float(x))['cp'] for x in t])
+        h = np.concatenate(([0.0], np.cumsum(
+            0.5 * (cp[1:] + cp[:-1]) * np.diff(t))))
+        kaynak = ('integral of the RP-1 c_p table of regen_cooling '
+                  '(approximate engineering compilation, 290-500 K); no '
+                  'separate latent heat term')
+    else:
+        import CoolProp.CoolProp as CP
+        t_max = float(CP.PropsSI('Tmax', fluid)) - 1.0
+        t_min = float(CP.PropsSI('Ttriple', fluid)) + 1.0
+        t = np.linspace(t_min, t_max, 600)
+        h = np.array([CP.PropsSI('H', 'T', float(x), 'P', float(pressure_pa),
+                                 fluid) for x in t])
+        sinir = t_max
+        kaynak = f'CoolProp real-gas enthalpy of {fluid} at P_c'
+    egim = float((h[-1] - h[-2]) / (t[-1] - t[-2]))
+    t = np.append(t, t_top_K)
+    h = np.append(h, h[-1] + egim * (t_top_K - t[-2]))
+    return (t, h), kaynak, sinir, egim
+
+
 class CoolantCircuitNotSolved(ValueError):
     """Soğutma devresi bu geometri/debi/basınçla ÇÖZÜLEMEDİ (adlı neden).
 
@@ -1191,6 +1421,9 @@ class RegenCooling:
         Nozzle throat diameter [m].
     exit_diameter, expansion_ratio : float, optional
         Nozzle exit diameter [m], or the area expansion ratio (>1) instead.
+        Both together: ``exit_diameter`` is the exit of the nozzle that is
+        drawn and ``expansion_ratio`` is the area ratio where the jacket
+        ends on it; the stations stop there (SAYI/B27).
     coolant : str
         'water', 'rp1', 'methane' (aliases ch4/lch4) or 'hydrogen' (aliases
         h2/lh2). Methane/hydrogen REQUIRE CoolProp and use full
@@ -1368,6 +1601,22 @@ class RegenCooling:
                              "(supersonic nozzle, expansion ratio > 1).")
         exit_diameter = float(exit_diameter)
 
+        # SAYI/B27: ikisi birlikte verildiyse nozul ``exit_diameter``e kadar
+        # çizilir, ceket ``expansion_ratio``da biter (metan/hidrojen ceketi).
+        # Eskiden ``expansion_ratio`` bu durumda sessizce yok sayılıyordu.
+        # Ceket nozulun tamamını kaplıyorsa kesme yapılmaz (bit-aynı yol).
+        nozul_eps = (exit_diameter / throat_diameter) ** 2
+        self.jacket_end_area_ratio = None
+        self.jacket_end_beyond_nozzle = None
+        if expansion_ratio is not None:
+            ceket_eps = float(expansion_ratio)
+            if not (math.isfinite(ceket_eps) and ceket_eps > 1.0):
+                raise ValueError("expansion_ratio must be > 1.")
+            if ceket_eps < nozul_eps * (1.0 - JACKET_END_SAME_REL_TOL):
+                self.jacket_end_area_ratio = ceket_eps
+            elif ceket_eps > nozul_eps * (1.0 + JACKET_END_WARN_REL_TOL):
+                self.jacket_end_beyond_nozzle = ceket_eps
+
         self.chamber_pressure = float(chamber_pressure)
         self.chamber_temperature = float(chamber_temperature)
         self.gamma = float(gamma)
@@ -1539,6 +1788,13 @@ class RegenCooling:
                            'path does not carry the carbon deposit model')}
         self.carbon_deposit_applied = bool(
             self.carbon_deposit_envelope['applied'])
+        # V310/UZAY-ONARIM: kenar değerini tutan TAHMİN koşusu bayrağı
+        # (yalnız ``_held_deposit_estimate``in kopyasında True).
+        self._deposit_hold_edge = False
+        # v3.1.0 T24: soğutucu bağıntısı seçimi yalnız cidar bandının ek
+        # marşlarında dolar (``hot_wall_correlation_band``); None = ürünün
+        # yolu (bit-aynı).
+        self._band_correlation = None
 
     # ------------------------------------------------------------------
     @classmethod
@@ -1766,17 +2022,23 @@ class RegenCooling:
         # döngü riski taşır (aynı gerekçe analyze_axial_profile'de belgelidir).
         from hrma.engines.nozzle_design import sample_nozzle_inner_contour
 
-        md_geo = dict(self.motor_data)
-        md_geo['throat_diameter'] = self.throat_diameter
-        md_geo['exit_diameter'] = self.exit_diameter
-        md_geo.setdefault('chamber_diameter', 1.5 * self.throat_diameter)
-
+        md_geo = self._contour_geometry()
         pts, meta = sample_nozzle_inner_contour(md_geo)
         z_pts = np.array([p[0] for p in pts], dtype=float)  # mm
         r_pts = np.array([p[1] for p in pts], dtype=float)  # mm
         z_throat = float(meta['z_throat'])
         z_exit = float(meta['z_exit'])
         r_throat = float(meta['r_throat'])
+        if self.jacket_end_area_ratio is not None:
+            # Ceket nozulun ortasında biter: çizilen kontur, yarıçapın
+            # r_t·sqrt(eps_ceket) olduğu noktada kesilir (ıraksak kolda
+            # yarıçap artandır, kesim tektir).
+            r_son = r_throat * math.sqrt(self.jacket_end_area_ratio)
+            iraksak = z_pts >= z_throat
+            z_exit = float(np.interp(r_son, r_pts[iraksak], z_pts[iraksak]))
+            kalan = z_pts < z_exit - 1e-9
+            z_pts = np.concatenate([z_pts[kalan], [z_exit]])
+            r_pts = np.concatenate([r_pts[kalan], [r_son]])
 
         # --- (1) Kamara gövdesi: konturun başına sabit yarıçaplı bölüm ----
         z_chamber_exit = float(z_pts[0])
@@ -1841,6 +2103,36 @@ class RegenCooling:
             'chamber_barrel_length_mm': barrel_mm,
             'nozzle_type': meta.get('noz_type'),
         }
+
+    def _contour_geometry(self) -> Dict:
+        """Kontur örnekleyicisinin girdisi: motorun ÇİZDİĞİ nozul (SAYI/B27).
+
+        Örnekleyici nozul tipini yalnız ``nozzle_angles.nozzle_type``ten okur;
+        motor marşa üst düzey ``nozzle_type`` veriyordu ve kimse taşımıyordu.
+        Sonuç 3.0.7'ye kadar sessiz bir 15 derecelik koniydi (örnek sıvı:
+        çizilen 244,7 mm yerine 307,6 mm ıraksak boy, ısı %10 fazla).
+        ``heat_transfer_analysis`` aynı alanı aynı yolla taşır. Tip hiç
+        verilmediyse (motorsuz API çağrısı) örnekleyicinin konisi kalır.
+        Boylar türetilir: motorun çizdiği çanla aynı tablo ve aynı bağıntı
+        (``NOZZLE_TYPE_GEOMETRY.length_fraction`` x 15 derecelik koni,
+        ``CONVERGENT_HALF_ANGLE_DEG``).
+        """
+        md_geo = dict(self.motor_data)
+        md_geo['throat_diameter'] = self.throat_diameter
+        md_geo['exit_diameter'] = self.exit_diameter
+        md_geo.setdefault('chamber_diameter', 1.5 * self.throat_diameter)
+        tip = md_geo.get('nozzle_type')
+        acilar = md_geo.get('nozzle_angles')
+        acilar = dict(acilar) if isinstance(acilar, dict) else {}
+        if isinstance(tip, str) and tip.strip() \
+                and not acilar.get('nozzle_type'):
+            from hrma.engines.liquid_rocket_engine import (
+                CONVERGENT_HALF_ANGLE_DEG)
+            acilar['nozzle_type'] = tip.strip()
+            acilar.setdefault('convergent_half_angle_deg',
+                              CONVERGENT_HALF_ANGLE_DEG)
+            md_geo['nozzle_angles'] = acilar
+        return md_geo
 
     def _barrel_length_mm(self) -> float:
         """Silindirik kamara gövdesinin eksenel boyu [mm]; yoksa 0,0.
@@ -1999,10 +2291,13 @@ class RegenCooling:
                                      c_star: float, rc_over_dt: float,
                                      gas: Dict, area_ratio_local: float,
                                      mach: float, k_wall: float,
-                                     r_local: float, r_deposit: float = 0.0):
+                                     r_local: float, r_deposit: float = 0.0,
+                                     h_model=None):
         """Sıvı (su/RP-1) istasyon dengesi: Sieder-Tate + kanat kuple.
 
         ``r_deposit``: karbon birikimi direnci (V301/L-KARBON; 0 = yok).
+        ``h_model``: cidar bandının başka bağıntısı, ``T_wc -> (h_c, kenar)``
+        (T24); None = Sieder-Tate.
 
         h_c = h_DB · (mu_b/mu_w(T_wc))^0,14 (NASA SP-125 Eş. 4-23) ve
         h_etkin = h_c · A_eff/A_gaz (``_fin_ratio``). İkisi de soğutucu
@@ -2020,10 +2315,13 @@ class RegenCooling:
         kenar = False
         yakinsadi = False
         for _ in range(REGEN_LIQUID_WALL_MAX_ITER):
-            mu_b, mu_w, kenar = self._liquid_wall_viscosity_ratio(
-                t_coolant, t_wc)
-            st = sieder_tate_factor(mu_b, mu_w)
-            h_c = h_db * st
+            if h_model is None:
+                mu_b, mu_w, kenar = self._liquid_wall_viscosity_ratio(
+                    t_coolant, t_wc)
+                st = sieder_tate_factor(mu_b, mu_w)
+                h_c = h_db * st
+            else:
+                h_c, kenar = h_model(t_wc)
             a_ratio = self._fin_ratio(r_local, h_c, k_wall)
             h_g, q, tw_hot, tw_cold = self._station_wall_balance(
                 taw, t_coolant, h_c * a_ratio, throat_d, c_star, rc_over_dt,
@@ -2044,8 +2342,11 @@ class RegenCooling:
                                  rc_over_dt: float, gas: Dict,
                                  area_ratio_local: float, mach: float,
                                  k_wall: float, t_pc: float,
-                                 r_local: float):
+                                 r_local: float, nu_model=None):
         """Coupled wall balance with the Jackson supercritical coolant Nu.
+
+        ``nu_model`` (T24, hot-wall band only): ``T_wall_cold -> Nu`` of
+        another correlation, solved with the same balance; None = Jackson.
 
         Unlike the Dittus-Boelter path, the coolant-side coefficient depends
         on the COLD-wall temperature through the (rho_w/rho_b) and
@@ -2091,18 +2392,23 @@ class RegenCooling:
             t_eval = min(max(t_wall_cold, self._fluid_tmin), self._fluid_tmax)
             if t_eval != t_wall_cold:
                 wall_props_clamped = True
-            rho_w = self._cp_call('D', 'T', t_eval, 'P', p_bulk)
-            h_w = self._cp_call('Hmass', 'T', t_eval, 'P', p_bulk)
-            if abs(t_eval - t_bulk) > 0.1:
-                # cp_bar = (h_w - h_b)/(T_w - T_b): entegre ortalama özgül ısı
-                cp_bar = (h_w - h_b) / (t_eval - t_bulk)
+            if nu_model is not None:
+                nu = nu_model(t_eval)
             else:
-                cp_bar = cp_b
-            if cp_bar <= 0.0:
-                cp_bar = cp_b  # h(T) monoton — negatif çıkamaz; sayısal koruma
-            n_exp = jackson_exponent_n(t_bulk, t_eval, t_pc)
-            nu = jackson_nu(reynolds, pr_b, rho_w / rho_b,
-                            cp_bar / cp_b, n_exp)
+                rho_w = self._cp_call('D', 'T', t_eval, 'P', p_bulk)
+                h_w = self._cp_call('Hmass', 'T', t_eval, 'P', p_bulk)
+                if abs(t_eval - t_bulk) > 0.1:
+                    # cp_bar = (h_w - h_b)/(T_w - T_b): entegre ortalama
+                    # özgül ısı
+                    cp_bar = (h_w - h_b) / (t_eval - t_bulk)
+                else:
+                    cp_bar = cp_b
+                if cp_bar <= 0.0:
+                    # h(T) monoton — negatif çıkamaz; sayısal koruma
+                    cp_bar = cp_b
+                n_exp = jackson_exponent_n(t_bulk, t_eval, t_pc)
+                nu = jackson_nu(reynolds, pr_b, rho_w / rho_b,
+                                cp_bar / cp_b, n_exp)
             h_c = nu * k_b / self.hydraulic_diameter
             a_ratio = self._fin_ratio(r_local, h_c, k_wall)
             h_g = self._hta._bartz_coefficient(
@@ -2125,8 +2431,227 @@ class RegenCooling:
                 wall_props_clamped)
 
     # ------------------------------------------------------------------
+    # v3.1.0 T24 — sıcak cidar bandının öteki bağıntıları
+    # ------------------------------------------------------------------
+    def _band_nu_model(self, props, reynolds, p_bulk):
+        """Süperkritik istasyonda ``T_wc -> Nu`` (Sieder-Tate, Gnielinski).
+
+        Jackson ürünün yoludur (``None`` döner).
+        """
+        ad = self._band_correlation
+        if ad in (None, HOT_WALL_JACKSON):
+            return None
+        pr = props['prandtl']
+        if ad == HOT_WALL_SIEDER_TATE:
+            nu_db = dittus_boelter_nu(reynolds, pr, heating=True)
+            mu_b = props['viscosity']
+            return lambda t: nu_db * sieder_tate_factor(
+                mu_b, self._cp_call('V', 'T', t, 'P', p_bulk))
+        from hrma.analysis.liquid_channel_cht import nusselt
+
+        def gnielinski(t):
+            pr_w = (self._cp_call('C', 'T', t, 'P', p_bulk)
+                    * self._cp_call('V', 'T', t, 'P', p_bulk)
+                    / self._cp_call('L', 'T', t, 'P', p_bulk))
+            return float(nusselt('gnielinski', reynolds, pr, Pr_w=pr_w))
+        return gnielinski
+
+    def _band_h_model(self, t_bulk, props, reynolds):
+        """Tablo sıvısında (RP-1, su) ``T_wc -> (h_c, tablo kenarında mı)``.
+
+        Sieder-Tate ürünün yoludur (``None``). Cidar özellikleri sıvı
+        tablosundan, bandın üstünde kenar değerinde. Jackson'ın üssü 0,4:
+        tabloda sözde kritik sıcaklık yoktur (``jackson_exponent_n``'in
+        T_w <= T_pc kolu).
+        """
+        ad = self._band_correlation
+        if ad in (None, HOT_WALL_SIEDER_TATE):
+            return None
+        tablo = _WATER_TABLE if self.coolant == 'water' else _RP1_TABLE
+        k_d, pr = props['conductivity'] / self.hydraulic_diameter, \
+            props['prandtl']
+        yigin = _interp_table(tablo, t_bulk)
+        if ad == HOT_WALL_JACKSON:
+            def jackson(t):
+                w = _interp_table(tablo, t)
+                t_ust = min(max(t, tablo[0, 0]), tablo[-1, 0])
+                t_alt = min(max(t_bulk, tablo[0, 0]), tablo[-1, 0])
+                cp_ort = yigin['cp']
+                if t_ust - t_alt > 0.1:
+                    ara = tablo[(tablo[:, 0] > t_alt) & (tablo[:, 0] < t_ust)]
+                    x = np.concatenate(([t_alt], ara[:, 0], [t_ust]))
+                    y = np.interp(x, tablo[:, 0], tablo[:, 2])
+                    cp_ort = float(np.sum((y[1:] + y[:-1]) * np.diff(x))
+                                   / 2.0 / (t_ust - t_alt))
+                nu = jackson_nu(reynolds, pr, w['density'] / yigin['density'],
+                                cp_ort / yigin['cp'], JACKSON_EXPONENT_LIQUID)
+                return nu * k_d, bool(t > tablo[-1, 0])
+            return jackson
+        from hrma.analysis.liquid_channel_cht import nusselt
+
+        def gnielinski(t):
+            w = _interp_table(tablo, t)
+            # Pr oranı tek kaynaktan (tablo), Sieder-Tate'in viskozite
+            # oranı gibi.
+            nu = float(nusselt('gnielinski', reynolds, yigin['prandtl'],
+                               Pr_w=w['prandtl']))
+            return nu * k_d, bool(t > tablo[-1, 0])
+        return gnielinski
+
+    # ------------------------------------------------------------------
     # Ana çözüm: istasyon marşı
     # ------------------------------------------------------------------
+    def _film_corrected_taw(self, spec, taw, h_gas, x_m, r_m):
+        """Film varken düzeltilmiş T_aw (SP-125 Eş. 4-34, s. 116-117).
+
+        ``spec``: ``mdot_kg_s``, ``efficiency``, ``inlet_temperature_k``,
+        ``fluid`` (CoolProp adı ya da 'rp1'), ``pressure_pa``; marş kamara
+        gövdesini taşımıyorsa ``upstream_area_m2`` (ilk istasyondan önce
+        filmin geçtiği yüzey, ilk istasyonun h_g ve T_aw'sıyla). h_g çıplak
+        Bartz katsayısıdır: karbon birikimi cidardadır, filmi ısıtan
+        taşınımın önünde durmaz.
+        """
+        tablo = getattr(self, '_film_tablosu', None)
+        if tablo is None:
+            tablo = self._film_tablosu = film_enthalpy_table(
+                spec['fluid'], float(spec['pressure_pa']),
+                max(self.chamber_temperature, 1000.0) + 200.0)
+        yari = (math.pi * (r_m[:-1] + r_m[1:])
+                * np.hypot(np.diff(x_m), np.diff(r_m)) / 2.0)
+        hucre = np.zeros(len(x_m))
+        hucre[:-1] += yari
+        hucre[1:] += yari
+        cozum = solve_film_wall_march(
+            [(max(float(spec.get('upstream_area_m2') or 0.0), 0.0),
+              h_gas[0], taw[0])] + list(zip(hucre, h_gas, taw)),
+            float(spec['mdot_kg_s']), float(spec['efficiency']),
+            float(spec['inlet_temperature_k']), tablo[0])
+        # İstasyonun değeri, kendi hücresindeki ORTALAMA film sıcaklığıdır:
+        # ortalama akı = h_g·(T_aw − T_film,ort) (film 0'a giderken T_aw,
+        # yani filmsiz marş). Film yerel T_aw'yi aşamaz (lülede T_aw düşer).
+        ort = taw - np.array(cozum['mean_flux_W_m2'][1:]) / h_gas
+        return {'taw_K': np.minimum(ort, taw),
+                'outlet_K': np.array(cozum['outlet_K'][1:]),
+                'heat_W': float(sum(cozum['heat_W'])),
+                'enthalpy_source': tablo[1]}
+
+    def _held_deposit_estimate(self):
+        """Direnci zarf kenarında tutan TAHMİN marşı (V310/UZAY-ONARIM).
+
+        Aynı girdilerle ikinci bir marş; ``carbon_deposit_resistance``
+        ``hold_edge`` ile çağrılır. Dönüş ``(sonuç, None)`` ya da devre
+        kapanmazsa ``(None, sebep)`` (sayı uydurulmaz).
+        """
+        kopya = copy.copy(self)
+        kopya._deposit_hold_edge = True
+        kopya.carbon_deposit_envelope = {
+            'status': CARBON_DEPOSIT_STATUS_APPLIED, 'applied': True,
+            'reason': CARBON_DEPOSIT_ESTIMATE_BASIS}
+        kopya.carbon_deposit_applied = True
+        try:
+            return kopya.solve(), None
+        except CoolantCircuitNotSolved as exc:
+            return None, str(exc)
+
+    def _publish_deposit_display_and_verdict(self, cd_block, warnings_list, *,
+                                             area_ratio_max, wall_hot,
+                                             wall_cold, heat_flux_MW_m2,
+                                             allowable, melting,
+                                             beyond_figure_stations):
+        """``carbon_deposit`` bloğuna GÖSTERİLEN ve HÜKME GİREN cidarı yazar.
+
+        ``wall_hot``/``wall_cold``: marşın tepe cidarları (summary ile aynı
+        sayı). Aralık içindeyse gösterilen = hükme giren. Dışındaysa tahmin
+        marşı koşar, bandın iki ucu, adlı uyarı ve cümlesi eklenir. Hükme
+        giren sayı HİÇ değişmez (bugünkü birikimsiz cidar).
+        """
+        baglam = self.motor_data.get('carbon_deposit_context') or {}
+        zarf_disi = (cd_block['status']
+                     == CARBON_DEPOSIT_STATUS_OUT_OF_ENVELOPE)
+        if zarf_disi:
+            try:
+                float(baglam.get('mixture_ratio'))
+                mr_sonlu = math.isfinite(float(baglam['mixture_ratio']))
+            except (TypeError, ValueError, KeyError):
+                mr_sonlu = False
+            if not mr_sonlu:
+                return          # O/F bilinmiyor: kenar da tanımsız, tahmin yok
+        hukum_kodu = (
+            CARBON_DEPOSIT_VERDICT_NO_DEPOSIT if zarf_disi else
+            CARBON_DEPOSIT_VERDICT_NO_DEPOSIT_BEYOND if beyond_figure_stations
+            else CARBON_DEPOSIT_VERDICT_WITH_DEPOSIT)
+        cd_block['verdict'] = {
+            'peak_wall_hot_K': wall_hot, 'peak_wall_cold_K': wall_cold,
+            'basis_code': hukum_kodu,
+            'basis': CARBON_DEPOSIT_VERDICT_BASIS[hukum_kodu],
+            'above_allowable': bool(wall_hot > allowable),
+            'above_melting': bool(wall_hot > melting)}
+        if hukum_kodu == CARBON_DEPOSIT_VERDICT_WITH_DEPOSIT:
+            cd_block['display'] = {
+                'peak_wall_hot_K': wall_hot, 'peak_wall_cold_K': wall_cold,
+                'peak_heat_flux_MW_m2': heat_flux_MW_m2,
+                'label': CARBON_DEPOSIT_LABEL_MEASURED,
+                'basis': 'SP-125 Fig. 4-25 inside the measured range'}
+            return
+        disari = carbon_deposit_outside_range(
+            baglam.get('mixture_ratio'), self.chamber_pressure,
+            area_ratio_max)
+        cd_block['outside_measured_range'] = disari
+        tahmin, neden = self._held_deposit_estimate()
+        if tahmin is None:
+            cd_block['display'] = {
+                'peak_wall_hot_K': None, 'peak_wall_cold_K': None,
+                'peak_heat_flux_MW_m2': None,
+                'label': CARBON_DEPOSIT_LABEL_ESTIMATE,
+                'basis': 'estimate not solved: ' + neden}
+            return
+        ts = tahmin['summary']
+        bant = tahmin['carbon_deposit']['band']
+        cd_block['display'] = {
+            'peak_wall_hot_K': ts['max_wall_hot_K'],
+            'peak_wall_cold_K': bant['nominal']['peak_wall_cold_K'],
+            'peak_heat_flux_MW_m2': bant['nominal']['peak_heat_flux_MW_m2'],
+            'label': CARBON_DEPOSIT_LABEL_ESTIMATE,
+            'basis': CARBON_DEPOSIT_ESTIMATE_BASIS,
+            'T_wall_hot_K': list(tahmin['T_wall_hot_K'])}
+        # Bandın tutucu ucu: birikimsiz marş ile tahminin soğutucu durumunda
+        # yerel dökülmüş cidarın BÜYÜĞÜ (zarf içindeki uç ikincisidir; soğuk
+        # soğutucuda yerel cidar daha sıcak olabilir).
+        dokuk = bant['conservative']['peak_wall_hot_K']
+        cd_block['display']['band_K'] = [ts['max_wall_hot_K'],
+                                         max(wall_hot, dokuk)]
+        if zarf_disi:
+            cd_block['spalled_above_melting'] = bool(dokuk > melting)
+            cd_block['spalled_above_allowable'] = bool(dokuk > allowable)
+            if dokuk > melting:
+                warnings_list.append(self._spall_sentence(dokuk, melting))
+        adlar = ', '.join(
+            {'mixture_ratio': 'O/F', 'chamber_pressure_pa': 'chamber pressure',
+             'expansion_area_ratio': 'area ratio'}[k['quantity']]
+            for k in disari)
+        metin = (
+            f"CARBON DEPOSIT ESTIMATE: {adlar} outside the measured range of "
+            f"the deposit data. Shown wall {ts['max_wall_hot_K']:.0f} K is an "
+            "estimate with the deposit resistance held at the edge value; the "
+            f"safety verdict uses the wall without deposit, {wall_hot:.0f} K.")
+        warnings_list.append(metin)
+        cd_block['warnings'] = [{
+            'code': CARBON_DEPOSIT_ESTIMATE_WARNING_CODE,
+            'severity': 'warning',
+            'params': {'quantities': [k['quantity'] for k in disari],
+                       'estimate_K': round(ts['max_wall_hot_K'], 1),
+                       'verdict_K': round(wall_hot, 1)},
+            'fallback': metin}]
+
+    def _spall_sentence(self, spall_K, melting):
+        """Dökülmüş yerel cidar erimenin üstünde: TEK cümle (SP-8087)."""
+        return (
+            f"CRITICAL: where the carbon deposit spalls the hot wall "
+            f"reaches {spall_K:.0f} K, above the "
+            f"{self.material.get('name', self.wall_material)} melting "
+            f"point {melting:.0f} K — local liner failure (NASA "
+            f"SP-8087 sec. 3.4.1: spalling shall not cause failure).")
+
     def solve(self) -> Dict:
         """Run the 1D station march and return station arrays + summary.
 
@@ -2196,8 +2721,9 @@ class RegenCooling:
         rd_figure_out = 0
         if self.carbon_deposit_applied:
             for i in range(n):
-                rd = carbon_deposit_resistance(area_ratio[i],
-                                               supersonic=i > throat_index)
+                rd = carbon_deposit_resistance(
+                    area_ratio[i], supersonic=i > throat_index,
+                    hold_edge=self._deposit_hold_edge)
                 if rd is None:
                     rd_figure_out += 1
                 else:
@@ -2254,7 +2780,18 @@ class RegenCooling:
         q_onceki = None
         toplam_onceki = None
         marş_gecisi = 0
-        for marş_gecisi in range(1, REGEN_MARCH_MAX_PASSES + 1):
+        # v3.1.0 A33: film (motor_data['film_coolant']) varsa T_aw her
+        # geçişte önceki geçişin h_g'siyle düzeltilir; yoksa yol bit-aynı.
+        film_spec = self.motor_data.get('film_coolant')
+        taw_filmsiz = taw
+        film_kaydi = None
+        for marş_gecisi in range(1, (
+                REGEN_MARCH_MAX_PASSES if film_spec is None
+                else REGEN_FILM_MARCH_MAX_PASSES) + 1):
+            if film_spec is not None and q_onceki is not None:
+                film_kaydi = self._film_corrected_taw(
+                    film_spec, taw_filmsiz, h_gas, x_m, r_m)
+                taw = film_kaydi['taw_K'].copy()
             # Marş durumu
             t_c = self.coolant_inlet_temp
             p_c = self.coolant_inlet_pressure
@@ -2319,6 +2856,10 @@ class RegenCooling:
                     table_clamp_t_max = max(table_clamp_t_max, t_c)
                     table_band = (props['table_t_min_K'], props['table_t_max_K'])
 
+                if film_kaydi is not None and taw[idx] < t_c:
+                    # Film soğutucudan soğuk: alışveriş sıfır (kredi yok).
+                    taw[idx] = t_c
+
                 v = self.mdot_per_channel / (rho * self.channel_area)  # m/s
                 re = rho * v * self.hydraulic_diameter / mu
 
@@ -2330,7 +2871,8 @@ class RegenCooling:
                         taw[idx], t_c, p_c, props, re, throat_d, c_star,
                         rc_over_dt, gas, area_ratio_local=1.0 / area_ratio[idx],
                         mach=mach[idx], k_wall=k_wall, t_pc=t_pc_local,
-                        r_local=r_m[idx])
+                        r_local=r_m[idx],
+                        nu_model=self._band_nu_model(props, re, p_c))
                     fin_ratio[idx] = a_ratio
                     n_jackson += 1
                     if not converged:
@@ -2364,6 +2906,7 @@ class RegenCooling:
                         # katsayısıdır; kanat oranı fin_area_ratio dizisinde,
                         # süperkritik yolla aynı yayım biçimi).
                         h_db = h_c
+                        h_model = self._band_h_model(t_c, props, re)
                         (h_g, q, tw_hot, tw_cold, h_c, a_ratio, st_carpan,
                          st_kenar, st_yakinsadi) = \
                             self._station_wall_balance_liquid(
@@ -2371,7 +2914,8 @@ class RegenCooling:
                                 rc_over_dt, gas,
                                 area_ratio_local=1.0 / area_ratio[idx],
                                 mach=mach[idx], k_wall=k_wall,
-                                r_local=r_m[idx], r_deposit=r_dep[idx])
+                                r_local=r_m[idx], r_deposit=r_dep[idx],
+                                h_model=h_model)
                         if r_dep[idx] > 0.0:
                             # V301/L-KARBON — SP-8087 §3.4.1: aynı yığın
                             # durumunda birikim dökülmüş yerel cidar.
@@ -2380,7 +2924,8 @@ class RegenCooling:
                                 rc_over_dt, gas,
                                 area_ratio_local=1.0 / area_ratio[idx],
                                 mach=mach[idx], k_wall=k_wall,
-                                r_local=r_m[idx], r_deposit=0.0)
+                                r_local=r_m[idx], r_deposit=0.0,
+                                h_model=h_model)
                             q_spall[idx] = _sp[1]
                             t_wall_hot_spall[idx] = _sp[2]
                             t_wall_cold_spall[idx] = _sp[3]
@@ -2529,7 +3074,8 @@ class RegenCooling:
                                 if math.isfinite(p_c) else None))
 
             # Sabit nokta ölçütü: yayımlanan toplam ısıdaki bağıl değişim.
-            if toplam_onceki is not None and total_heat_W > 0.0:
+            if toplam_onceki is not None and total_heat_W > 0.0 and (
+                    film_spec is None or marş_gecisi > 2):
                 if abs(total_heat_W - toplam_onceki) <= \
                         REGEN_MARCH_TOL * abs(total_heat_W):
                     break
@@ -2567,6 +3113,13 @@ class RegenCooling:
         melting = float(self.temperature_ladder['melting_K'])
 
         warnings_list: List[str] = []
+
+        if self.jacket_end_beyond_nozzle is not None:
+            nozul_eps = (self.exit_diameter / self.throat_diameter) ** 2
+            warnings_list.append(
+                f"JACKET LENGTH: the jacket was asked to end at area ratio "
+                f"{self.jacket_end_beyond_nozzle:g}, but the nozzle ends at "
+                f"{nozul_eps:g}; the march covers the nozzle to its exit.")
 
         # malzeme limiti kıyası
         if max_wall_hot > melting:
@@ -2608,7 +3161,12 @@ class RegenCooling:
                     taw[_ti] - q_flux[_ti] / h_gas[_ti]),
                 'band': {
                     'nominal': {
-                        'source': 'SP-125 Fig. 4-25 (with deposit)',
+                        'source': (
+                            'SP-125 Fig. 4-25 (with deposit)'
+                            if not rd_figure_out else
+                            'SP-125 Fig. 4-25 (with deposit); the stations '
+                            'beyond the figure (area ratio above 14.8) '
+                            'without deposit'),
                         'peak_wall_hot_K': max_wall_hot,
                         'peak_wall_cold_K': max_wall_cold,
                         'peak_heat_flux_MW_m2': float(np.max(q_flux)) / 1e6,
@@ -2631,22 +3189,36 @@ class RegenCooling:
                 'spalled_above_melting': bool(spall_peak > melting),
                 'spalled_above_allowable': bool(spall_peak > allowable),
             })
+            # V310: "with the deposit" yalnız birikimin UYGULANDIĞI
+            # istasyonların tepesidir; şeklin ötesindeki birikimsiz istasyon
+            # tepeyi veriyorsa cümle o sayıyı birikime mal etmez (şekil dışı
+            # istasyon yoksa sayı aynıdır).
+            depozitli_tepe = float(np.max(t_wall_hot[r_dep > 0.0]))
             warnings_list.append(
                 f"CARBON DEPOSIT: LOX/RP-1 gas-side carbon deposit resistance "
                 f"applied (NASA SP-125 Fig. 4-25; throat R_d "
                 f"{r_dep[_ti] * 1e4:.2f}e-4 m2K/W). Peak hot wall "
-                f"{max_wall_hot:.0f} K with the deposit, {spall_peak:.0f} K "
+                f"{depozitli_tepe:.0f} K with the deposit, {spall_peak:.0f} K "
                 f"where it spalls (no deposit, same coolant state).")
             if spall_peak > melting:
-                warnings_list.append(
-                    f"CRITICAL: where the carbon deposit spalls the hot wall "
-                    f"reaches {spall_peak:.0f} K, above the "
-                    f"{self.material.get('name', self.wall_material)} melting "
-                    f"point {melting:.0f} K — local liner failure (NASA "
-                    f"SP-8087 sec. 3.4.1: spalling shall not cause failure).")
+                warnings_list.append(self._spall_sentence(spall_peak, melting))
         elif cd_env['status'] == CARBON_DEPOSIT_STATUS_OUT_OF_ENVELOPE:
             warnings_list.append(
                 "CARBON DEPOSIT: " + cd_env['reason'] + ".")
+        # V310/UZAY-ONARIM: gösterilen ⟷ hükme giren cidar (tahmin koşusunun
+        # kendisi yeniden tahmin istemez).
+        if (not self._deposit_hold_edge and self._band_correlation is None
+                and self.coolant not in SUPERCRITICAL_COOLANT_FLUIDS
+                and cd_env['status'] in (
+                    CARBON_DEPOSIT_STATUS_APPLIED,
+                    CARBON_DEPOSIT_STATUS_OUT_OF_ENVELOPE)):
+            self._publish_deposit_display_and_verdict(
+                cd_block, warnings_list,
+                area_ratio_max=float(np.max(area_ratio[int(throat_index):])),
+                wall_hot=max_wall_hot, wall_cold=max_wall_cold,
+                heat_flux_MW_m2=float(np.max(q_flux)) / 1e6,
+                allowable=allowable, melting=melting,
+                beyond_figure_stations=int(rd_figure_out))
 
         # koklaşma (yalnız RP-1): yakıt tarafı cidar sıcaklığı — İKİ KADEME
         # (V301/L-KABUK; ``RP1_COKING_BASIS``): 728 K hüküm, 561 K uyarı.
@@ -3193,6 +3765,16 @@ class RegenCooling:
                 "channel width)."
             )
         barrel_mm = float(geo.get('chamber_barrel_length_mm') or 0.0)
+        if self.motor_data.get('nozzle_type'):
+            model_note += (
+                f" Nozzle contour of the stations: {geo['nozzle_type']}, "
+                f"{geo['z_exit_mm'] - geo['z_throat_mm']:.1f} mm from the "
+                "throat to the end of the jacket"
+                + ('.' if self.jacket_end_area_ratio is None else
+                   f" at area ratio {self.jacket_end_area_ratio:g} (the "
+                   "nozzle itself continues to area ratio "
+                   f"{(self.exit_diameter / self.throat_diameter) ** 2:g}).")
+            )
         if barrel_mm > 0.0:
             model_note += (
                 f" The jacket covers the cylindrical chamber barrel "
@@ -3259,6 +3841,10 @@ class RegenCooling:
             # alan None döner — uydurma zarf yayımlanmaz.
             'dittus_boelter_envelope': db_zarf,
         }
+        if self.jacket_end_area_ratio is not None:
+            result['jacket_end_area_ratio'] = self.jacket_end_area_ratio
+            result['nozzle_exit_area_ratio'] = (
+                self.exit_diameter / self.throat_diameter) ** 2
         # V301/L-REJ: kanat alan oranı dizisi artık HER yolda yayımlanır
         # (kanat modeli her yolda); Sieder-Tate çarpanı yalnız su/RP-1'de.
         if sc_mode:
@@ -3269,6 +3855,21 @@ class RegenCooling:
         else:
             result['fin_area_ratio'] = fin_ratio.tolist()
             result['sieder_tate_factor'] = st_factor.tolist()
+        if film_kaydi is not None:
+            # v3.1.0 A33: ``T_recovery_K`` film varken DÜZELTİLMİŞ T_aw'dır.
+            result['film'] = {
+                'applied': True, 'basis': REGEN_FILM_BASIS,
+                'film_temperature_K': film_kaydi['taw_K'].tolist(),
+                'recovery_temperature_no_film_K': taw_filmsiz.tolist(),
+                'film_flow_kg_s': float(film_spec['mdot_kg_s']),
+                'film_cooling_efficiency': float(film_spec['efficiency']),
+                'film_heat_W': film_kaydi['heat_W'],
+                'march_passes': int(marş_gecisi),
+                'enthalpy_source': film_kaydi['enthalpy_source'],
+                'stations_film_colder_than_coolant': int(np.sum(
+                    film_kaydi['taw_K'] < t_coolant)),
+                'source': ('NASA SP-125 (Huzel & Huang, 1967) Eq. 4-34 and '
+                           'pp. 116-117')}
         # V301/L-KARBON — birikim beyanı (her yolda; dizi yalnız uygulandıysa).
         result['carbon_deposit'] = cd_block
         if self.carbon_deposit_applied:
@@ -3277,3 +3878,207 @@ class RegenCooling:
                 (float(v) if math.isfinite(v) else None)
                 for v in t_wall_hot_spall]
         return result
+
+
+def critical_pressure_bar(coolant: str) -> float:
+    """Süperkritik soğutucunun kritik basıncı [bar] (CoolProp)."""
+    if not _HAS_COOLPROP:
+        raise ValueError('CoolProp is required for the critical pressure of '
+                         f'{coolant}')
+    return float(_cp_sabit('Pcrit',
+                           SUPERCRITICAL_COOLANT_FLUIDS[coolant])) / 1.0e5
+
+
+def station_sound_speed_mach(march: Dict) -> Optional[float]:
+    """Marşın en büyük soğutucu Mach sayısı (yerel T, P'de gerçek akışkan).
+
+    Marşın dizilerinden okunur; soğutucu CoolProp akışkanı değilse None.
+    """
+    ad = SUPERCRITICAL_COOLANT_FLUIDS.get(
+        (march.get('march_inputs') or {}).get('coolant'))
+    if ad is None:
+        return None
+    a = _CP_PropsSI('A', 'T', np.asarray(march['T_coolant_K'], float), 'P',
+                    np.asarray(march['P_coolant_bar'], float) * 1.0e5, ad)
+    return float(np.max(np.asarray(march['velocity_m_s'], float) / a))
+
+
+def station_march_from_inputs(march_inputs, **overrides):
+    """İstasyon marşını ``march_inputs`` sözlüğünden kurup çözer (A33).
+
+    ``n_channels`` sözlükte ZORUNLUDUR: kurucunun API varsayılanı motor
+    zincirinde sessizce kullanılmaz (tests/test_d37_sivi_t7).
+    """
+    girdi = dict(march_inputs, **overrides)
+    if girdi.get('n_channels') is None:
+        raise ValueError("march_inputs must carry 'n_channels'")
+    return RegenCooling(**girdi).solve()
+
+
+def peak_wall_with_film_efficiency(march_inputs, efficiency=None):
+    """Aynı marşın tepe sıcak cidarı, başka film verimiyle [K] (A33).
+
+    ``efficiency`` None ise film çıkarılır. Marş film taşımıyorsa ya da
+    devre kapanmazsa None (sayı uydurulmaz).
+    """
+    motor = dict((march_inputs or {}).get('motor_data') or {})
+    film = motor.pop('film_coolant', None)
+    if film is None:
+        return None
+    if efficiency is not None:
+        motor['film_coolant'] = dict(film, efficiency=float(efficiency))
+    try:
+        return float(station_march_from_inputs(
+            march_inputs, motor_data=motor)['summary']['max_wall_hot_K'])
+    except ValueError:              # CoolantCircuitNotSolved dahil
+        return None
+
+
+def _hot_wall_correlation_source(name: str, coolant: str) -> str:
+    """Bağıntının künyesi, koddaki tanımıyla (yeni kaynak eklenmez)."""
+    if name == HOT_WALL_JACKSON:
+        return ('Jackson & Hall 1979; Jackson 2013, Nucl. Eng. Des. 264: '
+                'Nu = 0.0183 Re^0.82 Pr^0.5 (rho_w/rho_b)^0.3 '
+                '(cp_bar/cp_b)^n' + (
+                    '' if coolant in SUPERCRITICAL_COOLANT_FLUIDS else
+                    f'; n = {JACKSON_EXPONENT_LIQUID:g}, properties from the '
+                    'liquid table'))
+    if name == HOT_WALL_SIEDER_TATE:
+        return ('Sieder-Tate form, NASA SP-125 (Huzel & Huang 1967) Eq. '
+                '4-23, p. 106: Nu = 0.023 Re^0.8 Pr^0.4 (mu_b/mu_w)^0.14')
+    from hrma.analysis.liquid_channel_cht import CORRELATIONS
+    return (CORRELATIONS['gnielinski'][3]
+            + '; used here without the entrance term, smooth-tube friction')
+
+
+def _hot_wall_correlation_range(name: str, march: Dict) -> Optional[bool]:
+    """Bütün istasyonların Reynolds'u bağıntının koddaki bandında mı."""
+    from hrma.analysis.liquid_channel_cht import CORRELATIONS
+    alt, ust = ((DB_RE_MIN, math.inf) if name == HOT_WALL_SIEDER_TATE
+                else CORRELATIONS[name][0])
+    re = march['reynolds']
+    return bool(min(re) >= alt and max(re) <= ust)
+
+
+def hot_wall_correlation_band(march_inputs: Dict, used_march: Dict,
+                              limit_K: Optional[float] = None) -> Dict:
+    """Sıcak cidarın üç yayımlanmış bağıntıdaki aralığı (v3.1.0 T24).
+
+    Seçilen kanal için bir kez çağrılır (arama sırasında değil).
+    ``used_march``: hükme giren marşın sonucu; yeniden koşulmaz, ``used_K``
+    onun tepe cidarıdır. ``limit_K``: hükmün sınırı. Akış yönü kullanılan
+    marştan okunur (dump ceketi akış yönünde koşar).
+
+    Devresi kapanmayan bağıntının sayısı boş kalır, nedeni yazılır. Bütün
+    istasyonlar kritik basıncın altındaysa üç koşu aynı olurdu
+    (Dittus-Boelter); bant hesaplanmaz.
+    """
+    ozet = used_march['summary']
+    girdi = dict(march_inputs, flow_direction=ozet['flow_direction'])
+    akiskan = ozet['coolant']
+    kritik_ustu = akiskan in SUPERCRITICAL_COOLANT_FLUIDS
+    kullanilan = HOT_WALL_JACKSON if kritik_ustu else HOT_WALL_SIEDER_TATE
+    alt_istasyon = 0
+    if kritik_ustu:
+        p_kr = float(ozet['coolant_critical_pressure_bar'])
+        alt_istasyon = sum(1 for p in used_march['P_coolant_bar']
+                           if not p > p_kr)
+        if alt_istasyon == len(used_march['P_coolant_bar']):
+            return {'status': 'not_evaluated',
+                    'reason_code': 'jacket_below_critical_pressure',
+                    'used_K': float(ozet['max_wall_hot_K']),
+                    'used_correlation': 'dittus_boelter'}
+    satirlar = []
+    for ad in HOT_WALL_CORRELATIONS:
+        mars, neden = used_march, None
+        if ad != kullanilan:
+            rc = RegenCooling(**girdi)
+            rc._band_correlation = ad
+            try:
+                mars = rc.solve()
+            except CoolantCircuitNotSolved as exc:
+                mars, neden = None, exc.code
+            except ValueError as exc:
+                mars, neden = None, str(exc)[:200]
+        s = mars['summary'] if mars else {}
+        satirlar.append({
+            'correlation': ad, 'used_for_verdict': ad == kullanilan,
+            'status': 'ok' if mars else 'not_solved',
+            'not_solved_reason': neden,
+            'peak_wall_hot_K': (float(s['max_wall_hot_K']) if mars
+                                else None),
+            'peak_wall_cold_K': (float(s['max_wall_cold_K']) if mars
+                                 else None),
+            'reynolds_in_range': (_hot_wall_correlation_range(ad, mars)
+                                  if mars else None),
+            'source': _hot_wall_correlation_source(ad, akiskan)})
+    cozulen = [r for r in satirlar if r['peak_wall_hot_K'] is not None]
+    alt = min(cozulen, key=lambda r: r['peak_wall_hot_K'])
+    ust = max(cozulen, key=lambda r: r['peak_wall_hot_K'])
+    t = float(ozet['max_wall_hot_K'])
+    oteki = [r for r in cozulen if not r['used_for_verdict']]
+    sessiz = bool(oteki) and all(
+        abs(r['peak_wall_hot_K'] / t - 1.0) <= HOT_WALL_BAND_QUIET_REL
+        for r in oteki)
+    altinda = ustunde = hukum = None
+    if limit_K is not None and oteki:
+        sinir = float(limit_K)
+        altinda = sum(1 for r in oteki if r['peak_wall_hot_K'] <= sinir)
+        ustunde = len(oteki) - altinda
+        hukum = ('within_limit' if t <= sinir and not ustunde else
+                 'hotter_correlation_above_limit' if t <= sinir else
+                 'above_limit_in_all' if not altinda else
+                 'above_limit_only_in_used' if altinda == 2 else
+                 'above_limit_in_some')
+    return {
+        'status': 'ok' if len(cozulen) == len(satirlar) else 'partial',
+        'low_K': alt['peak_wall_hot_K'], 'low_correlation':
+            alt['correlation'],
+        'high_K': ust['peak_wall_hot_K'], 'high_correlation':
+            ust['correlation'],
+        'used_K': t, 'used_correlation': kullanilan,
+        'used_is_hottest': bool(ust['used_for_verdict']),
+        'within_5_percent': bool(sessiz),
+        'limit_K': None if limit_K is None else float(limit_K),
+        'others_solved': len(oteki),
+        'others_below_limit': altinda, 'others_above_limit': ustunde,
+        'limit_code': hukum,
+        'stations_below_critical_pressure': int(alt_istasyon),
+        'correlations': satirlar, 'basis': HOT_WALL_BAND_BASIS,
+        'warnings': ([] if sessiz else _hot_wall_band_warnings(
+            hukum, t, kullanilan, oteki, limit_K))}
+
+
+def _hot_wall_band_warnings(code, used_K, used, others, limit_K) -> List[Dict]:
+    """Hüküm bağıntıya bağlıysa tek uyarı; değilse boş liste.
+
+    Üç bağıntı da sınırı aşıyorsa (ya da hiçbiri aşmıyorsa) yeni uyarı yok.
+    """
+    ad = HOT_WALL_CORRELATION_NAMES
+    sirali = sorted((r['peak_wall_hot_K'], r['correlation']) for r in others)
+    ortak = {'limit_K': round(limit_K), 'used': ad[used],
+             'used_K': round(used_K)} if limit_K is not None else {}
+    if code == 'above_limit_only_in_used':
+        pr = dict(ortak, low_K=round(sirali[0][0]), high_K=round(sirali[-1][0]))
+        return [{'code': 'warn.liquid.wall_band_only_used_above',
+                 'severity': 'warning', 'params': pr, 'fallback': (
+                     f"The wall limit ({pr['limit_K']} K) is exceeded only "
+                     f"with the correlation of the verdict ({pr['used']}, "
+                     f"{pr['used_K']} K). With the other two the wall stays "
+                     f"below it: {pr['low_K']} and {pr['high_K']} K.")}]
+    if code == 'above_limit_in_some':
+        pr = dict(ortak, other=ad[sirali[0][1]], other_K=round(sirali[0][0]))
+        return [{'code': 'warn.liquid.wall_band_some_below',
+                 'severity': 'info', 'params': pr, 'fallback': (
+                     f"The wall is {pr['used_K']} K with the correlation of "
+                     f"the verdict ({pr['used']}) and {pr['other_K']} K with "
+                     f"{pr['other']}; the limit is {pr['limit_K']} K.")}]
+    if code == 'hotter_correlation_above_limit':
+        pr = dict(ortak, other=ad[sirali[-1][1]],
+                  other_K=round(sirali[-1][0]))
+        return [{'code': 'warn.liquid.wall_band_hotter_above',
+                 'severity': 'warning', 'params': pr, 'fallback': (
+                     f"The verdict uses {pr['used_K']} K ({pr['used']}), "
+                     f"below the limit of {pr['limit_K']} K. With "
+                     f"{pr['other']} the wall reaches {pr['other_K']} K.")}]
+    return []

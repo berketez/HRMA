@@ -155,24 +155,34 @@ OXIDIZER_REFERENCE_STATE = {
 #: Eski app.py değeri 2,8e-4 Pa·s, 293 K gerçeğinin 4,1 KATIydı ve NKN
 #: viskozitesine (3,07e-4) denk düşüyordu — 1220 ile AYNI hâl hatası.
 #:
-#: TABLO SEYREKLİĞİ BEYANI: 184,67 K ile 273,15 K arasında ara nokta YOKTUR
-#: (kaynak rapor o aralığı vermiyor ve CoolProp 6.8.0'da N₂O için viskozite
-#: modeli BULUNMUYOR — ``PropsSI('V',...,'N2O')`` "Viscosity model is not
-#: available" hatası veriyor, yani ara noktalar depoda üretilemiyor).
-#: Bu yüzden ara değerleme DOĞRUSAL DEĞİL, Andrade/Arrhenius biçimindedir
-#: (ln μ ↔ 1/T doğrusal) — sıvı viskozitesinin fiziksel davranışı budur.
-#: Ölçülen fark: 240 K'de doğrusal ara değerleme 1,73e-4 verirken Andrade
-#: 1,30e-4 veriyor; raporun beyan ettiği 240-309 K bandı üst ucu 1,376e-4.
-#: Yani doğrusal %+25 sapıyordu, Andrade ~%−5 sapıyor (NIST'in μ için beyan
-#: ettiği ~%10 belirsizliğin içinde).
+#: TABLO SEYREKLİĞİ (V310/N2O-ONARIM, 23 Ara 2026 kapandı): 184,67 K ile
+#: 273,15 K arasında ve 303–308 K arasında nokta yoktu; Andrade ara
+#: değerlemesi NIST'in kendi satırlarından %5,8'e varan ölçüde düşük
+#: kalıyordu (240 K). NIST WebBook'un doymuş sıvı satırlarından 11 düğüm
+#: eklendi; eski düğümler ve 293,15 K varsayılanı DEĞİŞMEDİ. Ara değerleme
+#: yine Andrade biçimindedir (ln μ ↔ 1/T doğrusal).
+#: NBS Technical Note 693 (Hanley 1977) aynı sıcaklıklarda %18–32 YÜKSEK
+#: verir (293 K'de 8,05e-5); NIST'in modeli yenidir ve deneyle (Horvath)
+#: karşılaştırılmıştır, belirsizliği <%10'dur. Tablo NIST'te kalır.
 _N2O_VISCOSITY_TABLE = (
     (184.67, 3.074e-4),
+    (189.70, 2.8124e-04),
+    (199.77, 2.3849e-04),
+    (209.99, 2.0466e-04),
+    (220.23, 1.7762e-04),
+    (230.03, 1.5638e-04),
+    (239.94, 1.3827e-04),
+    (250.09, 1.2227e-04),
+    (259.92, 1.0857e-04),
+    (267.93, 9.8330e-05),
     (273.15, 9.196e-5),
     (283.15, 8.013e-5),
     (288.15, 7.423e-5),
     (293.15, 6.817e-5),
     (298.15, 6.174e-5),
     (303.15, 5.441e-5),
+    (305.49, 5.0233e-5),
+    (306.96, 4.7016e-5),
     (308.15, 4.359e-5),
     (309.00, 3.980e-5),
 )

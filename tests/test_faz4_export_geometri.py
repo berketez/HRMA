@@ -228,20 +228,31 @@ class TestA8CidarKalinligi:
         Ø100 mm motorda bu 4.50 mm iken analiz 2.40 mm diyordu.
         """
         pytest.importorskip('build123d')
-        from build123d import import_step
+        from build123d import GeomType, import_step
         from hrma.export.step_export import generate_step_assembly
 
         geo = solid_results_to_motor_geometry(solid_results)
         files = _quiet(generate_step_assembly, geo,
                        out_dir=str(tmp_path / 'step'), motor_type='solid')
-        bb = import_step(files['chamber']).bounding_box()
-        outer_d_mm = max(bb.size.Y, bb.size.Z)
-        wall_mm = solid_results['structural_analysis']['case_analysis'][
-            'wall_thickness_mm']
-        expected = geo['chamber_diameter'] * 1000.0 + 2 * wall_mm
-        assert outer_d_mm == pytest.approx(expected, rel=1e-6), (
-            f'STEP dış çapı {outer_d_mm:.2f} mm; analiz cidarıyla '
+        kati = import_step(files['chamber'])
+        yapi = solid_results['structural_analysis']
+        wall_mm = yapi['case_analysis']['wall_thickness_mm']
+        ic_d_mm = geo['chamber_diameter'] * 1000.0
+        # Gövde borusunun kendi dış silindiri.
+        silindir = [2.0 * f.radius for f in
+                    kati.faces().filter_by(GeomType.CYLINDER)]
+        expected = ic_d_mm + 2 * wall_mm
+        assert any(d == pytest.approx(expected, rel=1e-6) for d in silindir), (
+            f'STEP silindirleri {silindir}; analiz cidarıyla '
             f'{expected:.2f} mm bekleniyordu')
+        # Karar K5: bombeli kapak aynı katıdadır ve kendi etiyle biter; en
+        # büyük dış çap ikisinin kalınıdır.
+        kapak = yapi['end_cap_analysis']
+        en_kalin = max(wall_mm, kapak['closure_thickness_mm']
+                       if kapak.get('closure_type') == 'dished' else 0.0)
+        bb = kati.bounding_box()
+        assert max(bb.size.Y, bb.size.Z) == pytest.approx(
+            ic_d_mm + 2 * en_kalin, rel=1e-6)
 
 
 # ---------------------------------------------------------------------------
