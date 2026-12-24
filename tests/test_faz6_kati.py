@@ -335,8 +335,10 @@ yakin(toplam, 20.408622898533178, 0.0015,
 def test_t03_negative_control_dropping_a_component_is_caught(html):
     """Ateşleyici/montaj payı eşlemeden düşerse bekçi KIRILMALI."""
     kaynaklar = inert_sources(html)
-    bozuk = [s.replace("parts: ['closure_kg', 'igniter_misc_kg']",
-                       "parts: ['closure_kg']") for s in kaynaklar]
+    # Eşlemede başka kalem de olabilir (3.1.0'da joint_kg eklendi); bozma
+    # yalnız ateşleyici payını düşürür.
+    bozuk = [re.sub(r"(parts: \['closure_kg'[^\]]*?), 'igniter_misc_kg'\]",
+                    r'\1]', s) for s in kaynaklar]
     assert bozuk != kaynaklar, 'kapak eşlemesi beklenen biçimde değil'
     body = r"""
 formuKur();
@@ -420,8 +422,8 @@ def test_t03_total_dry_mass_tooltip_no_longer_calls_avionics_a_motor_part(html):
         r'([^<]+)<', html)
     assert alan, 'Total Dry Mass ipucu bulunamadı'
     metin = alan.group(1)
-    assert 'VEHICLE item' in metin, 'aviyoniğin araç kalemi olduğu yazılmamış'
-    assert 'NOT part of the motor' in metin, 'motorun parçası olmadığı yazılmamış'
+    assert 'vehicle item' in metin, 'aviyoniğin araç kalemi olduğu yazılmamış'
+    assert 'not part of the motor' in metin, 'motorun parçası olmadığı yazılmamış'
     assert 'Represents final vehicle mass' not in metin, \
         'eski (yanıltıcı) ipucu metni geri gelmiş'
 
@@ -630,7 +632,7 @@ ok(h.indexOf('10.81') >= 0, 'yere çarpma hızı basılmadı');
 ok((h.match(/\(assumed\)/g) || []).length === 2,
    'varsayım damgaları beklenenden farklı: ' + h);
 // Gönderilen alan çözücüye ULAŞTI (2,00 m² künyede duruyor) -> uyarı yok
-ok(h.indexOf('did NOT reach') < 0, 'ulaşan girdide haksız uyarı basıldı');
+ok(h.indexOf('did not reach') < 0, 'ulaşan girdide haksız uyarı basıldı');
 """
     proc = run_node(harness(html, [js_function(html, 'renderRecoverySummary')],
                             body, extra=RECOVERY_JS))
@@ -652,7 +654,7 @@ formuKur();
 renderRecoverySummary(REC, { parachute_area: 9, parachute_cd: 0.9,
                              parachute_deploy_delay: 5 });
 const h = ELS['trajectory_recovery'].innerHTML;
-ok(h.indexOf('did NOT reach') >= 0, 'yutulan girdi bildirilmedi: ' + h);
+ok(h.indexOf('did not reach') >= 0, 'yutulan girdi bildirilmedi: ' + h);
 ['parachute_area', 'parachute_cd', 'parachute_deploy_delay'].forEach(a => {
     ok(h.indexOf(a) >= 0, a + ' uyarıda anılmıyor');
 });
@@ -665,7 +667,7 @@ kabul.assumed = { area: false, cd: false, deploy_delay: false };
 renderRecoverySummary(kabul, { parachute_area: 9, parachute_cd: 0.9,
                                parachute_deploy_delay: 5 });
 const h2 = ELS['trajectory_recovery'].innerHTML;
-ok(h2.indexOf('did NOT reach') < 0, 'girdi kullanıldığı hâlde uyarı basıldı');
+ok(h2.indexOf('did not reach') < 0, 'girdi kullanıldığı hâlde uyarı basıldı');
 ok(h2.indexOf('(assumed)') < 0, 'kullanıcı verisine varsayım damgası vuruldu');
 """
     proc = run_node(harness(html, [js_function(html, 'renderRecoverySummary')],
@@ -683,7 +685,7 @@ def test_t68_negative_control_ignored_input_detection_is_load_bearing(html):
 formuKur();
 renderRecoverySummary(REC, { parachute_area: 9, parachute_cd: 0.9,
                              parachute_deploy_delay: 5 });
-ok(ELS['trajectory_recovery'].innerHTML.indexOf('did NOT reach') >= 0,
+ok(ELS['trajectory_recovery'].innerHTML.indexOf('did not reach') >= 0,
    'yutulan girdi bildirilmedi');
 """
     proc = run_node(harness(html, [bozuk], body, extra=RECOVERY_JS))

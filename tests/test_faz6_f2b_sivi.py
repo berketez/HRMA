@@ -502,7 +502,7 @@ def test_t44_geometry_sayfasi_kanal_satirinin_altina_uyariyi_yazar(tmp_path, cr)
     geom = sayfalar['Geometry']
     etiketler = [r[0] for r in geom]
     i = etiketler.index('Cooling channels')
-    assert geom[i][1] == '80'
+    assert geom[i][1] == 80              # 3.1.0: hücre sayıdır, metin değil
     assert i + 1 < len(geom), 'kanal satırından sonra not YOK (kusur geri geldi)'
     not_satiri = geom[i + 1]
     # Uyarı metni çözücünün parametrelerini taşımalı: girilen sayı ve

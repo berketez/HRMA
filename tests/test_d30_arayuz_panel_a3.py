@@ -440,7 +440,11 @@ class TestP12bB3_07OluApiAkisi:
         kod = [x.strip() for x in govde.splitlines()
                if x.strip() and not x.strip().startswith('//')]
         assert kod[-1] == '}'
-        assert 'regressionN.value = defaultProps.n;' in kod
+        # 3.1.0 (T18): çift oksitleyiciye göre seçilir (HTPB'nin oksijen çifti).
+        assert 'const cift = (oksijen && defaultProps.oxygen) || defaultProps;' \
+            in kod
+        assert {'regressionA.value = cift.a;',
+                'regressionN.value = cift.n;'} <= set(kod)
 
     def test_ucun_cagrisi_bu_islevde_yok(self, advanced):
         govde = islev_govdesi(advanced, 'updateFuelConfig')
@@ -596,13 +600,13 @@ class TestP12bB3_24GuverteGeometriBeyani:
         console.log(JSON.stringify({ yildiz, daire }));
         """)
         r = node_kos(kaynak)
-        assert 'LIVE GEOMETRY' not in r['yildiz']['metin'], (
+        assert 'live geometry' not in r['yildiz']['metin'].lower(), (
             'yildiz portta hala cozucu beyani veriliyor: '
             + r['yildiz']['metin'])
         assert 'Visual representation only' in r['yildiz']['metin']
         assert r['yildiz']['i18n'] is None, (
             'canli durum yazildi ama data-i18n duruyor — dil degisimi ezer')
-        assert 'LIVE GEOMETRY' in r['daire']['metin']
+        assert 'live geometry from solver output' in r['daire']['metin']
         assert r['daire']['i18n'] == 'adv.txt.parametricDigitalTwinLiveGeometry'
 
     def test_dugme_ipucu_tek_beyan_degil(self, advanced):
@@ -622,9 +626,13 @@ class TestP12bB4_07OrneklemeBaginti:
         assert b.find('fx.s14_1.desc') < b.find('formula-box'), (
             'orneklem uyarisi hala kutulardan SONRA')
 
-    def test_kutular_vurgusuz(self, formulas):
+    def test_ornekleme_kutusu_kalmadi(self, formulas):
+        # V310/A10: kaynaksiz iki sekil islevi sayfadan kalkti; tek kutu
+        # dugumun cozdugu baginti (sinamasi test_v310_formul_yapi s14_1#1).
         b = self.bolum(formulas)
-        assert len(re.findall(r'formula-box formula-illustrative', b)) == 3
+        assert 'formula-box formula-illustrative' not in b
+        assert 'f_{pressure}' not in b and 'f_{mixture}' not in b
+        assert b.count('class="formula-box"') == 1
 
     def test_vurgusuzluk_sinifi_metin_eklemiyor(self, formulas):
         m = re.search(r'\.formula-illustrative \{(.*?)\}', formulas, re.S)

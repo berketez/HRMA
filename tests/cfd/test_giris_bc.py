@@ -188,7 +188,11 @@ def _kolon_kalinti_payi(res, grid):
                             f['pressure_Pa'], GIRIS_GAMMA)
     r1, _ = residual_axisym(U, grid, GIRIS_GAMMA, GIRIS_R, GIRIS_P0,
                             GIRIS_T0, Pb=GIRIS_PB,
-                            geom=precompute_geometry(grid))
+                            geom=precompute_geometry(grid),
+                            # çözümün KENDİ sınır mertebesi (E2): varsayılan
+                            # 1, sürücü 3.1.0'dan beri 2 ile çözüyor
+                            boundary_order=int(
+                                res['inputs']['boundary_order']))
     kolon = np.sum(r1[..., 0] ** 2 * grid.volume, axis=1)
     return kolon / max(float(np.sum(kolon)), 1e-300)
 

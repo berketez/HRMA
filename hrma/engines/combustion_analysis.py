@@ -12,6 +12,7 @@ from hrma.data.propellant_database import (
     HYBRID_FUEL_DENSITY_KG_M3 as _FUEL_RHO)
 import json
 import logging
+import threading
 import warnings
 from typing import Dict, List, Tuple, Optional
 from scipy.optimize import minimize_scalar, fsolve, brentq
@@ -362,6 +363,37 @@ _OPTIMUM_OF_CACHE_MAX = 16
 # büyük gerçek iş yükü 25x25 = 625 noktalık Isp yüzeyidir
 # (visualization._isp_surface_solve); bu sınır onun altı katından fazlasıdır.
 EQUILIBRIUM_CACHE_MAX = 4096
+
+# ---------------------------------------------------------------------------
+# Süreç düzeyinde denge önbelleği (3.1.0, T9; davranış AYNI).
+#
+# Hibrit ekranı, analiz ekranı ve uçuş ekranı aynı motoru ayrı ``/calculate``
+# istekleriyle hesaplar; kullanıcı itkiyi ya da plaka kalınlığını değiştirince
+# de O/F ızgarası aynı kalır. Her istek yeni bir analizör kurduğu için aynı ~47
+# denge çözümü her seferinde yeniden koşuyordu (3 kN örnek, ikinci istek:
+# 8,8 s'nin 5,8 s'si, ölçüldü 24 Ara 2026).
+#
+# Anahtar çözüme giren HER sayının tam değeridir (yuvarlama yok): örnek
+# önbelleğinin anahtarı + mekanizma, oksitleyicinin giriş durumu, element
+# kütleleri, reaktan entalpisi ve stokiyometrik O/F. Çözüm çağrı düzeyinde
+# belirlenimcidir (``_yk_ipucu_sifirla``), saklanan sonucun derin kopyası
+# döner. Yalnız SUNUCU açar (``share_analyses``: hrma/run.py ve başlatıcı);
+# açılmadıkça her analizör kendi başına çalışır.
+# ---------------------------------------------------------------------------
+_SHARED_ANALYSES = {}
+_SHARED_ANALYSES_LOCK = threading.Lock()
+_shared_analyses_max = 0
+#: Bir hibrit isteği ~80 farklı çözüm yapar; son ~6 motor bellekte kalır.
+SHARED_ANALYSES_MAX = 512
+
+
+def share_analyses(max_entries=SHARED_ANALYSES_MAX):
+    """Denge çözümlerini analizörler arasında paylaştırır; 0 kapatır."""
+    global _shared_analyses_max
+    with _SHARED_ANALYSES_LOCK:
+        _shared_analyses_max = int(max_entries)
+        _SHARED_ANALYSES.clear()
+
 
 # Cantera mekanizma zinciri: sırayla denenir, ilk YÜKLENEN kullanılır.
 # Zincirin her basamağı gerçekten yüklenebilir bir mekanizma dosyasıdır ve
@@ -1159,7 +1191,9 @@ class CombustionAnalyzer:
         # feda EDİLMEZ; bütçe kapısı zaten fail-closed'dır
         # (parametric_time_budget_exceeded).
         cache_key = None
-        if self.memoize:
+        ortak = not self.memoize and _shared_analyses_max > 0
+        onbellek = _SHARED_ANALYSES if ortak else self._equilibrium_cache
+        if self.memoize or ortak:
             try:
                 anahtar_sayilari = [float(of_ratio), float(chamber_pressure)]
                 if chamber_temperature is not None:
@@ -1196,10 +1230,14 @@ class CombustionAnalyzer:
                     None if exit_pressure_bar is None
                     else float(exit_pressure_bar),
                 )
+                if ortak:
+                    cache_key += self._shared_analysis_signature(
+                        fuel_composition, oxidizer_type, float(of_ratio))
             except (TypeError, ValueError):
                 cache_key = None  # anahtarlanamayan girdi: önbelleksiz devam
-            if cache_key is not None and cache_key in self._equilibrium_cache:
-                result = copy.deepcopy(self._equilibrium_cache[cache_key])
+            sakli = onbellek.get(cache_key) if cache_key is not None else None
+            if sakli is not None:
+                result = copy.deepcopy(sakli)
                 perf = result['performance']
                 perf['eta_c_star'] = eta_c_star
                 perf['c_star_delivered'] = (
@@ -1322,12 +1360,7 @@ class CombustionAnalyzer:
                     'condensed_phases': self._yk_beyan(chamber_composition),
                 }
                 if cache_key is not None:
-                    if (cache_key not in self._equilibrium_cache
-                            and len(self._equilibrium_cache)
-                            >= self._equilibrium_cache_max):
-                        self._equilibrium_cache.pop(
-                            next(iter(self._equilibrium_cache)))
-                    self._equilibrium_cache[cache_key] = copy.deepcopy(kisa)
+                    self._store_analysis(onbellek, cache_key, kisa)
                 return kisa
         throat_composition = self._calculate_equilibrium_composition(
             elements, throat_pressure, throat_temperature, 'throat'
@@ -1616,16 +1649,35 @@ class CombustionAnalyzer:
             # Faz 4B (bulgu A7): tam anahtarla hücre sayısı artabilir, bu yüzden
             # önbellek sınırlı — en eski kayıt düşer (FIFO; dict ekleme sırasını
             # korur). Aynı dosyadaki _OPTIMUM_OF_CACHE ile aynı desen.
-            if (cache_key not in self._equilibrium_cache
-                    and len(self._equilibrium_cache)
-                    >= self._equilibrium_cache_max):
-                self._equilibrium_cache.pop(
-                    next(iter(self._equilibrium_cache)))
-            # Kopya sakla: çağıran sonucu mutasyona uğratsa bile önbellek bozulmaz
-            self._equilibrium_cache[cache_key] = copy.deepcopy(result)
+            self._store_analysis(onbellek, cache_key, result)
 
         return result
     
+    def _store_analysis(self, store, cache_key, result):
+        """Sonucun kopyasını saklar: çağıranın değiştirdiği sözlük önbelleği
+        bozmaz. Sınır aşılınca en eski kayıt düşer."""
+        kopya = copy.deepcopy(result)
+        with _SHARED_ANALYSES_LOCK:
+            sinir = (_shared_analyses_max if store is _SHARED_ANALYSES
+                     else self._equilibrium_cache_max)
+            if cache_key not in store and len(store) >= sinir > 0:
+                store.pop(next(iter(store)))
+            if sinir > 0:
+                store[cache_key] = kopya
+
+    def _shared_analysis_signature(self, fuel_composition, oxidizer_type,
+                                   of_ratio) -> tuple:
+        """Paylaşılan önbelleğin eki: analizörün çözüme kattığı durum."""
+        elements = self._calculate_elemental_composition(
+            fuel_composition, oxidizer_type, of_ratio)
+        return (self._mechanism_id, self._yk is None,
+                self.optimum_of_inlet_signature(oxidizer_type),
+                tuple(sorted((k, float(v)) for k, v in elements.items())),
+                self._calculate_reactant_enthalpy(
+                    fuel_composition, oxidizer_type, of_ratio),
+                self._calculate_stoichiometric_of(
+                    fuel_composition, oxidizer_type))
+
     def _calculate_elemental_composition(self, fuel_composition: Dict, 
                                        oxidizer_type: str, of_ratio: float) -> Dict:
         """Calculate elemental mass composition of reactants"""

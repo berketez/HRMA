@@ -1,0 +1,6 @@
+/* 3.1.0 (G1): kütle dökümü (uçuş ekranı ve hibrit formu) */
+.uc-kd{margin:6px 0 2px;display:grid;gap:2px;font-size:13px}.uc-kd[hidden]{display:none}
+.uc-kd>div{display:flex;justify-content:space-between;gap:10px;min-width:0}
+.uc-kd dt{color:#a0a9b0;min-width:0;overflow-wrap:anywhere}.uc-kd dd{margin:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.uc-kd .top{border-top:1px solid rgba(222,238,244,.16);padding-top:3px;margin-top:2px}.uc-kd .top dt{color:#eef3f5}
+.uc-kd .uy dd,.uc-kn{color:var(--uyari)}

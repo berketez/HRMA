@@ -198,18 +198,18 @@ def test_rozet_kismiligi_soyler_yesil_yanmaz(kosum, mt, lang):
     assert m, 'motor tasarım riski rozeti yok'
     rozet = m.group(2)
     yesil = 'var(--hd-green'
-    assert yesil not in rozet, 'kısmi motor hükmü YEŞİL basılıyor'
+    assert yesil not in rozet, 'kısmi motor hükmü yeşil basılıyor'
     metin = _duz(rozet)
-    assert not re.search(r'\b(LOW|DÜŞÜK)\b', metin), metin
+    assert not re.search(r'\b(low|düşük)\b', metin, re.I), metin
     n, top = len(ra['motor_axes_evaluated']), len(MOTOR_DESIGN_RISK_AXES)
-    beklenen = ('%d EKSENDEN %d TANESİ DEĞERLENDİRİLDİ' % (top, n)
-                if lang == 'tr' else '%d OF %d AXES EVALUATED' % (n, top))
+    beklenen = ('%d eksenden %d tanesi değerlendirildi' % (top, n)
+                if lang == 'tr' else '%d of %d axes evaluated' % (n, top))
     assert beklenen in metin, metin
-    assert ('DEĞERLENDİRİLMEDİ' if lang == 'tr' else 'NOT EVALUATED') in metin
+    assert ('Değerlendirilmedi' if lang == 'tr' else 'Not evaluated') in metin
     # Skor rozeti kısmi sepette yeşil değil ve "değerlendirilen eksenler"
     # diye etiketli.
-    assert ('DEĞERLENDİRİLEN EKSENLERİN SKORU' if lang == 'tr'
-            else 'SCORE OF EVALUATED AXES') in _duz(serit)
+    assert ('Değerlendirilen eksenlerin skoru' if lang == 'tr'
+            else 'Score of evaluated axes') in _duz(serit)
     # Kısmilik cümlesi eksenleri ADIYLA söyler (kullanıcı dilinde).
     m2 = re.search(r'<p data-safety-partial="1"[^>]*>(.*?)</p>', h, re.S)
     assert m2, 'kısmilik cümlesi yok'
@@ -375,6 +375,17 @@ def test_sivi_patlama_basinci_gerilmenin_katmaninda(kosum):
     # katmanın sıcaklıktaki çekme dayanımının ±%10'u içinde kalır (iki
     # yol: Barlow dış yarıçap ⟷ Faupel / ince cidar min). Eski yol (5,5 mm
     # yığın tek parça Inconel) bu oranı 3,8 katı aşıyordu.
+    # 3.1.0 (H1, kaburgalarla bağlı kabuk): motorun gerilmesi, soğutucunun
+    # yalnız kanal derinliğinde açılan yükünden gelir, N = p_gaz·r_gaz +
+    # p_soğ·h; patlama basıncı ise kabuğu tek başına soğutucu basıncıyla
+    # (p·r_i) yükler ve güvenli yandadır. İki yük elle, oranlarıyla.
+    y = kabuk['governing_station']
+    N = (y['gas_static_pressure_bar'] * y['r_mm'] + kabuk[
+        'coolant_pressure_bar'] * cs['channel_depth_mm']) * 0.1      # kN/m
+    assert y['hoop_load_kN_m'] == pytest.approx(N, rel=0.01)
+    pay = N / (kabuk['coolant_pressure_bar'] * kabuk[
+        'inner_radius_mm'] * 0.1)
+    assert 0.5 < pay < 1.0
     from hrma.analysis.pressure_vessel import PressureVesselAnalyzer
     from hrma.data.materials_db import get_material
     mat = get_material(kabuk['material_key'])
@@ -382,7 +393,8 @@ def test_sivi_patlama_basinci_gerilmenin_katmaninda(kosum):
         mat, kabuk['max_temperature_K'])['derated_ultimate_strength_Pa'] / 1e6
     sigma_patlama = (el['motor_hoop_stress_MPa'] * ps[
         'actual_burst_pressure_bar'] / el['load_pressure_bar'])
-    assert sigma_patlama == pytest.approx(su, rel=0.10), (sigma_patlama, su)
+    assert sigma_patlama / pay == pytest.approx(su, rel=0.10), (
+        sigma_patlama, pay, su)
     assert el['burst_margin_vs_load_pressure'] == pytest.approx(
         ps['actual_burst_pressure_bar'] / el['load_pressure_bar'])
 
@@ -521,18 +533,18 @@ def test_fea_rozeti_istasyonu_adiyla_soyler(fea_kosum, lang):
     sayi = '%.2f' % k['motor_min_safety_factor']
     manset = '%.2f' % k['motor_headline_min_safety_factor']
     if lang == 'tr':
-        assert 'MOTORUN KENDİ EMNİYET KATSAYISI' in h
-        assert 'istasyon: kamara çevresel gerilmesi' in h, h
-        assert 'PERFORMANS ÖZETİ ASGARİSİ' in h, h
+        assert 'Motorun kendi emniyet katsayısı' in h
+        assert 'istasyon: oda çevresel gerilmesi' in h, h
+        assert 'Performans özeti asgarisi' in h, h
         assert 'nozul' in h and 'uç kapak' in h
         # Yarı İngilizce kalıntı yok.
         for yasak in ('nodal/SPR field', 'DERATE', 'derate'):
             assert yasak not in h, yasak
     else:
-        assert 'ENGINE’S OWN SAFETY FACTOR' in h or \
-            'ENGINE’S OWN SAFETY FACTOR' in h
+        assert 'Engine’s own safety factor' in h or \
+            'Engine’s own safety factor' in h
         assert 'station: chamber hoop stress' in h, h
-        assert 'PERFORMANCE SUMMARY MINIMUM' in h
+        assert 'Performance summary minimum' in h
     for s_ in (sayi, manset):
         assert s_ in h or s_.replace('.', ',') in h, (s_, h)
 
@@ -573,7 +585,7 @@ def test_basincli_kap_ozeti_kullanici_dilinde(kosum, mt, lang):
         assert ham not in gorunen, (ham, gorunen[:400])
     ps = kosum['yanit'][mt]['safety_analysis']['pressure_safety']
     if lang == 'tr':
-        for ing in ('MEDIUM PRESSURE', 'LOW PRESSURE', 'HIGH PRESSURE',
+        for ing in ('Medium pressure', 'Low pressure', 'High pressure',
                     '-year visual', 'Annual visual'):
             assert ing not in gorunen, ing
         # TR virgüllü ondalık: işletme basıncı ve öngörülen patlama basıncı.

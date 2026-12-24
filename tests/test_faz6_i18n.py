@@ -117,7 +117,7 @@ def test_t49_inhibitor_ipucu_acik_uclari_gerekcelendiriyor(pages_dict, key):
         'söylemiyor:\n  %s' % (key, pages_dict['en'][key]))
     # DİKKAT: Türkçe metinde .lower() KULLANILMAZ — Python 'AÇIK' -> 'açik'
     # üretir (I -> i), aranan sözcük hiçbir zaman eşleşmez.
-    assert 'AÇIK' in tr and 'nötr' in tr, (
+    assert 'açık' in tr and 'nötr' in tr, (
         '%s: TR ipucu açık uç yüzeylerin nötr yanmayı sağladığını '
         'söylemiyor:\n  %s' % (key, tr))
 
@@ -126,7 +126,7 @@ def test_t49_iki_uc_ipucu_ayni_gerekceyi_veriyor(pages_dict):
     """Ön ve arka yüz aynı fizik: gerekçe metni ayrışmamalı."""
     on = pages_dict['tr'][INHIBITOR_KEYS[0]]
     arka = pages_dict['tr'][INHIBITOR_KEYS[1]]
-    ortak = 'BATES yığınında uç yüzler AÇIK bırakılır'
+    ortak = 'BATES yığınında uç yüzler açık bırakılır'
     assert ortak in on and ortak in arka, \
         'iki uç ipucu aynı gerekçeyi taşımıyor; biri güncellenmemiş olabilir'
 

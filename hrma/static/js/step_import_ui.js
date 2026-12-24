@@ -216,7 +216,7 @@
         body.innerHTML =
             '<div style="font-family:var(--hd-mono, monospace); font-size:0.82rem;'
             + ' color:var(--hd-ink-dim, #7d97a5);">'
-            + escapeHtml(T('stepimp.analyzing', 'ANALYZING STEP GEOMETRY…')) + '</div>';
+            + escapeHtml(T('stepimp.analyzing', 'Analyzing STEP geometry…')) + '</div>';
         try {
             // Boyut tavanı sunucudan (import_ui.js uploadSizeError; V3
             // güvenlik 5. tur): aşan dosya GÖNDERİLMEZ, 413 gelirse ham
@@ -354,7 +354,7 @@
                 + '<thead><tr>'
                 + '<th style="' + th + '">#</th>'
                 + '<th style="' + th + '">' + escapeHtml(T('stepimp.colKind', 'Type')) + '</th>'
-                + '<th style="' + th + '">' + escapeHtml(T('stepimp.colSurface', 'Side')) + '</th>'
+                + '<th style="' + th + '">' + escapeHtml(T('stepimp.colSurface', 'Inner or outer')) + '</th>'
                 + '<th style="' + th + '">' + escapeHtml(T('stepimp.colDiameter', 'Diameter (mm)')) + '</th>'
                 + '<th style="' + th + '">' + escapeHtml(T('stepimp.colZ', 'z range (mm)')) + '</th>'
                 + '</tr></thead><tbody>' + rows + '</tbody></table></div>';

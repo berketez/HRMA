@@ -3796,6 +3796,14 @@ WALL_PROFILE_MOTOR_PATHS = {
         'expansion_ratio': [(('expansion_ratio',), 1.0)],
         'gamma': [(('gamma',), 1.0)],
         'molecular_weight': [(('molecular_weight',), 1.0)],
+        # V310/T19: motorun Bartz zincirinin c_p, μ, Pr'si. Yokken profil
+        # üçünü genleşme üssünden kuruyor, aynı motorda ikinci bir h_g
+        # veriyordu (RP-1 10 kN boğazda motorun 1,2 katı).
+        'gas_cp': [(('cooling_system', 'gas_property_set', 'cp_J_kgK'),
+                    1.0)],
+        'gas_viscosity': [(('cooling_system', 'gas_property_set',
+                            'mu_Pa_s'), 1.0)],
+        'prandtl': [(('cooling_system', 'gas_property_set', 'Pr'), 1.0)],
         'c_star': [(('c_star',), 1.0)],
         'material': [(('structural_analysis', 'chamber_structure',
                        'material_key'), None)],

@@ -258,7 +258,7 @@ def test_blok_yoksa_cip_var_egri_yok(tmp_path):
     assert out['plotly'] == [], 'blok yokken eğri çizildi (sahte veri)'
     cip = out['els']['bp_chip']['html']
     assert 'data-chip="not-modelled"' in cip, 'veri-yok çipi basılmadı'
-    assert 'NO DATA' in cip
+    assert 'No data —' in cip
     for grafik in ('bp_plot_pressure', 'bp_plot_mdot', 'bp_plot_thrust'):
         assert out['els'][grafik]['display'] == 'none'
 
@@ -275,7 +275,7 @@ def test_not_modelled_blok_gerekce_ile_cip(tmp_path):
     assert out['plotly'] == [], 'NOT_MODELLED blokta eğri çizildi'
     cip = out['els']['bp_chip']['html']
     assert 'data-chip="not-modelled"' in cip
-    assert 'NOT MODELLED' in cip
+    assert 'Not modelled' in cip
     assert gerekce in html_mod.unescape(cip), 'sunucu gerekçesi ekranda yok'
 
 

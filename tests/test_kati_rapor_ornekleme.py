@@ -557,7 +557,7 @@ def test_boyutlandirilan_cidarda_cozulmemis_sicaklik_dogrulama_vaat_etmez():
     assert ps['wall_thickness_source'] == 'sized_by_hrma'
     gerekce = ps['vessel_status_basis']
     assert 'not an independent verification' in gerekce
-    assert "Supply 'case_thickness' (mm) to obtain one" not in gerekce
+    assert 'Enter the case wall thickness to obtain one' not in gerekce
     assert 'case wall temperature was not solved' in gerekce
 
 
@@ -575,10 +575,11 @@ def test_kap_dayanak_cumleleri_turkce_ekranda_cevrilir(tmp_path):
     cumleler.append(m.calculate_performance()['safety_analysis'][
         'pressure_safety']['vessel_status_basis'])
     sonuc = _server_translate(tmp_path, cumleler)
-    assert sonuc['en'] == cumleler
+    # T25: ekran cümlesi sunucununkiyle aynıdır, yalnız vurgu için büyük harf inmiştir
+    assert [c.casefold() for c in sonuc['en']] == [c.casefold() for c in cumleler]
     for en, tr in zip(cumleler, sonuc['tr']):
         assert tr != en, 'TR karşılığı yok: %s' % en[:80]
-        assert tr.startswith(('Onay VERİLMEZ', 'Gövde cidar')), tr[:80]
+        assert tr.startswith(('Onay verilmez', 'Gövde cidar')), tr[:80]
 
 
 def test_uyari_susturulmuyor_yalniz_onay_geri_cekiliyor(monkeypatch):

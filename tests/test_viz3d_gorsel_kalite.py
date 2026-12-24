@@ -657,7 +657,7 @@ class TestSahneDili:
         " 'viz3d.badge.inner': 'iç', 'viz3d.badge.outer': 'dış',"
         # ÖH D23 / P17B1-09 (ayak 1): ölçü etiketinin son iki sabit Türkçe
         # sözcüğü de sözlüğe bağlandı; TR saplaması onları da taşır.
-        " 'viz3d.label.grain': 'YAKIT', 'viz3d.label.chamber': 'ODA'};\n"
+        " 'viz3d.label.grain': 'Yakıt bloğu', 'viz3d.label.chamber': 'Oda'};\n"
         "function T(key, fallback) {"
         " return SOZLUK[key] !== undefined ? SOZLUK[key] : fallback; }\n")
 
@@ -728,26 +728,27 @@ class TestSahneDili:
         """
         # (a) Sözlük yoksa İNGİLİZCE yedek — ürünün T(key, fallback) kuralı.
         t_en = self._texts()['total']
-        assert 'GRAIN' in t_en and 'YAKIT' not in t_en, t_en
+        assert 'Grain' in t_en and 'yakıt' not in t_en.lower(), t_en
         # (b) TR sözlüğü yüklüyse Türkçe.
         t_tr = self._texts_tr()['total']
-        assert 'YAKIT' in t_tr and 'GRAIN' not in t_tr, t_tr
+        assert 'Yakıt bloğu' in t_tr and 'grain' not in t_tr.lower(), t_tr
 
         sivi = HYBRID_DIMS.replace("'hybrid'", "'liquid'").replace(
             'grainMm: 450.0 }',
             'grainMm: 450.0, chamberLengthMm: 562.5, '
             'chamberLengthKaynakli: true }')
         liq_en = self._texts(sivi)['total']
-        assert 'CHAMBER' in liq_en and 'ODA' not in liq_en, liq_en
+        assert 'Chamber' in liq_en and 'oda' not in liq_en.lower(), liq_en
         liq_tr = self._texts_tr(sivi)['total']
-        assert 'ODA' in liq_tr and 'CHAMBER' not in liq_tr, liq_tr
+        assert 'Oda' in liq_tr and 'chamber' not in liq_tr.lower(), liq_tr
 
         # Kaynak yoksa uydurma sayı basılmaz (sahte veri yasağı) — İKİ dilde.
         for oku in (self._texts, self._texts_tr):
             kaynaksiz = oku(
                 sivi.replace('chamberLengthKaynakli: true',
                              'chamberLengthKaynakli: false'))['total']
-            assert 'ODA' not in kaynaksiz and 'CHAMBER' not in kaynaksiz, kaynaksiz
+            kucuk = kaynaksiz.lower()
+            assert 'oda' not in kucuk and 'chamber' not in kucuk, kaynaksiz
             assert '450' not in kaynaksiz, kaynaksiz
 
     def test_sayilar_gercek_girdiden_gelir(self):

@@ -41,6 +41,7 @@ from hrma.fea.mesh_axisym import (
     build_wall_mesh,
     polyline_concave_radii,
 )
+from tests.fea.tek_et_araci import tek_etli_yol
 
 pytestmark = pytest.mark.filterwarnings('ignore::RuntimeWarning')
 
@@ -124,7 +125,7 @@ class TestSentetikVVadi:
 
     def test_ham_oteleme_ince_orneklemede_dejenere(self):
         """İnceltme ham çentiği çözer → elemanlar ters döner (ölçüldü)."""
-        with pytest.raises(ValueError, match='ters dönmüş|dejenere'):
+        with pytest.raises(ValueError, match='inverted|degenerate'):
             build_wall_mesh(V_KONTUR, V_T, 64, 4, outer_curvature_floor=0.0,
                             inner_kink_tol_rad=0.0)
 
@@ -165,8 +166,8 @@ class TestSentetikVVadi:
         assert bolgeler, 'uygulama bölgesi beyanı boş'
         assert any(a - 0.002 <= 0.060 <= b + 0.002 for a, b in bolgeler)
         # Gerekçe beyanda: iyi-konumluluk + imal edilebilirlik.
-        assert 'iyi-konumluluk' in tm['_basis']
-        assert 'takım' in tm['_basis']
+        assert 'well-posedness' in tm['_basis']
+        assert 'tool' in tm['_basis']
 
 
 # ---------------------------------------------------------------------------
@@ -209,7 +210,7 @@ class TestTetiklenmeyenGeometriler:
         mesh = build_wall_mesh(V_KONTUR, V_T, 32, 4, offset_mode='radial')
         tm = mesh.meta['dis_yuzey_egrilik_tabani']
         assert tm['outer_curvature_floor_m'] is None
-        assert 'radyal' in tm['taban_kaynagi']
+        assert 'radial' in tm['taban_kaynagi']
         assert tm['uygulama_bolgesi_z_m'] == []
 
     def test_gecersiz_taban_reddedilir(self):
@@ -227,9 +228,42 @@ class TestSiviVakasi:
 
     @pytest.fixture(scope='class')
     def kosu(self, sivi_motor):
-        out = bridge.run_structural_from_motor(sivi_motor)
+        """Dik ötelemeli yol (V310 T6): 3.1.0'da tek parça cidarı CAD radyal
+        çizer ve FEA o çizimi izler (``nozzle_wall.OFFSET_MODE``); dik öteleme,
+        plan cidarı çizemediğinde ve soğutma ceketinin dış kabuğunda sürer.
+        Aşağıdaki çapalar bu yolda ölçülmüştür, yol ürün kodunda durduğu için
+        çapalar da durur. Ürün yolu: ``test_urun_yolu_*``."""
+        with tek_etli_yol():
+            out = bridge.run_structural_from_motor(sivi_motor)
         assert out['status'] == bridge.BRIDGE_STATUS_OK
         return out
+
+    def test_urun_yolu_radyal_cidar_taban_istemez(self, sivi_motor):
+        """Çizilen (radyal) cidarda dış eğri iç eğrinin ötelenmişidir: aynı
+        z'de r + t. Eğrilik yarıçapı küçülmez, kapama gerekmez ve beyan
+        nedeni yazar; tepe gerilme son turda oturmuştur."""
+        out = bridge.run_structural_from_motor(sivi_motor)
+        assert out['status'] == bridge.BRIDGE_STATUS_OK
+        tm = out['mesh']['meta']['dis_yuzey_egrilik_tabani']
+        assert tm['outer_curvature_floor_m'] is None
+        assert 'radial' in tm['taban_kaynagi']
+        # uygulanmayan kapı hükmü düşürmez ve "geçti" de demez
+        h = out['meta']['hukum']
+        assert (h['geometri_ornekleme_tabani'] or {})['kapi'] is None
+        assert not {g for g in h['geri_cekme_gerekceleri']
+                    if 'taban' in g or 'ornekleme' in g}
+        nozul = out['meta']['girdiler']['nozul_cidari']
+        assert 'unresolved' not in nozul
+        # bağımsız: köprünün girdileriyle kurulan ağın dış zinciri = iç
+        # zincir + radyal et; dış eğri iç eğriden keskin değil
+        g = bridge.extract_structural_inputs(sivi_motor)
+        ag = build_wall_mesh(g['contour'], bridge._cozum_eti(g), 512, 4,
+                             offset_mode=g['offset_mode'])
+        ic, dis = ag.nodes[ag.inner_nodes], ag.nodes[ag.outer_nodes]
+        np.testing.assert_allclose(dis[:, 0], ic[:, 0], atol=1e-12)
+        assert np.ptp(dis[ic[:, 0] > 0.16, 1] - ic[ic[:, 0] > 0.16, 1]) < 1e-9
+        assert _min_konkav_yaricap(ag) > 0.002
+        assert out['convergence']['final_rel_change'] < 0.02
 
     def test_tepe_gerilme_sinirli_ve_fiziksel_mertebede(self, kosu):
         """Eski davranış: turda %16-18 büyüyen, mesh ölümüne giden tepe.
@@ -347,23 +381,27 @@ class TestSiviVakasi:
         # Köprü meta zinciri: mesh beyanı girdiler/cozucu yanında AYNEN.
         meta = kosu['meta']
         assert meta['mesh_beyani'] is kosu['mesh']['meta']
+        assert 'girdiler' in meta and 'cozucu' in meta
 
-    @pytest.mark.xfail(strict=True, reason=(
-        'ÖLÇÜLMÜŞ ÜRÜN KUSURU (ÖH D25, OH-D24-01 ölçümünde bulundu; '
-        'TABANDA DA VAR): dış yüzey eğrilik tabanının köşe düzeltme '
-        'penceresi istasyon çözünürlüğüyle DARALIYOR. Taban ağacında '
-        'aynı konturda n_axial 128/512/1024 için dış zincirin en küçük '
-        'konkav yarıçapı 0,0031919 / 0,0022510 / 0,0004555 m ölçüldü '
-        "(taban 0,002 m). Kapanmis egri (n_axial'dan bagimsiz) dogru: "
-        '0,002. Onarım mesh üreticisindedir (hrma/fea/mesh_axisym.py: '
-        '_outer_curvature_floor_correction penceresi) ve ayrı kalem '
-        'olarak acilmalidir; bu bekci kusur giderilince XPASS verir.'))
     def test_TESLIM_EDILEN_meshin_dis_zinciri_taban_ustunde(self, kosu):
+        """D25'te açılan kusur (pencere istasyon sayısıyla daralıyor) kapandı.
+
+        24 Ara 2026'ya kadar bu sınama ``xfail`` idi ama nedeni kusur değil,
+        gövdesine karışmış tanımsız bir addı (``meta``). Ad düzelince geçti;
+        ölçülen zincir n_axial 128 … 2048 için 3,05 / 2,32 / 2,11 / 2,00 /
+        2,00 mm: tabana (2 mm) yakınsıyor, altına kaçmıyor."""
         tm = kosu['mesh']['meta']['dis_yuzey_egrilik_tabani']
         assert tm['dis_egri_min_konkav_yaricap_m'] >= 0.95 * 0.002, (
             'mesh dış zinciri tabanın altına indi — köşe düzeltme '
             'penceresi çözünürlükle daralıyor')
-        assert 'girdiler' in meta and 'cozucu' in meta
+
+    @pytest.mark.parametrize('n_axial', [512, 1024, 2048])
+    def test_dis_zincir_cozunurlukle_tabanin_altina_kacmaz(self, sivi_motor,
+                                                           n_axial):
+        with tek_etli_yol():
+            g = bridge.extract_structural_inputs(sivi_motor)
+        ag = build_wall_mesh(g['contour'], bridge._cozum_eti(g), n_axial, 4)
+        assert _min_konkav_yaricap(ag) >= 0.95 * 0.002
 
     def test_dereceli_ornekleme_beyanli(self, kosu):
         tm = kosu['mesh']['meta']['dis_yuzey_egrilik_tabani']

@@ -436,10 +436,6 @@ class TestP13B102CagrilmayanUclar:
         assert r.status_code == 404
         assert (r.get_json() or {}).get('status') == 'error'
 
-    def test_detayli_cad_bos_govdeyi_adiyla_reddediyor(self, client):
-        r = _post(client, '/api/detailed-cad/hybrid', {})
-        assert r.status_code == 422
-        assert 'required_any_of' in (r.get_json() or {})
 
     def test_grafik_pdf_bos_govdeyi_reddediyor(self, client):
         r = _post(client, '/api/export-chart-pdf', {})

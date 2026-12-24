@@ -3739,7 +3739,10 @@ class SafetyAnalyzer:
             'required_restraint_force_n': restraint_force,
             'note': ('If the motor breaks free of its restraint it becomes '
                      'a projectile: burnout speed is total impulse divided '
-                     'by mean flight mass. The tie-down must react the '
+                     'by mean flight mass. That mass is the estimated case '
+                     'plus half the propellant; nozzle, closures and other '
+                     'parts are not counted, so the speed and the energy are '
+                     'upper bounds. The tie-down must react the '
                      'thrust with the structural safety factor. No '
                      'trajectory range is quoted because it depends on '
                      'drag and attitude, which this model does not solve.'),
@@ -3850,8 +3853,12 @@ class SafetyAnalyzer:
         _IMP_TO_METRIC = 0.3966
         k_factors = {
             'inhabited_building':   40 * _IMP_TO_METRIC,   # ≈15.9 (IBD)
-            'public_traffic_route': 18 * _IMP_TO_METRIC,   # ≈7.14 (PTRD)
-            'explosives_facility':  12 * _IMP_TO_METRIC,   # ≈4.76
+            # DESR 6055.09 (DoD): kamu yolu K24 [Km 9,52]; K18 [Km 7,14]
+            # kamu yolunun değil, siperi olmayan tesis içi (intraline)
+            # mesafenin katsayısıdır. 3.0.7'ye kadar kamu yolunda K18,
+            # patlayıcı tesisinde K12 yazıyordu: ikisi de kısa mesafe veriyordu.
+            'public_traffic_route': 24 * _IMP_TO_METRIC,   # ≈9.52 (PTRD)
+            'explosives_facility':  18 * _IMP_TO_METRIC,   # ≈7.14 (ILD)
             'personnel_facility':   22 * _IMP_TO_METRIC,   # ≈8.73
             'ammunition_storage':   12 * _IMP_TO_METRIC,   # ≈4.76
         }
@@ -4812,7 +4819,9 @@ class SafetyAnalyzer:
             'protective_action_distance_m': round(distance_m, 0),
             'hazard_distance_m': round(distance_m, 0),  # tüketici bu adı okuyor
             'facility_type': facility_type,
-            'scenario': 'Worst-case full inventory release, neutral weather (F stability)',
+            # Karekök ölçekleme hava durumu ya da Pasquill sınıfı almaz; eski metin
+            # "neutral weather (F stability)" diyordu (F ayrıca nötr değil kararlıdır).
+            'scenario': 'Worst-case full inventory release; weather and dispersion are not modelled',
             # SAFE-TEXT-3 (2026-07-28): katsayıların ERG/NIOSH/SDS atfı YOK.
             # Sayı korunur (planlama için tamamen silmek kullanıcıyı bilgisiz
             # bırakır) ama dayanağı açıkça beyan edilir; doğrulama şartı
@@ -4839,7 +4848,7 @@ class SafetyAnalyzer:
             return ['SCBA or supplied-air respirator for transfer operations',
                     'Chemical splash suit (Level B) for hypergolic handling',
                     'Butyl rubber gloves; emergency shower/eyewash within 10 s reach']
-        return ['Half-mask respirator with appropriate cartridge available',
+        return ['Supplied-air respirator or SCBA where N2O can accumulate; filter cartridges are not suitable for N2O',
                 'Chemical splash goggles and gloves']
 
     def _assess_toxic_hazard_level(self, release_scenarios: List[Dict]) -> str:

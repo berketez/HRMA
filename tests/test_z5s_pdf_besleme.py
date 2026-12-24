@@ -319,8 +319,13 @@ class TestP9B306YapisalBolum:
     def test_sivi_yapisal_bolum_olusuyor(self, sivi):
         _ozet, _yapi, hucre, notlar = _rapor_hikayesi(sivi)
         ham = sivi['structural_analysis']['chamber_structure']
-        assert (hucre['Hoop Stress (chamber wall)'][0][0]
+        # iki katmanlı cidarda çember gerilmesi dış kabuğundur; cidarın
+        # katsayısı ayrı satırda, iki katmanın küçüğüdür
+        assert (hucre['Hoop Stress (closeout shell)'][0][0]
                 == '%.2f' % ham['hoop_stress'])
+        assert (hucre['Wall Safety Factor (weaker of liner and closeout '
+                      'shell)'][0][0]
+                == '%.2f' % ham['wall_stack_safety_factor'])
         assert (hucre['Chamber Wall Thickness'][0][0]
                 == '%.3f' % ham['wall_thickness'])
         assert any('solver basis' in n for n in notlar)

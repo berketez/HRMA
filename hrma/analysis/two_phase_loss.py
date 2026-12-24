@@ -128,7 +128,7 @@ Output schema of :meth:`TwoPhaseLoss.evaluate`::
 import math
 from typing import Dict, List, Optional
 
-from hrma.constants import R_UNIVERSAL, PSIA_PER_BAR
+from hrma.constants import G_0, R_UNIVERSAL, PSIA_PER_BAR
 
 # ---------------------------------------------------------------------------
 # Al2O3 sabitleri — motor tarafındaki AL_TO_AL2O3_MASS_RATIO ile aynı 101.96
@@ -619,6 +619,453 @@ class TwoPhaseLoss:
                 'extrapolation. See validity.violations.'),
             '_basis': 'validity guard (module docstring, VALIDITY_RANGES)',
         }
+
+
+# ===========================================================================
+# V310 / A11 — YARI TEK BOYUTLU GAZ + DAMLA NOZUL AKIŞI (gecikmeli iki faz)
+# ===========================================================================
+# Neden: yukarıdaki kestirim (SP-8039 Şekil 8 çapası) yalnız %0-40 oksit ve
+# 25,4 mm üstü boğazda sayı üretir. KN-şeker egzozu ~%44 K2CO3 damlası taşır
+# ve boğazı küçüktür: orada BAĞINTI değil AKIŞ çözülür. Model:
+#   gaz      : ideal, sabit cp; süreklilik + momentum + enerji (1-B)
+#   damla    : tek çap, küre; hız ve sıcaklık gecikmesi (iki akışkanlı)
+#   sürükleme: Carlson & Hoglund, AIAA J. 2(11), 1964 — NASA SP-8039 Tablo I
+#              (ref. 72) ve eş. (59), s. 66: tasarım ölçütünün önerdiği bağıntı
+#   ısı geç. : aynı kaynak, NASA SP-8039 Tablo II (ref. 72)
+#   viskozite: Bartz 1957 mu = 1,184e-7*M^0,5*T^0,6 Pa.s; Pr = 4g/(9g-5)
+# Kayıp = 1 − Isp(gecikmeli)/Isp(gecikmesiz), AYNI nozul (A_t, eps), AYNI
+# P_c ve P_a. Gecikmesiz akış: denge karışımının (gamma_mix, R_mix) kapalı
+# biçimi (Sutton 9 Eş. 3-35..3-39). Kayıp c* ve C_F paylarına ayrılır.
+#
+# Çözüm: bağımsız değişken GAZ HIZIDIR. Verilen hız dizisi için gaz ve damla
+# yürütülür, kesit süreklilikten ÇIKAR; konumlar gerçek nozul konturundan geri
+# okunur ve yinelenir. Boğazdaki eyer noktası (1/(1−M²)) hiç doğmaz.
+
+#: K2CO3(L) özgül ısısı: NASA CEA thermo.inp, "K2CO3(L) Liquid. Gurvich, 1982"
+#: Cp/R = 24,71582811 (1173-6000 K sabit), M = 138,2055 g/mol.
+K2CO3_MOLAR_MASS_KG_KMOL = 138.2055
+K2CO3_LIQUID_CP_J_KG_K = (24.71582811 * R_UNIVERSAL
+                          / K2CO3_MOLAR_MASS_KG_KMOL)
+
+#: Damla malzemesi: yoğunluk [kg/m3], özgül ısı [J/(kg K)], molar kütle.
+CONDENSED_PHASE_PROPERTIES = {
+    'k2co3': {
+        'density_kg_m3': 1800.0,
+        'density_source': (
+            'order-of-magnitude value for the molten salt above its 1174 K '
+            'melting point; SOURCE NOT VERIFIED (Janz molten-salt tables not '
+            'read). Its effect is small beside the droplet-size band: the '
+            'relaxation time scales with density but with diameter squared'),
+        'density_verified': False,
+        'specific_heat_j_kg_k': K2CO3_LIQUID_CP_J_KG_K,
+        'specific_heat_source': (
+            'NASA CEA thermo.inp K2CO3(L), Gurvich 1982: Cp/R = 24.7158, '
+            'constant above 1173 K'),
+        'molar_mass_kg_kmol': K2CO3_MOLAR_MASS_KG_KMOL,
+    },
+    'al2o3': {
+        'density_kg_m3': 2800.0,
+        'density_source': (
+            'order-of-magnitude value for molten alumina near 2700-3200 K; '
+            'SOURCE NOT VERIFIED (primary melt-density data not read)'),
+        'density_verified': False,
+        'specific_heat_j_kg_k': AL2O3_LIQUID_CP_J_KG_K,
+        'specific_heat_source': 'NIST-JANAF Al2O3 (cr,l), liquid',
+        'molar_mass_kg_kmol': AL2O3_MOLAR_MASS_KG_KMOL,
+    },
+}
+
+#: Hermsen çapının K2CO3'e uygulanması VARSAYIMDIR (bağıntı Al2O3 verisidir);
+#: ölçülmüş K2CO3 damla çapı kaynağı bulunamadı. Bant: çarpan 0,5 ... 2.
+#: Dayanak: NASA SP-8039 Şekil 9 ve 11'de aynı basınç/boğazda ölçülen Al2O3
+#: ortalama çapları yaklaşık bu genişlikte saçılır (şekil okuması).
+PARTICLE_DIAMETER_BAND_FACTORS = (0.5, 2.0)
+
+
+class ParticleNozzleError(ValueError):
+    """Gaz + damla nozul çözümünün reddedildiği girdi ya da yakınsamama."""
+
+
+def _conical_contour(throat_radius_m, inlet_area_ratio, exit_area_ratio,
+                     upstream_radius_ratio, downstream_radius_ratio,
+                     convergent_half_angle_deg, divergent_half_angle_deg,
+                     points=400):
+    """Konik nozulun (x, r) konturu; x = 0 boğaz. Yaylar + teğet koniler."""
+    rt = float(throat_radius_m)
+    ru = upstream_radius_ratio * rt
+    rd = downstream_radius_ratio * rt
+    ac = math.radians(convergent_half_angle_deg)
+    ad = math.radians(divergent_half_angle_deg)
+    r_in = rt * math.sqrt(inlet_area_ratio)
+    r_ex = rt * math.sqrt(exit_area_ratio)
+    xs, rs = [], []
+    # Yakınsak: yay (boğazdan geriye), sonra koni.
+    r_yay = rt + ru * (1.0 - math.cos(ac))
+    if r_yay >= r_in:
+        th_son = math.acos(max(-1.0, 1.0 - (r_in - rt) / ru))
+        koni = 0.0
+    else:
+        th_son = ac
+        koni = (r_in - r_yay) / math.tan(ac)
+    for i in range(points):
+        if koni <= 0.0:
+            break
+        s = i / points
+        xs.append(-ru * math.sin(th_son) - koni * (1.0 - s))
+        rs.append(r_in - (r_in - r_yay) * s)
+    for i in range(points):
+        th = th_son * (1.0 - i / points)
+        xs.append(-ru * math.sin(th))
+        rs.append(rt + ru * (1.0 - math.cos(th)))
+    xs.append(0.0)
+    rs.append(rt)
+    # Iraksak: yay, sonra koni.
+    r_yay = rt + rd * (1.0 - math.cos(ad))
+    if r_yay >= r_ex:
+        th_son = math.acos(max(-1.0, 1.0 - (r_ex - rt) / rd))
+        koni = 0.0
+    else:
+        th_son = ad
+        koni = (r_ex - r_yay) / math.tan(ad)
+    for i in range(1, points + 1):
+        th = th_son * i / points
+        xs.append(rd * math.sin(th))
+        rs.append(rt + rd * (1.0 - math.cos(th)))
+    for i in range(1, points + 1):
+        if koni <= 0.0:
+            break
+        s = i / points
+        xs.append(rd * math.sin(th_son) + koni * s)
+        rs.append(r_yay + (r_ex - r_yay) * s)
+    return xs, rs
+
+
+def _equilibrium_mixture(beta, gamma_gas, r_gas, cs):
+    """Denge (gecikmesiz) karışım: (gamma_mix, R_mix, cp_mix)."""
+    cp_g = gamma_gas * r_gas / (gamma_gas - 1.0)
+    cp_m = (1.0 - beta) * cp_g + beta * cs
+    r_m = (1.0 - beta) * r_gas
+    return cp_m / (cp_m - r_m), r_m, cp_m
+
+
+def _isentropic_mach(area_ratio, gamma, supersonic):
+    """Alan oranından Mach (ikiye bölme)."""
+    def oran(m):
+        return (1.0 / m) * ((2.0 / (gamma + 1.0))
+                            * (1.0 + 0.5 * (gamma - 1.0) * m * m)
+                            ) ** ((gamma + 1.0) / (2.0 * (gamma - 1.0)))
+    lo, hi = (1.0, 60.0) if supersonic else (1e-6, 1.0)
+    for _ in range(80):
+        mid = 0.5 * (lo + hi)
+        buyuk = oran(mid) > area_ratio
+        if supersonic == buyuk:
+            hi = mid
+        else:
+            lo = mid
+    return 0.5 * (lo + hi)
+
+
+def _no_lag_performance(p0, t0, gamma, r, area_ratio, pa):
+    """Gecikmesiz karışımın c* [m/s], C_F ve Isp [s] (kapalı biçim)."""
+    c_star = math.sqrt(r * t0 / gamma) * (
+        (gamma + 1.0) / 2.0) ** ((gamma + 1.0) / (2.0 * (gamma - 1.0)))
+    m_e = _isentropic_mach(area_ratio, gamma, True)
+    t_e = t0 / (1.0 + 0.5 * (gamma - 1.0) * m_e * m_e)
+    p_e = p0 * (t_e / t0) ** (gamma / (gamma - 1.0))
+    v_e = m_e * math.sqrt(gamma * r * t_e)
+    flux = p0 / c_star                       # toplam debi / A_t
+    isp_n_s_kg = v_e + (p_e - pa) * area_ratio / flux
+    return {'c_star': c_star, 'cf': isp_n_s_kg / c_star,
+            'isp_s': isp_n_s_kg / G_0, 'exit_pressure_pa': p_e,
+            'exit_velocity': v_e, 'exit_temperature_k': t_e}
+
+
+def solve_particle_nozzle(chamber_pressure_pa, chamber_temperature_k,
+                          condensed_mass_fraction, particle_diameter_um,
+                          throat_diameter_m, expansion_ratio,
+                          gamma_gas, molecular_weight_gas,
+                          particle_density_kg_m3, particle_specific_heat,
+                          ambient_pressure_pa=0.0, inlet_area_ratio=6.0,
+                          upstream_radius_ratio=1.5,
+                          downstream_radius_ratio=0.4,
+                          convergent_half_angle_deg=30.0,
+                          divergent_half_angle_deg=15.0,
+                          stations=420, max_iterations=40, tolerance=2e-5):
+    """Gecikmeli gaz + damla nozul akışı (bkz. yukarıdaki bölüm künyesi).
+
+    Dönüş: ``isp_loss_pct`` (gecikmesiz karışıma göre), ``c_star_loss_pct``,
+    ``cf_loss_pct``, çıkış hızı/sıcaklık gecikmeleri, enerji artığı ve
+    yineleme sayısı. ``ParticleNozzleError``: fizik dışı girdi ya da
+    yakınsamayan çözüm (sayı uydurulmaz).
+    """
+    adlar = ('chamber_pressure_pa', 'chamber_temperature_k',
+             'condensed_mass_fraction', 'particle_diameter_um',
+             'throat_diameter_m', 'expansion_ratio', 'gamma_gas',
+             'molecular_weight_gas', 'particle_density_kg_m3',
+             'particle_specific_heat', 'inlet_area_ratio')
+    degerler = (chamber_pressure_pa, chamber_temperature_k,
+                condensed_mass_fraction, particle_diameter_um,
+                throat_diameter_m, expansion_ratio, gamma_gas,
+                molecular_weight_gas, particle_density_kg_m3,
+                particle_specific_heat, inlet_area_ratio)
+    for ad, v in zip(adlar, degerler):
+        if not isinstance(v, (int, float)) or isinstance(v, bool) \
+                or not math.isfinite(v) or v <= 0.0:
+            raise ParticleNozzleError(f'{ad} must be finite and positive, '
+                                      f'got {v!r}')
+    beta = float(condensed_mass_fraction)
+    if beta >= 1.0 or gamma_gas <= 1.0 or expansion_ratio <= 1.0 \
+            or inlet_area_ratio <= 1.0:
+        raise ParticleNozzleError(
+            'need condensed_mass_fraction < 1, gamma_gas > 1, '
+            'expansion_ratio > 1 and inlet_area_ratio > 1')
+    p0, t0 = float(chamber_pressure_pa), float(chamber_temperature_k)
+    pa = float(ambient_pressure_pa)
+    d = float(particle_diameter_um) * 1e-6
+    rho_s, cs = float(particle_density_kg_m3), float(particle_specific_heat)
+    g = float(gamma_gas)
+    r_g = R_UNIVERSAL / float(molecular_weight_gas)
+    cp_g = g * r_g / (g - 1.0)
+    phi = beta / (1.0 - beta)
+    pr = 4.0 * g / (9.0 * g - 5.0)
+    mu_k = 1.184e-7 * math.sqrt(float(molecular_weight_gas))
+    g_m, r_m, _cp_m = _equilibrium_mixture(beta, g, r_g, cs)
+    ref = _no_lag_performance(p0, t0, g_m, r_m, expansion_ratio, pa)
+
+    rt = 0.5 * float(throat_diameter_m)
+    xk, rk = _conical_contour(
+        rt, inlet_area_ratio, expansion_ratio * 1.35, upstream_radius_ratio,
+        downstream_radius_ratio, convergent_half_angle_deg,
+        divergent_half_angle_deg)
+    i_t = min(range(len(rk)), key=rk.__getitem__)
+    alan = [(v / rt) ** 2 for v in rk]
+    # Kesit → konum: iki kolda ayrı ayrı doğrusal ara değer.
+    ses_alti = list(zip(alan[:i_t + 1], xk[:i_t + 1]))[::-1]
+    ses_ustu = list(zip(alan[i_t:], xk[i_t:]))
+
+    def konum(oran, kol):
+        lo, hi = 0, len(kol) - 1
+        if oran <= kol[0][0]:
+            return kol[0][1]
+        if oran >= kol[-1][0]:
+            a0, x0 = kol[-2]
+            a1, x1 = kol[-1]
+            if a1 == a0:
+                return x1
+            return x1 + (oran - a1) * (x1 - x0) / (a1 - a0)
+        while hi - lo > 1:
+            m = (lo + hi) // 2
+            if kol[m][0] <= oran:
+                lo = m
+            else:
+                hi = m
+        a0, x0 = kol[lo]
+        a1, x1 = kol[hi]
+        # sqrt(A − 1) içinde ara değer: boğazda r − rt ~ x^2.
+        s0, s1 = math.sqrt(max(a0 - 1.0, 0.0)), math.sqrt(max(a1 - 1.0, 0.0))
+        s = math.sqrt(max(oran - 1.0, 0.0))
+        return x0 if s1 == s0 else x0 + (s - s0) * (x1 - x0) / (s1 - s0)
+
+    # Hız dizisi: gecikmesiz girişten, çıkışın ötesine (kosinüs değil düzgün).
+    m_in = _isentropic_mach(inlet_area_ratio, g_m, False)
+    u_in = m_in * math.sqrt(g_m * r_m * t0 / (1 + 0.5 * (g_m - 1) * m_in ** 2))
+    h_gaz = math.sqrt(2.0 * cp_g * t0)
+    u_ust = min(ref['exit_velocity'] * 1.45, 0.97 * h_gaz)
+    n = int(stations)
+    u = [u_in + (u_ust - u_in) * i / (n - 1) for i in range(n)]
+
+    # Başlangıç konumu: gecikmesiz karışımın kesiti.
+    def kesit_gecikmesiz(v):
+        t = t0 - v * v / (2.0 * g_m * r_m / (g_m - 1.0))
+        if t <= 0.05 * t0:
+            t = 0.05 * t0
+        rho = (p0 / (r_m * t0)) * (t / t0) ** (1.0 / (g_m - 1.0))
+        return 1.0 / (rho * v)
+
+    a_dizi = [kesit_gecikmesiz(v) for v in u]
+    h0 = cp_g * t0 + phi * cs * t0
+    exp = math.exp
+    sqrt = math.sqrt
+
+    def konumla(a_d):
+        """Kesit dizisi → (konumlar, A_min, i_min).
+
+        En küçük kesit, tabanın çevresindeki noktalara (A/A_en küçük < 1,01)
+        en küçük kareler parabolüyle bulunur: tek noktanın hatası konuma
+        sqrt ile büyüyerek geri beslenirdi. Boğazın hemen çevresinde
+        (A/A_min < 1,004) konum iki yandan doğrusal ara değerdir.
+        """
+        i_m = min(range(1, len(a_d) - 1), key=a_d.__getitem__)
+        taban = a_d[i_m]
+        i0 = i_m
+        while i0 > 0 and a_d[i0 - 1] < 1.01 * taban:
+            i0 -= 1
+        i1 = i_m
+        while i1 < len(a_d) - 1 and a_d[i1 + 1] < 1.01 * taban:
+            i1 += 1
+        i0, i1 = min(i0, max(i_m - 2, 0)), max(i1, min(i_m + 2, len(a_d) - 1))
+        # y = c0 + c1 z + c2 z^2,  z = (i − i_m)
+        s0 = s1 = s2 = s3 = s4 = t0_ = t1_ = t2_ = 0.0
+        for i in range(i0, i1 + 1):
+            z = float(i - i_m)
+            y = a_d[i] / taban
+            z2 = z * z
+            s0 += 1.0
+            s1 += z
+            s2 += z2
+            s3 += z2 * z
+            s4 += z2 * z2
+            t0_ += y
+            t1_ += y * z
+            t2_ += y * z2
+        det = (s0 * (s2 * s4 - s3 * s3) - s1 * (s1 * s4 - s2 * s3)
+               + s2 * (s1 * s3 - s2 * s2))
+        c0 = (t0_ * (s2 * s4 - s3 * s3) - s1 * (t1_ * s4 - s3 * t2_)
+              + s2 * (t1_ * s3 - s2 * t2_)) / det
+        c1 = (s0 * (t1_ * s4 - s3 * t2_) - t0_ * (s1 * s4 - s2 * s3)
+              + s2 * (s1 * t2_ - s2 * t1_)) / det
+        c2 = (s0 * (s2 * t2_ - s3 * t1_) - s1 * (s1 * t2_ - s2 * t1_)
+              + t0_ * (s1 * s3 - s2 * s2)) / det
+        z_m = -0.5 * c1 / c2 if c2 > 0.0 else 0.0
+        a_m = taban * (c0 + 0.5 * c1 * z_m) if c2 > 0.0 else taban
+        yer = i_m + z_m
+        x_d = [konum(v / a_m, ses_alti if i < yer else ses_ustu)
+               for i, v in enumerate(a_d)]
+        j0 = j1 = i_m
+        while j0 > 0 and a_d[j0] < 1.004 * a_m:
+            j0 -= 1
+        while j1 < len(a_d) - 1 and a_d[j1] < 1.004 * a_m:
+            j1 += 1
+        for i in range(j0 + 1, j1):
+            x_d[i] = (x_d[j0] + (x_d[j1] - x_d[j0]) * (i - j0) / (j1 - j0))
+        return x_d, a_m, i_m
+
+    x, a_min, i_min = konumla(a_dizi)
+    onceki = None
+    sonuc = None
+    for yineleme in range(1, int(max_iterations) + 1):
+        up, tp, t, lnp = u[0], t0, 0.0, 0.0
+        t = t0 - (0.5 * u[0] ** 2 * (1.0 + phi)) / (cp_g + phi * cs)
+        tp = t
+        # giriş basıncı: gecikmesiz karışımın izentropisi
+        lnp = math.log(p0) + g_m / (g_m - 1.0) * math.log(t / t0)
+        h0 = cp_g * t + 0.5 * u[0] ** 2 + phi * (cs * tp + 0.5 * up ** 2)
+        kesit = [r_g * t / (exp(lnp) * u[0])]
+        durum = [(u[0], up, t, tp, exp(lnp))]
+        for i in range(1, n):
+            u0, u1 = u[i - 1], u[i]
+            dx = x[i] - x[i - 1]
+            if dx < 1e-12:
+                dx = 1e-12
+            up1, tp1, t1 = up, tp, t
+            for _duz in range(3):
+                um = 0.5 * (u0 + u1)
+                upm = 0.5 * (up + up1)
+                tm = 0.5 * (t + t1)
+                tpm = 0.5 * (tp + tp1)
+                p_m = exp(lnp)
+                rho = p_m / (r_g * tm)
+                mu = mu_k * tm ** 0.6
+                fark = abs(um - upm)
+                re = rho * fark * d / mu
+                f_d, f_n = 1.0, 2.0
+                if re > 1e-9:
+                    ma = fark / sqrt(g * r_g * tm)
+                    ust = 1.0 + 0.15 * re ** 0.687
+                    if ma > 0.05:
+                        ust *= 1.0 + exp(-0.427 / ma ** 4.63
+                                         - 3.0 / re ** 0.88)
+                    kn = ma / re
+                    f_d = ust / (1.0 + kn * (3.82 + 1.28
+                                             * exp(-1.25 / kn)))
+                    nu0 = 2.0 + 0.459 * re ** 0.55 * pr ** 0.33
+                    f_n = nu0 / (1.0 + 3.42 * kn / pr * nu0)
+                tau_v = rho_s * d * d / (18.0 * mu * f_d)
+                tau_t = rho_s * d * d * cs * pr / (6.0 * f_n * mu * cp_g)
+                dt = dx / max(upm, 1e-3)
+                # Doğrusal değişen gaz hızı/sıcaklığına üstel tam çözüm.
+                e_v = exp(-dt / tau_v)
+                egim = (u1 - u0) / dt
+                up1 = u1 - tau_v * egim + (up - u0 + tau_v * egim) * e_v
+                e_t = exp(-dt / tau_t)
+                egim_t = (t1 - t) / dt
+                tp1 = t1 - tau_t * egim_t + (tp - t + tau_t * egim_t) * e_t
+                t1 = (h0 - 0.5 * u1 * u1
+                      - phi * (cs * tp1 + 0.5 * up1 * up1)) / cp_g
+                if t1 <= 0.0:
+                    break
+            if t1 <= 0.0:
+                break
+            # Momentum: dP = −rho_g u (du + phi dup)
+            lnp -= (0.5 * (u0 + u1) * ((u1 - u0) + phi * (up1 - up))
+                    / (r_g * 0.5 * (t + t1)))
+            up, tp, t = up1, tp1, t1
+            kesit.append(r_g * t / (exp(lnp) * u1))
+            durum.append((u1, up, t, tp, exp(lnp)))
+        m = len(kesit)
+        if m < n:
+            # Gaz bu hızlara çıkamıyor: diziyi ulaşılan hıza kısalt.
+            u_ust = u[m - 1] * 0.995
+            u = [u_in + (u_ust - u_in) * i / (n - 1) for i in range(n)]
+            x, a_min, i_min = konumla([kesit_gecikmesiz(v) for v in u])
+            onceki = None
+            continue
+        x_yeni, a_min, i_min = konumla(kesit)
+        x = [0.5 * (a + b) for a, b in zip(x, x_yeni)]
+        # Çıkış: A = eps * A_min
+        hedef = expansion_ratio * a_min
+        k = None
+        for i in range(i_min + 1, n):
+            if kesit[i] >= hedef:
+                k = i
+                break
+        if k is None:
+            u_ust = min(u[-1] * 1.08, 0.985 * h_gaz)
+            if u_ust <= u[-1] * 1.0005:
+                raise ParticleNozzleError(
+                    'the expansion ratio is not reached inside the gas '
+                    'velocity range of this chamber state')
+            u = [u_in + (u_ust - u_in) * i / (n - 1) for i in range(n)]
+            x, a_min, i_min = konumla([kesit_gecikmesiz(v) for v in u])
+            onceki = None
+            continue
+        w = (hedef - kesit[k - 1]) / (kesit[k] - kesit[k - 1])
+        ue, upe, te, tpe, pe = (a + w * (b - a) for a, b in
+                                zip(durum[k - 1], durum[k]))
+        gaz_debi = 1.0 / a_min               # gaz debisi / A_min
+        toplam = gaz_debi * (1.0 + phi)
+        isp = ((ue + phi * upe) / (1.0 + phi)
+               + (pe - pa) * expansion_ratio / toplam)
+        c_star = p0 / toplam
+        artik = abs(cp_g * te + 0.5 * ue ** 2
+                    + phi * (cs * tpe + 0.5 * upe ** 2) - h0) / h0
+        sonuc = {'isp': isp, 'c_star': c_star, 'ue': ue, 'upe': upe,
+                 'te': te, 'tpe': tpe, 'pe': pe, 'artik': artik}
+        if onceki is not None and abs(isp - onceki) <= tolerance * abs(isp):
+            break
+        onceki = isp
+    else:
+        raise ParticleNozzleError(
+            f'the gas-particle nozzle iteration did not converge in '
+            f'{max_iterations} passes')
+    isp_s = sonuc['isp'] / G_0
+    cf = sonuc['isp'] / sonuc['c_star']
+    return {
+        'isp_lagged_s': isp_s, 'isp_no_lag_s': ref['isp_s'],
+        'isp_loss_pct': 100.0 * (1.0 - isp_s / ref['isp_s']),
+        'c_star_lagged_mps': sonuc['c_star'],
+        'c_star_no_lag_mps': ref['c_star'],
+        'c_star_loss_pct': 100.0 * (1.0 - sonuc['c_star'] / ref['c_star']),
+        'cf_loss_pct': 100.0 * (1.0 - cf / ref['cf']),
+        'exit_velocity_ratio': sonuc['upe'] / sonuc['ue'],
+        'exit_gas_velocity_mps': sonuc['ue'],
+        'exit_particle_velocity_mps': sonuc['upe'],
+        'exit_gas_temperature_k': sonuc['te'],
+        'exit_particle_temperature_k': sonuc['tpe'],
+        'exit_pressure_pa': sonuc['pe'],
+        'energy_residual': sonuc['artik'],
+        'gamma_mixture': g_m, 'iterations': yineleme,
+    }
 
 
 # Modül seviyesinde hazır örnek — repo genelindeki desen (kurulum ucuz,

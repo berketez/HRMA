@@ -90,8 +90,8 @@ class TestTankDurumuRozeti:
         assert tsr['used_as'] == 'motor_oxidizer_inlet_state'
         assert tsr['drives_feed'] is False
         html = _rozet(reg)
-        assert 'TANK TEMPERATURE USED' in html, html
-        assert 'NOT USED' not in html, html
+        assert 'Tank temperature used' in html, html
+        assert 'not used' not in html, html
         # İpucu kullanıcının girdiği sıcaklığı yankılar (ucun alanı).
         assert ('%.1f K' % tsr['tank_temperature_K_received']) in html, html
 
@@ -110,7 +110,7 @@ class TestTankDurumuRozeti:
         f = tsr['regulated_flow_temperature_sensitivity'][
             'implied_mdot_factor_sqrt_rho_ratio']
         html = _rozet(tr)
-        assert 'TANK STATE NOT USED' in html, html
+        assert 'Tank state not used' in html, html
         # Sayı ucun alanından (i18n yokken nokta ondalıklı toFixed(3)).
         assert ('= %.3f' % f) in html, (f, html)
         assert ('%.1f K' % tsr['tank_temperature_K_received']) in html, html
@@ -120,7 +120,7 @@ class TestTankDurumuRozeti:
         tr = self._kullanilmayan(reg)
         tr['tank_state_role']['regulated_flow_temperature_sensitivity'] = None
         html = _rozet(tr)
-        assert 'NOT MEASURED' in html, html
+        assert 'not measured' in html.lower(), html
         assert '√(ρ(T)/ρ(T_ref)) =' not in html, html
 
     def test_blowdown_kipinde_rozet_yok(self, govdeler):
@@ -139,7 +139,7 @@ def test_rozet_anahtarlari_iki_dilde():
                     'transient.badgeTankStateUnusedNoFactor',
                     'transient.tankStateUnusedTip'):
         assert metin.count("'%s':" % anahtar) == 2, anahtar
-    assert 'TANK DURUMU KULLANILMADI (regüleli)' in metin
+    assert 'Tank durumu kullanılmadı (regüleli)' in metin
     assert 'girdiğiniz tank sıcaklığı ({t} K)' in metin
 
 

@@ -27,8 +27,8 @@ sahnenin HUD yayını (``onTick``) uydurma sayı taşımaz ve sahne ``missing``
 Bekçiler DAVRANIŞ ölçer: paketli gerçek Three.js r128 node içinde yüklenir,
 ``motor_viz3d.js`` kaynağı AYNEN değerlendirilir (yalnız iç sınıf ve saf
 işlevler dışa açılır), GERÇEK ``extractDims`` + ``_buildMotor`` +
-``setCfdField`` + ``probeAt`` koşar; ızgara gerçek modülden
-(``build_grid_from_wall``), kontur gerçek örnekleyiciden
+``setCfdField`` + ``probeAt`` koşar; ızgara ucun kurucusundan
+(``hrma.app._cfd_build_grid``), kontur gerçek örnekleyiciden
 (``sample_nozzle_inner_contour``) — kalıp ``tests/test_viz3d_cfd_alan.py``
 + ``tests/test_d37_sahte_veri_a1.py``. Alan DEĞERLERİ sentetiktir (her
 hücrede FARKLI) — konu değerin kendisi değil, isabet ⟷ hücre eşlemesidir.
@@ -280,18 +280,22 @@ K1B_KONTUR_GIRDISI = {
 def motor_ve_cfd(ni=24, nj=6, kes=None):
     """(md, cfd): md.nozzle_contour ve CFD ızgarası AYNI gerçek konturdan.
 
-    Yeniden örnekleme ucun kuralıdır (linspace + interp; bağ
-    ``tests/test_viz3d_cfd_alan.py::_kaynak_bagi_dogrula`` ile kilitli).
+    Ağı ucun KENDİ işlevi kurar (``_cfd_build_grid``; ucun onu çağırdığını
+    ``tests/test_viz3d_cfd_alan.py::_kaynak_bagi_dogrula`` kilitler). Burada
+    kuralın elle yazılmış kopyası (düzgün istasyon + interp) duruyordu; SAYI 10
+    boğazı zorunlu istasyon yapınca kopya bayatladı ve boğazı 0,252 mm geniş
+    ölçtü, sahne de haklı olarak ``contour_mismatch`` ile geri çevirdi.
     Değerler her hücrede farklıdır: yanlış hücre eşlemesi farklı sayı verir.
     """
-    from hrma.cfd.grid_axisym import build_grid_from_wall
+    from hrma.app import _cfd_build_grid
     from hrma.engines.nozzle_design import sample_nozzle_inner_contour
     pts_mm, _meta = sample_nozzle_inner_contour(K1B_KONTUR_GIRDISI)
     pts_m = np.asarray([[z / 1000.0, r / 1000.0] for z, r in pts_mm])
-    z_nodes = np.linspace(float(pts_m[0, 0]), float(pts_m[-1, 0]), ni + 1)
-    r_nodes = np.interp(z_nodes, pts_m[:, 0], pts_m[:, 1])
-    grid = build_grid_from_wall(z_nodes, r_nodes, nj)
+    grid, z_nodes, r_nodes = _cfd_build_grid(pts_m, ni, nj)
     i_bogaz = int(np.argmin(r_nodes))
+    # ağın boğazı motorun boğazıdır (çapın yarısı), örneklemenin değil
+    assert float(r_nodes[i_bogaz]) == pytest.approx(
+        K1B_KONTUR_GIRDISI['throat_diameter'] / 2, rel=1e-9)
     kes = list(range(ni)) if kes is None else list(kes)
     mach = [[0.2 + 0.07 * i + 0.0011 * j for j in range(nj)] for i in kes]
     pres = [[2.1e6 - 3.3e4 * i - 717.25 * j for j in range(nj)] for i in kes]

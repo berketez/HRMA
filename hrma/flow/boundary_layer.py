@@ -320,13 +320,13 @@ BOUNDARY_LAYER_NOT_MODELLED = {
         'Hızlanmayla yeniden laminerleşme MODELLENMEDİ; hızlanma '
         'parametresi K yalnız ÖLÇÜLÜP eşik aşımı beyan edilir.'),
     'upstream_history': (
-        'Marş verilen ilk istasyondan başlar; kamara içinde gelişmiş '
+        'Marş verilen ilk istasyondan başlar; oda içinde gelişmiş '
         'tabakanın geçmişi modellenmedi. θ başlangıç değeri çağıranındır '
         '(varsayılan 0). ÖLÇÜLDÜ (70 bar / ε=25 lülesi): θ₀ = 0 yerine '
         '0.5/1/2 mm verildiğinde marş edilen yüzeydeki sürtünme kaybı '
         '%1.380 → %1.355 / %1.334 / %1.293 iner (kalın tabaka = düşük c_f). '
         'Yani θ₀ = 0 kabulü BU YÜZEYDEKİ sürtünmeyi yukarıdan sınırlar; '
-        'kamaranın KENDİ sürtünmesi ise integrale hiç girmez.'),
+        'odanın KENDİ sürtünmesi ise integrale hiç girmez.'),
 }
 
 _ASSUMPTIONS = (
@@ -1176,7 +1176,7 @@ def solve_boundary_layer(x_m: Sequence[float],
                              'Crocco-Busemann sıcaklık profili üzerinden '
                              'sayısal integralle; sıkıştırılamaz limitte '
                              'H = H_i özdeş.'),
-            'transition': ('turbulent_from_start: roket kamarası akışı '
+            'transition': ('turbulent_from_start: roket odası akışı '
                            'zaten türbülanslı kabul edilir (beyan). '
                            'michel: Michel (1951) doğal geçiş kriteri.'),
         },

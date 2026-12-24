@@ -1,0 +1,13 @@
+{
+ "test": 268,
+ "model": "sa_neg",
+ "hedef_theta_m": 0.0014985999999999999,
+ "gecmis": [
+  {
+   "boru_in": 11.0,
+   "theta_m": 0.0014889255635524969,
+   "yakinsadi": true
+  }
+ ],
+ "boru_in": 11.0
+}

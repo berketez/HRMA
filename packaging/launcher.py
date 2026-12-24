@@ -553,6 +553,9 @@ def _load_real_app():
     t0 = time.time()
     try:
         from hrma.app import app as flask_app
+        # hrma/run.py ile aynı: ardışık hesaplar denge çözümlerini paylaşır.
+        from hrma.engines.combustion_analysis import share_analyses
+        share_analyses()
         _app_state["wsgi"] = flask_app
         print("  Application loaded (%.1f s)." % (time.time() - t0))
     except Exception:
@@ -1465,6 +1468,13 @@ def main():
 
     # Pencere kapandı → sunucu daemon thread'leriyle birlikte kapan
     print("  Shutting down HRMA...")
+    # os._exit atexit'i atlar: yapay zekâ köprüsünün açtığı Codex / Claude
+    # süreçleri burada bitirilir, yoksa pencere kapandıktan sonra çalışır kalır.
+    try:
+        from hrma.ai_bridge import shutdown_all
+        shutdown_all()
+    except Exception as hata:  # noqa: BLE001 — kapanış köprü yüzünden takılmaz
+        print("  AI bridge shutdown skipped: %s" % hata)
     os._exit(0)
 
 

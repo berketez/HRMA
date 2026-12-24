@@ -248,6 +248,10 @@ class TestExportStlNoSilentZeroGeometry:
         'wall_thickness': 0.006,
         'thrust': 2000.0,
         'burn_time': 8.0,
+        # 3.1.0: cidar yapısal hesaptan okunur, üst düzey ``wall_thickness``
+        # tek başına yetmez (çekirdekli ortamda adlı 422 alır).
+        'structural_analysis': {'case_analysis': {
+            'wall_thickness_mm': 6.0, 'safety_factor': 2.4}},
     }
 
     def test_nan_in_optional_geometry_never_yields_stl(self, client):
@@ -270,11 +274,9 @@ class TestExportStlNoSilentZeroGeometry:
 
     def test_valid_geometry_still_exports_stl(self, client):
         """Düzeltme çalışan exportu KIRMAMALI: gerçek geometri STL verir."""
-        pytest.importorskip('trimesh')
+        from tests.test_d15_app_api_a3 import assert_tek_govde_stl
         r = client.post('/api/export-stl', json={'motor_data': dict(self.GOOD)})
-        assert r.status_code == 200, r.get_data(as_text=True)[:300]
-        assert 'sla' in r.headers['Content-Type']
-        assert len(r.data) > 10000
+        assert_tek_govde_stl(r, asgari_bayt=10000)
 
 
 # ---------------------------------------------------------------------------

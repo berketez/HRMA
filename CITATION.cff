@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use HRMA in academic or published work, please cite it as below."
 title: "HRMA: High-Fidelity Rocket Motor Analysis"
 abstract: >-
-  HRMA is a preliminary-design and educational tool for hybrid, solid and
+  HRMA is a preliminary-design and analysis tool for hybrid, solid and
   liquid rocket motors. It couples equilibrium thermochemistry (Cantera and
   NASA CEA via RocketCEA) to nozzle, internal-ballistics, heat-transfer,
   structural and trajectory models, and exports the resulting geometry to
