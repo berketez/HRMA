@@ -6,6 +6,7 @@ Professional motor analysis reports with charts and data
 import math
 import os
 import re
+import textwrap
 import io
 import base64
 from datetime import datetime
@@ -23,7 +24,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.fonts import addMapping
 
-from hrma.export import rapor_sozluk
+import hrma.export.rapor_sozluk as rapor_sozluk
+import hrma.utils.result_validity as result_validity
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.graphics.shapes import Drawing
@@ -271,6 +273,13 @@ CHART_PRINT_PAPER_COLOR = '#ffffff'
 CHART_PRINT_FONT_COLOR = '#111111'
 CHART_PRINT_GRID_COLOR = '#d5d9de'
 CHART_PRINT_LINE_COLOR = '#333333'
+#: Baskıda grafik yazı boyu [px]; 1600 px = CHART_MAX_WIDTH_INCH genişlikte
+#: 1 px = 0,2745 pt → 22 px = 6,0 pt.
+CHART_PRINT_FONT_PX = 22.0
+CHART_PRINT_FONT_MIN_PX = 20.0
+CHART_PRINT_FONT_MAX_PX = 34.0
+#: Alt dipnotun ve alt payın açılması [px].
+CHART_PRINT_NOTE_SHIFT_PX = 72.0
 
 # Grafik gömülemediğinde basılan not. DİKKAT: 'Error loading image' metni
 # bilinçli olarak kullanılmaz — kullanıcıya hata yığını değil, durum
@@ -572,19 +581,19 @@ SECTION_METHOD_REFERENCES = {
                     'isentropic and normal-shock relations'),
     'thermal': ('Thermal',
                 'Bartz gas-side heat-transfer correlation '
-                '(hrma heat-transfer module)',
+                '(HRMA heat-transfer module)',
                 'Bartz, D. R., "A Simple Equation for Rapid Estimation of '
                 'Rocket Nozzle Convective Heat Transfer Coefficients", Jet '
                 'Propulsion 27 (1957); NASA SP-8124, "Liquid Rocket Engine '
                 'Self-Cooled Combustion Chambers" (1977)'),
     'structural': ('Structural',
                    'thin-wall pressure vessel stress relations '
-                   '(hoop / von Mises; hrma structural module)',
+                   '(hoop / von Mises; HRMA structural module)',
                    'ASME BPVC Section VIII, Division 1, "Rules for '
                    'Construction of Pressure Vessels", UG-27; NASA SP-8007, '
                    '"Buckling of Thin-Walled Circular Cylinders" (1968)'),
     'safety': ('Safety',
-               'hrma safety module (risk classes are model-internal, '
+               'HRMA safety module (risk classes are model-internal, '
                'not a certification)',
                'Kingery-Bulmash and Kinney-Graham blast scaling; UFC '
                '3-340-02 (2008) standoff practice'),
@@ -688,6 +697,16 @@ class PDFReportGenerator:
             fontSize=10,
             leftIndent=20,
             fontName=RAPOR_YAZI_TIPI
+        ))
+
+        # Grafik altındaki geçerlilik satırı.
+        self.styles.add(ParagraphStyle(
+            name='ValidityLine',
+            parent=self.styles['Normal'],
+            fontSize=8,
+            leading=10,
+            spaceBefore=2,
+            alignment=TA_CENTER
         ))
 
     @staticmethod
@@ -916,7 +935,11 @@ class PDFReportGenerator:
                               topMargin=72, bottomMargin=18)
         
         story = []
-        
+        self._gecerlilik = result_validity.gate(
+            motor_data if isinstance(motor_data, dict) else {}, 'pdf_report',
+            also=(analysis_results,)
+            if isinstance(analysis_results, dict) else ())
+
         # Title Page — analysis_results da geçilir: 'References consulted'
         # satırı yalnız gerçekten koşan bölümler için basılır (PDF-NASA-4).
         story.extend(self._create_title_page(motor_data, report_type,
@@ -1028,6 +1051,79 @@ class PDFReportGenerator:
                 present.append(key)
         return present
 
+    #: Damganın durum başına cümlesi (İngilizce kaynak; karşılığı sözlükte).
+    VALIDITY_SENTENCES = {
+        result_validity.STATE_OK:
+            'Every validity record read from the result is positive.',
+        result_validity.STATE_NOT_CONVERGED:
+            'The motor solution did not converge, so the numbers in this '
+            'document are not a design.',
+        result_validity.STATE_REJECTED:
+            'The motor result is outside the validity of the model or does '
+            'not answer the request, so the numbers in this document are not '
+            'a design.',
+        result_validity.STATE_NOT_EVALUATED:
+            'The validity of the motor result is not known.',
+    }
+    VALIDITY_COLORS = {
+        result_validity.STATE_OK: colors.HexColor('#e8f3ea'),
+        result_validity.STATE_NOT_CONVERGED: colors.HexColor('#f8d9d6'),
+        result_validity.STATE_REJECTED: colors.HexColor('#f8d9d6'),
+        result_validity.STATE_NOT_EVALUATED: colors.HexColor('#fdf0cc'),
+    }
+
+    @staticmethod
+    def _validity_caveats(karar) -> List[str]:
+        """Kapıyı kapatmayan çekincelerin okunur cümleleri (tekrarsız)."""
+        cikti = []
+        for c in karar.record.get('caveats') or ():
+            cumle = result_validity.CAVEAT_WORDS.get(c.get('code'))
+            if cumle and cumle not in cikti:
+                cikti.append(cumle)
+        return cikti
+
+    def _validity_stamp(self, kisa: bool = False) -> List:
+        """Geçerlilik damgası: ilk sayfada kutu, grafik altında tek satır.
+
+        Hüküm ``result_validity`` kapısınındır; burada yeni hüküm kurulmaz.
+        Damga her durumda basılır: 'geçerli' de söylenir, kayıt yoksa
+        'değerlendirilmedi' yazılır (sessizlik geçerli diye okunmasın).
+        """
+        karar = getattr(self, '_gecerlilik', None)
+        if karar is None:
+            durum, dayanak, cekinceler = (
+                result_validity.STATE_NOT_EVALUATED,
+                'the chart was exported without its motor result.', [])
+            cumle = self.VALIDITY_SENTENCES[durum]
+        else:
+            durum = karar.status
+            cumle = self.VALIDITY_SENTENCES[durum]
+            cekinceler = self._validity_caveats(karar)
+            dayanak = '' if durum == result_validity.STATE_OK \
+                else str(karar.record.get('basis') or '')
+        parcalar = ['<b>Result validity: %s.</b>' % (
+            'OK' if durum == result_validity.STATE_OK
+            else durum.replace('_', ' ').upper())]
+        if not kisa or durum != result_validity.STATE_OK:
+            parcalar.append(cumle)
+        if dayanak and (not kisa or karar is None):
+            parcalar.append('<font size="7">(%s)</font>' % escape(dayanak))
+        for c in cekinceler:
+            parcalar.append('Caveat: %s.' % c)
+        if kisa:
+            return [Paragraph(' '.join(parcalar), self.styles['ValidityLine'])]
+        kutu = Table([[Paragraph(' '.join(parcalar), self.styles['Normal'])]],
+                     colWidths=[6.0 * inch])
+        kutu.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, -1), self.VALIDITY_COLORS[durum]),
+            ('BOX', (0, 0), (-1, -1), 0.8, colors.grey),
+            ('LEFTPADDING', (0, 0), (-1, -1), 8),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 8),
+            ('TOPPADDING', (0, 0), (-1, -1), 6),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+        ]))
+        return [kutu]
+
     def _create_title_page(self, motor_data: Dict, report_type: str,
                            analysis_results: Optional[Dict] = None) -> List:
         """Create title page"""
@@ -1046,7 +1142,9 @@ class PDFReportGenerator:
         motor_name = motor_data.get('motor_name', 'Unnamed Motor')
         story.append(Paragraph(f"Motor Designation: <b>{motor_name}</b>",
                              self.styles['Heading2']))
-        story.append(Spacer(1, 0.3*inch))
+        story.append(Spacer(1, 0.15*inch))
+        story.extend(self._validity_stamp())
+        story.append(Spacer(1, 0.2*inch))
 
         # Report info table
         report_info = [
@@ -2999,7 +3097,7 @@ class PDFReportGenerator:
                 # 3,47 inç — eski 2,5 inçlik sütundan değer sütununa TAŞIYORDU
                 # (EN'de de); TR etiketleri daha uzun ve sarılır.
                 structural_table = Table(structural_data,
-                                         colWidths=[3.75*inch, 1.5*inch, 0.75*inch])
+                                         colWidths=[3.4*inch, 1.9*inch, 0.7*inch])
                 structural_table.setStyle(TableStyle([
                     ('BACKGROUND', (0, 0), (-1, 0), colors.darkblue),
                     ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
@@ -3838,8 +3936,9 @@ class PDFReportGenerator:
             # '(yayımlanan,' 58,5 pt) 0,95 inç sütuna (56,4 pt) SIĞMIYOR ve
             # sözcük ortasından kırılıyordu. 0,1 inç ad sütunundan alınır
             # (toplam genişlik aynı, 6,3 inç).
-            genislik = ([1.65, 0.55, 1.0, 1.0, 0.65, 1.45] if aciklamali
-                        else [2.25, 0.6, 1.3, 1.0, 0.8])
+            # Birim sütunu 'kg/kmol'ü kırmadan taşır (0,55 inçte 'kg/km|ol').
+            genislik = ([1.5, 0.72, 1.0, 1.0, 0.65, 1.43] if aciklamali
+                        else [2.1, 0.75, 1.3, 1.0, 0.8])
             story.append(Spacer(1, 0.08 * inch))
             story.append(self._simple_table(
                 satirlar, [g * inch for g in genislik]))
@@ -4700,6 +4799,11 @@ class PDFReportGenerator:
                    'factor of the two. '),
         'hybrid_input': ('The plate thickness is the design input; the '
                          'verdict is the lower safety factor of the two. '),
+        'hybrid_sized': (
+            'The plate is sized from its drawn hole pattern, with the '
+            'igniter hole in the middle, to the next standard plate that '
+            'meets the target in both cases; the verdict is the lower '
+            'safety factor. '),
         'hybrid_pintle': ('The pintle faceplate is sized to the larger '
                           'required thickness; the verdict is the lower '
                           'safety factor of the two. '),
@@ -4715,6 +4819,7 @@ class PDFReportGenerator:
         satirlar.append(['Governing load case',
                          ('start/shutdown' if yonetici == 'startup_shutdown'
                           else 'operating' if yonetici == 'operating'
+                          else 'start ram' if yonetici == 'start_ram'
                           else 'not published'), '-'])
         for yol, etiket, birim, bicim in self.LIQUID_INJECTOR_PLATE_ROWS:
             if yol == 'plate_thickness_mm' and not_tipi != 'liquid':
@@ -4756,8 +4861,9 @@ class PDFReportGenerator:
         if not (isinstance(b, dict) and b.get('status') in ('analyzed', 'sized')
                 and isinstance(b.get('load_cases'), dict)):
             return []
-        tip = ('hybrid_pintle' if b.get('plate_thickness_source')
-               == 'sized_to_target_safety_factor' else 'hybrid_input')
+        tip = {'sized_to_target_safety_factor': 'hybrid_pintle',
+               'sized_from_hole_pattern': 'hybrid_sized'}.get(
+                   b.get('plate_thickness_source'), 'hybrid_input')
         return [Paragraph('Injector Plate', self.styles['SectionHeader'])] \
             + self._injector_plate_table(b, tip)
 
@@ -4894,6 +5000,13 @@ class PDFReportGenerator:
         except Exception:
             pass
         try:
+            if fig.layout.title.text and (
+                    fig.layout.title.font.color is None
+                    or not _is_dark(fig.layout.title.font.color)):
+                fig.layout.title.font.color = CHART_PRINT_FONT_COLOR
+        except Exception:
+            pass
+        try:
             for ann in (fig.layout.annotations or ()):
                 if ann.font is None or ann.font.color is None \
                         or not _is_dark(ann.font.color):
@@ -4909,7 +5022,53 @@ class PDFReportGenerator:
                     bgcolor=CHART_PRINT_PAPER_COLOR))
         except Exception:
             pass
+        PDFReportGenerator._print_font_sizes(fig)
         return fig
+
+    @staticmethod
+    def _print_font_sizes(fig: 'go.Figure') -> None:
+        """Yazılar kâğıtta okunur boyda.
+
+        ÖLÇÜLDÜ (23 Ara 2026): ekran figürünün 10-12 piksellik yazıları
+        1600 piksellik tuvalde A4'e gömülünce 2,7-3,3 puntoya iniyordu.
+        Taban CHART_PRINT_FONT_PX'e çıkar; elle verilmiş boylar aynı oranla
+        büyür, tavanı CHART_PRINT_FONT_MAX_PX (başlık kutuyu taşırmasın).
+        """
+        oran = CHART_PRINT_FONT_PX / 12.0
+
+        def _boy(font, taban=None):
+            if font is None:
+                return
+            eski = font.size if font.size else taban
+            if eski:
+                font.size = min(CHART_PRINT_FONT_MAX_PX,
+                                max(CHART_PRINT_FONT_MIN_PX, eski * oran))
+        try:
+            _boy(fig.layout.font, 12)
+            _boy(fig.layout.title.font)
+            _boy(fig.layout.legend.font)
+            alt = 0
+            for ann in (fig.layout.annotations or ()):
+                _boy(ann.font)
+                # Çizim alanının altındaki dipnot, büyüyen eksen adının
+                # üstüne binmesin: aşağı kayar, alt pay açılır.
+                if ann.yref == 'paper' and ann.y is not None \
+                        and ann.y <= 0 and (ann.y < 0
+                                            or (ann.yshift or 0) < 0):
+                    ann.yshift = (ann.yshift or 0) - CHART_PRINT_NOTE_SHIFT_PX
+                    alt = CHART_PRINT_NOTE_SHIFT_PX
+            if alt:
+                fig.layout.margin.b = (fig.layout.margin.b or 80) + 2 * alt
+            for eksen in list(fig.select_xaxes()) + list(fig.select_yaxes()):
+                for font in (eksen.tickfont, eksen.title.font):
+                    _boy(font)
+                    if font.color is not None and not _is_dark(font.color):
+                        font.color = CHART_PRINT_FONT_COLOR
+            for iz in fig.data:
+                if 'textfont' in iz:
+                    _boy(iz.textfont)
+        except (AttributeError, TypeError, ValueError):
+            pass        # 3B sahne gibi alanı olmayan figür: boylar aynen
 
     @staticmethod
     def _chart_title(payload: Optional[Dict], index: int) -> str:
@@ -4953,6 +5112,23 @@ class PDFReportGenerator:
             elif isinstance(baslik, str):
                 nesne['title'] = cev(baslik)
 
+        def _kategori(ad):
+            # Ekran uzun adı '<br>' ile böler; ad bütün hâliyle çevrilir ve
+            # İngilizcenin satır genişliğine göre yeniden bölünür.
+            if '<br>' not in ad:
+                return cev(ad)
+            duz = ad.replace('<br>', ' ')
+            tr = cev(duz)
+            if tr == duz:
+                return ad
+            en = max(len(p) for p in ad.split('<br>')) + 1
+            return '<br>'.join(textwrap.wrap(tr, max(8, en),
+                                             break_long_words=False))
+
+        def _liste(degerler):
+            return [_kategori(d) if isinstance(d, str) else d
+                    for d in degerler]
+
         yerlesim = fig.get('layout')
         if isinstance(yerlesim, dict):
             _baslik(yerlesim)
@@ -4972,9 +5148,20 @@ class PDFReportGenerator:
             # ve binlik ayracı YOK (ekranın I18N.number kuralı).
             if yerlesim.get('separators') in (None, '.,', ',.'):
                 yerlesim['separators'] = ',.'
+            for ad, deger in yerlesim.items():
+                if re.fullmatch(r'[xyz]axis\d*', str(ad)) \
+                        and isinstance(deger, dict) \
+                        and isinstance(deger.get('ticktext'), list):
+                    deger['ticktext'] = _liste(deger['ticktext'])
         for iz in fig.get('data') or []:
-            if isinstance(iz, dict) and isinstance(iz.get('name'), str):
+            if not isinstance(iz, dict):
+                continue
+            if isinstance(iz.get('name'), str):
                 iz['name'] = cev(iz['name'])
+            # Kategori adları ('Peak', 'Oxidizer') ve çubuk/dilim yazıları.
+            for ad in ('x', 'y', 'labels', 'text'):
+                if isinstance(iz.get(ad), list):
+                    iz[ad] = _liste(iz[ad])
         return fig
 
     def _chart_to_png_bytes(self, chart_data) -> Optional[bytes]:
@@ -4996,6 +5183,9 @@ class PDFReportGenerator:
                 payload = self._chart_texts_in_report_language(payload)
                 fig = go.Figure(payload)
                 self._apply_print_theme(fig)
+                # Başlık grafiğin üstünde metin olarak basılır; figürün
+                # içindeki ikinci kopya lejantın üstüne biniyordu.
+                fig.layout.title.text = None
                 return figure_png(
                     fig,
                     width=CHART_EXPORT_WIDTH_PX,
@@ -5069,6 +5259,7 @@ class PDFReportGenerator:
                 continue
 
             story.append(img)
+            story.extend(self._validity_stamp(kisa=True))
             story.append(Spacer(1, 0.2 * inch))
 
         return story
@@ -5265,6 +5456,7 @@ class PDFReportGenerator:
             satirlar.append(f'<b>{etiket}:</b> {metin}')
         return satirlar
 
+    @_dilde
     def export_plotly_chart_to_image(self, plotly_json, format: str = 'png',
                                      width: int = CHART_EXPORT_WIDTH_PX,
                                      height: int = CHART_EXPORT_HEIGHT_PX,
@@ -5280,8 +5472,9 @@ class PDFReportGenerator:
             from hrma.export.chart_render import figure_png
             fig_dict = (plotly_json if isinstance(plotly_json, dict)
                         else json.loads(plotly_json))
-            fig = go.Figure(fig_dict)
+            fig = go.Figure(self._chart_texts_in_report_language(fig_dict))
             self._apply_print_theme(fig)
+            fig.layout.title.text = None    # belgenin başlığı zaten bu metin
 
             img_bytes = figure_png(fig, width=width, height=height,
                                    scale=scale, fmt=format)
@@ -5301,7 +5494,9 @@ class PDFReportGenerator:
 
     @_dilde
     def generate_chart_only_report(self, chart_image, chart_title: str,
-                                   motor_name: str = None) -> bytes:
+                                   motor_name: str = None,
+                                   motor_result: Optional[Dict] = None
+                                   ) -> bytes:
         """TEK GRAFİK belgesi — motor analiz raporu DEĞİL.
 
         ÖH D22 / defter P9B3-22 — ÖLÇÜLEN KUSUR. ``/api/export-chart-pdf``
@@ -5326,6 +5521,11 @@ class PDFReportGenerator:
         doc = SimpleDocTemplate(buffer, pagesize=A4,
                                 rightMargin=72, leftMargin=72,
                                 topMargin=72, bottomMargin=18)
+        # Damga motor sonucundan okunur; istek onu taşımıyorsa belge
+        # "değerlendirilmedi" der ('chart' tüketicisi hiçbir durumda durmaz).
+        self._gecerlilik = (result_validity.gate(motor_result, 'chart')
+                            if isinstance(motor_result, dict) and motor_result
+                            else None)
         story = []
         baslik = str(chart_title or 'Chart').strip() or 'Chart'
         story.append(Paragraph(baslik, self.styles['CustomTitle']))

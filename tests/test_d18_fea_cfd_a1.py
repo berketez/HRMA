@@ -19,6 +19,7 @@ import pytest
 
 from tests.support.fea_lule import ag_malzemesi
 from tests.support.kanit import kanit_gerekli
+from tests.support.sayi_kahinleri import eski_htpb_cifti
 
 KOK = pathlib.Path(__file__).resolve().parents[1]
 if str(KOK) not in sys.path:
@@ -238,6 +239,10 @@ class TestP8B103GeometriKapisiBOSLUKSUZ:
             # değişimleri; bekçinin konusu değil). Bu iki alanla köprü girdisi
             # H-termal öncesi c7776576f ağacının isteğiyle BİT-AYNI (cidar
             # 0,013028095219365316 m, kontur toplamı 1,0821779411399757; ölçüldü — test_d22/test_d27 ile aynı gövde).
+            # E8 (23 Ara), SAYI 1 (karar K1): gerileme çifti de ölçüm koşuludur;
+            # yeni çift oda boyunu ve konturu değiştirir, na = 12 turunun
+            # sapması +0,17168'den −0,03336'ya iner ve bekçi boşa düşer.
+            **eski_htpb_cifti(),
             'combustion_efficiency': 100.0,
             'wall_thickness': 13.028095219365316}, headers=BASLIK)
         motor = (r.get_json() or {}).get('motor') or {}

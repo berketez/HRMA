@@ -327,6 +327,7 @@
             'report.inj.plate_governing': 'Governing load case',
             'report.inj.plate_case_startup': 'start/shutdown',
             'report.inj.plate_case_operating': 'operating',
+            'report.inj.plate_case_ram': 'start ram',
             'report.inj.plate_t': 'Plate thickness (drawn and weighed)',
             'report.inj.plate_t_checked': 'Plate thickness (checked)',
             'report.inj.plate_d': 'Plate diameter (chamber diameter)',
@@ -341,6 +342,7 @@
             'report.inj.plate_mass': 'Plate mass',
             'report.inj.plate_note': 'Clamped circular plate (Roark Table 11.2 case 10b) with ASME PG-52 ligament efficiency, the same check in both load cases (Huzel and Huang, NASA SP-125, p. 129, Eqs. 4-43 and 4-44). The plate is the next standard plate above the larger required thickness; the verdict is the lower safety factor of the two. Pressure surges (water hammer), dynamic amplification, thermal stress and fatigue are not modelled.',
             'report.inj.plate_note_hybrid_input': 'Clamped circular plate (Roark Table 11.2 case 10b) with ASME PG-52 ligament efficiency, the same check in both load cases (Huzel and Huang, NASA SP-125, p. 129, Eqs. 4-43 and 4-44). The plate thickness is the design input; the verdict is the lower safety factor of the two. Pressure surges (water hammer), dynamic amplification, thermal stress and fatigue are not modelled.',
+            'report.inj.plate_note_hybrid_sized': 'Clamped circular plate (Roark Table 11.2 case 10b) with ASME PG-52 ligament efficiency, the same check in both load cases (Huzel and Huang, NASA SP-125, p. 129, Eqs. 4-43 and 4-44). The plate is sized from its drawn hole pattern, with the igniter hole in the middle, to the next standard plate that meets the target in both cases; the verdict is the lower safety factor. Pressure surges (water hammer), dynamic amplification, thermal stress and fatigue are not modelled.',
             'report.inj.plate_note_hybrid_pintle': 'Clamped circular plate (Roark Table 11.2 case 10b) with ASME PG-52 ligament efficiency, the same check in both load cases (Huzel and Huang, NASA SP-125, p. 129, Eqs. 4-43 and 4-44). The pintle faceplate is sized to the larger required thickness; the verdict is the lower safety factor of the two. Pressure surges (water hammer), dynamic amplification, thermal stress and fatigue are not modelled.',
             'report.chart.unavailable': 'Chart unavailable - this figure could not be rendered on the server (image renderer not available or chart data not recognised).',
             'report.chart.title_n': 'Chart {p1}',
@@ -533,7 +535,7 @@
             'report.field.feed_system': 'Feed system',
             'report.field.hybrid_boundary_layer_instability': 'Hybrid boundary layer instability',
             'report.field.ignition_startup_transient': 'Ignition startup transient',
-            'report.field.oxidizer_tank_structural_mass': 'Oxidizer tank structural mass',
+            'report.field.oxidizer_tank_structural_mass': 'Oxidizer tank mounting hardware',
             'report.field.shutdown_transient': 'Shutdown transient',
             'report.field.throttle_response_restart': 'Throttle response restart',
             'report.field.agglomeration_breakup': 'Agglomeration breakup',
@@ -665,7 +667,26 @@
             'report.safety.field.toxic_hazards': 'Toxic hazards',
             'report.safety.field.fire_hazards': 'Fire hazards',
             'report.safety.field.operational_safety': 'Operational safety',
-            'report.safety.field.safety_equipment': 'Required safety equipment (PPE)'
+            'report.safety.field.safety_equipment': 'Required safety equipment (PPE)',
+            /* kulvar G1 */
+            /* kulvar G2 */
+            /* kulvar G3 */
+            /* kulvar G4 */
+            /* kulvar G5 */
+            /* kulvar G6 */
+            /* kulvar G7 */
+            /* kulvar G8 */
+            /* kulvar G9 */
+            /* kulvar G10 */
+            /* kulvar H1 */
+            /* kulvar H2 */
+            /* kulvar H3 */
+            /* kulvar H4 */
+            /* kulvar H5 */
+            /* kulvar H6 */
+            /* kulvar H7 */
+            /* kulvar H8 */
+            /* kulvar H9 */
         },
         tr: {
             'report.doc.title_typed': '{p1} Motor Analiz Raporu',
@@ -759,7 +780,7 @@
             'report.cfg.grain_density': 'Yakıt Bloğu Yoğunluğu',
             'report.str.station_end_cap': 'Kapak / baş',
             'report.str.hoop_case': 'Çevresel Gerilme (kasa cidarı)',
-            'report.str.hoop_chamber': 'Çevresel Gerilme (kamara cidarı)',
+            'report.str.hoop_chamber': 'Çevresel Gerilme (oda cidarı)',
             'report.str.hoop_sf_drawn': 'Çevresel Emniyet Katsayısı (çizilen cidar üzerinde hesaplandı)',
             'report.str.model_thin': 'ince cidar çevresel gerilmesi P·r/t',
             'report.str.model_lame': 'kalın cidar (Lamé) tepe çevresel gerilmesi',
@@ -768,10 +789,10 @@
             'report.str.hoop_pressure': 'Çevresel Gerilme (basınç, tasarım basıncında)',
             'report.str.hoop_thermal': 'Çevresel Gerilme (ısıl)',
             'report.str.design_pressure_basis': 'Tasarım Basıncı (gerilme dayanağı)',
-            'report.str.evaluated_wall': 'Değerlendirilen Kamara Cidar Kalınlığı',
+            'report.str.evaluated_wall': 'Değerlendirilen Oda Cidar Kalınlığı',
             'report.str.stress_basis': 'Gerilme dayanağı',
             'report.str.hoop_total_sum': 'Çevresel Gerilme (toplam) = basınç kaynaklı çevresel {p1} MPa + ısıl çevresel {p2} MPa.',
-            'report.str.sf_from_yield': 'Kamara cidarının çevresel ve von Mises emniyet katsayıları, kullanılan akma dayanımının ({p1} MPa, değerlendirilen cidar sıcaklığında) bu gerilmelere bölümüdür.',
+            'report.str.sf_from_yield': 'Oda cidarının çevresel ve von Mises emniyet katsayıları, kullanılan akma dayanımının ({p1} MPa, değerlendirilen cidar sıcaklığında) bu gerilmelere bölümüdür.',
             'report.str.solver_basis': '{p1} — çözücü dayanağı',
             'report.str.sf_withheld': 'Bekletilen emniyet katsayıları{p1}',
             'report.str.submitted_values': 'Gönderilen değerler (yukarıda basılmadı): {p1}.',
@@ -785,12 +806,12 @@
             'report.str.design_basis_sized': '{p1} tasarım emniyet katsayısı hedefine göre boyutlandırıldı{p2}; bu yüzden emniyet katsayıları geri okunan tasarım girdisidir ve yukarıdaki en düşük değerden ÇIKARILDI (çözücü onu doğrulama değil, geri okunan tasarım hedefi olarak işaretler). Doğrulanmış değer için bu istasyonların gerçek (üretilmiş) kalınlığını girin.',
             'report.str.same_wall_excluded': '{p1} aynı cidar üzerinde çözüldüğü için o da çıkarıldı.',
             'report.str.design_sf_target': 'Tasarım Emniyet Katsayısı Hedefi (boyutlandırma kipi)',
-            'report.str.mfg_allowance': 'kamara cidarında {p1} üretim payıyla',
+            'report.str.mfg_allowance': 'oda cidarında {p1} üretim payıyla',
             'report.str.sizing_mode': 'Tasarım dayanağı: BOYUTLANDIRMA kipi — doğrulanmış emniyet payı yok.',
             'report.str.sizing_one': '{p1} tasarım emniyet katsayısı hedefine göre BOYUTLANDIRILDI; bildirdiği katsayı o hedefin geri okunmasıdır (çözücü onu ölçüm değil, geri okunan tasarım hedefi olarak işaretler), sizin yaptığınız bir cidarın doğrulaması değildir. Doğrulanmış emniyet katsayısı için gerçek (üretilmiş) kalınlığı girin.',
             'report.str.sizing_all': 'Cidar, boğaz ve baş kalınlıkları tasarım emniyet katsayısı hedefine göre BOYUTLANDIRILDI{p1}. Bu yüzden her istasyon o hedefi geri döndürür (çözücü her birini geri okunan tasarım hedefi olarak işaretler); burada bağımsız bir en düşük emniyet katsayısı bildirilmez; yukarıdaki katsayılar doğrulama değil, geri okunan tasarım girdileridir. Doğrulanmış emniyet katsayıları için gerçek (üretilmiş) cidar / boğaz / baş kalınlıklarını girin.',
             'report.str.sizing_some': '{p1}, tasarım emniyet katsayısı hedefine{p2} göre BOYUTLANDIRILDI; bildirdikleri katsayılar o hedefin geri okunmasıdır (çözücü onları ölçüm değil, geri okunan tasarım hedefi olarak işaretler), sizin yaptığınız bir cidarın doğrulaması değildir.',
-            'report.str.allowance_on_target': 'Kamara cidarı bu hedefin üstüne {p1} üretim payı taşır.',
+            'report.str.allowance_on_target': 'Oda cidarı bu hedefin üstüne {p1} üretim payı taşır.',
             'report.str.same_wall_not_verified': '{p1} aynı cidar üzerinde çözüldüğü için o da doğrulama değildir.',
             'report.str.enter_as_built_all': 'Doğrulanmış emniyet katsayıları için gerçek (üretilmiş) cidar / boğaz / baş kalınlıklarını girin.',
             'report.str.sf_floor_row': 'Emniyet Katsayısı, {p1} (imalat asgari kalınlığı belirledi)',
@@ -925,8 +946,8 @@
             'report.lth.v_withheld': 'bekletildi (girdiler çözülmedi)',
             'report.lth.film_pct': 'Film debisi (toplam yakıt debisinin %\'si)',
             'report.lth.film_flow': 'Film soğutucu debisi',
-            'report.lth.film_length': 'Filmle örtülü kamara uzunluğu',
-            'report.lth.film_coverage': 'Kamara gövdesinin örtülme oranı',
+            'report.lth.film_length': 'Filmle örtülü oda uzunluğu',
+            'report.lth.film_coverage': 'Oda gövdesinin örtülme oranı',
             'report.lth.core_isp': 'Çekirdek Isp (deniz seviyesi)',
             'report.lth.delivered_isp_film': 'Teslim edilen Isp (deniz seviyesi, film kaybı dahil)',
             'report.lth.design_ambient_pressure': 'Tasarım ortamı basıncı',
@@ -974,20 +995,22 @@
             'report.inj.plate_governing': 'Belirleyici yük durumu',
             'report.inj.plate_case_startup': 'marş/kesme',
             'report.inj.plate_case_operating': 'çalışma',
+            'report.inj.plate_case_ram': 'açılış koçu',
             'report.inj.plate_t': 'Plaka kalınlığı (çizilen ve tartılan)',
             'report.inj.plate_t_checked': 'Plaka kalınlığı (denetlenen)',
-            'report.inj.plate_d': 'Plaka çapı (kamara çapı)',
+            'report.inj.plate_d': 'Plaka çapı (oda çapı)',
             'report.inj.plate_q_startup': 'Marş/kesme yükü (vakuma karşı manifold basıncı)',
             'report.inj.plate_sf_startup': 'Marş/kesme emniyet katsayısı (akmaya göre)',
             'report.inj.plate_treq_startup': 'Marş/kesme gereken kalınlık',
             'report.inj.plate_q_operating': 'Çalışma yükü (enjektör basınç düşümü)',
-            'report.inj.plate_sf_motor': 'Hedef emniyet katsayısı: ayrı bir değer girilmediği için plaka bu motorun yapısal boyutlandırma hedefiyle denetlenir (kamara cidarı, kapak, nozul ve bağlantı elemanları aynı hedefe boyutlanır).',
+            'report.inj.plate_sf_motor': 'Hedef emniyet katsayısı: ayrı bir değer girilmediği için plaka bu motorun yapısal boyutlandırma hedefiyle denetlenir (oda cidarı, kapak, nozul ve bağlantı elemanları aynı hedefe boyutlanır).',
             'report.inj.plate_sf_operating': 'Çalışma emniyet katsayısı (akmaya göre)',
             'report.inj.plate_treq_operating': 'Çalışma gereken kalınlık',
             'report.inj.plate_sf_target': 'Hedef emniyet katsayısı',
             'report.inj.plate_mass': 'Plaka kütlesi',
             'report.inj.plate_note': 'Ankastre dairesel plaka (Roark Tablo 11.2 durum 10b), ASME PG-52 ligament verimiyle; iki yük durumunda aynı denetim (Huzel ve Huang, NASA SP-125, s. 129, Denk. 4-43 ve 4-44). Plaka, büyük gereken kalınlığın üstündeki ilk standart levhadır; hüküm iki durumun küçük emniyet katsayısıdır. Su koçu, dinamik büyütme, ısıl gerilme ve yorulma modellenmez.',
             'report.inj.plate_note_hybrid_input': 'Ankastre dairesel plaka (Roark Tablo 11.2 durum 10b), ASME PG-52 ligament verimiyle; iki yük durumunda aynı denetim (Huzel ve Huang, NASA SP-125, s. 129, Denk. 4-43 ve 4-44). Plaka kalınlığı tasarım girdisidir; hüküm iki durumun küçük emniyet katsayısıdır. Su koçu, dinamik büyütme, ısıl gerilme ve yorulma modellenmez.',
+            'report.inj.plate_note_hybrid_sized': 'Ankastre dairesel plaka (Roark Tablo 11.2 durum 10b), ASME PG-52 ligament verimiyle; iki yük durumunda aynı denetim (Huzel ve Huang, NASA SP-125, s. 129, Denk. 4-43 ve 4-44). Plaka, ortasındaki ateşleyici deliğiyle birlikte çizilen delik deseninden, iki durumda da hedefi tutan ilk standart levhaya boyutlanır; hüküm küçük emniyet katsayısıdır. Su koçu, dinamik büyütme, ısıl gerilme ve yorulma modellenmez.',
             'report.inj.plate_note_hybrid_pintle': 'Ankastre dairesel plaka (Roark Tablo 11.2 durum 10b), ASME PG-52 ligament verimiyle; iki yük durumunda aynı denetim (Huzel ve Huang, NASA SP-125, s. 129, Denk. 4-43 ve 4-44). Pintle yüz plakası büyük gereken kalınlığa boyutlanır; hüküm iki durumun küçük emniyet katsayısıdır. Su koçu, dinamik büyütme, ısıl gerilme ve yorulma modellenmez.',
             'report.chart.unavailable': 'Grafik yok - bu şekil sunucuda çizilemedi (görüntü çizici yok ya da grafik verisi tanınmadı).',
             'report.chart.title_n': 'Grafik {p1}',
@@ -1010,14 +1033,14 @@
             'report.app.wall_unphysical_exceeds': 'Çözücü, hesaplanan cidar sıcaklığını seçilen cidar malzemesi için fiziksel olarak imkânsız diye işaretledi: {p1} K, malzemenin {p2} K erime noktasını {p3} K aşıyor. Yukarıdaki tablodaki sayılar geçerlilik aralığı dışında çalışan bir modelin çıktısıdır ve tasarım sonucu olarak okunmamalıdır.',
             'report.app.wall_unphysical_plain': 'Çözücü, hesaplanan cidar sıcaklığını seçilen cidar malzemesi için fiziksel olarak imkânsız diye işaretledi. Yukarıdaki tablodaki sayılar geçerlilik aralığı dışında çalışan bir modelin çıktısıdır ve tasarım sonucu olarak okunmamalıdır.',
             'report.app.melting_sf_lt1': 'Erime emniyet katsayısı {p1} (< 1).',
-            'report.app.melting_reached': 'Öngörülen cidar sıcaklığı cidar malzemesinin erime noktasına ulaşıyor; analiz edilen kamara bu ısıl yükte ayakta kalmaz.',
+            'report.app.melting_reached': 'Öngörülen cidar sıcaklığı cidar malzemesinin erime noktasına ulaşıyor; analiz edilen oda bu ısıl yükte ayakta kalmaz.',
             'report.app.not_modelled': 'Çözücünün MODELLENMEDİ diye beyan ettikleri ({p1} madde)',
             'report.app.not_modelled_tail': 'Bu fiziksel etkiler, bu rapordaki sayıları üreten modelin dışındadır.',
             'report.app.note': 'NOT',
-            'report.feed.zone_model': 'motor.chamber_wall_zones (HRMA üç bölgeli hibrit kamara cidarı modeli)',
-            'report.feed.zone': 'Kamara cidarı bölgesi \'{p1}\': {p2}',
+            'report.feed.zone_model': 'motor.chamber_wall_zones (HRMA üç bölgeli hibrit oda cidarı modeli)',
+            'report.feed.zone': 'Oda cidarı bölgesi \'{p1}\': {p2}',
             'report.feed.bare_wall': 'Çıplak cidar denetimi (yakıt bloğu yok, astar yok)',
-            'report.feed.superseded': '{p1} K - yerini yukarıdaki kamara cidarı bölge hükümleri aldı; kamara hükmü olarak değil, sayı olarak tutuldu.',
+            'report.feed.superseded': '{p1} K - yerini yukarıdaki oda cidarı bölge hükümleri aldı; oda hükmü olarak değil, sayı olarak tutuldu.',
             'report.safety.field.ammunition_storage': 'Mühimmat deposu',
             'report.safety.field.antidotes_required': 'Gerekli panzehirler',
             'report.safety.field.auto_ignition_risk': 'Kendiliğinden tutuşma riski',
@@ -1153,8 +1176,8 @@
             'report.safety.value.solid_catalog_family_no_sourced_tnt': 'kaynaklı TNT eşdeğeri olmayan katı katalog ailesi',
             'report.safety.value.unrecognised_propellant_class': 'tanınmayan itici sınıfı',
             'report.safety.value.unsourced_hrma_choice': 'kaynaksız HRMA seçimi',
-            'report.part.stress.on_wall': 'yukarıdaki gerilmeler kamara cidarı için hesaplandı',
-            'report.part.stress.on_wall_mat': 'yukarıdaki gerilmeler kamara cidarı ({p1}) için hesaplandı',
+            'report.part.stress.on_wall': 'yukarıdaki gerilmeler oda cidarı için hesaplandı',
+            'report.part.stress.on_wall_mat': 'yukarıdaki gerilmeler oda cidarı ({p1}) için hesaplandı',
             'report.part.stress.with_model': 'bağıntı: {p1}',
             'report.part.stress.design_p': 'tasarım basıncı {p1} bar',
             'report.part.stress.design_p_factor': 'tasarım basıncı {p1} bar (oda basıncı × tasarım basıncı katsayısı {p2}; katsayı işletme basıncı üzerindeki bir paydır, emniyet katsayısından ayrıdır)',
@@ -1163,8 +1186,8 @@
             'report.part.stress.inner_d': 'iç çap {p1} mm',
             'report.field.burn_rate_basis': 'Yanma hızının dayanağı',
             'report.field.burn_time_basis': 'Yanma süresinin dayanağı',
-            'report.field.chamber_volume_actual_basis': 'Gerçek kamara hacminin dayanağı',
-            'report.field.chamber_volume_basis': 'Kamara hacminin dayanağı',
+            'report.field.chamber_volume_actual_basis': 'Gerçek oda hacminin dayanağı',
+            'report.field.chamber_volume_basis': 'Oda hacminin dayanağı',
             'report.field.expansion_ratio_vacuum_basis': 'Vakum genişleme oranının dayanağı',
             'report.field.gamma_basis': 'Gammanın dayanağı',
             'report.field.isp_delivered_avg_basis': 'Teslim edilen ortalama Isp\'nin dayanağı',
@@ -1180,7 +1203,7 @@
             'report.field.feed_system': 'Besleme sistemi',
             'report.field.hybrid_boundary_layer_instability': 'Hibrit sınır tabaka kararsızlığı',
             'report.field.ignition_startup_transient': 'Ateşleme başlangıç geçici rejimi',
-            'report.field.oxidizer_tank_structural_mass': 'Oksitleyici tankı yapısal kütlesi',
+            'report.field.oxidizer_tank_structural_mass': 'Oksitleyici tankının bağlantı donanımı',
             'report.field.shutdown_transient': 'Kapanma geçici rejimi',
             'report.field.throttle_response_restart': 'Kısma tepkisi ve yeniden ateşleme',
             'report.field.agglomeration_breakup': 'Topaklanma ve parçalanma',
@@ -1305,14 +1328,33 @@
             'report.feed.bare_wall_reach': 'çıplak (astarsız) cidar {p1} K\'e ulaşırdı',
             'report.feed.liner_required': 'gerekli astar: {p1}',
             'report.feed.zone_grain': 'yakıt bloğu bölümü',
-            'report.feed.zone_pre': 'ön kamara',
-            'report.feed.zone_post': 'son kamara',
+            'report.feed.zone_pre': 'ön-yanma odası',
+            'report.feed.zone_post': 'art-yanma odası',
             'report.safety.field.emergency_procedures': 'Acil durum müdahalesi',
             'report.safety.field.explosive_hazards': 'Patlayıcı tehlikeler',
             'report.safety.field.toxic_hazards': 'Toksik tehlikeler',
             'report.safety.field.fire_hazards': 'Yangın tehlikeleri',
             'report.safety.field.operational_safety': 'Operasyonel güvenlik',
-            'report.safety.field.safety_equipment': 'Gerekli güvenlik donanımı (KKD)'
+            'report.safety.field.safety_equipment': 'Gerekli güvenlik donanımı (KKD)',
+            /* kulvar G1 */
+            /* kulvar G2 */
+            /* kulvar G3 */
+            /* kulvar G4 */
+            /* kulvar G5 */
+            /* kulvar G6 */
+            /* kulvar G7 */
+            /* kulvar G8 */
+            /* kulvar G9 */
+            /* kulvar G10 */
+            /* kulvar H1 */
+            /* kulvar H2 */
+            /* kulvar H3 */
+            /* kulvar H4 */
+            /* kulvar H5 */
+            /* kulvar H6 */
+            /* kulvar H7 */
+            /* kulvar H8 */
+            /* kulvar H9 */
         }
     };
     if (global.I18N && global.I18N.register) {

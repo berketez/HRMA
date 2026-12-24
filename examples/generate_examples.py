@@ -53,6 +53,7 @@ import copy
 import datetime
 import hashlib
 import json
+import math
 import os
 import pathlib
 import pprint
@@ -124,6 +125,63 @@ TANK_BASINCI_ONDALIK = 1
 #: hesabı onu ezmez.
 SIVI_ORNEK_FAYDALI_YUK_KG = 120.0
 SIVI_ORNEK_FAYDALI_YUK_ISTASYON_M = 0.75
+
+#: 3.1.0 (G1) — ÖRNEK ARAÇLARIN GÖVDESİ VE YÜKÜ. Gövde kütlesi HESAPTIR
+#: (:func:`ornek_govde_kutlesi_kg`): motoru saran boru + ogive burun kabuğu +
+#: dört kanat, 6061-T6 levha. Tankların kendi cidarı gövde kaplamasıdır
+#: (flight_vehicle.AIRFRAME_DERIVATION_BASIS), ayrıca sayılmaz. SEÇİM olanlar:
+#: levha kalınlıkları (gövde/kanat) ve faydalı yük (aviyonik, kurtarma, yük;
+#: burnun arkasında tek noktasal kütle; sıvınınkinin gerekçesi yukarıda).
+#: Kanat ölçüleri 6-DOF ucunun kanat kuralının bu araç için verdiğidir
+#: (kök, uç, açıklık; m). ``govde_kg`` hesabın 0,1 kg'a yuvarlanmışıdır;
+#: eşitliğini tests/test_v310_arac_kutlesi.py bekler.
+ORNEK_ARAC = {
+    'hybrid': {'cap_m': 0.222, 'motor_boyu_m': 0.8957, 'burun_m': 0.5,
+               'levha_m': 0.002, 'kanat_levha_m': 0.005,
+               'kanat_m': (0.296, 0.148, 0.328), 'govde_kg': 8.6,
+               'yuk_kg': 5.0, 'istasyon_m': 0.4},
+    'solid': {'cap_m': 0.161, 'motor_boyu_m': 0.5759, 'burun_m': 0.5,
+              'levha_m': 0.0015, 'kanat_levha_m': 0.004,
+              'kanat_m': (0.2147, 0.1073, 0.242), 'govde_kg': 3.5,
+              'yuk_kg': 3.0, 'istasyon_m': 0.25},
+    'liquid': {'cap_m': 0.480, 'motor_boyu_m': 0.5983, 'burun_m': 0.5,
+               'levha_m': 0.002, 'kanat_levha_m': 0.006,
+               'kanat_m': (0.640, 0.320, 0.674), 'govde_kg': 28.9,
+               'yuk_kg': SIVI_ORNEK_FAYDALI_YUK_KG,
+               'istasyon_m': SIVI_ORNEK_FAYDALI_YUK_ISTASYON_M},
+}
+ORNEK_GOVDE_MALZEMESI = 'aluminum_6061'
+
+
+def ornek_govde_kutlesi_kg(arac):
+    """Örnek aracın gövde kütlesi [kg]: boru + burun kabuğu + dört kanat."""
+    from hrma.data.materials_db import get_material
+    rho = float(get_material(ORNEK_GOVDE_MALZEMESI)['density'])
+    d, t, ln = arac['cap_m'], arac['levha_m'], arac['burun_m']
+    boru = math.pi * (d - t) * t * arac['motor_boyu_m']
+    # Teğet ogive kabuğun yüzeyi (kesik koni dilimleri).
+    r = d / 2.0
+    ro = (r * r + ln * ln) / (2.0 * r)
+    n, yuzey, onceki = 2000, 0.0, 0.0
+    for i in range(1, n + 1):
+        y = math.sqrt(max(0.0, ro * ro - (ln - ln * i / n) ** 2)) + r - ro
+        yuzey += math.pi * (y + onceki) * math.hypot(ln / n, y - onceki)
+        onceki = y
+    kok, uc, aciklik = arac['kanat_m']
+    kanat = 4 * 0.5 * (kok + uc) * aciklik * arac['kanat_levha_m']
+    return rho * (boru + yuzey * t + kanat)
+
+
+def _arac_tohumu(motor_type):
+    """Örneğin form alanları ve 6-DOF kurulumu (gövde + yerli faydalı yük)."""
+    a = ORNEK_ARAC[motor_type]
+    return ({'airframe_mass': a['govde_kg'], 'payload_mass': a['yuk_kg']},
+            {'flight': {'format': 1, 'sixdof': {
+                'format': 1, 'mass_mode': 'simple',
+                'fields': {'sd_payload_m': repr(a['yuk_kg']),
+                           'sd_payload_x': repr(a['istasyon_m'])},
+                'user_typed': ['sd_payload_m', 'sd_payload_x']}}})
+
 
 #: Sabit nokta turu üst sınırı. Tur 1 tohumu açar ve sayfanın tam belgesini
 #: kaydeder; tur 2 o belgeyi açar ve aynı gövdeyi/belgeyi vermelidir. Sınır
@@ -306,7 +364,8 @@ _ACIKLAMA_ADLARI = {
 
 #: Ondalık hane: formun adımıyla aynı (O/F ve cidar kalınlığı 0,1 adımlı).
 _ACIKLAMA_ONDALIK = {'of_ratio': 1, 'mixture_ratio': 1,
-                     'chamber_wall_thickness': 1}
+                     'chamber_wall_thickness': 1,
+                     'cooling_channel_width': 1}
 
 
 def _ad(alanlar, alan, dil):
@@ -373,39 +432,42 @@ def aciklama_kur(motor_type, alanlar):
               "application catalogues (propellants_db, burn_rate_db regime "
               "fits).")
     elif motor_type == 'liquid':
-        # Dış kabuk alanları BOŞ olmalı: metin "HRMA'nın boyutlandırdığı dış
-        # kabuk (varsayılan malzeme)" diyor; doluysa metin yanlış olur.
-        if alanlar.get('closeout_material') or alanlar.get('closeout_thickness'):
-            raise ValueError('sıvı örnek açıklaması dış kabuk alanlarını boş '
-                             'varsayıyor; açıklamayı güncelleyin')
+        # Metin kabuğu HRMA'nın boyutlandırdığını, malzemesinin varsayılan
+        # olduğunu yazar (SAYI/H1); ikisi girilirse yanlış olur.
+        if (alanlar.get('closeout_material')
+                or alanlar.get('closeout_thickness')):
+            raise ValueError('sıvı örnek açıklaması boş bırakılmış dış kabuk '
+                             'kalınlığı ve malzemesi bekliyor; açıklamayı '
+                             'güncelleyin')
         tr = (f"Örnek tasarım: {a('oxidizer_type', 'tr')}/{a('fuel_type', 'tr')} "
               f"sıvı motor, {s('thrust', 'tr', 1000.0)} kN itki, "
               f"{s('chamber_pressure', 'tr')} bar oda basıncı, O/F "
               f"{s('mixture_ratio', 'tr')}, {a('engine_cycle', 'tr')}, "
               f"{a('cooling_type', 'tr')}; iki katmanlı cidar: "
               f"{s('chamber_wall_thickness', 'tr')} mm "
-              f"{a('chamber_material', 'tr')} astar + HRMA'nın boyutlandırdığı "
-              "dış kabuk (varsayılan malzeme). Yanma süresi "
+              f"{a('chamber_material', 'tr')} astar, "
+              f"{s('cooling_channel_width', 'tr')} mm genişliğinde kanallar "
+              "ve HRMA'nın boyutlandırdığı dış kabuk (varsayılan malzeme). "
+              "Yanma süresi "
               f"{s('max_burn_duration', 'tr')} s bir örnek girdisidir (HRMA "
               "seçimi); itici kütlesi, toplam itki ve tanklar bundan "
-              "hesaplanır. Bu cidar için bu O/F ve oda basıncı geçerli "
-              "noktadır ve dökülme payı dardır: O/F yükseltilirse dökülen "
-              "birikimin altındaki yerel cidar sıcaklığı erime sınırını aşar "
-              "(kritik).")
+              "hesaplanır. Karbon birikiminin döküldüğü yerde cidar "
+              "erimenin 100 K'den fazla altında kalır; O/F yükseltilirse bu "
+              "pay azalır.")
         en = (f"Example design: {a('oxidizer_type', 'en')}/{a('fuel_type', 'en')} "
               f"liquid engine, {s('thrust', 'en', 1000.0)} kN thrust, "
               f"{s('chamber_pressure', 'en')} bar chamber pressure, O/F "
               f"{s('mixture_ratio', 'en')}, {a('engine_cycle', 'en')}, "
               f"{a('cooling_type', 'en')}; two-layer wall: "
               f"{s('chamber_wall_thickness', 'en')} mm "
-              f"{a('chamber_material', 'en')} liner + a closeout shell sized "
-              "by HRMA (default material). The burn time of "
+              f"{a('chamber_material', 'en')} liner, "
+              f"{s('cooling_channel_width', 'en')} mm wide channels and a "
+              "closeout shell sized by HRMA (default material). The burn time "
+              "of "
               f"{s('max_burn_duration', 'en')} s is an example input (HRMA "
               "choice); propellant mass, total impulse and tanks are computed "
-              "from it. This O/F and chamber pressure are the valid point for "
-              "this wall and the spallation margin is narrow: at a higher O/F "
-              "the local wall temperature under a spalled deposit exceeds the "
-              "melting limit (critical).")
+              "from it. Where the carbon deposit spalls, the wall stays more "
+              "than 100 K below melting; a higher O/F reduces that margin.")
     else:
         raise ValueError(f'bilinmeyen motor türü: {motor_type!r}')
     return tr + ' / ' + en
@@ -572,12 +634,15 @@ def build_examples(client):
         # türetilir (d_c = d_t·√CR).
         'contraction_ratio': 4,
         'characteristic_length': 1.2,
-        # İki katmanlı cidar (V301/L-KABUK §7): astar CuCrZr 1,0 mm. Dış
-        # kabuk alanları BOŞ: varsayılan malzeme, kalınlığı HRMA boyutlandırır.
+        # İki katmanlı cidar (V301/L-KABUK §7): astar CuCrZr 0,8 mm. SAYI/H1:
+        # kanal 2,0 mm; birikimin döküldüğü yerde cidar 1343 → 1213 K (CuCrZr
+        # 1349 K'de erir). Dış kabuğun kalınlığı ve malzemesi boş: HRMA 3,0 mm
+        # seçer, astar emniyeti 2,64 (hedef 2,5), çevrim ömrü 460–30 000.
         # Inconel 718 astar bu noktada geçersizdir (1119 K > 977 K izin,
         # ısıl SF 1,04 < 2,5 — KRİTİK).
         'chamber_material': 'cucrzr',
-        'chamber_wall_thickness': 1.0,
+        'chamber_wall_thickness': 0.8,
+        'cooling_channel_width': 2.0,
         # Lüle / soğutma (12: deniz seviyesine yakın genişleme)
         'cooling_type': 'regenerative',
         'nozzle_expansion_ratio': 12,
@@ -590,24 +655,25 @@ def build_examples(client):
     }
     liquid_desc = aciklama_kur('liquid', liquid_fields)
 
+    arac = {t: _arac_tohumu(t) for t in ORNEK_ARAC}
+    for t, alanlar in (('hybrid', hybrid_fields), ('solid', solid_fields),
+                       ('liquid', liquid_fields)):
+        alanlar.update(arac[t][0])
     return {
         'hybrid': {
             'description': hybrid_desc,
             'fields': hybrid_fields,
+            'dynamic': arac['hybrid'][1],
             'ui_state': {'environment_tab': 'single',
                          'design_tab': 'thrust_time',
                          'analysis_tab': 'single'},
         },
-        'solid': {'description': solid_desc, 'fields': solid_fields},
+        'solid': {'description': solid_desc, 'fields': solid_fields,
+                  'dynamic': arac['solid'][1]},
         'liquid': {'description': liquid_desc, 'fields': liquid_fields,
                    # V307/AĞIRLIK-MERKEZİ-2: 6-DOF aracının faydalı yükü
                    # (sayfanın kendi uçuş kurulumu şeması; elle yazılmış).
-                   'dynamic': {'flight': {'format': 1, 'sixdof': {
-                       'format': 1, 'mass_mode': 'simple',
-                       'fields': {
-                           'sd_payload_m': repr(SIVI_ORNEK_FAYDALI_YUK_KG),
-                           'sd_payload_x': repr(SIVI_ORNEK_FAYDALI_YUK_ISTASYON_M)},
-                       'user_typed': ['sd_payload_m', 'sd_payload_x']}}}},
+                   'dynamic': arac['liquid'][1]},
     }
 
 

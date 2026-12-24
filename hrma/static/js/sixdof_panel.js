@@ -1795,6 +1795,8 @@
             const el = $(ORK_FIELD_MAP[key]);
             if (!el) return;
             el.value = v;
+            // dosyadaki kanat, önceki koşunun kural damgasıyla ezilmesin
+            if (el.dataset) delete el.dataset.finRule;
             applied += 1;
         });
         if (aero && typeof aero.nose_type === 'string' && aero.nose_type) {
@@ -2443,7 +2445,11 @@
                 && tohum.satir.some(function (r) { return r[0] === 'sd_dry_m' && r[3] === null; })
                 && kuruEl && kuruEl.dataset && kuruEl.dataset.userOverride !== 'true'
                 && kuruEl.dataset.tohumDegeri === String(kuruEl.value));
-            if (tohumlu) {
+            // 3.1.0 (G1): tohum faydalı yükü zaten düştüyse (advanced.html
+            // trajAraciEsitle) alan yükü içermez; uyarı yalnız içeriyorsa.
+            const trajToplam = parseFloat(($('final_mass') || {}).value);
+            const yukDusuldu = Math.abs(trajToplam - alanKg - yukKg) <= 0.01;
+            if (tohumlu && !yukDusuldu) {
                 ekle(T('sixdof.dryMassSeededHasPayload',
                     'This field was filled from the trajectory panel Final Mass, which already contains the payload: with the Payload fields filled the payload is counted twice. Subtract it from this field or empty the Payload fields.'));
                 uyari = true;

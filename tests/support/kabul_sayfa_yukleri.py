@@ -18,7 +18,7 @@ alanı, ``oxidizer_density`` 1141 ⟷ 1141.16, ``oxidizer_viscosity``; hibrit:
 ``vehicle_*`` ve aynanın gönderip sayfanın göndermediği 21 alan. API
 düğümleri kullanıcının yükünü değil başka bir yükü ölçüyordu.
 
-Hasat tarihi: 2026-11-20 · kaynak: örnek .hrma dosyaları (examples/).
+Hasat tarihi: 2026-12-24 · kaynak: örnek .hrma dosyaları (examples/).
 V306/KATI-KALAN (9 Kas): katı gövdeden ``star_fillet`` çıkarıldı — sayfa
 artık o kutuyu taşımıyor ve göndermiyor (hasadın bu alandaki karşılığı;
 başka alan değişmedi).
@@ -75,12 +75,13 @@ SAYFA_YUKLERI = {'hybrid': {'atmospheric_pressure': 1.01325,
  'liquid': {'chamber_material': 'cucrzr',
             'chamber_pressure': 50,
             'chamber_roughness': 3.2,
-            'chamber_wall_thickness': 1,
+            'chamber_wall_thickness': 0.8,
             'characteristic_length': 1.2,
             'combustion_efficiency': 97,
             'contraction_ratio': 4,
             'coolant_flow_percent': 100,
             'coolant_inlet_temp': 300,
+            'cooling_channel_width': 2,
             'cooling_type': 'regenerative',
             'discharge_coefficient': 0.7,
             'engine_cycle': 'gas_generator',

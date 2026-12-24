@@ -296,6 +296,7 @@
         thrust_vac: ['panel.correlation.q.thrust_vac', 'Vacuum thrust'],
         total_impulse: ['panel.correlation.q.total_impulse', 'Total impulse'],
         web_burn_time: ['panel.correlation.q.web_burn_time', 'Web burn time'],
+        action_time: ['panel.correlation.q.action_time', 'Action time (10 % of peak pressure)'],
         web_burn_time_vs_action_time: ['panel.correlation.q.web_burn_time_vs_action_time',
             'Web burn time vs measured action time'],
     };

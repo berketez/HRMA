@@ -48,9 +48,11 @@ _YUKLER = {
         'expansion_ratio': 16.0},
 }
 
-#: EK7 kapısına giren eski büyük ölçek (250 kN / 60 bar; a1 ölçümünün S2'si).
-KAPIDAKI_BUYUK_YUK = dict(_YUKLER['S2_buyuk_200kN'],
-                          motor_name='OLCUM-250kN', thrust=250000.0)
+#: EK7 kapısına giren büyük ölçek (250 kN / 60 bar; a1 ölçümünün S2'si).
+#: SAYI 31'den beri 13,2 bar'lık enjektör düşümüyle çözülür (pay 8,21 bar);
+#: 4 bar'lık düşümle kapıya girer (ölçüldü, kapsam 'design').
+KAPIDAKI_BUYUK_YUK = dict(_YUKLER['S2_buyuk_200kN'], motor_name='OLCUM-250kN',
+                          thrust=250000.0, injector_pressure_drop=4.0)
 
 _ONBELLEK = {}
 

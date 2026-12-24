@@ -332,6 +332,8 @@
     function bridgeWallThicknessM(m) {
         const sa = (m && m.structural_analysis) || {};
         const adaylar = [
+            /* V310/G6: ısıl ağ nozulun çizilen cidarını taşır (köprü) */
+            (m && m.nozzle_geometry || {}).wall_thickness,
             (sa.chamber_analysis || {}).wall_thickness_used_mm,
             (sa.chamber_structure || {}).wall_thickness,
             (sa.case_analysis || {}).wall_thickness_mm,

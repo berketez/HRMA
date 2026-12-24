@@ -316,6 +316,11 @@ def test_dictionary_parses():
 def test_every_template_key_is_defined(pages, page, dict_en):
     """Şablondaki her anahtarın sözlükte karşılığı olmalı (yazım hatası)."""
     core = set(re.findall(r"^\s*'([^']+)':", read(CORE_JS), re.M))
+    # 3.1.0: araç kütlesi metinleri (``arac.*``) üç motor sayfasının ortak
+    # sözlüğünde durur; sayfada onu analysis_dock.js yükler.
+    assert '/static/js/analysis_dock.js' in pages[page]
+    core |= {k for k in re.findall(r"^\s*'([^']+)':", read(
+        CORE_JS.parent / 'i18n_common.js'), re.M) if k.startswith('arac.')}
     unknown = sorted(k for k in template_keys(pages[page])
                      if k not in dict_en and k not in core)
     assert not unknown, '%s: sözlükte olmayan anahtarlar: %s' % (page, unknown)

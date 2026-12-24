@@ -272,6 +272,22 @@ def _kos(client, **ek):
 RD180 = dict(thrust=3830000.0, chamber_pressure=256.6, mixture_ratio=2.72)
 
 
+#: 3.1.0 SAYI 31: marş 15 derecelik uzun konide değil çizilen nozulda koşar;
+#: F-1 (70 bar), H-1 (48 bar) ve 250 kN / 60 bar artık çözülür (F-1'de pay
+#: 2,45 bar). Kapıya gerçekten giren motor, enjektör düşümü marş ile toplu
+#: kestirimin farkından küçük olandır: 4 bar (ölçüldü: üçü de kapıda).
+KAPI_ENJEKTOR_DUSUMU_BAR = 4.0
+
+
+def _pay_elle(res):
+    """Model sınırı payı yayımlanan kalemlerden elle: giriş − marş − hat − P_c."""
+    b = res['thermal_protection']['station_march']['jacket_model_limit']
+    pay = (b['lumped_feed_inlet_pressure_bar'] - b['solved_jacket_pressure_drop_bar']
+           - b['line_items_after_jacket_bar'] - b['chamber_pressure_bar'])
+    assert b['margin_bar'] == pytest.approx(pay, rel=1e-9)
+    return pay
+
+
 def _kapida(res):
     """K5 EK7: ceket model sınırı adlı nedenle; ceket bağımlı bloklar boş."""
     ccp = res['cooling_circuit_publication']
@@ -469,12 +485,16 @@ class TestUctanUcaF3:
     def test_F1_sinifi_artik_400_dondurmuyor(self, client):
         """Yan bulgu: float(None) çarpması bütün isteği 400'e düşürüyordu.
 
-        V306/ONARIM-SIVI: tank basıncı hesabı koşar (yanıt 200; ``_kos``
-        bunu ister) ama F-1 sınıfında K5 EK7 kapısı ceket bağımlı blokları
-        adlı nedenle bekletir: ``detailed_feed_system`` artık yayımlanmaz.
+        SAYI 31'den beri F-1'in ceketi çözülür ve besleme bloğu yayımlanır;
+        düşük enjektör düşümünde kapı ceket bağımlı blokları adlı nedenle
+        bekletir (yanıt yine 200; ``_kos`` bunu ister).
         """
-        res = _kos(client, thrust=6770000.0, chamber_pressure=70.0,
-                   mixture_ratio=2.27, expansion_ratio=16.0)
+        f1 = dict(thrust=6770000.0, chamber_pressure=70.0,
+                  mixture_ratio=2.27, expansion_ratio=16.0)
+        res = _kos(client, **f1)
+        assert res['cooling_circuit_publication']['status'] == 'solved'
+        assert res['detailed_feed_system'] is not None and _pay_elle(res) > 0
+        res = _kos(client, injector_pressure_drop=KAPI_ENJEKTOR_DUSUMU_BAR, **f1)
         _kapida(res)
         # Bu düğümün kendi iddiası (gövdede doğrudan): istek 400'e düşmez,
         # ceket bağımlı besleme bloğu adlı nedenle yayımlanmaz.
@@ -482,9 +502,14 @@ class TestUctanUcaF3:
         assert res.get('detailed_feed_system') is None
 
     def test_H1_sinifi_kapida_adli_nedenle(self, client):
-        """K5 EK7: H-1 sınıfı (947 kN / 48 bar) ceket model sınırında."""
-        res = _kos(client, thrust=947000.0, chamber_pressure=48.0,
-                   mixture_ratio=2.23, expansion_ratio=8.0)
+        """K5 EK7: H-1 sınıfı (947 kN / 48 bar) çözülür; düşük enjektör
+        düşümünde ceket model sınırında."""
+        h1 = dict(thrust=947000.0, chamber_pressure=48.0,
+                  mixture_ratio=2.23, expansion_ratio=8.0)
+        res = _kos(client, **h1)
+        assert res['cooling_circuit_publication']['status'] == 'solved'
+        assert _pay_elle(res) > 0
+        res = _kos(client, injector_pressure_drop=KAPI_ENJEKTOR_DUSUMU_BAR, **h1)
         _kapida(res)
         # Bu düğümün kendi iddiası (gövdede doğrudan): H-1 sınıfı ceket
         # model sınırında, neden kodu adıyla.

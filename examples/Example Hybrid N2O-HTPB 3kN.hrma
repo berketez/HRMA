@@ -55,10 +55,10 @@
    "traj_alt_start": 0,
    "traj_alt_end": 10000,
    "traj_points": 20,
-   "initial_mass": 40,
-   "final_mass": 25,
+   "initial_mass": 83.676,
+   "final_mass": 68.676,
    "drag_coefficient": 0.5,
-   "reference_area": 17671,
+   "reference_area": 38708,
    "launch_angle": 90,
    "wind_speed": 0,
    "launch_altitude": 0,
@@ -74,7 +74,9 @@
    "viz_ds_dch": "500",
    "viz_ds_lstar": "500",
    "viz_ds_eps": "500",
-   "viz_slider": "0"
+   "viz_slider": "0",
+   "airframe_mass": 8.6,
+   "payload_mass": 5.0
   },
   "dynamic": {
    "flight": {
@@ -82,8 +84,8 @@
     "sixdof": {
      "format": 1,
      "fields": {
-      "sd_body_d": "0.218",
-      "sd_body_l": "1.94",
+      "sd_body_d": "0.222",
+      "sd_body_l": "1.97",
       "sd_nose_l": "0.50",
       "sd_nose_type": "ogive",
       "sd_fin_count": "4",
@@ -92,10 +94,10 @@
       "sd_fin_span": "",
       "sd_fin_sweep": "",
       "sd_fin_pos": "",
-      "sd_dry_m": "25.00",
+      "sd_dry_m": "63.676",
       "sd_prop_m": "13.307",
-      "sd_payload_m": "",
-      "sd_payload_x": "",
+      "sd_payload_m": "5.0",
+      "sd_payload_x": "0.4",
       "sd_cd0": "0.50",
       "sd_wind": "5",
       "sd_wind_dir": "0",
@@ -105,7 +107,10 @@
       "sd_thrust": "2577.1",
       "sd_burn": "10.41"
      },
-     "user_typed": [],
+     "user_typed": [
+      "sd_payload_m",
+      "sd_payload_x"
+     ],
      "mass_mode": "simple",
      "components": [],
      "thrust_source": "auto",

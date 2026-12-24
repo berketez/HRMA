@@ -1,25 +1,16 @@
-"""Gerçek STEP (AP214) katı model üretimi — build123d/OCC tabanlı.
+"""STEP (AP214) ve STL: parametrik CAD planının gerçek katılarından.
 
-Eski durum: "STEP" butonu ya alert'ti ya da FreeCAD'e bağlıydı (kurulu değil,
-hiç çalışmadı). Bu modül build123d (OpenCascade çekirdeği) ile ÇÖZÜCÜNÜN
-kendi geometrisinden parametrik katılar üretir:
+``build_export_bundle`` motor sonucundan planı (``motor_assembly.build_plan``)
+ve OCC katılarını kurar; ``generate_step_assembly`` bunları bileşen dosyaları
+(chamber, nozzle, fuel_grain, injector ve planın öteki parçaları) ile tek
+montaj dosyasına yazar, ``export_bundle_stl`` AYNI katıları üçgenler. Birleşik
+STL OCC birleşimidir; birleşim tutmazsa dosya yazılmaz, neden rapora girer.
 
-  - chamber   : silindirik duvar + baş kapak (revolve edilmiş kapalı profil)
-  - nozzle    : gerçek iç kontur (sample_nozzle_inner_contour — 2D/3D/STL ile
-                AYNI tek kaynak) + duvar ofseti, eksen etrafında revolve
-  - fuel_grain: portlu halka silindir
-  - injector  : orifis delikli plaka (gerçek boolean delikler)
+Kanallı sıvı motorda astar ve ceket nozul çıkışına dek tek parçadır; ayrı
+``nozzle`` dosyası olmaz.
 
-Her bileşen ayrı .step + tümü tek assembly .step olarak yazılır.
-build123d import edilemezse RuntimeError yükselir; endpoint bunu 501 olarak
-kullanıcıya AÇIKÇA raporlar (sessiz düşüş yok).
-
-EKSEN SÖZLEŞMESİ (ÖH Z5S / defter P9B2-28): bu modülün ürettiği katıların
-motor ekseni **+X**'tir ve x = 0 enjektör yüzüdür. Aynı CAD paketindeki STL
-mesh'leri (``hrma/export/cad_visualization.py``) **+Z** ekseninde kuruludur;
-iki dosya birlikte açıldığında motor 90° dönük görünür. Sözleşme
-:data:`STEP_AXIS_NOTE` metninde, montaj parçasının adında ve
-:func:`step_package_readme` çıktısında taşınır.
+build123d yoksa RuntimeError yükselir (uç 501 verir). Eksen +X, x = 0 enjektör
+yüzü (:data:`STEP_AXIS_NOTE`).
 """
 
 class StepExportDataError(ValueError):
@@ -63,6 +54,7 @@ class StepExportDataError(ValueError):
 
 
 import os
+import tempfile
 
 import numpy as np
 
@@ -752,6 +744,13 @@ def step_package_readme(paths, axis_note=STEP_AXIS_NOTE):
         ('injector', 'injector plate (drilled orifices)'),
         ('assembly', 'assembly'),
     )
+    adlar = [os.path.basename(str(p)) for p in paths or ()]
+    kok = os.path.commonprefix(adlar) if len(adlar) > 1 else ''
+    bilinen = {f'{key}.step' for key, _t in labels}
+    extra = [(a[len(kok):-len('.step')],
+              a[len(kok):-len('.step')].replace('_', ' '))
+             for a in adlar if a.endswith('.step')
+             and kok.endswith('_') and a[len(kok):] not in bilinen]
     present = []
     present_keys = set()
     for path in paths or ():
@@ -765,6 +764,10 @@ def step_package_readme(paths, axis_note=STEP_AXIS_NOTE):
             if base.endswith(f'_{key}.step') and text not in present:
                 present.append(text)
                 present_keys.add(key)
+        # Planın öteki parçaları (astar, yalıtım …) kendi adıyla sayılır.
+        for key, text in extra:
+            if base.endswith(f'_{key}.step') and text not in present:
+                present.append(text)
     lines = ['HRMA STEP export (AP214)',
              'Solver-generated parametric solids.']
     if present:
@@ -776,7 +779,7 @@ def step_package_readme(paths, axis_note=STEP_AXIS_NOTE):
     # Yalnız ilk harf büyütülür: ``capitalize()`` metnin geri kalanını
     # küçültüp "+X" -> "+x", "STL" -> "stl" yapıyordu (eksen adı okunmaz hâle
     # gelir; ölçüldü).
-    lines.append(axis_note[:1].upper() + axis_note[1:] + '.')
+    lines.append(axis_note[:1].upper() + axis_note[1:].rstrip('.') + '.')
     # CADP D-T5-2: lüle (ya da onu içeren montaj) dosyası varsa hacim notu.
     if present_keys & STEP_NOZZLE_VOLUME_NOTE_PARTS:
         lines.extend(STEP_NOZZLE_VOLUME_NOTE)
@@ -1022,7 +1025,7 @@ def generate_step_assembly(motor_results, out_dir=None, motor_type='hybrid'):
         two_layer_wall_cad_geometry,
         pintle_assembly_refusal, pintle_cad_geometry, pintle_type_claimed)
     wall_design = _chamber_wall_design(md)
-    wall_m, wall_src = wall_design['thickness_m'], wall_design['source']
+    wall_m = wall_design['thickness_m']
     if wall_m is None:
         # ÖH D30 / OH-D29-09: kabul edilen yolların listesi ELLE
         # YAZILMAZ — cidarı çözen tablonun (``CHAMBER_WALL_SCHEMAS``)
@@ -1280,14 +1283,9 @@ def generate_step_assembly(motor_results, out_dir=None, motor_type='hybrid'):
             circuit['ring_fraction'] = yer['ring_fraction']
             circuit['layout'] = yer
 
-    files = {}
-    solids = []
-
-    # ---- Kamara: duvar + baş kapak (kapalı profil revolve) ----
-    # V301 CAD-2 kalem 8 (L-KABUK DEVİR 1a): iki katmanlı rejeneratif cidar
-    # İKİ katı gövde — astar + kanal/kaburga katmanı zarfı (astar malzemesi)
-    # ve dış kabuk + baş kapak (kabuk malzemesi); STL ile TEK çözümleyici
-    # (``two_layer_wall_cad_geometry``). Tek katmanlı yol bit-aynı.
+    # ---- Kontur ve katman kapıları: katı kurulmadan ÖNCE ----
+    # İki katmanlı rejeneratif cidarın katman kaydı eksik ya da tutarsızsa
+    # tek gövdeye sessiz dönüş yok.
     try:
         iki_katman = two_layer_wall_cad_geometry(md)
     except ValueError as _hata:
@@ -1296,136 +1294,28 @@ def generate_step_assembly(motor_results, out_dir=None, motor_type='hybrid'):
             invalid_fields=[{'field': 'structural_analysis.chamber_structure'
                                       '.wall_layers',
                              'reason': str(_hata).split(':', 1)[0]}]) from None
-    if iki_katman is not None:
-        if abs(iki_katman['stack_mm'] - wall) > 1e-9 * max(1.0, wall):
-            raise StepExportDataError(
-                'two_layer_wall_stack_not_drawn_wall: the two-layer stack '
-                f"{iki_katman['stack_mm']:.4f} mm is not the drawn chamber "
-                f'wall {wall:.4f} mm; refusing to emit a manufacturing STEP.',
-                invalid_fields=[{
-                    'field': 'structural_analysis.chamber_structure'
-                             '.wall_stack_thickness_mm',
-                    'reason': 'two_layer_wall_stack_not_drawn_wall'}])
-        r_ara = rc + iki_katman['interface_mm']
-        _astar = _revolve_profile([(0.0, rc), (0.0, r_ara), (L, r_ara),
-                                   (L, rc)])
-        _astar.label = (
-            f"chamber liner + channel/rib layer ({iki_katman['liner_mm']:.2f}"
-            f" + {iki_katman['channel_mm']:.2f} mm, "
-            f"{iki_katman['liner']['material']}; "
-            + iki_katman['notes'][0] + ')')
-        _kabuk = _revolve_profile([(-cap, 0.0), (-cap, rc + wall),
-                                   (L, rc + wall), (L, r_ara), (0.0, r_ara),
-                                   (0.0, 0.0)])
-        _kabuk.label = (
-            f"chamber closeout {iki_katman['closeout_mm']:.2f} mm + closure "
-            f"head ({iki_katman['closeout']['material']})")
-        chamber = Compound(children=[_astar, _kabuk])
-    else:
-        chamber_profile = [
-            (-cap, 0.0), (-cap, rc + wall), (L, rc + wall), (L, rc),
-            (0.0, rc), (0.0, 0.0),
-        ]
-        chamber = _revolve_profile(chamber_profile)
-    # KÜNYE PARÇA ADINDA (enjektör orifis halkasındaki desenin eşleniği):
-    # dosyayı açan imalatçı, çizilen cidarın DOĞRULANMIŞ mı yoksa hedefe
-    # boyutlandırılmış mı olduğunu ve kapağın nereden geldiğini CAD ağacında
-    # görür. Önceden bu bilgi çözümleyiciden okunuyor ama hiçbir yere
-    # yazılmıyordu (``wall_src`` atanıp kullanılmıyordu) — STEP sessizdi.
-    chamber_notes = [f'wall {wall:.2f} mm - {wall_src}']
-    if wall_design['recommended_mm'] is not None:
-        chamber_notes.append(
-            f"structural sizing recommends {wall_design['recommended_mm']:.2f} mm")
-    _sf = wall_design['safety_factor']
-    _measured = wall_design['safety_factor_is_measured']
-    if _measured is not None and _sf is not None:
-        chamber_notes.append(
-            f'safety factor at this wall = {_sf:.4f}'
-            + ('' if _sf >= 1.0 else ' - BELOW 1.0, THE WALL FAILS')
-            + ('' if _measured else ' - NOT A VERIFICATION, basis: '
-               + (wall_design['safety_factor_basis']
-                  or _wall_sf_basis_text(wall_design))))
-    else:
-        chamber_notes.append(
-            'safety factor at this wall NOT PUBLISHED by this analysis; basis: '
-            + (wall_design['safety_factor_basis']
-               or _wall_sf_basis_text(wall_design)))
-    chamber_notes.append(f"closure head {cap:.2f} mm - {cap_design['source']}")
-    chamber.label = 'chamber (' + '; '.join(chamber_notes) + ')'
-    files['chamber'] = os.path.join(out_dir, f'{name}_chamber.step')
-    _export_step_atomic(chamber, files['chamber'])
-    solids.append(chamber)
-
-    # ---- Nozul: iç kontur + duvar ofseti (tek kontur kaynağı) ----
-    # İmalat çıktısı: ıraksak boy hesaplanmadıysa katı ÜRETİLMEZ (A5).
-    # V301 bilinen C1 — İÇ KONTUR, ET VE DIŞ KONTUR TEK KAYNAKTAN
-    # (``cad_visualization.nozzle_wall_profile``; STL ve kütle dökümü de onu
-    # okur). Eskiden burası örnekleyiciyi ve et çözümleyicisini kendisi
-    # çağırıp dış konturu ``(z, r + et)`` diye ayrıca kuruyordu.
+    if (iki_katman is not None
+            and abs(iki_katman['stack_mm'] - wall) > 1e-9 * max(1.0, wall)):
+        raise StepExportDataError(
+            'two_layer_wall_stack_not_drawn_wall: the two-layer stack '
+            f"{iki_katman['stack_mm']:.4f} mm is not the drawn chamber "
+            f'wall {wall:.4f} mm; refusing to emit a manufacturing STEP.',
+            invalid_fields=[{
+                'field': 'structural_analysis.chamber_structure'
+                         '.wall_stack_thickness_mm',
+                'reason': 'two_layer_wall_stack_not_drawn_wall'}])
+    # Lüle: çözücü kontur boyunu yayımlamıyorsa ve pürüzsüz eğri kapıdan
+    # geçmiyorsa dosya yazılmaz (planın kontur kuralı aynı örnekleyicidir;
+    # B-spline denetimi yalnız buradadır).
     noz_profile = nozzle_wall_profile(md, unit='mm',
                                       require_solved_length=True)
     meta = noz_profile['meta']
-    # ÖH V3 CAD A1 · H2 — ET TEK KAYNAKTAN (``_nozzle_wall_design``; STL ve
-    # kütle dökümü de onu okur). ÖLÇÜLDÜ (7 Eki CAD kontrolü, hibrit örnek):
-    # çözücü ``nozzle_geometry.wall_thickness = 7,185 mm`` (thin_wall_hoop)
-    # yayımlarken bu satır kuralı kendi içinde yeniden hesaplıyor ve 3,00 mm
-    # çiziyordu; künye "NOT from a structural or thermal analysis" diyordu,
-    # aynı paketteki STL lülesi 7,19 mm idi (hacim 2,53x). Et yayımlanmamışsa
-    # (katı/sıvı) üreteç kuralı aynen sürer ve künyesi DEĞİŞMEDİ
-    # (ÖH Z5S / P9B2-29: kuralın adı, kesri ve boğaz yedeği yazılır).
     noz_wall = noz_profile['wall_design']
-    wall_noz = noz_profile['wall']
-    inner = [(L + z, r) for z, r in noz_profile['inner']]
-    outer = [(L + z, r) for z, r in noz_profile['outer']]
-    # ÖH V3 CAD · §28-41 — PÜRÜZSÜZ YÜZEY: aynı kontur noktaları ve aynı
-    # et; çokgen (``_revolve_profile(inner + outer)``, nokta başına bir koni
-    # yüzü) yerine noktalardan geçen B-spline revolve edilir.
-    if noz_profile.get('interface'):
-        # V301 CAD-2 kalem 8 (L-KABUK DEVİR 1c): ceketli lüle iki katı gövde,
-        # ara yüz AYNI istasyonlarda (STL ile tek profil).
-        ara = [(L + z, r) for z, r in noz_profile['interface']]
-        _kw = dict(straight_tail=meta['noz_type'] == NOZZLE_TYPE_CONE)
-        _n_astar = _revolve_smooth_nozzle(
-            inner, ara,
-            throat_radius_curvature_mm=meta['throat_radius_curvature_mm'],
-            unreadable_angle_fields=meta['unreadable_angle_fields'], **_kw)
-        _n_kabuk = _revolve_smooth_nozzle(ara, outer, **_kw)
-        _ik = noz_profile['two_layer']
-        _n_astar.label = (f"nozzle liner + channel/rib layer "
-                          f"({_ik['liner']['material']})")
-        _n_kabuk.label = f"nozzle closeout ({_ik['closeout']['material']})"
-        nozzle = Compound(children=[_n_astar, _n_kabuk])
-    else:
-        nozzle = _revolve_smooth_nozzle(
-            inner, outer, straight_tail=meta['noz_type'] == NOZZLE_TYPE_CONE,
-            throat_radius_curvature_mm=meta['throat_radius_curvature_mm'],
-            unreadable_angle_fields=meta['unreadable_angle_fields'])
-    if noz_wall.get('two_layer') is not None:
-        noz_notes = [f"wall {wall_noz:.2f} mm - {noz_wall['source']}",
-                     noz_wall['two_layer']['notes'][0]]
-    elif noz_wall['published']:
-        noz_notes = [f"wall {wall_noz:.2f} mm - {noz_wall['source']}"]
-    else:
-        noz_notes = [
-            f'wall {wall_noz:.2f} mm - ASSUMED generator rule '
-            f'max({NOZZLE_WALL_MIN_MM:.2f} mm, '
-            f'{NOZZLE_WALL_THROAT_FRACTION:g} x throat diameter); NOT from a '
-            'structural or thermal analysis of the nozzle',
-        ]
-        if not noz_wall['throat_resolved']:
-            noz_notes.append(
-                'throat diameter could not be resolved from this result, so '
-                'the generator fallback '
-                f'{NOZZLE_WALL_THROAT_FALLBACK_M * 1000:.2f} mm was used in '
-                'that rule')
-    # Etiket ihraçtan ÖNCE atanır (P9B2-05): sonra atanınca tek parça
-    # dosyasına COMPOUND yazılıyordu.
-    nozzle.label = 'nozzle (' + '; '.join(noz_notes) + ')'
-    files['nozzle'] = os.path.join(out_dir, f'{name}_nozzle.step')
-    _export_step_atomic(nozzle, files['nozzle'])
-    solids.append(nozzle)
-
-    # ---- Yakıt grain'i: portlu halka silindir ----
+    _contour_bspline_edge(
+        [(L + z, r) for z, r in noz_profile['inner']],
+        meta['noz_type'] == NOZZLE_TYPE_CONE,
+        throat_radius_curvature_mm=meta['throat_radius_curvature_mm'],
+        unreadable_angle_fields=meta['unreadable_angle_fields'])
     if has_grain:
         r_go = grain_r_outer_m * 1000.0
         if r_go > rc:
@@ -1441,274 +1331,763 @@ def generate_step_assembly(motor_results, out_dir=None, motor_type='hybrid'):
                     'submitted_bore_mm': round(2 * rc, 4),
                     'solved_grain_outer_diameter_mm': round(2 * r_go, 4),
                     'grain_outer_diameter_source': str(grain_r_outer_src)}])
-        # ÖH Z5S / defter P9B2-22: eksenel konum bir ÜRETEÇ YERLEŞİM
-        # kuralıdır, hiçbir çözücüden gelmez. Sayı değişmedi; adı, kuralı ve
-        # sonucu (mm) artık parça adında beyan edilir.
-        #
-        # ÖH D15 / P9B2-12 eki: kırpma kalktığı için grain kamaranın SONUNU
-        # aşabilir (``L - L_g`` küçükken asgari boşluk kuralı ısırır). Bu bir
-        # KONUM sorunudur, boy sorunu değil: parça geriye kaydırılır (konum
-        # zaten ASSUMED olarak beyanlı), boy DEĞİŞMEZ.
-        #
-        # ÖH V3 CAD A1 · H3: yukarıdaki "hiçbir çözücüden gelmez" cümlesi
-        # hibritte YANLIŞTI (çözücü ``pre_chamber_length`` yayımlıyor). Kural
-        # artık yalnız çözücü konum YAYIMLAMIYORSA çalışır ve künyesi o
-        # durumu anlatır.
-        zg0 = grain_layout['front_mm']
-        _yerlesim = grain_layout['note']
-        # ÖH V3 CAD A2 · H6 — astar/yalıtım ÇİZİLMEZ; radyal pay ölçülüp
-        # beyan edilir, yanıt bir astar iddia ediyorsa sığıp sığmadığı da.
-        _yerlesim += ('; ' + grain_radial_clearance_note(motor_results, rc, r_go)
-                      + '; ' + grain_section_note(motor_results))
-
-        def _segment_kati(z0, boy):
-            """Tek halka silindir: [z0, z0+boy] aralığında, portu delinmiş."""
-            with BuildPart() as _bp:
-                with Locations((z0 + boy / 2, 0, 0)):
-                    Cylinder(radius=r_go, height=boy, rotation=(0, 90, 0))
-                    Cylinder(radius=max(r_p0, 1.0), height=boy + 2,
-                             rotation=(0, 90, 0), mode=Mode.SUBTRACT)
-            return _bp.part
-
-        if grain_plan is not None and grain_plan['n'] > 1:
-            # ÖH D35 · OH-ON-04: her segment KENDİ katısıdır. Ölçüldü ki tek
-            # parça boru, analizin altı uç cephesinden gelen nötr eğrisini
-            # (Kn 145,6 -> 148,4) yalanlıyordu: ihraç edilen tanede yalnız
-            # 2 uç yüzey vardı. Segment sayısı ve boyu çözücüden gelir;
-            # uydurulmaz (bkz. _grain_segment_plan).
-            _n = grain_plan['n']
-            _seg = grain_plan['segment_mm']
-            _gap = grain_plan['gap_mm']
-            _parcalar = []
-            for _i in range(_n):
-                _p = _segment_kati(zg0 + _i * (_seg + _gap), _seg)
-                _p.label = (f'fuel_grain_segment_{_i + 1}_of_{_n} '
-                            f'(length {_seg:.2f} mm, outer diameter '
-                            f'{2 * r_go:.2f} mm from {grain_r_outer_src})')
-                _parcalar.append(_p)
-            grain = Compound(children=_parcalar)
-            # Türetilmiş plan (hibrit: yalnız sayı yayımlı) BATES DEĞİLDİR;
-            # künye segmentlerin neden eşit olduğunu ``source``ta söyler.
-            _tur = ('grain segments' if grain_plan.get('derived')
-                    else 'BATES segments')
-            grain.label = (
-                f'fuel_grain ({_n} separate {_tur} of {_seg:.2f} mm, '
-                + (f'inter-segment gap {_gap:.2f} mm, '
-                   if grain_plan['gap_published'] else '')
-                + f'stack length {grain_plan["stack_mm"]:.2f} mm, '
-                + f'{2 * _n} end faces; source: {grain_plan["source"]}; '
-                + f'outer diameter {2 * r_go:.2f} mm from '
-                + f'{grain_r_outer_src}; {_yerlesim})')
-        else:
-            grain = _segment_kati(zg0, L_g)
-            _neden = (grain_plan['source'] if grain_plan is not None else
-                      'the analysis does not publish '
-                      'grain_design.number_of_segments / segment_length_mm, '
-                      'so the number of grain segments is NOT established and '
-                      'the grain is modelled as a single piece')
-            grain.label = (
-                f'fuel_grain (single piece, 2 end faces; {_neden}; '
-                f'outer diameter {2 * r_go:.2f} mm from '
-                f'{grain_r_outer_src}; {_yerlesim})')
-        files['fuel_grain'] = os.path.join(out_dir, f'{name}_fuel_grain.step')
-        _export_step_atomic(grain, files['fuel_grain'])
-        solids.append(grain)
-
-    # ---- V301 bilinen C2: pintle enjektör (kanonik geometri) ----
-    if has_injector and pintle_geo is not None:
-        _red = pintle_assembly_refusal(
-            pintle_geo, L, zg0 if has_grain else None,
-            r_p0 if has_grain else None)
-        if _red is not None:
-            raise StepExportDataError(
-                str(_red) + '; refusing to emit a manufacturing STEP.',
-                invalid_fields=_red.invalid_fields)
-        if pintle_geo['plate_t'] is not None and pintle_geo['x_face'] > L:
-            raise StepExportDataError(
-                f"the injector plate resolved to {pintle_geo['plate_t']:.2f} "
-                f'mm but the chamber is only {L:.2f} mm long; refusing to '
-                'emit a manufacturing STEP with a plate that pierces the '
-                'chamber.',
-                invalid_fields=[{
-                    'field': 'chamber_length',
-                    'reason': 'shorter_than_injector_plate',
-                    'submitted_mm': round(L, 4),
-                    'plate_thickness_mm': round(pintle_geo['plate_t'], 4)}])
-        if (has_grain and pintle_geo['x_face'] - zg0
-                > _MONTAJ_GIRISIM_TOLERANS_MM):
-            raise StepExportDataError(
-                f"the injector plate ends at x = {pintle_geo['x_face']:.2f} "
-                f'mm but the fuel grain starts at x = {zg0:.2f} mm; no '
-                'assembly is exported with interpenetrating parts.',
-                invalid_fields=[{
-                    'field': 'injector_results.plate_structural'
-                             '.plate_thickness_mm',
-                    'reason': 'injector_plate_intersects_fuel_grain',
-                    'plate_end_mm': round(pintle_geo['x_face'], 4),
-                    'grain_front_mm': round(zg0, 4)}])
-        plaka, direk = _pintle_injector_solids(pintle_geo)
-        parcalar = []
-        if plaka is not None:
-            plaka.label = (f"pintle faceplate (annulus bore "
-                           f"d{pintle_geo['bore']:.3f} mm)")
-            parcalar.append(plaka)
-        direk.label = (f"pintle post (d{pintle_geo['d_post']:.3f} mm, "
-                       f"tip at x = {pintle_geo['x_tip']:.3f} mm)")
-        parcalar.append(direk)
-        for _parca in parcalar:
-            _v = _parca.is_valid
-            if not (_v() if callable(_v) else _v):
+    zg0 = grain_layout['front_mm'] if has_grain else None
+    if has_injector:
+        if pintle_geo is not None:
+            _red = pintle_assembly_refusal(pintle_geo, L, zg0,
+                                           r_p0 if has_grain else None)
+            if _red is not None:
                 raise StepExportDataError(
-                    'the pintle injector solid is not valid after drilling; '
-                    'refusing to emit a manufacturing STEP.',
-                    invalid_fields=[{
-                        'field': pintle_geo['source_path'],
-                        'reason': 'pintle_injector_not_a_valid_solid'}])
-        injector = Compound(
-            children=parcalar,
-            label='injector (pintle; ' + '; '.join(pintle_geo['notes'])
-                  + ')')
-        files['injector'] = os.path.join(out_dir, f'{name}_injector.step')
-        _export_step_atomic(injector, files['injector'])
-        solids.append(injector)
-
-    # ---- Enjektör plakası: gerçek orifis delikleri ----
-    # Delik sayısı/çapı yukarıdaki kapıdan gelir (çözülemediyse buraya hiç
-    # ulaşılmaz); halka yarıçapı desen verisi yoksa 'ASSUMED' beyanıyla çizilir.
-    if has_injector and pintle_geo is None:
-        # Plaka kalınlığı: KARDEŞ ÜRETİCİYLE TEK ÇÖZÜMLEYİCİ
-        # (``cad_visualization._injector_plate_design``, ÖH D15 / P9B1-13).
-        # Buraya ancak kalınlık ÇÖZÜLDÜYSE ulaşılır; yukarıdaki kapı
-        # çözülemeyen koşuda parçayı hiç çizmez. Kamaranın ön kapak
-        # kalınlığı (``cap_design['flat_mm']``) plaka yerine GEÇMEZ.
-        t_inj = plate_design['thickness_m'] * 1000.0
-        # ÖH V3 CAD A1 · H8 — EKSENEL YER, STL İLE TEK KURAL
-        # (``injector_plate_axial_span_mm``): plaka kapak iç yüzüne oturur.
-        # Eski 4,0 mm'lik "montaj boşluğu" (``INJECTOR_PLATE_AXIAL_OFFSET_MM``)
-        # hiçbir çözücüden gelmiyordu ve STEP'i aynı paketteki STL'den 4 mm
-        # kaydırıyordu (ölçüldü: STEP x = 4-7, STL x = 0-3 mm); kaldırıldı.
-        inj_x0, inj_x1, inj_yerlesim = injector_plate_axial_span_mm(t_inj)
-        # Plaka artık üreteç kelepçesiyle (<= 24 mm) sınırlı olmadığı için
-        # kamaraya SIĞDIĞI açıkça denetlenir. Sığmıyorsa katı sessizce
-        # lüleden dışarı taşardı; ölçü uydurmak yerine reddedilir (A8 ilkesi).
-        if inj_x1 > L:
+                    str(_red) + '; refusing to emit a manufacturing STEP.',
+                    invalid_fields=_red.invalid_fields)
+            inj_t, inj_x0, inj_x1 = (pintle_geo['plate_t'], pintle_geo['x0'],
+                                     pintle_geo['x_face'])
+        else:
+            inj_t = plate_design['thickness_m'] * 1000.0
+            inj_x0, inj_x1, inj_yerlesim = injector_plate_axial_span_mm(inj_t)
+        if inj_t is not None and inj_x1 > L:
             raise StepExportDataError(
-                f'the injector plate resolved to {t_inj:.2f} mm '
-                f'({"structural end-cap analysis" if cap_design["flat_mm"] else "generator rule"}) '
-                f'but the chamber is only {L:.2f} mm long, so the plate would '
-                'not fit inside it; refusing to emit a manufacturing STEP '
-                'with a plate that pierces the chamber.',
+                f'the injector plate resolved to {inj_t:.2f} mm but the '
+                f'chamber is only {L:.2f} mm long, so the plate would not '
+                'fit inside it; refusing to emit a manufacturing STEP with a '
+                'plate that pierces the chamber.',
                 invalid_fields=[{
                     'field': 'chamber_length',
                     'reason': 'shorter_than_injector_plate',
                     'submitted_mm': round(L, 4),
-                    'plate_thickness_mm': round(t_inj, 4),
+                    'plate_thickness_mm': round(inj_t, 4),
                     'plate_seat_x_mm': inj_x0}])
-        # Taneyle girişim: STL üreticisinin kapısıyla AYNI hüküm
-        # (``injector_plate_intersects_fuel_grain``) — iç içe geçmiş iki
-        # parça imal edilemez, beyanla da yayımlanmaz.
+        # Taneyle girişim: STL üreticisinin kapısıyla AYNI hüküm. İç içe
+        # geçmiş iki parça imal edilemez, beyanla da yayımlanmaz.
         if has_grain and inj_x1 - zg0 > _MONTAJ_GIRISIM_TOLERANS_MM:
             raise StepExportDataError(
-                f'the injector plate ends at x = {inj_x1:.2f} mm but the fuel '
-                f'grain starts at x = {zg0:.2f} mm, so the two solids overlap '
-                f'by {inj_x1 - zg0:.2f} mm; no assembly is exported with '
-                'interpenetrating parts.',
+                f'the injector plate ends at x = {inj_x1:.2f} mm but the '
+                f'fuel grain starts at x = {zg0:.2f} mm, so the two solids '
+                f'overlap by {inj_x1 - zg0:.2f} mm; no assembly is exported '
+                'with interpenetrating parts.',
                 invalid_fields=[{
                     'field': 'injector_results.plate_structural'
                              '.plate_thickness_mm',
                     'reason': 'injector_plate_intersects_fuel_grain',
                     'plate_end_mm': round(inj_x1, 4),
                     'grain_front_mm': round(zg0, 4)}])
-        clamped = []
-        with BuildPart() as inj_bp:
-            # V301 CAD-2 kalem 5: plaka yarıçapı STL ile aynı çözümleyiciden
-            # (``_injector_plate_design``; plaka analizinin çapı, yoksa kamara
-            # deliği). Eski ``rc - 0,5`` beyansız bir üreteç sayısıydı.
-            with Locations((inj_x0 + t_inj / 2, 0, 0)):
-                Cylinder(radius=plate_r_mm, height=t_inj, rotation=(0, 90, 0))
-            # HER DEVRE kendi halkasına delinir (P9B2-01). Yerleşim TEK
-            # çözümleyiciden (``injector_plate_hole_layout``).
-            for circuit in plan['circuits']:
-                yer = circuit['layout']
-                if yer['clamped']:
-                    clamped.append(circuit['name'])
-                for y_mm, z_mm in yer['yz_mm']:
-                    with Locations((inj_x0 + t_inj / 2, y_mm, z_mm)):
-                        Cylinder(radius=yer['d_drill_mm'] / 2.0,
-                                 height=t_inj + 2,
-                                 rotation=(0, 90, 0), mode=Mode.SUBTRACT)
-        injector = inj_bp.part
-        files['injector'] = os.path.join(out_dir, f'{name}_injector.step')
-        # Beyan parça ADINDA taşınır: STEP dosyasına ve CAD ağacına gömülür,
-        # dosyayı açan imalatçı varsayımı görmeden deliği konumlandıramaz.
-        inj_notes = []
-        for circuit in plan['circuits']:
-            note = (f"{circuit['name']} circuit: {circuit['n']} x "
-                    f"d{circuit['d_mm']:.2f} mm "
-                    f"[{circuit['count_field']}, {circuit['diameter_field']}]")
-            if circuit['ring_assumed']:
-                note += (' - orifice ring radius ASSUMED '
-                         f"{circuit['ring_fraction']:g}*R_plate "
-                         f"({circuit['ring_r_mm']:.2f} mm), not from pattern "
-                         'analysis')
-            else:
-                note += (' - orifice ring radius '
-                         f"{circuit['ring_r_mm']:.2f} mm from "
-                         'injector_design.orifice_ring_radius_mm')
-            inj_notes.append(note)
-        # ÇİZİLMEYEN devreler de adıyla yazılır: imalatçı, plakada olmayan
-        # devreyi ancak burada görebilir (P9B2-01'in kapanış şartı).
-        inj_notes.extend(plan['missing'])
-        if clamped:
-            inj_notes.append(
-                'orifice diameter CLAMPED UP to the generator minimum '
-                f'{2 * INJECTOR_MIN_HOLE_RADIUS_MM:.2f} mm on: '
-                + ', '.join(clamped)
-                + ' - the drilled hole is LARGER than the solved orifice')
-        # Künye artık GERÇEĞİ söyler: kalınlığın hangi çözücüden geldiği.
-        # "ASSUMED plate thickness" dalı kalktı — uydurulan kalınlık beyan
-        # edilmez, ÜRETİLMEZ (ÖH D32 / OH-D31-16).
-        inj_notes.append(f'plate {t_inj:.2f} mm - {plate_design["source"]}')
-        inj_notes.append(inj_yerlesim)
-        injector.label = 'injector (' + '; '.join(inj_notes) + ')'
-        _export_step_atomic(injector, files['injector'])
-        solids.append(injector)
 
-    # ---- Assembly (tek dosya) ----
-    # Parça adları CAD ağacında görünsün (SolidWorks/Fusion 'COMPOUND ×5' sorunu)
-    # ÖH Z5S / defter P9B2-28: eksen sözleşmesi montaj adında taşınır. Aynı
-    # paketteki STL mesh'leri +Z ekseninde kurulu; iki dosya birlikte
-    # açıldığında motor 90° dönük görünüyor ve hiçbir künye bunu söylemiyordu.
-    asm_notes = [STEP_AXIS_NOTE]
-    # ÇİZİLMEYEN grain montaj adında da söylenir: paketi açan imalatçı, eksik
-    # parçanın gerekçesini ancak burada görebilir (enjektör devrelerindeki
-    # 'NOT drilled' beyanının eşleniği).
+    # ---- Katılar: CAD planı v2 (CV-8) ----
+    from hrma.export.cad_solids import write_step
+    paket = build_export_bundle(motor_results, motor_type)
+    bilesen = paket.components
+    cizilen = {p['id']: p for p in paket.plan['parts']}
+    eksik = {n['id']: n for n in paket.plan['not_modelled']}
+
+    # ---- Künyeler: beyan parça ADINDA taşınır ----
+    # Dosyayı açan imalatçı kaynağı ve varsayımı CAD ağacında görür.
+    chamber_notes = [f'wall {wall:.2f} mm - '
+                     + drawn_wall_source(wall_design, paket.plan)]
+    if iki_katman is not None:
+        chamber_notes.append(
+            f"liner {iki_katman['liner_mm']:.2f} mm + channel layer "
+            f"{iki_katman['channel_mm']:.2f} mm "
+            f"({iki_katman['liner']['material']}), closeout "
+            f"{iki_katman['closeout_mm']:.2f} mm "
+            f"({iki_katman['closeout']['material']})")
+    if wall_design['recommended_mm'] is not None:
+        chamber_notes.append(
+            f"structural sizing recommends {wall_design['recommended_mm']:.2f} mm")
+    # Cidarın DOĞRULANMA durumu (P9B2-07). ``safety_factor_is_measured``
+    # ``None`` ise analiz SF yayımlamıyor demektir; sayı uydurulmaz.
+    _sf = wall_design['safety_factor']
+    _measured = wall_design['safety_factor_is_measured']
+    _sf_dayanak = (wall_design['safety_factor_basis']
+                   or _wall_sf_basis_text(wall_design))
+    if _measured is not None and _sf is not None:
+        chamber_notes.append(
+            f'safety factor at this wall = {_sf:.4f}'
+            + ('' if _sf >= 1.0 else ' - BELOW 1.0, THE WALL FAILS')
+            + ('' if _measured else ' - NOT A VERIFICATION, basis: '
+               + _sf_dayanak))
+    else:
+        chamber_notes.append(
+            'safety factor at this wall NOT PUBLISHED by this analysis; '
+            'basis: ' + _sf_dayanak)
+    kapak = next((i for i in FORWARD_CLOSURE_IDS if i in cizilen), None)
+    chamber_notes.append(
+        f"closure head {cap:.2f} mm - {cap_design['source']}" if kapak else
+        'closure head NOT drawn - ' + next(
+            (eksik[i]['reason'] for i in FORWARD_CLOSURE_IDS if i in eksik),
+            'not in the part plan'))
+    if noz_wall.get('two_layer') is not None:
+        noz_notes = [f"wall {noz_profile['wall']:.2f} mm - "
+                     f"{noz_wall['source']}", noz_wall['two_layer']['notes'][0]]
+    elif noz_wall['published']:
+        noz_notes = [f"wall {noz_profile['wall']:.2f} mm - "
+                     f"{noz_wall['source']}"]
+    else:
+        noz_notes = [
+            f"wall {noz_profile['wall']:.2f} mm - ASSUMED generator rule "
+            f'max({NOZZLE_WALL_MIN_MM:.2f} mm, '
+            f'{NOZZLE_WALL_THROAT_FRACTION:g} x throat diameter); NOT from a '
+            'structural or thermal analysis of the nozzle']
+        if not noz_wall['throat_resolved']:
+            noz_notes.append(
+                'throat diameter could not be resolved from this result, so '
+                'the generator fallback '
+                f'{NOZZLE_WALL_THROAT_FALLBACK_M * 1000:.2f} mm was used in '
+                'that rule')
+    etiket = {'chamber': 'chamber (' + '; '.join(
+        chamber_notes + ([] if 'nozzle' in bilesen else [
+            'the liner and the jacket run in one piece to the nozzle exit, '
+            'so there is no separate nozzle file'])) + ')',
+        'nozzle': 'nozzle (' + '; '.join(noz_notes) + ')'}
+    if 'fuel_grain' in bilesen:
+        etiket['fuel_grain'] = _grain_label(
+            grain_plan, L_g, r_go, grain_r_outer_src,
+            grain_layout['note'] + '; '
+            + grain_radial_clearance_note(motor_results, rc, r_go) + '; '
+            + grain_section_note(motor_results)) if has_grain else 'fuel_grain'
+    if pintle_geo is not None and has_injector:
+        # Pintle direği plan türlerinde yok: plaka ile birlikte kanonik
+        # pintle geometrisinden kurulur (STL aynı katıyı okur).
+        parcalar = [f"pintle post (d{pintle_geo['d_post']:.3f} mm, tip at "
+                    f"x = {pintle_geo['x_tip']:.3f} mm)"]
+        if pintle_geo['plate_t'] is not None:
+            parcalar.insert(0, 'pintle faceplate (annulus bore '
+                            f"d{pintle_geo['bore']:.3f} mm)")
+        etiket['injector'] = 'injector (pintle; ' + '; '.join(
+            parcalar + list(pintle_geo['notes'])) + ')'
+    elif 'injector' in bilesen and has_injector:
+        etiket['injector'] = _injector_label(
+            plan, inj_t, plate_design['source'], inj_yerlesim,
+            paket.plan, cizilen)
+
+    # ---- Montaj künyesi: eksen, ÇİZİLMEYEN parçalar, boy uzlaştırması ----
+    asm_notes = [f"plan {paket.signature}", STEP_AXIS_NOTE]
     if grain_not_drawn_reason:
         asm_notes.append(grain_not_drawn_reason)
-    # ÖH D32 / OH-D31-16: çizilmeyen ENJEKTÖR de aynı kanaldan söylenir.
-    # Paketi açan imalatçı, plakanın neden yokluğunu ancak burada görür;
-    # sessiz eksilme, uydurma plakadan daha iyi değildir.
-    if injector_not_drawn_reason:
-        asm_notes.append('injector plate NOT modelled: '
-                         + injector_not_drawn_reason)
-    # ÖH A2 sivi-sogutma · F-18a (CW-L4a): rejeneratif kanallar STEP'te
-    # ÇİZİLMİYOR (oda parçası düz cidar) ve bu hiçbir yerde söylenmiyordu;
-    # enjektör için 'NOT modelled' beyanı vardı, kanal için yoktu. Analiz
-    # kanal yayımlıyorsa beyan montaj adında sayısıyla durur (sayı çözücünün
-    # kanal sayısıdır — F-17 tek sığma ölçütü; ikinci kez hesaplanmaz).
-    kanal_notu = _cooling_channel_note(md)
+    if injector_not_drawn_reason or (has_injector
+                                     and 'injector' not in bilesen):
+        asm_notes.append('injector plate NOT modelled: ' + (
+            injector_not_drawn_reason or next(
+                (eksik[i]['reason'] for i in INJECTOR_PLATE_IDS
+                 if i in eksik), 'not in the part plan')))
+    kanal_notu = None if paket.channels_cut else _cooling_channel_note(md)
     if kanal_notu:
         asm_notes.append(kanal_notu)
-    asm_notes.append(_assembly_length_note(
-        md, assembly_solids=solids, cap=cap,
-        convergent_mm=(meta or {}).get('z_throat')))
-    assembly = Compound(children=solids,
-                        label='HRMA_motor_assembly (' + '; '.join(asm_notes)
-                              + ')')
-    files['assembly'] = os.path.join(out_dir, f'{name}_assembly.step')
-    _export_step_atomic(assembly, files['assembly'])
+    asm_notes.extend(paket.notes)
 
+    files = StepPackage()
+    files.bundle = paket
+    solids = []
+    for key, katilar in bilesen.items():
+        # Tek katılı bileşen de Compound'dur: künye üst düğümde, plan adı
+        # yaprakta durur (yaprak adı = plan adı, bütün çıktılarda aynı).
+        solids.append(Compound(children=[k for _ad, k in katilar],
+                               label=etiket.get(key, key)))
+        files[key] = os.path.join(out_dir, f'{name}_{key}.step')
+        write_step(solids[-1], files[key])
+    asm_notes.append(_assembly_length_note(
+        md, assembly_solids=solids,
+        cap=(_drawn_closure_length_mm(cizilen[kapak], cap)
+             if kapak else 0.0),
+        convergent_mm=(meta or {}).get('z_throat')))
+    files['assembly'] = os.path.join(out_dir, f'{name}_assembly.step')
+    write_step(Compound(children=solids, label='HRMA_motor_assembly ('
+                        + '; '.join(asm_notes) + ')'), files['assembly'])
     return files
+
+
+# ---------------------------------------------------------------------------
+# CV-8 — plan katıları: STEP, STL, çizim ve parça listesinin ortak girdisi
+# ---------------------------------------------------------------------------
+FORWARD_CLOSURE_IDS = ('S02', 'H02', 'L16')
+INJECTOR_PLATE_IDS = ('H03', 'L01')
+#: Plan parça kimliği -> dosya bileşeni. Dosya adları (``chamber``,
+#: ``nozzle``, ``fuel_grain``, ``injector``) kullanıcının ve tüketicilerin
+#: bildiği adlardır; içindeki katılar plan adını taşır. Listede olmayan parça
+#: kendi plan adıyla ayrı dosya olur.
+COMPONENT_OF_PART = {
+    'S01': 'chamber', 'H01': 'chamber', 'L05': 'chamber', 'L07': 'chamber',
+    **{i: 'chamber' for i in FORWARD_CLOSURE_IDS},
+    'S09': 'nozzle', 'H10': 'nozzle', 'L10': 'nozzle',
+    'S05': 'fuel_grain', 'H07': 'fuel_grain',
+    **{i: 'injector' for i in INJECTOR_PLATE_IDS},
+}
+#: Dosyaların pakette yazılma sırası; ötekiler bunların ardından.
+COMPONENT_ORDER = ('chamber', 'nozzle', 'fuel_grain', 'injector')
+#: Kamara cidarının okunduğu yapısal blok -> motor tipi
+#: (``cad_visualization.CHAMBER_WALL_SCHEMAS`` adları).
+_MOTOR_TYPE_OF_SCHEMA = {'case_analysis': 'solid',
+                         'chamber_structure': 'liquid',
+                         'chamber_analysis': 'hybrid'}
+
+
+class StepPackage(dict):
+    """``generate_step_assembly``ın döndürdüğü ``{bileşen: yol}`` sözlüğü.
+
+    ``bundle``: dosyaların kurulduğu ``ExportBundle`` (parça listesi, README
+    ve imza oradan okunur)."""
+    bundle = None
+
+
+class ExportBundle:
+    """Aynı plandan kurulan katılar ve onları paylaşan bütün çıktılar.
+
+    ``plan``: CAD planı v2; ``solids``: ``{plan adı: katı}``;
+    ``components``: ``{bileşen: [(plan adı, katı), ...]}``; ``notes``:
+    ayrıntı düzeyi düşürüldüyse nedeni."""
+
+    def __init__(self, plan, solids, components, notes, extra_parts=()):
+        self.plan = plan
+        self.solids = solids
+        self.components = components
+        self.notes = list(notes)
+        #: Planda olmayan ama çizilen parça kayıtları (pintle direği).
+        self.extra_parts = list(extra_parts)
+        self._fused = {}
+        self._volumes = None
+
+    @property
+    def signature(self):
+        return self.plan['plan_signature']
+
+    @property
+    def motor_type(self):
+        return self.plan['motor_type']
+
+    @property
+    def parts(self):
+        """Çizilen bütün parça kayıtları (plan sırası + ek parçalar)."""
+        return list(self.plan['parts']) + self.extra_parts
+
+    @property
+    def volumes(self):
+        """``{plan adı: hacim [mm3]}``, uyarlamalı integralle; bir kez."""
+        if self._volumes is None:
+            from hrma.export.cad_solids import solid_volume_mm3
+            self._volumes = {ad: solid_volume_mm3(k)
+                             for ad, k in self.solids.items()}
+        return self._volumes
+
+    @property
+    def channels_cut(self):
+        return any(p['geometry']['kind'] == 'channel_array'
+                   for p in self.plan['parts'])
+
+    def fused(self, component=None):
+        """Bileşenin (``None``: bütün motorun) OCC birleşimi."""
+        if component not in self._fused:
+            adlar = [ad for k, v in self.components.items()
+                     if component in (None, k) for ad, _k in v]
+            self._fused[component] = fuse_plan_parts(self, adlar)
+        return self._fused[component]
+
+
+def drawn_wall_source(wall_design, plan):
+    """Cidar künyesi, çizilenle uyumlu.
+
+    ``_chamber_wall_design`` iki katmanlı cidarda "kanallar kesilmedi" notunu
+    ekler; plan kanalları kesiyorsa o cümlenin yerini gerçek durum alır."""
+    from hrma.export.cad_visualization import TWO_LAYER_DRAWING_NOTE_EN
+    kaynak = str(wall_design['source'])
+    astar = next((p for p in plan['parts']
+                  if p['geometry']['kind'] == 'channel_array'), None)
+    bas = TWO_LAYER_DRAWING_NOTE_EN.split('{', 1)[0]
+    if astar is None or bas not in kaynak:
+        return kaynak
+    k = astar['geometry']['channels']
+    return (kaynak[:kaynak.index(bas)].rstrip('; ')
+            + f"; channelled liner and jacket drawn as two solids, "
+              f"{k['count']} channels of {k['width_mm']:.2f} x "
+              f"{k['depth_mm']:.2f} mm cut")
+
+
+def plan_motor_type(md, motor_type=None):
+    """Planın motor tipi: istekten, istek söylemiyorsa yayımlanan yapısal
+    bloktan. ``'hybrid'`` üretecin varsayılanıdır (çağıran tipi söylememiş
+    olabilir); yapısal blok başka bir motoru gösteriyorsa blok geçerlidir."""
+    from hrma.export.cad_visualization import _chamber_wall_design
+    tip, _hata = normalise_step_motor_type(motor_type)
+    if tip in (None, 'hybrid'):
+        sema = _chamber_wall_design(md)['schema']
+        return _MOTOR_TYPE_OF_SCHEMA.get(sema) or tip or 'hybrid'
+    return tip
+
+
+def _plan_input(motor_results, motor_type):
+    """Planın girdisi: ``(gövde, motor tipi, metreye indirgenmiş gövde)``."""
+    from hrma.export.cad_visualization import _injector_plate_design
+    from hrma.export.motor_geometry import normalise_export_geometry
+    md, _rapor = normalise_export_geometry(motor_results)
+    tip = plan_motor_type(md, motor_type)
+    girdi = dict(motor_results)
+    # Plan plaka kalınlığını yalnız ``injector_design``dan okur; enjektör
+    # paneli de yayımlayabilir. Tek çözümleyicinin sayısı plana verilir.
+    plaka = _injector_plate_design(md)
+    blok = girdi.get('injector_design')
+    if (tip != 'solid' and plaka['thickness_m'] is not None
+            and 'injector_results' in plaka['source']
+            and not (isinstance(blok, dict)
+                     and finite_number(blok.get('plate_thickness_mm')))):
+        girdi['injector_design'] = dict(
+            blok if isinstance(blok, dict) else {},
+            plate_thickness_mm=plaka['thickness_m'] * 1000.0,
+            plate_thickness_basis=plaka['source'])
+    return girdi, tip, md
+
+
+#: Planın denenen ayrıntı düzeyleri: kanallı astar ve gerçek orifis deseni;
+#: bu motorda kurulamıyorsa zarf (nedeni ``notes``ta adıyla).
+PLAN_DETAIL_ORDER = ('full', 'envelope')
+
+
+def build_export_plan(motor_results, motor_type=None, consume=None):
+    """Dışa aktarılan bütün dosyaların CAD planı: ``(plan, notlar)``.
+
+    ``consume(plan)`` verilirse (katı kurucu) aynı düzeyde o da koşar ve
+    başarısızsa bir alt düzeye inilir; döner ``(plan, notlar, sonuç)``."""
+    from hrma.export.cad_solids import CadSolidsError
+    from hrma.export.motor_assembly import (
+        AssemblyPlanError, PlanInvariantError, build_plan)
+    girdi, tip, _md = _plan_input(motor_results, motor_type)
+    notlar, son_hata = [], None
+    for ayrinti in PLAN_DETAIL_ORDER:
+        try:
+            plan = build_plan(girdi, tip, detail=ayrinti)
+            if plan['status'] != 'ok':
+                raise StepExportDataError(
+                    'the CAD plan could not be anchored: chamber length, '
+                    'bore and wall must all be published; refusing to draw '
+                    'or build parts on a guessed frame.',
+                    invalid_fields=plan.get('invalid_fields') or ())
+            if consume is None:
+                return plan, notlar
+            return plan, notlar, consume(plan)
+        except (AssemblyPlanError, CadSolidsError,
+                PlanInvariantError) as hata:
+            son_hata = hata
+            notlar.append(f'the {ayrinti} detail level could not be built: '
+                          f'{hata}')
+    raise StepExportDataError(
+        f'the CAD plan could not be turned into parts: {son_hata}; '
+        'refusing to emit a manufacturing file.',
+        invalid_fields=[{'field': 'motor_data', 'reason': getattr(
+            son_hata, 'code', 'plan_not_buildable')}]) from son_hata
+
+
+def build_export_bundle(motor_results, motor_type=None):
+    """Motor sonucundan plan + katılar (``ExportBundle``)."""
+    _require()
+    from hrma.export.cad_solids import build_solids
+    from hrma.export.cad_visualization import (
+        pintle_cad_geometry, pintle_type_claimed)
+    _girdi, tip, md = _plan_input(motor_results, motor_type)
+    plan, notlar, katilar = build_export_plan(motor_results, motor_type,
+                                              consume=build_solids)
+    gruplar = {}
+    for p in plan['parts']:
+        anahtar = COMPONENT_OF_PART.get(p['id'].split('-')[0], p['name'])
+        gruplar.setdefault(anahtar, []).append((p['name'],
+                                                katilar[p['name']]))
+    ek = []
+    if tip != 'solid' and pintle_type_claimed(md):
+        geo = pintle_cad_geometry(md)
+        if not geo['not_drawn_reason']:
+            _plaka, direk = _pintle_injector_solids(geo)
+            direk = _single_valid_solid(direk, geo)
+            direk.label = 'pintle_post'
+            gruplar.setdefault('injector', []).append(('pintle_post', direk))
+            katilar['pintle_post'] = direk
+            ek.append(_pintle_post_record(geo, direk, plan))
+    sirali = {k: gruplar[k] for k in COMPONENT_ORDER if k in gruplar}
+    sirali.update((k, v) for k, v in gruplar.items() if k not in sirali)
+    return ExportBundle(plan, katilar, sirali, notlar, ek)
+
+
+def _single_valid_solid(sekil, geo):
+    katilar = sekil.solids()
+    if len(katilar) != 1 or not katilar[0].is_valid:
+        raise StepExportDataError(
+            'the pintle injector solid is not valid after drilling; '
+            'refusing to emit a manufacturing STEP.',
+            invalid_fields=[{'field': geo['source_path'],
+                             'reason': 'pintle_injector_not_a_valid_solid'}])
+    return katilar[0]
+
+
+def _pintle_post_record(geo, kati, plan):
+    """Pintle direğinin parça kaydı (plan parça biçimi, yalnız liste için)."""
+    from hrma.export.cad_solids import solid_volume_mm3
+    kunye = {'kind': 'solver', 'field': geo['source_path']}
+    plaka = next((p for p in plan['parts']
+                  if p['id'] in INJECTOR_PLATE_IDS), None)
+    return {'id': 'pintle_post', 'name': 'pintle_post',
+            'group': '20_injector', 'role': 'injector', 'class': 'structural',
+            'material': (plaka or {}).get('material'),
+            'geometry': {'kind': 'pintle_post'},
+            'volume_mm3': solid_volume_mm3(kati),
+            'dims': {'post_diameter_mm': {'value': geo['d_post'],
+                                          'source': kunye},
+                     'tip_position_mm': {'value': geo['x_tip'],
+                                         'source': kunye}},
+            'bbox_mm': {'x_mm': [geo['x0'], geo['x_tip']],
+                        'r_mm': [0.0, geo['d_post'] / 2.0]},
+            'declared': list(geo['notes'])}
+
+
+def _grain_label(grain_plan, boy, r_dis, r_kaynak, yerlesim):
+    """Tane künyesi: segment sayısı ve boyu nereden geldi."""
+    dis = f'outer diameter {2 * r_dis:.2f} mm from {r_kaynak}; {yerlesim})'
+    if grain_plan is not None and grain_plan['n'] > 1:
+        n, seg = grain_plan['n'], grain_plan['segment_mm']
+        tur = ('grain segments' if grain_plan.get('derived')
+               else 'BATES segments')
+        return (f'fuel_grain ({n} separate {tur} of {seg:.2f} mm, '
+                + (f"inter-segment gap {grain_plan['gap_mm']:.2f} mm, "
+                   if grain_plan['gap_published'] else '')
+                + f"stack length {grain_plan['stack_mm']:.2f} mm, "
+                f"{2 * n} end faces; source: {grain_plan['source']}; " + dis)
+    neden = (grain_plan['source'] if grain_plan is not None else
+             'the analysis does not publish grain_design.number_of_segments '
+             '/ segment_length_mm, so the number of grain segments is NOT '
+             'established and the grain is modelled as a single piece')
+    return f'fuel_grain (single piece, 2 end faces; {neden}; ' + dis
+
+
+def _injector_label(desen, kalinlik, kaynak, yerlesim, plan, cizilen):
+    """Plaka künyesi: çizilen her delik halkası ve kaynağı; çizilmeyen
+    devreler de adıyla (P9B2-01)."""
+    plaka = next(cizilen[i] for i in INJECTOR_PLATE_IDS if i in cizilen)
+    notlar = []
+    for h in plaka['geometry'].get('holes') or ():
+        k = h.get('ring_source') or {}
+        halka = f"orifice ring radius {h['ring_r_mm']:.2f} mm"
+        if k.get('kind') == 'assumed':
+            halka = ('orifice ring radius ASSUMED '
+                     f"{k.get('rule_value', 0):g}*R_plate "
+                     f"({h['ring_r_mm']:.2f} mm), not from pattern analysis")
+        elif k.get('field'):
+            halka += f" from {k['field']}"
+        notlar.append(
+            f"{h['circuit']} circuit: {h['n']} x d{h['d_mm']:.2f} mm "
+            f"[{h.get('count_field')}, {h.get('diameter_field')}] - {halka}")
+    notlar.extend(desen['missing'])
+    notlar.append(f'plate {kalinlik:.2f} mm - {kaynak}')
+    notlar.append(yerlesim)
+    return 'injector (' + '; '.join(notlar) + ')'
+
+
+def _boolean(govde, takimlar, birlesim):
+    """OCC birleşimi (ya da farkı), iş parçacığı havuzu kapalı."""
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
+    from OCP.TopTools import TopTools_ListOfShape
+    a, b = TopTools_ListOfShape(), TopTools_ListOfShape()
+    a.Append(govde.wrapped)
+    for t in takimlar:
+        b.Append(t.wrapped)
+    islem = BRepAlgoAPI_Fuse() if birlesim else BRepAlgoAPI_Cut()
+    islem.SetArguments(a)
+    islem.SetTools(b)
+    islem.SetRunParallel(False)
+    islem.Build()
+    if not islem.IsDone():
+        raise ValueError('the OCC boolean did not finish')
+    return Compound(islem.Shape())
+
+
+#: Birleşim hacmi ile parça hacimlerinin toplamı arasındaki en büyük bağıl
+#: fark: temas eden parçalarda ortak hacim sıfırdır (B1 §3.6).
+FUSE_VOLUME_REL_TOL = 1e-6
+
+
+def fuse_plan_parts(bundle, names):
+    """Adı verilen parçaların OCC birleşimi; hacmi toplamla denetlenir.
+
+    Kanallı astarı ceketle doğrudan birleştirmek 42-47 kanalda 24-30 s
+    sürüyor (ölçüldü). Bunun yerine astarın ZARFI birleştirilir ve her kanal,
+    birleşimin içinde kapalı bir boşluk olarak iç kabukla eklenir. Kanal bir
+    dış yüze açılıyorsa (uçta kapak yok) boşluk boolean ile kesilir.
+    """
+    from hrma.export.cad_solids import (
+        ADAPTIVE_VOLUME_EPS, _donel_zarf, solid_volume_mm3)
+    kayit = {p['name']: p for p in bundle.plan['parts']}
+    parcalar, bosluklar, V_bosluk = [], [], 0.0
+    for ad in names:
+        geo = (kayit.get(ad) or {}).get('geometry') or {}
+        if geo.get('kind') == 'channel_array' and len(names) > 1:
+            zarf = _donel_zarf(geo, ad)
+            parcalar.append(zarf)
+            yeni = _channel_voids(geo, zarf, ad)
+            V_bosluk += len(yeni) * solid_volume_mm3(yeni[0],
+                                                     ADAPTIVE_VOLUME_EPS)
+            bosluklar.extend(yeni)
+        else:
+            parcalar.append(bundle.solids[ad])
+    govde = (parcalar[0] if len(parcalar) == 1
+             else _boolean(parcalar[0], parcalar[1:], True))
+    hacim = sum(solid_volume_mm3(k, ADAPTIVE_VOLUME_EPS)
+                for k in govde.solids()) - V_bosluk
+    beklenen = sum(bundle.volumes[ad] for ad in names)
+    if abs(hacim - beklenen) > FUSE_VOLUME_REL_TOL * beklenen:
+        raise ValueError(
+            f'the union is {hacim:.4f} mm3 but its parts add up to '
+            f'{beklenen:.4f} mm3')
+    return _with_cavities(govde, bosluklar) if bosluklar else govde
+
+
+def _with_cavities(govde, bosluklar):
+    """Birleşik gövdeye desenli kanal boşluklarını açar (hepsi eş).
+
+    İçeride kapalı kalan boşluk iç kabuk olur. Bir ucu gövdenin düz alın
+    yüzünde biten boşlukta o alın yüzüne N delik açılır ve yüzler dikilir;
+    OCC'nin genel boolean'ı aynı işi 42 kanalda 66 s'de yapıyor (ölçüldü).
+    """
+    from build123d import Solid
+    from OCP.BRepBuilderAPI import (
+        BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakeSolid,
+        BRepBuilderAPI_Sewing)
+    from OCP.ShapeFix import ShapeFix_Face
+    from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+    from OCP.TopoDS import TopoDS
+    birlestir = ShapeUpgrade_UnifySameDomain(govde.wrapped, True, True, False)
+    birlestir.Build()
+    katilar = Compound(birlestir.Shape()).solids()
+    if len(katilar) != 1:
+        raise ValueError(f'the union has {len(katilar)} bodies; the coolant '
+                         'channels cannot be placed in it')
+    dis = list(katilar[0].faces())
+    alinlar = {}
+    for b in bosluklar:
+        for y in b.faces():
+            i = _touching_end_face(y, dis)
+            if i is not None:
+                alinlar.setdefault(i, []).append(y)
+    if not alinlar:
+        kurucu = BRepBuilderAPI_MakeSolid(katilar[0].shells()[0].wrapped)
+        for b in bosluklar:
+            kurucu.Add(TopoDS.Shell_s(b.shells()[0].wrapped.Reversed()))
+        return Compound(children=[Solid(kurucu.Solid())])
+    dik = BRepBuilderAPI_Sewing(SEW_TOLERANCE_MM)
+    for i, y in enumerate(dis):
+        if i not in alinlar:
+            dik.Add(y.wrapped)
+            continue
+        delikli = BRepBuilderAPI_MakeFace(y.wrapped)
+        for acik in alinlar[i]:
+            delikli.Add(TopoDS.Wire_s(acik.outer_wire().wrapped.Reversed()))
+        onar = ShapeFix_Face(delikli.Face())
+        onar.FixOrientation()
+        dik.Add(onar.Face())
+    acik_yuzler = [y for v in alinlar.values() for y in v]
+    for b in bosluklar:
+        for y in b.faces():
+            if not any(y.wrapped.IsSame(q.wrapped) for q in acik_yuzler):
+                dik.Add(y.wrapped)
+    dik.Perform()
+    kabuklar = Compound(dik.SewedShape()).shells()
+    if dik.NbFreeEdges() or dik.NbMultipleEdges() or len(kabuklar) != 1:
+        raise ValueError('the channel openings could not be closed into one '
+                         'shell')
+    kati = Solid(BRepBuilderAPI_MakeSolid(kabuklar[0].wrapped).Solid())
+    if kati.volume < 0.0:
+        kati.wrapped.Reverse()
+    return Compound(children=[kati])
+
+
+#: Yüzlerin dikilme toleransı [mm] (``cad_jacket.SEW_TOLERANCE_MM`` ile aynı
+#: büyüklük; ölçüye girmez).
+SEW_TOLERANCE_MM = 1e-6
+
+
+def _touching_end_face(yuz, dis):
+    """Boşluğun düz uç yüzü gövdenin hangi alın yüzünde? (sıra ya da None)"""
+    k = yuz.bounding_box()
+    if k.size.X > SEW_TOLERANCE_MM:
+        return None
+    r = float(np.hypot(*(yuz.center().Y, yuz.center().Z)))
+    for i, d in enumerate(dis):
+        q = d.bounding_box()
+        if (q.size.X > SEW_TOLERANCE_MM
+                or abs(q.min.X - k.min.X) > SEW_TOLERANCE_MM):
+            continue
+        ic = min((e.radius for w in d.inner_wires() for e in w.edges()),
+                 default=0.0)
+        if ic < r < q.size.Y / 2.0:
+            return i
+    return None
+
+
+def _channel_voids(geo, zarf, ad):
+    """Kanal boşlukları (N katı): düz tabanlı yarık ∩ astar zarfı."""
+    from hrma.export.cad_solids import TOOL_OVERSHOOT_MM, _kenar
+    from build123d import extrude
+    kanal = geo['channels']
+    taban = [_kenar(s, ad) for s in kanal['floor_segments']]
+    p0 = kanal['floor_segments'][0]['points'][0]
+    p1 = kanal['floor_segments'][-1]['points'][-1]
+    ust = max(r for _x, r in geo['profile_rz_mm']) + TOOL_OVERSHOOT_MM
+    yuz = Face(Wire.combine(taban + [
+        Edge.make_line((p1[0], p1[1], 0.0), (p1[0], ust, 0.0)),
+        Edge.make_line((p1[0], ust, 0.0), (p0[0], ust, 0.0)),
+        Edge.make_line((p0[0], ust, 0.0), (p0[0], p0[1], 0.0))])[0])
+    yarik = extrude(yuz, amount=float(kanal['width_mm']) / 2.0, both=True)
+    from OCP.BRepAlgoAPI import BRepAlgoAPI_Common
+    from OCP.TopTools import TopTools_ListOfShape
+    a, b = TopTools_ListOfShape(), TopTools_ListOfShape()
+    a.Append(yarik.wrapped)
+    b.Append(zarf.wrapped)
+    ortak = BRepAlgoAPI_Common()
+    ortak.SetArguments(a)
+    ortak.SetTools(b)
+    ortak.SetRunParallel(False)
+    ortak.Build()
+    bosluk = Compound(ortak.Shape())
+    n = int(kanal['count'])
+    bosluk = bosluk.solids()[0]
+    return [bosluk.rotate(Axis.X, float(kanal['phase_deg']) + 360.0 * i / n)
+            for i in range(n)]
+
+
+#: STL üçgenleme: en büyük kiriş sapması [mm] ve komşu kirişler arası açı
+#: [rad]. İç noktalar da aynı açıyla bölünür; OCC'nin varsayılanı iç açıyı
+#: iki katına çıkarır ve ince cidarda hacmi %0,7 kaydırıyordu (ölçüldü).
+STL_CHORD_TOLERANCE_MM = 0.05
+STL_ANGLE_RAD = 0.06
+#: Bir yüzün eksen çevresinde tam tur döndüğü, kutusunun iki yanal boyunun
+#: eşitliğinden okunur (dilim yüzünde boylar farklıdır).
+STL_FULL_TURN_RATIO = 0.99
+#: STL hacmi ⟷ katı hacmi bağıl bandı; aşan dosya yazılmaz.
+STL_VOLUME_REL_TOL = 1e-3
+
+
+def shape_mesh(shape):
+    """OCC katısının üçgen ağı (mm, +X ekseni) — ``trimesh.Trimesh``.
+
+    Komşu yüzler ortak kenarın aynı noktalarını kullanır; köşeler
+    birleştirilince kapalı katı kapalı ağ verir."""
+    import trimesh
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+    from OCP.BRepTools import BRepTools
+    from OCP.IMeshTools import IMeshTools_Parameters
+    from OCP.StlAPI import StlAPI_Writer
+
+    def _ayar(ince):
+        a = IMeshTools_Parameters()
+        a.Deflection = a.DeflectionInterior = STL_CHORD_TOLERANCE_MM
+        a.Angle = STL_ANGLE_RAD
+        if ince:
+            a.AngleInterior = STL_ANGLE_RAD
+        a.InParallel = a.Relative = False
+        return a
+    BRepTools.Clean_s(shape.wrapped)
+    # Önce tam dönel yüzler (hacmi bunlar belirler), sonra kalanı: OCC yeterli
+    # bulduğu üçgenlemeyi yeniden kurmaz, ortak kenar noktaları aynı kalır.
+    # Dar yüzleri de ince bölmek 42 kanallı astarı 0,2 milyondan 1 milyon
+    # üçgene çıkarıyordu, hacme katkısı olmadan (ölçüldü).
+    for yuz in shape.faces():
+        kutu = yuz.bounding_box()
+        if (min(kutu.size.Y, kutu.size.Z) > STL_FULL_TURN_RATIO
+                * max(kutu.size.Y, kutu.size.Z)
+                and kutu.size.X > STL_CHORD_TOLERANCE_MM):
+            BRepMesh_IncrementalMesh(yuz.wrapped, _ayar(True))
+    BRepMesh_IncrementalMesh(shape.wrapped, _ayar(False))
+    # Üçgenler OCC'nin kendi yazıcısından okunur (yüz yüz Python döngüsü
+    # yarım milyon üçgende 10 s sürüyordu).
+    with tempfile.TemporaryDirectory(prefix='hrma_stl_') as gecici:
+        yol = os.path.join(gecici, 'ham.stl')
+        yazici = StlAPI_Writer()
+        yazici.ASCIIMode = False
+        if not yazici.Write(shape.wrapped, yol):
+            raise ValueError('a face of the solid could not be triangulated')
+        ham = np.fromfile(yol, dtype=STL_RECORD, offset=84)
+    mesh = trimesh.Trimesh(ham['v'].reshape(-1, 3).astype(float),
+                           np.arange(3 * len(ham)).reshape(-1, 3),
+                           process=False)
+    mesh.merge_vertices()
+    mesh.update_faces(mesh.nondegenerate_faces())
+    mesh.remove_unreferenced_vertices()
+    return mesh
+
+
+#: İkili STL üçgen kaydı: normal, üç köşe, öznitelik (50 bayt).
+STL_RECORD = np.dtype([('n', '<f4', 3), ('v', '<f4', (3, 3)), ('a', '<u2')])
+
+
+def write_stl(mesh, path, header):
+    """İkili STL (mm). 80 baytlık başlık plan imzasını taşır; STL biçiminin
+    birim alanı yoktur, birim başlık metnindedir."""
+    if header.lower().startswith('solid'):
+        raise ValueError("a binary STL header must not start with 'solid'")
+    kayit = np.zeros(len(mesh.faces), dtype=STL_RECORD)
+    kayit['n'] = mesh.face_normals
+    kayit['v'] = mesh.triangles
+    ham = (header.encode('ascii', 'replace')[:80].ljust(80, b' ')
+           + np.uint32(len(kayit)).tobytes() + kayit.tobytes())
+
+    def _yaz(gecici):
+        with open(gecici, 'wb') as f:
+            f.write(ham)
+    return atomic_produce(path, _yaz)
+
+
+def _outer_bodies(mesh):
+    """Ağdaki gövde sayısı; içteki kapalı boşluklar (eksi hacim) sayılmaz."""
+    if mesh.body_count == 1:
+        return 1
+    return sum(1 for c in mesh.split(only_watertight=False) if c.volume > 0.0)
+
+
+def export_bundle_stl(bundle, out_dir):
+    """Bileşen STL'leri + OCC birleşiminden kapalı ``motor_assembly.stl``.
+
+    Döner ``(yollar, rapor)``. ``rapor``: dosya adı -> ``{'watertight',
+    'bodies', 'volume_mm3', 'solid_volume_mm3'}``; yazılamayan dosya
+    ``{'not_written': neden}``. Kapalı olmayan ya da hacmi katıdan sapan ağ
+    YAZILMAZ: birleşik dosya düşerse parça dosyaları kalır.
+    """
+    hacim = bundle.volumes
+    yollar, rapor = [], {}
+    isler = [('motor_assembly', None, [ad for v in bundle.components.values()
+                                       for ad, _k in v])]
+    isler += [(k, k, [ad for ad, _k in v])
+              for k, v in bundle.components.items()]
+    aglar = {}          # aynı parça kümesi iki kez üçgenlenmez
+    for dosya, bilesen, adlar in isler:
+        beklenen = sum(hacim[ad] for ad in adlar)
+        kume = frozenset(adlar)
+        try:
+            if kume not in aglar:
+                aglar[kume] = shape_mesh(bundle.fused(bilesen))
+            mesh = aglar[kume]
+            sapma = abs(float(mesh.volume) - beklenen) / beklenen
+            if not (mesh.is_watertight and mesh.is_volume):
+                raise ValueError('the triangulated union is not a closed '
+                                 'surface')
+            govde = _outer_bodies(mesh)
+            kati_n = len(bundle.fused(bilesen).solids())
+            if bilesen is None and govde != kati_n:
+                # Birbirine değen parçaların yan yana konmuş ağı "birleşik
+                # gövde" değildir. Aralıklı parça (kovana değmeyen yakıt
+                # dilimi) OCC birleşiminde de ayrı katıdır ve geçer.
+                raise ValueError(f'the mesh has {govde} bodies, the united '
+                                 f'solid has {kati_n}')
+            if sapma > STL_VOLUME_REL_TOL:
+                raise ValueError(
+                    f'the mesh volume differs from the solid by {sapma:.2e}')
+        except Exception as hata:  # noqa: BLE001 — neden README'ye gider
+            rapor[dosya] = {'not_written': str(hata)
+                            or type(hata).__name__}
+            continue
+        yol = os.path.join(out_dir, f'{dosya}.stl')
+        write_stl(mesh, yol, f'HRMA {dosya} [plan {bundle.signature}] unit mm '
+                             'axis +X')
+        yollar.append(yol)
+        rapor[dosya] = {'watertight': True, 'bodies': govde,
+                        'faces': int(len(mesh.faces)),
+                        'volume_mm3': float(mesh.volume),
+                        'solid_volume_mm3': beklenen}
+    if not any('watertight' in r for r in rapor.values()):
+        raise RuntimeError('no STL file could be written: ' + '; '.join(
+            f"{k}: {r['not_written']}" for k, r in rapor.items()))
+    return yollar, rapor
 
 
 def _pintle_injector_solids(geo):
@@ -1810,6 +2189,21 @@ ASSEMBLY_LENGTH_WITH_CLOSURE_FIELDS = (
 #: "LENGTH MISMATCH" uyarısını basar.
 ASSEMBLY_LENGTH_TOLERANCE_ABS_MM = 0.5
 ASSEMBLY_LENGTH_TOLERANCE_REL = 0.005
+
+
+def _drawn_closure_length_mm(record, flat_mm):
+    """Çizilen ön kapağın motora kattığı boy [mm] (x < 0).
+
+    Düz kapakta eti kadardır; bombeli kapakta (karar K5) kubbenin derinliği
+    ile etin toplamıdır (plan kaydının ölçüleri). Yalnız et sayılınca katı
+    paketi "iki farklı motor" diye yanlış uyarı basıyordu.
+    """
+    from hrma.export.solid_closure import is_dished
+    if not is_dished(record):
+        return flat_mm
+    d = record['dims']
+    return float(d['head_depth_mm']['value']) + float(
+        d['thickness_mm']['value'])
 
 
 def _assembly_length_note(md, assembly_solids, cap, convergent_mm=None):
@@ -1920,10 +2314,20 @@ def _first_positive_local(value):
 # Tank STEP zarfı: bu sınırların dışındaki ölçü bir birim hatasının işaretidir,
 # geçerli bir tasarım değil. Sessizce devam etmek yerine hata verilir.
 _TANK_MIN_MM, _TANK_MAX_MM = 10.0, 10_000.0
+#: 2:1 elipsoidal başlığın dış yüzü (iç elipsin paralel eğrisi) kapalı
+#: biçimli bir konik değildir: bu kadar parçada eğri üstündeki noktalardan
+#: B-spline geçirilir. ÖLÇÜLDÜ: kabuk hacmi Steiner kapalı biçimiyle ≤ 1e-6.
+TANK_HEAD_SPLINE_SAMPLES = 48
 
 
 def generate_tank_step(tank_data, out_dir=None):
-    """Sıvı motor tankları için gerçek STEP (düz uçlu silindir kabuk).
+    """Sıvı motor tankları için gerçek STEP (kabuk + başlık + eksen ağızları).
+
+    3.1.0 A1 (CV-9): tank kartı başlık tipini yazıyorsa (``head_type``,
+    ``head_thickness_mm``) çizilen başlık boyutlandırmanın başlığıdır: iç
+    yüz tam elips yayı (ya da daire), dış yüz onun paralel eğrisi. ``ports``
+    verilirse eksendeki ağızlar delinir ve boruları ayrı katı olarak yazılır.
+    Başlık tipi yoksa kart 3.0.7 kartıdır (düz uçlu silindir, aşağıdaki not).
 
     ÖH V3 CAD A2 · H4: başlıklar eskiden yarıküreydi; artık boyutlandırma
     modelinin düz uçlu silindiri çizilir (bkz. gövdedeki not).
@@ -2033,22 +2437,150 @@ def generate_tank_step(tank_data, out_dir=None):
         try:
             geo = tank_shell_geometry_mm(
                 key, D, Lc, t, volume_l=td.get('volume'),
-                analysed_head_type=td.get('analysed_head_type'))
+                analysed_head_type=td.get('analysed_head_type'),
+                head_type=td.get('head_type'),
+                head_thickness_mm=td.get('head_thickness_mm'),
+                profile_rz_mm=td.get('profile_rz_mm'),
+                overall_length_mm=td.get('overall_length_mm'))
         except ValueError as hata:
+            alan = ('head_thickness_mm' if 'head_thickness_mm' in str(hata)
+                    else 'overall_length_mm' if 'overall_length_mm'
+                    in str(hata) else 'volume')
             raise StepExportDataError(
                 str(hata), invalid_fields=[{
-                    'field': f'{key}.volume',
-                    'reason': 'cavity_does_not_match_published_volume',
-                    'submitted': td.get('volume')}]) from hata
-        part = _revolve_profile(geo['profile_xr'])
+                    'field': f'{key}.{alan}',
+                    'reason': ('cavity_does_not_match_published_volume'
+                               if alan == 'volume'
+                               else 'does_not_match_drawn_tank'),
+                    'submitted': td.get(alan)}]) from hata
+
+        def _donel(kenarlar):
+            return revolve(Face(Wire(kenarlar)), axis=Axis.X)
+
+        def _bas_yayi(m, t_dis, x_teget, yon):
+            """Teğet çizgisinden kutba başlık kenarı. ``t_dis`` = 0: tam
+            elips/daire yayı; > 0: onun paralel eğrisi (daire ya da eğri
+            üstündeki noktalardan, uç teğetleri tam B-spline)."""
+            R, h = m.radius_m, m.head_depth_m
+            if t_dis == 0.0 or h == R:
+                a, b = h + t_dis, R + t_dis
+                if a == b:
+                    return Edge.make_circle(
+                        b, plane=Plane((x_teget, 0, 0), x_dir=(0, 1, 0),
+                                       z_dir=(0, 0, -yon)),
+                        start_angle=0.0, end_angle=90.0)
+                # Çeyrek elips = ikinci derece RASYONEL Bezier (tam; ağırlık
+                # cos 45°). ÖLÇÜLDÜ (23 Ara): ELLIPSE eğrisinden döndürülen
+                # yüzey STEP'ten geri okununca alanı 0 oluyor ve katının
+                # hacmi 14,5 katına çıkıyordu; aynı eğri Bezier yazılınca
+                # geri okunan hacim kapalı biçimle aynı.
+                return Edge.make_bezier(
+                    (x_teget, b), (x_teget + yon * a, b),
+                    (x_teget + yon * a, 0.0),
+                    weights=[1.0, 2.0 ** -0.5, 1.0])
+            n = TANK_HEAD_SPLINE_SAMPLES
+            p = m._bas(n, t_dis)
+            # Parametre f (0…π/2) ve uç türevleri tam: d/df[P(f)] f = 0'da
+            # (h + t·R/h, 0), f = π/2'de (0, −(R + t·h/R)).
+            return Edge.make_spline(
+                [(x_teget + yon * d_, r_) for r_, d_ in p],
+                tangents=[(yon * (h + t_dis * R / h), 0),
+                          (0, -(R + t_dis * h / R))],
+                parameters=[0.5 * np.pi * i / n for i in range(n + 1)],
+                scale=False)
+
+        def _dis_kenarlar(m, L_ic):
+            """Dış zarfın üst kutuptan alt kutba kenarları (x = 0 üst iç
+            kutup); gövde ve başlık eti farklıysa teğet çizgisinde basamak."""
+            h, R = m.head_depth_m, m.radius_m
+            on, arka = h, L_ic - h
+            rb, rg = R + m.head_m, R + m.wall_m
+            ks = [_bas_yayi(m, m.head_m, on, -1.0)]
+            if rb != rg:
+                ks.append(Edge.make_line((on, rb), (on, rg)))
+            ks.append(Edge.make_line((on, rg), (arka, rg)))
+            if rb != rg:
+                ks.append(Edge.make_line((arka, rg), (arka, rb)))
+            return ks + [_bas_yayi(m, m.head_m, arka, 1.0)]
+
+        m = geo.get('meridian')
+        dolu = None
+        if m is not None and m.head_type in ('ellipsoidal_2_1',
+                                             'hemispherical'):
+            L_ic, h, tb = geo['inner_length_mm'], m.head_depth_m, m.head_m
+            # Tek kapalı yarı kesit: boole işlemi yok (teğet yüzeylerde
+            # kırılgan), kabuk doğrudan döndürülür.
+            part = _donel(
+                _dis_kenarlar(m, L_ic)
+                + [Edge.make_line((L_ic + tb, 0.0), (L_ic, 0.0)),
+                   _bas_yayi(m, 0.0, L_ic - h, 1.0),
+                   Edge.make_line((L_ic - h, m.radius_m), (h, m.radius_m)),
+                   _bas_yayi(m, 0.0, h, -1.0),
+                   Edge.make_line((0.0, 0.0), (-tb, 0.0))])
+            if any(isinstance(p, dict) and p.get('drawn') is True
+                   for p in (td.get('ports') or [])):
+                dolu = _donel(_dis_kenarlar(m, L_ic)
+                              + [Edge.make_line((L_ic + tb, 0.0),
+                                                (-tb, 0.0))])
+        else:
+            part = _revolve_profile(geo['profile_xr'])
+        # Çizilen katı ⟷ kütle kartının kapalı biçim hacmi (kart CV-9 kalem
+        # 3: ≤ %0,1). Tutmuyorsa dosya yazılmaz.
+        beklenen = geo.get('shell_volume_mm3')
+        if beklenen and not abs(part.volume - beklenen) <= 1e-3 * beklenen:
+            raise StepExportDataError(
+                f'{key}: the drawn shell holds {part.volume:.1f} mm3 of metal '
+                f'but the tank mass model expects {beklenen:.1f} mm3; no '
+                'manufacturing file is written',
+                invalid_fields=[{'field': f'{key}.wall_thickness',
+                                 'reason': 'solid_does_not_match_mass_model'}])
         # Cidarın ve başlık beyanının nereden geldiği CAD ağacında görünür
         # (kamara kolundaki ``chamber (wall ... - ...)`` deseninin eşleniği).
         # ÖH V31 CV-0: çizilen düz kapağın imalat kapısındaki SF'si ve
         # hükmü etikete eklenir (``cad_visualization.tank_head_declaration``;
         # cümle yalnız sayılardan ve sabit kodlardan kurulur).
         from hrma.export.cad_visualization import tank_head_declaration
-        part.label = (f"{geo['label']} "
-                      f"[{tank_head_declaration(td.get('head_assessment'))}]")
+        etiket = (f"{geo['label']} "
+                  f"[{tank_head_declaration(td.get('head_assessment'))}]")
+        # Eksendeki ağızlar: çap ve boy motorun borulama modelinden
+        # (``tank_mass_properties.tank_ports``); kütleleri orada sayılıdır.
+        borular = []
+        for p in (td.get('ports') or []):
+            if not (isinstance(p, dict) and p.get('drawn') is True
+                    and dolu is not None):
+                continue
+            di, w, boy = (_num(p.get(a), None) for a in (
+                'inner_diameter_mm', 'wall_mm', 'length_mm'))
+            if None in (di, w, boy) or min(di, w, boy) <= 0.0 or (
+                    di / 2 + w >= m.radius_m / 2):
+                raise StepExportDataError(
+                    f'{key}.ports: a drawn port needs finite positive '
+                    'diameter, wall and length, and an outer diameter below '
+                    'half the tank diameter',
+                    invalid_fields=[{'field': f'{key}.ports',
+                                     'reason': 'invalid_port'}])
+            ust = p.get('end') == 'top'
+            kutup = -m.head_m if ust else geo['inner_length_mm'] + m.head_m
+            ic_uc = kutup + (1.0 if ust else -1.0) * (m.head_m
+                                                      + m.head_depth_m / 2)
+            dis_uc = kutup - (1.0 if ust else -1.0) * boy
+            x_a, x_b = sorted((ic_uc, dis_uc))
+
+            def _silindir(r_):
+                return _revolve_profile([(x_a, 0.0), (x_a, r_), (x_b, r_),
+                                         (x_b, 0.0)])
+            delik = _silindir(di / 2)
+            boru = _silindir(di / 2 + w) - delik - dolu
+            part = part - delik
+            boru.label = (f"{'inlet' if p.get('name') == 'inlet' else 'outlet'}"
+                          f' port stub, bore {di:.2f} mm, wall {w:.2f} mm, '
+                          f'length {boy:.2f} mm from the head pole (engine '
+                          'feed-line sizing; stub mass is part of the tank '
+                          'internals)')
+            borular.append(boru)
+        part.label = etiket
+        if borular:
+            part = Compound(label=key, children=[part] + borular)
         files[key] = os.path.join(out_dir, f'{key}.step')
         _export_step_atomic(part, files[key])
     return files

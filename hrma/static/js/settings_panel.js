@@ -629,7 +629,7 @@
         yardim(langRow, 'shell.settings.languageDesc');
         box.appendChild(langRow);
         box.appendChild(descLine('shell.settings.languageDesc',
-            'Interface language. The selector on the home page stays in sync.'));
+            'Interface language. It applies to every screen at once.'));
 
         // Ana sayfadaki #langSelect ile çift yönlü eşzaman: setLang her yerden
         // çağrıldığında onChange yayılır; iki seçici de buradan tazelenir.

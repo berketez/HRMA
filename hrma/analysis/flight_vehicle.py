@@ -44,6 +44,13 @@ normalize).
     'flight_thrust': {...},             # eğri/sabit itki, kaynak adı, uçan
                                         # impuls, harcanan/yüklenen itici,
                                         # A_e + p_ref (irtifa düzeltmesi)
+    # 3.1.0 (G1) — araç kütlesi ve motorun araçtaki yeri:
+    'engine_dry_mass_range': {...} | None,  # yalnız sıvı: motor kütlesinin
+                                        # yayımlanan aralığı (apoje bandı)
+    'engine_stations': {...} | None,    # çizilen montajın kuru ve itici
+                                        # ağırlık merkezi, kıçtan [m]
+    'mass_budget': {...},               # yalnız 'project' kolu: motor + gövde
+                                        # + yük (vehicle_mass_budget)
   }
 
 ADI VE ETİKETİ (V301/HİBRİT-DIŞA, 28 Eki): ``engine_inert_mass`` motorun
@@ -170,6 +177,26 @@ DRAWN_NOZZLE_ENVELOPE_SOURCE = (
 ENVELOPE_PROFILE_MATCH_REL_TOL = 1e-9
 
 
+def _cooled_jacket_outer_radius_mm(motor: Dict, prof: Dict) -> float:
+    """Kanallı soğutma ceketinin çizilen en büyük yarıçapı [mm]; yoksa 0.
+
+    3.1.0: tam montaj (STEP, STL, 3B sekmesi) ceketi gaz yüzüne DİK kalınlıkla
+    kurar (``cad_jacket.normal_offset_stations``); ``nozzle_wall_profile`` aynı
+    kalınlığı yarıçap yönünde ekler. Eğik çıkışta fark t·(1/cos θ − 1):
+    örnek 25 kN motorda çapta 0,108 mm. Zarf çizilen katıdan okunur.
+    """
+    from hrma.export import cad_jacket as cj
+    try:
+        olcu = cj.read_regen_wall(motor)
+    except cj.RegenGeometryError:
+        return 0.0                    # kanallı ceket çizilmiyor
+    kapak = olcu.get('closeout')
+    t = (olcu['hot_wall'][0] + olcu['channel_depth'][0]
+         + (kapak[0] if kapak is not None else 0.0))
+    return max(r for _x, r in cj.normal_offset_stations(
+        [[float(z), float(r)] for z, r in prof['inner']], float(t)))
+
+
 def _drawn_nozzle_outer_od_m(motor: Any) -> Tuple[Optional[float], str]:
     """Çizilen lülenin EN BÜYÜK dış çapı [m] — CAD'in katı profili (tek kaynak).
 
@@ -190,6 +217,7 @@ def _drawn_nozzle_outer_od_m(motor: Any) -> Tuple[Optional[float], str]:
         md, _rapor = normalise_export_geometry(copy.deepcopy(motor))
         prof = nozzle_wall_profile(md, unit='mm', require_solved_length=True)
         r_max = max(float(r) for _z, r in prof['outer'])
+        r_max = max(r_max, _cooled_jacket_outer_radius_mm(motor, prof))
         meta = prof.get('meta') or {}
     except Exception as exc:          # noqa: BLE001 — neden adıyla döner
         return None, ('drawn nozzle profile not resolved (%s)'
@@ -281,6 +309,89 @@ def _envelope_od_m(od_m: Optional[float], od_kaynak: str,
     return od_m, od_kaynak
 
 
+def drawn_stations(motor_type: str, results: Any,
+                   compute: bool = False) -> Optional[Dict[str, Any]]:
+    """Tam montajın en geniş çapı, kıç ucu ve ağırlık merkezi [mm] ya da ``None``.
+
+    3.1.0 (G1). Motor yayımlıyorsa (``assembly_weights`` montaj bloğu) oradan
+    okunur; yayımlamıyorsa ve ``compute`` istenmişse aynı montaj yanıttan
+    kurulur (``hrma.export.assembly_envelope``). Hesap yalnız kütlesi çizilen
+    parçalardan gelen motorda yapılır ve tartılan kütle yayımlananla aynı
+    değilse kullanılmaz: başka bir motorun ölçüsü alınmaz.
+    """
+    eng = results.get('motor') if (motor_type == 'hybrid' and isinstance(
+        results.get('motor'), dict)) else results
+    if motor_type == 'hybrid':
+        blok = _get(eng, 'structural_analysis', 'weight_analysis',
+                    'drawn_assembly')
+        cizildi = isinstance(blok, dict) and blok.get('status') == 'drawn'
+        kutle = _num(_get(blok, 'dry_mass_kg'))
+    elif motor_type == 'solid':
+        blok = _get(eng, 'design_summary', 'masses', 'inert_breakdown')
+        cizildi = (isinstance(blok, dict)
+                   and blok.get('source') == 'drawn_assembly')
+        kutle = _num(_get(blok, 'total_kg'))
+    else:
+        blok, kutle = None, None
+        cizildi = isinstance(_get(eng, 'component_sizing', 'component_masses'),
+                             dict)
+    if isinstance(blok, dict) and _num(blok.get('envelope_diameter_mm')) \
+            and _num(blok.get('aft_end_mm')) is not None:
+        return dict(blok, status='published')
+    if not (compute and cizildi):
+        return None
+    from hrma.export.assembly_envelope import computed_stations
+    q = computed_stations(eng, motor_type)
+    if q['status'] == 'computed' and kutle is not None and abs(
+            q['drawn_dry_mass_kg'] - kutle) > CG_MASS_REL_TOL * kutle:
+        return {'status': 'not_evaluated',
+                'reason': 'the reassembled motor does not weigh what this '
+                          'engine result publishes'}
+    return q
+
+
+DRAWN_ENVELOPE_SOURCE = (
+    'widest part of the complete motor as drawn (part %s; flanges and '
+    'manifolds included), larger than %s')
+
+
+ENGINE_STATION_SOURCE = (
+    'centre of gravity of the complete motor as drawn (every part volume x '
+    'density, hrma.export.assembly_mass), measured from the nozzle exit')
+
+
+def _apply_drawn_stations(vehicle: Dict[str, Any],
+                          st: Optional[Dict[str, Any]]) -> None:
+    """Çizilen montajın en geniş çapını ve ağırlık merkezini araca yazar.
+
+    Ağırlık merkezi ``engine_stations``tadır; kütle yerleşimi
+    (:func:`mass_layout`) motoru oraya koyar. Sıvıda montaj, turbopomba ve
+    besleme hattını çizmez: motorun bütün kuru kütlesi çizilen parçaların
+    ağırlık merkezinde sayılır.
+    """
+    vehicle['engine_stations'] = None
+    if not isinstance(st, dict) or st.get('status') == 'not_evaluated':
+        return
+    cap = _num(st.get('envelope_diameter_mm'))
+    od = _num(vehicle.get('engine_od_m'))
+    if cap is not None and cap > 0.0 and (od is None or cap / 1000.0 > od):
+        vehicle['engine_od_m'] = cap / 1000.0
+        vehicle['engine_od_unit_source'] = DRAWN_ENVELOPE_SOURCE % (
+            st.get('envelope_part') or '?', vehicle.get('engine_od_unit_source'))
+    kic, g = _num(st.get('aft_end_mm')), _num(st.get('center_of_gravity_mm'))
+    if kic is None or g is None or not 0.0 <= kic - g:
+        return
+    boy = _num(vehicle.get('engine_length_m'))
+    if boy is not None and (kic - g) / 1000.0 > boy:
+        return                  # ağırlık merkezi yayımlanan boyun dışında
+    t = _num(st.get('propellant_cg_mm'))
+    vehicle['engine_stations'] = {
+        'dry_cg_from_tail_m': (kic - g) / 1000.0,
+        'grain_cg_from_tail_m': (None if t is None or not 0.0 <= kic - t
+                                 else (kic - t) / 1000.0),
+        'source': ENGINE_STATION_SOURCE}
+
+
 def _ilk_sayi(kd: Dict, *anahtarlar: str) -> Optional[float]:
     """``kd`` içinde ilk SONLU sayı olan anahtarın değeri (yoksa None)."""
     for anahtar in anahtarlar:
@@ -349,7 +460,9 @@ def _single_item(key: str, mass: Optional[float]) -> List[Dict[str, Any]]:
 
 def _tank_entry(key: str, d_m: Optional[float], l_m: Optional[float],
                 v_m3: Optional[float],
-                pressure_vessel: Any = None) -> Optional[Dict[str, Any]]:
+                pressure_vessel: Any = None,
+                head_type: Any = None,
+                profile_rz_mm: Any = None) -> Optional[Dict[str, Any]]:
     """Tank kaydı; çap ya da boy yoksa ``None`` (uydurulmaz).
 
     V307/UÇUŞ-GÖVDE: ``diameter_m`` / ``length_m`` tankın İÇ ölçüleridir
@@ -359,19 +472,55 @@ def _tank_entry(key: str, d_m: Optional[float], l_m: Optional[float],
     okunur: ``wall_thickness_m`` (silindir cidarı) ve
     ``end_closure_thickness_m`` (baş / kapak). Yayımlanmamışsa ``None``
     (uydurulmaz); gövde türetimi o durumu adıyla söyler.
+
+    3.1.0 A1 (CV-9): motor başlık tipini yayımlıyorsa (``head_type``)
+    ``length_m`` boşluğun uçtan uca iç boyudur ve düz olmayan başlıkta
+    kayıt iç profili de taşır (``inner_profile_rz_m``, (r, z) m; aynı
+    meridyen ``tank_mass_properties.TankMeridian``): dizilim, sıvı sütununun
+    ağırlık merkezi ve çalkantı aynı eğriyi okur. Düz başlıkta alan yoktur.
     """
     if d_m is None or l_m is None or d_m <= 0.0 or l_m <= 0.0:
         return None
     pv = pressure_vessel if isinstance(pressure_vessel, dict) else {}
     cidar = _mm_to_m(pv.get('wall_thickness_used_mm'))
     bas = _mm_to_m(pv.get('head_thickness_available_mm'))
-    return {'key': key, 'diameter_m': float(d_m), 'length_m': float(l_m),
-            'volume_m3': (float(v_m3) if v_m3 is not None and v_m3 > 0.0
-                          else None),
-            'wall_thickness_m': (cidar if cidar is not None and cidar > 0.0
-                                 else None),
-            'end_closure_thickness_m': (bas if bas is not None and bas > 0.0
-                                        else None)}
+    kayit = {'key': key, 'diameter_m': float(d_m), 'length_m': float(l_m),
+             'volume_m3': (float(v_m3) if v_m3 is not None and v_m3 > 0.0
+                           else None),
+             'wall_thickness_m': (cidar if cidar is not None and cidar > 0.0
+                                  else None),
+             'end_closure_thickness_m': (bas if bas is not None and bas > 0.0
+                                         else None)}
+    profil = tank_inner_profile_m(head_type, float(d_m), float(l_m),
+                                  profile_rz_mm)
+    if profil is not None:
+        kayit['head_type'] = head_type
+        kayit['inner_profile_rz_m'] = profil
+    return kayit
+
+
+def tank_inner_profile_m(head_type: Any, d_m: float, l_m: float,
+                         profile_rz_mm: Any = None):
+    """Motorun tank başlığından iç profil [(r, z), m] ya da ``None`` (düz /
+    başlık tipi yayımlanmamış / tanınmayan). Yeni geometri kurulmaz."""
+    from hrma.analysis import tank_mass_properties as _tmp
+    if head_type == _tmp.HEAD_PROFILE:
+        try:
+            p = _tmp.profil_dogrula(profile_rz_mm)
+        except ValueError:
+            return None
+        return [[float(r) / 1000.0, float(z - p[0, 1]) / 1000.0]
+                for r, z in p]
+    k = _tmp.HEAD_DEPTH_TO_RADIUS.get(head_type) if isinstance(
+        head_type, str) else None
+    if not k:
+        return None
+    r = 0.5 * d_m
+    try:
+        m = _tmp.TankMeridian(head_type, r, l_m - 2.0 * k * r, 1.0, 1.0)
+    except ValueError:
+        return None
+    return [list(q) for q in m.inner_profile_rz()]
 
 
 def _liquid_tank_diameter_m(blok: Any) -> Optional[float]:
@@ -416,7 +565,8 @@ def _liquid_tanks(results: Dict) -> Optional[List[Dict[str, Any]]]:
         kayit = _tank_entry(key, _liquid_tank_diameter_m(pt.get(key)),
                             _mm_to_m(dim.get('length')),
                             hacim_l / 1000.0 if hacim_l is not None else None,
-                            _get(pt, key, 'pressure_vessel'))
+                            _get(pt, key, 'pressure_vessel'),
+                            dim.get('head_type'), dim.get('profile_rz_mm'))
         if kayit is None:
             return None        # bir tank okunamıyorsa toplam da bilinmez
         out.append(kayit)
@@ -432,7 +582,8 @@ def _hybrid_tanks(eng: Dict) -> Optional[List[Dict[str, Any]]]:
                         _num(blok.get('tank_length_m')),
                         _num(blok.get('tank_volume_m3')),
                         _get(eng, 'oxidizer_tank_pressure_vessel',
-                             'pressure_vessel'))
+                             'pressure_vessel'),
+                        blok.get('head_type'))
     return None if kayit is None else [kayit]
 
 
@@ -452,6 +603,31 @@ def _tank_fields(tanks: Optional[List[Dict[str, Any]]],
         hacim += t['volume_m3']
     return {'propellant_tanks': tanks, 'propellant_volume_m3': hacim,
             'propellant_volume_basis': basis}
+
+
+def _hybrid_tank_shell_kg(eng: Dict, inert: Optional[float]
+                          ) -> Optional[float]:
+    """Motor kuru kütlesinin İÇİNDEKİ oksitleyici tankı kabuğu [kg].
+
+    3.1.0 (A1 karar 2). Motor kabuğu kuru kütlesine ekler ve payı adıyla
+    yayımlar; burada yeniden hesaplanmaz, yalnız ayrılır (tankın ağırlık
+    merkezi motorun değil tankın ortasındadır). Pay yayımlanmamışsa ya da
+    kuru kütleden küçük pozitif bir sayı değilse ``None``: kalem kurulmaz.
+    """
+    m = _num(_get(eng, 'design_summary', 'key_dimensions',
+                  'oxidizer_tank_shell_mass_kg'))
+    if m is None or inert is None or not 0.0 < m < inert:
+        return None
+    return m
+
+
+def _hybrid_inert_items(inert: Optional[float],
+                        tank: Optional[float]) -> List[Dict[str, Any]]:
+    """Uçan atıl kütlenin kalemleri; toplamı ``inert`` (çift sayım yok)."""
+    if tank is None:
+        return _single_item('engine_dry_estimate', inert)
+    return [{'key': 'engine_dry_estimate', 'mass_kg': inert - tank},
+            {'key': 'tank_structure', 'mass_kg': tank}]
 
 
 def _hybrid_inert_note(inert: Optional[float], prop: Optional[float],
@@ -607,6 +783,7 @@ def _normalize_hybrid(results: Dict) -> Dict[str, Any]:
     kd = _get(eng, 'design_summary', 'key_dimensions') or {}
 
     inert = _num(kd.get('dry_mass_estimate_kg'))
+    tank_kabuk = _hybrid_tank_shell_kg(eng, inert)
     # V306/UÇUŞ-KÜTLE (kalem 1): aracın itici kütlesi YÜKLÜ iticidir
     # (Fırlatma Sahası kartı: gövde + uçan atıl + itici = kalkış kütlesi =
     # motorun ``total_mass_kg``ı). Eskiden karışık tabanlı
@@ -630,14 +807,15 @@ def _normalize_hybrid(results: Dict) -> Dict[str, Any]:
         # P4B3-19: künye SABİT metin değil, yayımlanan sayıdan üretilir.
         'engine_inert_mass_note': _hybrid_inert_note(
             inert, prop, kd.get('dry_mass_basis')),
-        'engine_inert_mass_items': _single_item('engine_dry_estimate', inert),
+        'engine_inert_mass_items': _hybrid_inert_items(inert, tank_kabuk),
         # V306/SIVI-KÜTLE şeması: motor kuru kütlesinden çıkarılmış araç
         # kalemi hibrit motor modelinde YOK (sabit aviyonik payı yalnız sıvı
         # modelindeydi) → boş liste, alan her motor türünde aynı şemada.
         'vehicle_items_not_in_engine': [],
         **_tank_fields(_hybrid_tanks(eng),
                        'the oxidizer tank as the hybrid engine sized it '
-                       '(oxidizer_tank_slosh: V = pi/4 D^2 L); the fuel grain '
+                       '(oxidizer_tank_slosh.tank_volume_m3: barrel + both '
+                       'heads); the fuel grain '
                        'is inside the motor case'),
         # P4B3-08: alanın ADI DIŞ çap; kamara deliği değil (bkz. yardımcı).
         'engine_od_m': od_m,
@@ -935,8 +1113,8 @@ def _normalize_liquid(results: Dict) -> Dict[str, Any]:
             is not None else _liquid_overall_length_m(results, kd)),
         **_tank_fields(_liquid_tanks(results),
                        'the oxidizer and fuel tanks as the liquid engine sized '
-                       'them (propellant_tanks.*.dimensions: V = pi/4 D^2 L, '
-                       'loaded propellant + ullage)'),
+                       'them (propellant_tanks.*.dimensions.volume: barrel + '
+                       'both heads, loaded propellant + ullage)'),
     }
 
 
@@ -967,7 +1145,9 @@ _PA_PER_BAR = 1.0e5
 
 def _referans_basinc_pa(node: Dict) -> Optional[float]:
     p_bar = _num(_get(node, *_REFERANS_BASINC_YOLU))
-    return p_bar * _PA_PER_BAR if (p_bar is not None and p_bar > 0.0) else None
+    # E6: 0 bar (vakumda tasarlanan motor) geçerli bir başvuru basıncıdır;
+    # yok sayılırsa itki yerde de vakum değerinde uçar.
+    return p_bar * _PA_PER_BAR if (p_bar is not None and p_bar >= 0.0) else None
 
 
 def _cikis_alani_capdan(d_mm: Optional[float]) -> Optional[float]:
@@ -1243,7 +1423,8 @@ def vehicle_build_refusal(motor_type: str, results: Any,
 
 def normalize(motor_type: str, results: Dict,
               motor_name: Optional[str] = None,
-              source: str = 'results') -> Dict[str, Any]:
+              source: str = 'results',
+              assembly: bool = False) -> Dict[str, Any]:
     """Motor sonucunu tek "uçan araç" şemasına indirge.
 
     Parametreler
@@ -1254,6 +1435,9 @@ def normalize(motor_type: str, results: Dict,
     motor_name : açık ad; verilmezse sonuçtan/varsayılandan çözülür.
     source     : 'results' (oturum köprüsü) | 'project' (.hrma recompute) |
                  'example' (demo araç).
+    assembly   : motor, tam montajın ölçülerini yayımlamıyorsa montaj yanıttan
+                 kurulsun mu (0,5-3 s, saklanır). Uçuş uçları ``True`` verir;
+                 binlerce aday tarayan çağıran vermez, yayımlananı okur.
 
     Dönüş: modül başındaki şema. Eksik alanlar ``None`` olur (uydurma yok).
     """
@@ -1266,6 +1450,12 @@ def normalize(motor_type: str, results: Dict,
 
     vehicle = _NORMALIZERS[mt](results)
     vehicle['motor_type'] = mt
+    # 3.1.0 (G1): yalnız sıvıda; motor kütlesinin yayımlanan aralığı (apoje bandı).
+    vehicle['engine_dry_mass_range'] = (
+        liquid_engine_mass_range(results) if mt == 'liquid' else None)
+    # 3.1.0 (G1): dış çap çizilen en geniş parçadan (flanş, manifold).
+    olculer = drawn_stations(mt, results, compute=assembly)
+    _apply_drawn_stations(vehicle, olculer)
     vehicle['motor_name'] = _resolve_name(motor_name, results, mt)
     vehicle['source'] = source
     # V306/UÇUŞ NR-12: araç tanımı taşımayan kaynakta gövde motordan türer.
@@ -1289,6 +1479,288 @@ def normalize(motor_type: str, results: Dict,
     return vehicle
 
 
+
+
+# --- 3.1.0 (G1) · ARAÇ KÜTLE BÜTÇESİ (TEK işlev) ----------------------------
+#
+# ÖLÇÜLDÜ (docs/scofield/raw/OH/V310/son-arac-kutle/): hibrit formu aracın kuru
+# kütlesini kaynaksız 25 kg ile açıyordu; çizilen motor tek başına 51,6 kg
+# (tank kabuğuyla 55,1). Yörünge 25 kg'lık aracı uyarmadan uçuruyordu (apoje
+# 8,42 km; aynı motorun kendi kütlesiyle 5,12 km). Kural bu bloktadır ve her
+# uçuş yolu onu çağırır:
+#
+#   araç kuru kütlesi = motor (hesaptan) + tank (hesaptan) + gövde + faydalı yük
+#
+#   * gövde ve yük KULLANICI girdisidir; HRMA sayı üretmez;
+#   * gövde girilmemişse uçuş "yalnız motor, gövde yok" adıyla koşar
+#     (``status = 'engine_only'``): uçan kütle motorun hesaplanan kütlesidir ve
+#     bunu sonucun yanındaki etiket söyler;
+#   * toplam (eski ``final_mass`` / ``vehicle_mass_dry``) motorun altındaysa
+#     UÇUŞ adıyla reddedilir (``vehicle_dry_mass_below_engine``) ve en az kaç kg
+#     gerektiği yazılır; motor hesabı ve öteki bölümler etkilenmez.
+
+VEHICLE_DRY_BELOW_ENGINE = 'vehicle_dry_mass_below_engine'
+VEHICLE_MASS_GIVEN_TWICE = 'vehicle_mass_given_twice'
+VEHICLE_MASS_NOT_USABLE = 'vehicle_mass_not_usable'
+#: Bütçenin istek adları (``/calculate``, parametrik tarama; kg).
+AIRFRAME_MASS_FIELD = 'airframe_mass_kg'
+PAYLOAD_MASS_FIELD = 'payload_mass_kg'
+TOTAL_DRY_MASS_FIELD = 'vehicle_mass_dry'
+#: Uçuş uçlarının (``/api/trajectory-analysis``, ``/api/six-dof-analysis``)
+#: motor alt sınırı alanı: motorun uçan kuru kütlesi + tankta kalan itici [kg].
+ENGINE_FLYING_DRY_FIELD = 'engine_flying_dry_mass_kg'
+
+VEHICLE_MASS_BASIS = (
+    'vehicle dry mass = engine (every drawn part, computed) + propellant tank '
+    'shell (computed) + airframe (your input: body tube, nose, fins, recovery, '
+    'avionics) + payload (your input). Propellant that does not burn (left in '
+    'the tank, unburnt fuel grain) flies to burnout on top of the dry mass; '
+    'lift-off mass = dry mass + loaded propellant.')
+VEHICLE_ENGINE_ONLY_NOTE = (
+    'engine only, no airframe: no airframe mass was entered, so the flight '
+    'carries the engine and its tank alone. A real rocket is heavier. HRMA does '
+    'not assume an airframe mass.')
+
+
+def dry_mass_refusal(dry_kg: Any, minimum_kg: Any,
+                     field: str = TOTAL_DRY_MASS_FIELD
+                     ) -> Optional[Dict[str, Any]]:
+    """Araç motorundan hafifse adlı ret gövdesi, değilse ``None`` (TEK kural).
+
+    ``minimum_kg``: motorun uçan kuru kütlesi (hibrit ve sıvıda tank kabuğu,
+    varsa uçuşta yanmayan itici dahil; ``dry_kg`` ile AYNI kapsamda). Pay
+    yalnız form alanlarının yazıldığı basamaktır
+    (:data:`CG_DRY_MASS_FIELD_TOL_KG`). Alt sınır bilinmiyorsa hüküm yoktur.
+    """
+    m, alt = _num(dry_kg), _num(minimum_kg)
+    if m is None or alt is None or alt <= 0.0:
+        return None
+    if m >= alt - max(CG_DRY_MASS_FIELD_TOL_KG, CG_MASS_REL_TOL * alt):
+        return None
+    return {
+        'status': 'error', 'error': VEHICLE_DRY_BELOW_ENGINE,
+        'message': (
+            f'No flight was solved: the vehicle dry mass {m:.3f} kg is below '
+            f'the {alt:.3f} kg its engine alone weighs. Enter at least '
+            f'{alt:.3f} kg plus the airframe and the payload.'),
+        'message_params': {'dry_kg': m, 'minimum_kg': alt,
+                           'shortfall_kg': alt - m},
+        'minimum_dry_mass_kg': alt,
+        'invalid_fields': [{
+            'field': field, 'reason': VEHICLE_DRY_BELOW_ENGINE, 'value': m,
+            'minimum': alt, 'unit': 'kg'}],
+    }
+
+
+def flown_mass_block(dry_kg: Any, engine_kg: Any,
+                     payload_kg: Any = None) -> Optional[Dict[str, Any]]:
+    """Uçan kuru kütlenin motordan gelen ve gelmeyen payı ya da ``None``.
+
+    İki uçuş ucu yanıtına koyar: gövde kütlesi yoksa ``status`` 'engine_only'
+    olur ve ekran bunu irtifanın yanına yazar. Yeri verilen faydalı yük
+    gövde sayılmaz (``payload_kg``; ``dry_kg`` onu içerir).
+    """
+    m, alt = _num(dry_kg), _num(engine_kg)
+    yuk = _num(payload_kg) or 0.0
+    if m is None or alt is None or alt <= 0.0:
+        return None
+    ek = m - alt - yuk
+    yalniz = ek <= max(CG_DRY_MASS_FIELD_TOL_KG, CG_MASS_REL_TOL * alt)
+    return {'status': 'engine_only' if yalniz else 'ok',
+            'flown_dry_mass_kg': m, 'engine_flying_dry_mass_kg': alt,
+            'airframe_kg': 0.0 if yalniz else ek, 'payload_kg': yuk,
+            'label': VEHICLE_ENGINE_ONLY_NOTE if yalniz else None}
+
+
+def layout_engine_dry_kg(layout: Any) -> Optional[float]:
+    """Kütle yerleşiminin (:func:`mass_layout`) taşıdığı motorun uçan kuru
+    kütlesi [kg]: atıl kalemler + tankta kalan itici; okunamazsa ``None``
+    (yerleşimin kendi kapısı adıyla reddeder)."""
+    if not isinstance(layout, dict):
+        return None
+    try:
+        return (sum(float(k['mass_kg']) for k in layout['inert'])
+                + sum(float(p['loaded_kg']) - float(p['consumed_kg'])
+                      for p in layout['propellant']))
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def mass_range_input(data: Any) -> Optional[Dict[str, float]]:
+    """İsteğin taşıdığı motor kütle aralığı (``engine_dry_mass_range``,
+    :func:`normalize`ın aynı adlı alanı) ya da ``None``; bozuksa ``None``."""
+    r = data.get('engine_dry_mass_range') if isinstance(data, dict) else None
+    if not isinstance(r, dict):
+        return None
+    n, lo, hi = (_num(r.get(k)) if not isinstance(r.get(k), bool) else None
+                 for k in ('nominal_kg', 'low_kg', 'high_kg'))
+    if None in (n, lo, hi) or not 0.0 < lo <= n <= hi:
+        return None
+    return {'nominal_kg': n, 'low_kg': lo, 'high_kg': hi}
+
+
+APOGEE_BAND_BASIS = (
+    'the same flight solved again with the engine at the two ends of its '
+    'published mass range (everything else unchanged); the error of the '
+    'other inputs is not in it')
+
+
+def apogee_band(fly: Any, dry_kg: float, nominal_m: Any,
+                mass_range: Dict[str, float]) -> Dict[str, Any]:
+    """Motor kütlesinin yayımlanan aralığında apoje bandı.
+
+    ``fly(delta_kg)``: motoru ``delta_kg`` kadar değişmiş aynı uçuşun apojesi
+    [m]; uçmuyorsa ``None``. Uç çözülemezse sayı uydurulmaz, ``None`` kalır.
+    """
+    uclar = []
+    for ad in ('low_kg', 'high_kg'):
+        delta = mass_range[ad] - mass_range['nominal_kg']
+        uclar.append({'engine_dry_mass_kg': mass_range[ad],
+                      'dry_mass_kg': dry_kg + delta, 'apogee_m': fly(delta)})
+    hepsi = [u['apogee_m'] for u in uclar] + [_num(nominal_m)]
+    tam = all(v is not None for v in hepsi)
+    return {'status': 'ok' if tam else 'not_evaluated',
+            'low_m': min(hepsi) if tam else None,
+            'high_m': max(hepsi) if tam else None,
+            'nominal_m': _num(nominal_m), 'ends': uclar,
+            'engine_dry_mass_range_kg': [mass_range['low_kg'],
+                                         mass_range['high_kg']],
+            'basis': APOGEE_BAND_BASIS}
+
+
+def _budget_input(data: Any, field: str, kusur: List[Dict[str, Any]],
+                  positive: bool) -> Optional[float]:
+    """Bütçe girdisi [kg]; boş ``None``, okunamayan ya da negatif → kusur."""
+    ham = data.get(field) if isinstance(data, dict) else None
+    if ham is None or (isinstance(ham, str) and ham.strip() == ''):
+        return None
+    v = None if isinstance(ham, bool) else _num(ham)
+    if v is None and isinstance(ham, str):
+        try:
+            v = _num(float(ham))
+        except ValueError:
+            v = None
+    if v is None or v < 0.0 or (positive and v <= 0.0):
+        kusur.append({'field': field, 'reason': VEHICLE_MASS_NOT_USABLE,
+                      'value': ham if isinstance(ham, (int, float, str))
+                      and not (isinstance(ham, float) and ham != ham)
+                      else str(ham)[:60], 'unit': 'kg'})
+        return None
+    return v
+
+
+def vehicle_mass_budget(vehicle: Dict[str, Any], data: Any = None
+                        ) -> Dict[str, Any]:
+    """Aracın kütle bütçesi — bütün uçuş yollarının TEK işlevi.
+
+    ``vehicle``: :func:`normalize` çıktısı. ``data``: ``airframe_mass_kg`` ve
+    ``payload_mass_kg`` (kg) ya da eski ``vehicle_mass_dry`` (TOPLAM kuru
+    kütle: motor + gövde + yük).
+
+    ``status``: ``'ok'`` | ``'engine_only'`` (gövde girilmedi) |
+    ``'rejected'`` (``refusal`` dolu) | ``'not_evaluated'`` (motor kütlesi
+    yayımlanmadı; ``reason``). ``dry_mass_kg`` tankta kalan iticiyi İÇERMEZ
+    (o ``propellant_residual_kg``); ``burnout_mass_kg`` içerir.
+    """
+    ucus = vehicle.get('flight_thrust') or {}
+    motor_kuru = _num(vehicle.get('engine_inert_mass'))
+    kalan = _num(ucus.get('propellant_residual_kg')) or 0.0
+    yuklu = _num(ucus.get('propellant_loaded_kg'))
+    out: Dict[str, Any] = {
+        'status': 'not_evaluated', 'reason': None, 'input_mode': 'none',
+        'items': [], 'engine_dry_mass_kg': motor_kuru, 'dry_mass_kg': None,
+        'propellant_residual_kg': kalan, 'burnout_mass_kg': None,
+        'propellant_loaded_kg': yuklu, 'liftoff_mass_kg': None,
+        'dry_mass_range_kg': None, 'refusal': None, 'label': None,
+        'basis': VEHICLE_MASS_BASIS}
+    kusur: List[Dict[str, Any]] = []
+    toplam = _budget_input(data, TOTAL_DRY_MASS_FIELD, kusur, True)
+    govde = _budget_input(data, AIRFRAME_MASS_FIELD, kusur, False)
+    yuk = _budget_input(data, PAYLOAD_MASS_FIELD, kusur, False)
+    if kusur:
+        out.update(status='rejected', refusal={
+            'status': 'error', 'error': VEHICLE_MASS_NOT_USABLE,
+            'message': 'No flight was solved: ' + ', '.join(
+                k['field'] for k in kusur) + ' is not a usable mass in kg.',
+            'invalid_fields': kusur})
+        return out
+    if toplam is not None and (govde is not None or yuk is not None):
+        out.update(status='rejected', refusal={
+            'status': 'error', 'error': VEHICLE_MASS_GIVEN_TWICE,
+            'message': ('No flight was solved: the vehicle mass was given '
+                        f'twice, as a total ({TOTAL_DRY_MASS_FIELD}) and as '
+                        f'parts ({AIRFRAME_MASS_FIELD}, {PAYLOAD_MASS_FIELD}). '
+                        'Send one of the two.'),
+            'invalid_fields': [{'field': TOTAL_DRY_MASS_FIELD, 'value': toplam,
+                                'reason': VEHICLE_MASS_GIVEN_TWICE,
+                                'unit': 'kg'}]})
+        return out
+    # Motor kalemleri: uçan atıl kütlenin KENDİ kalemleri (tank ayrı satır).
+    kalemler = [{'key': k['key'], 'mass_kg': float(k['mass_kg']),
+                 'source': 'computed'}
+                for k in vehicle.get('engine_inert_mass_items') or []
+                if isinstance(k, dict) and _num(k.get('mass_kg')) is not None]
+    if motor_kuru is None:
+        out['reason'] = 'engine_mass_not_published'
+        if toplam is None:
+            return out
+        # Motor kütlesi yayımlanmamış: verilen toplam sınanamaz, uçuş onunla
+        # koşar ve bunu söyler (sayı uydurulmaz, sessiz geçilmez).
+        out.update(input_mode='total', dry_mass_kg=toplam,
+                   burnout_mass_kg=toplam + kalan,
+                   liftoff_mass_kg=None if yuklu is None else toplam + yuklu,
+                   items=[{'key': 'vehicle_total', 'mass_kg': toplam,
+                           'source': 'input'}])
+        return out
+    if toplam is not None:
+        kuru, kip = toplam, 'total'
+        kalemler.append({'key': 'airframe_and_payload',
+                         'mass_kg': toplam - motor_kuru, 'source': 'input'})
+    else:
+        kuru = motor_kuru + (govde or 0.0) + (yuk or 0.0)
+        kip = 'components' if (govde is not None or yuk is not None) else 'none'
+        kalemler += [{'key': 'airframe', 'mass_kg': govde, 'source': 'input'
+                      if govde is not None else 'not_entered'},
+                     {'key': 'payload', 'mass_kg': yuk, 'source': 'input'
+                      if yuk is not None else 'not_entered'}]
+    out.update(input_mode=kip, items=kalemler, dry_mass_kg=kuru,
+               burnout_mass_kg=kuru + kalan,
+               liftoff_mass_kg=None if yuklu is None else kuru + yuklu)
+    ret = dry_mass_refusal(kuru, motor_kuru)
+    if ret is not None:
+        out.update(status='rejected', refusal=ret)
+        return out
+    # Gövde girilmedi (ya da toplam motorun kendisi): yalnız motor uçar.
+    govdesiz = (not govde if kip != 'total' else
+                toplam - motor_kuru <= CG_DRY_MASS_FIELD_TOL_KG)
+    out['status'] = 'engine_only' if govdesiz else 'ok'
+    if govdesiz:
+        out['label'] = VEHICLE_ENGINE_ONLY_NOTE
+    ar = vehicle.get('engine_dry_mass_range')
+    if isinstance(ar, dict):
+        n, lo, hi = (_num(ar.get(k)) for k in ('nominal_kg', 'low_kg', 'high_kg'))
+        if None not in (n, lo, hi):
+            out['dry_mass_range_kg'] = [kuru + (lo - n), kuru + (hi - n)]
+    return out
+
+
+def liquid_engine_mass_range(results: Dict) -> Optional[Dict[str, Any]]:
+    """Sıvı motorun YAYIMLANAN kuru kütle aralığı [kg] ya da ``None``.
+
+    ``component_sizing.engine_total`` (K3 + K13) okunur; burada aralık
+    hesaplanmaz. Aralık motorun kuru kütlesiyle aynı toplamın çevresinde
+    değilse (ör. eski sonuç) kullanılmaz.
+    """
+    et = _get(results, 'component_sizing', 'engine_total')
+    kuru = _num(_get(results, 'design_summary', 'masses', 'engine_mass_kg'))
+    if not isinstance(et, dict) or kuru is None:
+        return None
+    m, lo, hi = (_num(et.get(k)) for k in ('mass_kg', 'low_kg', 'high_kg'))
+    if None in (m, lo, hi) or not 0.0 < lo <= m <= hi or not _sum_close(m, kuru):
+        return None
+    return {'nominal_kg': m, 'low_kg': lo, 'high_kg': hi,
+            'level': _num(et.get('level')), 'basis': et.get('basis'),
+            'source': 'component_sizing.engine_total'}
 
 
 # --- Gövde ⟷ motor uygunluğu (NK-47, TEK işlev) -----------------------------
@@ -1342,8 +1814,8 @@ def airframe_fit_conflicts(engine_od_m: Any, engine_length_m: Any,
             'body_diameter_m': cap, 'engine_od_m': od, 'unit': 'm',
             'message': (
                 f'The body outer diameter {cap * 1000.0:.1f} mm is smaller '
-                f'than the engine envelope {od * 1000.0:.1f} mm (case/chamber '
-                'outer diameter or nozzle exit, whichever is larger): this '
+                f'than the engine envelope {od * 1000.0:.1f} mm (its widest '
+                'drawn part, flanges included): this '
                 'airframe cannot carry this engine.'),
         })
     burun = _num(nose_length_m)
@@ -1369,6 +1841,34 @@ def airframe_fit_conflicts(engine_od_m: Any, engine_length_m: Any,
                 f'{boy:.3f} m: the engine would reach into the nose.'),
         })
     return out
+
+
+def reference_area_conflict(area_m2: Any, engine_od_m: Any
+                            ) -> Optional[Dict[str, Any]]:
+    """Düzlemsel uçuşun referans kesiti motorun en geniş parçasından dar mı?
+
+    Düzlemsel model gövdeyi değil yalnız sürüklemenin referans kesitini bilir;
+    bu yüzden uçuş durmaz, darlık adıyla söylenir (gövde GEOMETRİSİNİ veren
+    6-DOF'ta aynı darlık :func:`airframe_fit_conflicts` ile reddedilir).
+    """
+    a, od = _num(area_m2), _num(engine_od_m)
+    if a is None or od is None or a <= 0.0 or od <= 0.0:
+        return None
+    d = math.sqrt(4.0 * a / math.pi)
+    # Alan formda tam mm² yazılır; çapa etkisi 1 mm² / (π·d/2) mm'dir.
+    if d >= od - AIRFRAME_REFERENCE_DIAMETER_TOL_M:
+        return None
+    return {'field': 'reference_area', 'reason': 'reference_narrower_than_engine',
+            'body_diameter_m': d, 'engine_od_m': od, 'unit': 'm',
+            'message': (
+                f'The reference area gives a {d * 1000.0:.0f} mm body, narrower '
+                f'than the widest part of the engine ({od * 1000.0:.0f} mm): '
+                'the drag of this flight is lower than that of a body that '
+                'holds the engine.')}
+
+
+#: Referans kesitten okunan çapın payı: alan 1 mm² adımla yazılır. Gösterim.
+AIRFRAME_REFERENCE_DIAMETER_TOL_M = 1.0e-4
 
 
 # --- V306/UÇUŞ NR-12 · Fırlatma Sahası gövdesi KAYNAKTAN -------------------
@@ -1506,6 +2006,10 @@ def tank_outer_diameter_m(tank: Any) -> Optional[float]:
     if d is None:
         return None
     cidar = _num(tank.get('wall_thickness_m'))
+    if tank.get('inner_profile_rz_m') is not None and cidar is not None:
+        # 3.1.0 A1: şekilli başlığın eti gövdeninkinden kalınsa teğet
+        # çizgisindeki dış çapı o belirler.
+        cidar = max(cidar, _num(tank.get('end_closure_thickness_m')) or 0.0)
     return d + 2.0 * cidar if cidar is not None else d
 
 
@@ -1739,6 +2243,8 @@ def vehicle_with_loaded_tanks(motor_type: str, results: Dict,
             t2['diameter_m'] = y['diameter_m']
             t2['length_m'] = y['length_m']
             t2['volume_m3'] = y['volume_m3']
+            t2.pop('inner_profile_rz_m', None)
+            t2.pop('head_type', None)
             t2['loaded_geometry'] = {'tank_id': y['tank_id'],
                                      'profile_rz_m': y['profile_rz_m']}
         tanklar.append(t2)
@@ -1799,8 +2305,10 @@ CG_PROPELLANT_MASS_FIELD_TOL_KG = 0.0005
 CG_LAYOUT_BASIS = (
     'centre of gravity built from the engine mass items and the airframe '
     'stack (HRMA choice of placement, not a sourced design rule): engine '
-    'dry mass at the middle of the engine length (the engine publishes no '
-    'station per part); liquid engine tank structure per tank '
+    'dry mass at the centre of gravity of the complete motor as drawn (the '
+    'middle of the engine length when that assembly cannot be built; a liquid '
+    'engine turbopump and feed lines are not drawn and are counted at the '
+    'same station); liquid engine tank structure per tank '
     '(propellant_tanks.<tank>.structural.tank_mass) at the middle of that '
     'tank; propellant in a tank is a liquid column settled on the aft tank '
     'bottom under thrust, its centre of gravity from the same fill model as '
@@ -1808,7 +2316,7 @@ CG_LAYOUT_BASIS = (
     'tank profile), density at ignition; reserve and residual propellant '
     'stay in their tank as part of that column; hybrid oxidizer left in the '
     'tank (liquid and vapour) is counted as liquid; fuel grain (hybrid) and '
-    'solid propellant at the middle of the engine length (radial burn keeps '
+    'solid propellant at the centroid of the drawn grain (radial burn keeps '
     'the grain centroid in place); propellant of every tank burns in the '
     'same fraction of its consumed mass; dry mass not published by the '
     'engine (airframe structure, nose, fins, payload, avionics) spread '
@@ -1899,7 +2407,7 @@ def _layout_tank_items(vehicle: Dict[str, Any]
                          'd': _num(t.get('diameter_m')),
                          'l': _num(t.get('length_m')),
                          'profile': (t.get('loaded_geometry') or {}).get(
-                             'profile_rz_m')}
+                             'profile_rz_m') or t.get('inner_profile_rz_m')}
     return out, ''
 
 
@@ -1987,7 +2495,16 @@ def mass_layout(motor_type: str, results: Dict,
     boy = _num(vehicle.get('engine_length_m'))
     if boy is None or boy <= 0.0:
         return None, 'engine_length_not_published'
-    motor_orta = 0.5 * boy
+    # 3.1.0 (G1): motor, çizilen montajının ağırlık merkezinde; ölçülemediyse
+    # (montaj kurulamadı) eskisi gibi boyunun ortasında.
+    ist = vehicle.get('engine_stations') or {}
+    kuru_x = _num(ist.get('dry_cg_from_tail_m'))
+    motor_yeri = 'drawn_assembly' if kuru_x is not None else 'mid_length'
+    if kuru_x is None:
+        kuru_x = 0.5 * boy
+    tane_x = _num(ist.get('grain_cg_from_tail_m'))
+    if tane_x is None:
+        tane_x = 0.5 * boy
     kalemler = {k['key']: k['mass_kg'] for k in
                 vehicle.get('engine_inert_mass_items') or []
                 if isinstance(k, dict) and _num(k.get('mass_kg')) is not None}
@@ -2022,7 +2539,7 @@ def mass_layout(motor_type: str, results: Dict,
         if kuru is None:
             return None, 'engine_dry_mass_not_published'
         inert.append({'key': 'engine_dry', 'mass_kg': float(kuru),
-                      'x_from_tail_m': motor_orta})
+                      'x_from_tail_m': kuru_x})
         pt = results.get('propellant_tanks') if isinstance(
             results.get('propellant_tanks'), dict) else {}
         yapi_toplam = 0.0
@@ -2061,7 +2578,14 @@ def mass_layout(motor_type: str, results: Dict,
         if kuru is None:
             return None, 'engine_dry_mass_not_published'
         inert.append({'key': 'engine_dry_estimate', 'mass_kg': float(kuru),
-                      'x_from_tail_m': motor_orta})
+                      'x_from_tail_m': kuru_x})
+        if 'tank_structure' in kalemler:
+            t = tanklar.get('oxidizer_tank')
+            if t is None:
+                return None, 'tank_structure_split_not_published'
+            inert.append({'key': 'tank_structure.oxidizer_tank',
+                          'mass_kg': float(kalemler['tank_structure']),
+                          'x_from_tail_m': 0.5 * (t['base'] + t['top'])})
         eng = results.get('motor') if isinstance(results.get('motor'), dict) \
             else results
         f_yuklu = _num(eng.get('fuel_mass_loaded'))
@@ -2077,25 +2601,39 @@ def mass_layout(motor_type: str, results: Dict,
             return None, 'tank_propellant_not_published'
         itici.append({'key': 'fuel_grain', 'model': 'fixed',
                       'loaded_kg': float(f_yuklu), 'consumed_kg': float(f_yanan),
-                      'x_from_tail_m': motor_orta})
+                      'x_from_tail_m': tane_x})
     elif motor_type == 'solid':
         kuru = kalemler.get('engine_dry')
         if kuru is None:
             return None, 'engine_dry_mass_not_published'
         inert.append({'key': 'engine_dry', 'mass_kg': float(kuru),
-                      'x_from_tail_m': motor_orta})
+                      'x_from_tail_m': kuru_x})
         itici.append({'key': 'propellant_grain', 'model': 'fixed',
                       'loaded_kg': float(yuklu), 'consumed_kg': float(yanan),
-                      'x_from_tail_m': motor_orta})
+                      'x_from_tail_m': tane_x})
     else:
         return None, 'motor_type_not_supported'
     kuru_toplam = (sum(k['mass_kg'] for k in inert)
                    + sum(p['loaded_kg'] - p['consumed_kg'] for p in itici))
     return {'schema': CG_LAYOUT_SCHEMA, 'version': CG_LAYOUT_SCHEMA_VERSION,
             'stations_from': 'tail', 'inert': inert, 'propellant': itici,
-            'dry_total_kg': kuru_toplam,
+            'dry_total_kg': kuru_toplam, 'engine_station': motor_yeri,
             'consumed_total_kg': sum(p['consumed_kg'] for p in itici),
             'basis': CG_LAYOUT_BASIS}, None
+
+
+def layout_with_engine_delta(layout: Any, delta_kg: float) -> Any:
+    """Motorun kuru kalemi ``delta_kg`` değişmiş yerleşim (apoje bandı)."""
+    if not isinstance(layout, dict) or not isinstance(layout.get('inert'), list):
+        return layout
+    yeni, kaldi = [], delta_kg
+    for k in layout['inert']:
+        if kaldi and isinstance(k, dict) and k.get('key') in (
+                'engine_dry', 'engine_dry_estimate'):
+            k = dict(k, mass_kg=float(k['mass_kg']) + kaldi)
+            kaldi = 0.0
+        yeni.append(k)
+    return dict(layout, inert=yeni)
 
 
 def _layout_number(v: Any, field: str, *, positive: bool = False) -> float:
@@ -2355,6 +2893,67 @@ def project_payload(doc: Any, source: str = 'project'
     return out if bulundu else None
 
 
+#: 3.1.0 (G1) — form alanı kimlikleri → bütçe girdisi. ``airframe_mass`` alanı
+#: olan proje yeni kuraldadır (gövde ve yük ayrı); yoksa eski toplam alanı
+#: (motor türüne göre) aracın TOPLAM kuru kütlesidir.
+PROJECT_TOTAL_MASS_FIELDS = {'hybrid': 'final_mass',
+                             'solid': 'traj_final_mass',
+                             'liquid': 'traj_final_mass'}
+
+
+def project_mass_input(motor_type: str, doc: Any) -> Dict[str, Any]:
+    """Kayıtlı projenin kütle girdisi (:func:`vehicle_mass_budget` ``data``sı).
+
+    Eski toplam alanı sayfanın kendiliğinden doldurduğu bir değerse (katı ve
+    sıvı sayfa alanı motorun kuru kütlesiyle doldurur; kullanıcının yazdığı
+    alanlar ``inputs.dynamic.flight.trajectory_user_typed``tadır) girdi
+    sayılmaz: motor değişince o sayı bayatlar.
+    """
+    alanlar = _get(doc, 'inputs', 'fields')
+    if not isinstance(alanlar, dict):
+        return {}
+    if 'airframe_mass' in alanlar:
+        return {AIRFRAME_MASS_FIELD: alanlar.get('airframe_mass'),
+                PAYLOAD_MASS_FIELD: alanlar.get('payload_mass')}
+    ad = PROJECT_TOTAL_MASS_FIELDS.get(motor_type)
+    yazilan = _get(doc, 'inputs', 'dynamic', 'flight', 'trajectory_user_typed')
+    if motor_type != 'hybrid' and not (
+            isinstance(yazilan, list) and ad in yazilan):
+        return {}
+    return {TOTAL_DRY_MASS_FIELD: alanlar.get(ad)}
+
+
+def apply_project_masses(vehicle: Dict[str, Any], doc: Any) -> None:
+    """Projenin kütle girdisini araca işler (Fırlatma Sahası, uçuş ekranı).
+
+    ``mass_budget`` bütçedir; gövde kütlesi biliniyorsa türetilmiş gövdenin
+    ``airframe_dry_mass_kg``i ondan dolar. Yeri verilmemiş faydalı yük gövde
+    kütlesine katılır (sessizce düşmez) ve bu yazılır.
+    """
+    b = vehicle_mass_budget(vehicle, project_mass_input(
+        vehicle.get('motor_type'), doc))
+    vehicle['mass_budget'] = b
+    g = vehicle.get('airframe_resolved')
+    if b['status'] != 'ok' or not isinstance(g, dict) \
+            or _num(g.get('airframe_dry_mass_kg')) is not None:
+        return
+    k = {i['key']: _num(i.get('mass_kg')) for i in b['items']}
+    if b['input_mode'] == 'total':
+        g['airframe_dry_mass_kg'] = k['airframe_and_payload']
+        g['airframe_dry_mass_basis'] = (
+            'saved total dry mass minus the engine and its tank (airframe and '
+            'payload together)')
+        return
+    yuk = k.get('payload') or 0.0
+    yeri_var = project_payload(doc) is not None
+    g['airframe_dry_mass_kg'] = (k.get('airframe') or 0.0) + (
+        0.0 if yeri_var else yuk)
+    g['airframe_dry_mass_basis'] = (
+        'airframe mass of the saved project'
+        + ('' if yeri_var or not yuk else ' plus the payload mass (no payload '
+           'station was saved)'))
+
+
 #: V307/ONARIM-UÇUŞ (M7-FS-14, M7-FS-5) — kayıtlı projenin 6-DOF uçuş
 #: kurulumundaki araç Cd₀'ı ve uçuş ortamı (motor sayfası 6-DOF paneli
 #: ``sixdof_panel.js`` FIELDS kimlikleri) → Fırlatma Sahası'nın istek adları
@@ -2503,6 +3102,15 @@ def page_payload(motor_type: str, fields: Any) -> Dict[str, Any]:
         ``true`` gönderdiğinde de atıl kütle/itici/çap bit-aynı).
     """
     data = dict(fields) if isinstance(fields, dict) else {}
+    # 3.1.0 (G1): gövde ve faydalı yük üç türde aynı adla gider; alan varsa
+    # eski toplam (formun hesapladığı satır) gövdeye girmez.
+    if 'airframe_mass' in data:
+        data[AIRFRAME_MASS_FIELD] = data.pop('airframe_mass')
+        data[PAYLOAD_MASS_FIELD] = data.pop('payload_mass', None)
+        data.pop(PROJECT_TOTAL_MASS_FIELDS.get(motor_type, ''), None)
+    elif motor_type == 'hybrid' and _is_number(data.get('final_mass')) \
+            and TOTAL_DRY_MASS_FIELD not in data:
+        data[TOTAL_DRY_MASS_FIELD] = data['final_mass']
     if motor_type == 'hybrid':
         if 'single_pressure' in data:
             data['atmospheric_pressure'] = data.pop('single_pressure')

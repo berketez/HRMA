@@ -82,6 +82,12 @@
     // bırakabildiği için karşılaştırma bu göreli payla yapılır.
     var TUM_DUNYA_MESAFE_GORELI_PAY = 1e-6;
     var HAVUZ_BOYUTU = ETIKET_TAVANI; // DOM havuzu: bir kez kurulur
+    // V3.1.0/DÜNYA — TÜM DÜNYA BANDINDA ŞEHİR PAYI. ÖLÇÜLDÜ (22 Ara, İstanbul
+    // üstünde 18.090 km): 40 etiketin 40'ı ülke adıydı, hiç şehir adı yoktu.
+    // Tavan 40 aynen kalır (karar K-2); bunun bu kadarı şehirlere ayrılır.
+    // Yalnız şehir işaretleri katmanı bağlıyken uygulanır.
+    var DUNYA_SEHIR_PAYI = 14;
+    var ISARET_METIN_PX = 4;          // işaret kenarından metnin soluna
     var KOVA_DERECE = 10;             // enlem/boylam kova açıklığı
     var IZGARA_PX = 64;               // çakışma ızgarası hücresi
     var Z_HISTEREZIS = 0.1;           // gösterilen etiket z_web'de bu kadar geç kaybolur
@@ -242,11 +248,18 @@
 
     // Etiket dikdörtgeni (CSS px). Şehir/başkent: çapa nokta merkezi, metin
     // sağda. Ülke: çapa metnin ortası. Dönüş out[0..3] = x0, y0, x1, y1.
-    function dikdortgen(tur, x, y, genislik, out) {
+    // V3.1.0/DÜNYA: `yaricap` (px) verilirse şehir işareti o yarıçaptadır
+    // (launch_site_cities.js); verilmezse eski 6/8 px nokta geometrisi.
+    // `sol` doğruysa ad işaretin soluna yazılır (sağda yer yoksa).
+    function dikdortgen(tur, x, y, genislik, out, yaricap, sol) {
         var yari = SATIR_PX / 2;
         if (tur === TUR_ULKE) {
             // Tam piksele oturt: kesirli çeviri metni bulanıklaştırır.
             out[0] = x - Math.floor(genislik / 2); out[2] = out[0] + genislik;
+        } else if (yaricap > 0) {
+            var yr = Math.ceil(yaricap);
+            out[0] = sol ? x - yr - ISARET_METIN_PX - genislik : x - yr;
+            out[2] = sol ? x + yr : x + yr + ISARET_METIN_PX + genislik;
         } else {
             out[0] = x - (tur === TUR_BASKENT ? HALKA_PX : NOKTA_PX) / 2;
             out[2] = x + METIN_X_PX + genislik;
@@ -629,15 +642,20 @@
             metin.style.position = 'absolute'; metin.style.top = '0px';
             el.appendChild(nokta); el.appendChild(metin);
             this.container.appendChild(el);
-            this._yuvalar.push({ el: el, nokta: nokta, metin: metin, k: -1, x: NaN, y: NaN, tur: -1 });
+            this._yuvalar.push({ el: el, nokta: nokta, metin: metin, k: -1, x: NaN, y: NaN, tur: -1, isaret: 0 });
             this._bos.push(HAVUZ_BOYUTU - 1 - i);
         }
     };
 
     // Yuvanın türe göre geometrisi (yalnız tür değişince yazılır).
-    LaunchSiteLabels.prototype._yuvaTuru = function (y, tur) {
-        if (y.tur === tur) return;
-        y.tur = tur;
+    // V3.1.0/DÜNYA: `isaret` şehir işaretinin yarıçapıdır (px, tam sayı);
+    // > 0 iken noktayı WebGL katmanı çizer, DOM noktası gizlenir. < 0 iken
+    // işaret bu ölçekte çizilmiyordur: DOM noktası |isaret| yarıçapında durur.
+    // `sol` > 0 ise ad işaretin solundadır ve değer adın genişliğidir (px).
+    LaunchSiteLabels.prototype._yuvaTuru = function (y, tur, isaret, sol) {
+        isaret = isaret || 0; sol = sol || 0;
+        if (y.tur === tur && y.isaret === isaret && (y.sol || 0) === sol) return;
+        y.tur = tur; y.isaret = isaret; y.sol = sol;
         var n = y.nokta.style, m = y.metin.style;
         if (tur === TUR_ULKE) {
             y.el.className = 'ls-lbl ls-lbl-country';
@@ -645,14 +663,14 @@
             n.display = 'none';
             m.left = '0px';
         } else {
-            var cap = (tur === TUR_BASKENT) ? HALKA_PX : NOKTA_PX;
+            var cap = isaret ? 2 * Math.abs(isaret) : ((tur === TUR_BASKENT) ? HALKA_PX : NOKTA_PX);
             y.el.className = (tur === TUR_BASKENT) ? 'ls-lbl ls-lbl-capital'
                 : (tur === TUR_RAMPA ? 'ls-lbl ls-lbl-city ls-lbl-pad' : 'ls-lbl ls-lbl-city');
             y.el.style.font = this._yazi.sehir;
-            n.display = 'block';
+            n.display = isaret > 0 ? 'none' : 'block';
             n.width = cap + 'px'; n.height = cap + 'px';
-            n.left = '0px'; n.top = ((SATIR_PX - cap) / 2) + 'px';
-            m.left = (cap / 2 + METIN_X_PX) + 'px';
+            n.left = (sol ? sol + ISARET_METIN_PX : 0) + 'px'; n.top = ((SATIR_PX - cap) / 2) + 'px';
+            m.left = sol ? '0px' : (cap / 2 + (isaret ? Math.abs(isaret) + ISARET_METIN_PX : METIN_X_PX)) + 'px';
         }
     };
 
@@ -688,6 +706,7 @@
         if (dil !== this._dil) { this._dil = dil; this.invalidate(); }
         f.camera.updateMatrixWorld();
         this._engelleriTazele();
+        this._sehirBagla();
         if (!this._imzaDegisti(f)) { this._sayac.atlanan++; return; }
         var t0 = this._simdi();
         this._yerlestir(f);
@@ -697,6 +716,67 @@
         this._sureN++;
         this._sayac.sonMs = sure;
         this._sayac.guncelleme++;
+    };
+
+    /* V3.1.0/DÜNYA — ŞEHİR İŞARETLERİYLE BAĞ (opts.cities: LaunchSiteCities).
+       Etiketin noktası ile şehir işareti AYNI nesnedir: adı ve yeri tutan NE
+       kaydı, GeoNames kaydının konumuna çapalanır (iki kaynak aynı şehri yakın
+       ölçekte birbirinden kaydırılmış iki noktayla göstermesin). Eşleşmeyen
+       kayıt kendi noktasıyla kalır. Katman yoksa ya da kapalıysa davranış
+       eskisiyle aynıdır. */
+    LaunchSiteLabels.prototype._sehirBagla = function () {
+        var c = this.opts.cities, acik = !!(c && c.hazir && c.hazir());
+        if (acik !== !!this._sehirAcik) { this._sehirAcik = acik; this._surum = (this._surum || 0) + 1; }
+        if (!acik || this._sehirIdx) return;
+        var idx = new Int32Array(this.N).fill(-1);
+        for (var k = 0; k < this.N; k++) {
+            var i = c.esle([this.ad[k], this.adEn[k], this.adTr[k]], this.lat[k], this.lon[k]);
+            idx[k] = i;
+            if (i < 0) continue;
+            this.lat[k] = c.lat[i]; this.lon[k] = c.lon[i];
+            this.opts.latLonToXYZ(c.lat[i], c.lon[i], 1, this.xyz, 3 * k);
+        }
+        this._sehirIdx = idx;
+        this._surum = (this._surum || 0) + 1;
+    };
+
+    // Ekrandaki işaretler, etiket ızgarasıyla aynı hücre boyunda dizinli.
+    LaunchSiteLabels.prototype._isaretIzgarasi = function (f) {
+        var l = this.opts.cities.ekrandakiler(f, 0.1), m = new Map();
+        for (var i = 0; i < l.length; i++) {
+            var k = Math.floor(l[i].y / IZGARA_PX) * 4096 + Math.floor(l[i].x / IZGARA_PX), h = m.get(k);
+            if (h) h.push(l[i]); else m.set(k, [l[i]]);
+        }
+        return m;
+    };
+
+    // Dikdörtgenin altında kalan işaretlerin dizinleri; daha BÜYÜK bir şehrin
+    // işareti (dizini daha küçük) kalıyorsa null: ad basılmaz. si < 0 (ülke
+    // adı ya da eşleşmemiş yer) hiçbir işaretten küçük sayılmaz.
+    LaunchSiteLabels.prototype._altindakiler = function (m, r, si) {
+        var out = [], a = IZGARA_PX;
+        for (var gy = Math.floor((r[1] - 8) / a); gy <= Math.floor((r[3] + 8) / a); gy++) {
+            for (var gx = Math.floor((r[0] - 8) / a); gx <= Math.floor((r[2] + 8) / a); gx++) {
+                var h = m.get(gy * 4096 + gx);
+                for (var i = 0; h && i < h.length; i++) {
+                    var s = h[i];
+                    if (s.i === si || s.x + s.r <= r[0] || s.x - s.r >= r[2]
+                            || s.y + s.r <= r[1] + 1 || s.y - s.r >= r[3] - 1) continue;
+                    if (si >= 0 && s.i < si) return null;
+                    out.push(s.i);
+                }
+            }
+        }
+        return out;
+    };
+
+    // Etiket kaydının şehir dizini ya da -1. Yakın ölçek (GeoNames) kaydı
+    // şehir katmanıyla AYNI dosyadandır: dizin farkı kaydın kendisidir.
+    LaunchSiteLabels.prototype._sehirDizini = function (k) {
+        if (!this._sehirAcik || !this._sehirIdx) return -1;
+        if (k < this.N) return this._sehirIdx[k];
+        var i = k - this._T0;
+        return (i >= 0 && i < this.opts.cities.n && !(this._Tp !== null && k >= this._Tp)) ? i : -1;
     };
 
     LaunchSiteLabels.prototype._yerlestir = function (f) {
@@ -783,6 +863,18 @@
             if (en && en[2] > en[0] && en[3] > en[1]) izgara.ekle(kenaraYasla(en, W, H, ek));
         }
         sayac.engel = engeller.length;
+        // V3.1.0/DÜNYA: ekrandaki şehir işaretleri (ızgara dizinli). Ad, daha
+        // büyük bir şehrin işaretinin üstüne basılmaz; daha küçüklerin
+        // işareti adın altında kalıyorsa gizlenir (üst üste nokta + yazı yok).
+        var isaretler = this._sehirAcik ? this._isaretIzgarasi(f) : null, gizlenen = [];
+        if (isaretler && (!this._yan || this._yan.length < this.T)) {
+            var yy = new Uint8Array(this.T);
+            if (this._yan) yy.set(this._yan);
+            this._yan = yy;
+        }
+        // Tüm Dünya bandında ülke adları tavanın şehir payı dışındakini alır.
+        var ulkeTavani = (this._sehirAcik && tavan === DUNYA_ETIKET_TAVANI)
+            ? tavan - DUNYA_SEHIR_PAYI : Infinity, ulkeSay = 0;
         var T0 = this._T0, katli = this._katli, yerlesikAd = this._yerlesikAd || (this._yerlesikAd = {});
         var tekrar = 0, detayGorunur = 0, paketGorunur = 0, Tp = this._Tp;
         for (var ka in yerlesikAd) delete yerlesikAd[ka];
@@ -797,6 +889,7 @@
             }
             if (onceki[k]) gosterilenKalan--;
             if (yer.length + (onceki[k] ? 0 : gosterilenKalan) >= tavan) { sayac.tavan++; continue; }
+            if (this.tur[k] === TUR_ULKE && ulkeSay >= ulkeTavani) { sayac.tavan++; continue; }
             var px = xyz[3 * k] * R, py = xyz[3 * k + 1] * R, pz = xyz[3 * k + 2] * R;
             var cw = e[3] * px + e[7] * py + e[11] * pz + e[15];
             if (!(cw > 0)) { sayac.ekranDisi++; continue; }
@@ -808,20 +901,44 @@
             var tur = this.tur[k];
             var g = this._genislikAl(k);
             if (!(g >= 0)) { sayac.ekranDisi++; continue; }
-            dikdortgen(tur, sx, sy, g, r);
+            // V3.1.0/DÜNYA: şehrin işareti. Örtüşmezlik kuralı (δ) işareti
+            // gizliyorsa adı da basılmaz; yalnız sınıfı bu ölçekte
+            // çizilmiyorsa (ör. küçük başkent) nokta DOM'dan gelir.
+            var isaret = 0, si = (tur === TUR_ULKE) ? -1 : this._sehirDizini(k);
+            if (si >= 0) {
+                var gr = this.opts.cities.gorunurluk(si, f);
+                if (gr.aralik < 0.5) { sayac.cakisma++; continue; }
+                isaret = Math.max(1, Math.round(this.opts.cities.yaricapPx(si)));
+                if (gr.toplam < 0.5) isaret = -isaret;
+            }
+            // Ad önce sağa denenir; yer yoksa (başka ad, panel ya da daha
+            // büyük şehrin işareti) sola. Gösterilen ad önce son yanını dener:
+            // yaklaşırken yan değiştirip titremesin.
+            var onYan = (si >= 0 && this._yan && onceki[k] && this._yan[k]) ? 1 : 0, yan = onYan, alt = null, bos = false;
+            for (var dn = 0; dn < (si >= 0 ? 2 : 1); dn++) {
+                yan = dn ? 1 - onYan : onYan;
+                dikdortgen(tur, sx, sy, g, r, Math.abs(isaret), yan === 1);
+                bos = izgara.bosMu(r, onceki[k] ? 0 : YENI_ETIKET_PAYI_PX);
+                if (bos && isaretler) { alt = this._altindakiler(isaretler, r, si); bos = !!alt; }
+                if (bos) break;
+            }
             // Ekran ölçütü ÇAPADIR (yukarıdaki NDC sınavı): dikdörtgen kenarda
             // taşabilir ve bindirme onu keser. Tam sığma şartı, kısa önemsiz
             // adların kenardan önce girip önemli ad sığınca sökülmesine
             // (giriş/çıkış titremesi) yol açıyordu (K3 ölçümü, rapor).
-            if (!izgara.bosMu(r, onceki[k] ? 0 : YENI_ETIKET_PAYI_PX)) { sayac.cakisma++; continue; }
+            if (!bos) { sayac.cakisma++; continue; }
+            for (var ai = 0; alt && ai < alt.length; ai++) gizlenen.push(alt[ai]);
+            if (si >= 0) this._yan[k] = yan;
             izgara.ekle(r);
             simdiki[k] = 1;
-            yer.push({ k: k, x: sx, y: sy, tur: tur, x0: r[0], y0: r[1], x1: r[2], y1: r[3] });
+            if (tur === TUR_ULKE) ulkeSay++;
+            yer.push({ k: k, x: sx, y: sy, tur: tur, isaret: isaret, yan: si >= 0 ? yan : 0, g: g, x0: r[0], y0: r[1], x1: r[2], y1: r[3] });
             if (katli && tur !== TUR_ULKE && katli[k]) yerlesikAd[katli[k]] = 1;
             // V307/FS-HARİTA-KÜRE: paket bölgesi [Tp, T) GeoNames'ten ayrı sayılır.
             if (Tp !== null && k >= Tp) paketGorunur++;
             else if (k >= T0) detayGorunur++;
         }
+        if (isaretler) this.opts.cities.gizle(gizlenen.sort(function (a, b) { return a - b; }));
         sayac.gorunur = yer.length;
         this.detay.gorunur = detayGorunur;
         this.detay.tekrarGizli = tekrar;
@@ -1250,13 +1367,13 @@
                 if (s === undefined) break;       // olmaz: havuz = tavan
                 y = yuvalar[s];
                 y.k = e.k; yuvaOf[e.k] = s;
-                this._yuvaTuru(y, e.tur);
+                this._yuvaTuru(y, e.tur, e.isaret, e.yan ? e.g : 0);
                 y.metin.textContent = this._metin(e.k);
                 y.yaz = false;
                 y.el.style.visibility = 'visible';
             } else {
                 y = yuvalar[s];
-                this._yuvaTuru(y, e.tur);
+                this._yuvaTuru(y, e.tur, e.isaret, e.yan ? e.g : 0);
                 if (y.yaz) { y.metin.textContent = this._metin(e.k); y.yaz = false; }
             }
             // Öğenin sol üst köşesi: dikdörtgenin sol üstü (tek kaynak).
@@ -1357,6 +1474,7 @@
     LaunchSiteLabels.ETIKET_TAVANI = ETIKET_TAVANI;
     LaunchSiteLabels.DUNYA_ETIKET_TAVANI = DUNYA_ETIKET_TAVANI;
     LaunchSiteLabels.etiketTavani = etiketTavani;
+    LaunchSiteLabels.DUNYA_SEHIR_PAYI = DUNYA_SEHIR_PAYI;
     LaunchSiteLabels.KOVA_DERECE = KOVA_DERECE;
     LaunchSiteLabels.IZGARA_PX = IZGARA_PX;
     LaunchSiteLabels.Z_HISTEREZIS = Z_HISTEREZIS;

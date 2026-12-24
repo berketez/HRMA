@@ -1,0 +1,139 @@
+[
+ {
+  "no": "O1",
+  "olcut": "L2 ≤ 0,02, ağla azalır",
+  "olculen": [
+   0.014435819851863856,
+   0.004946024415772772,
+   0.0028063452134881365
+  ],
+  "tuttu": true
+ },
+ {
+  "no": "O2",
+  "olcut": "profil ≤ 0,01; debi oranı ≤ 1e-6",
+  "olculen": [
+   0.0012321584793566487,
+   -5.409302783476733e-09
+  ],
+  "tuttu": true
+ },
+ {
+  "no": "O3 (Taylor–Culick)",
+  "olcut": "≤ 1e-6",
+  "olculen": [
+   -7.993973557792104e-11,
+   1.0977375952701836e-09,
+   -1.0687671457546179e-09
+  ],
+  "tuttu": true
+ },
+ {
+  "no": "O4",
+  "olcut": "L2 ≤ 0,02; mertebe ≥ 1,5",
+  "olculen": [
+   0.008872912047652603,
+   0.0024270663216774805,
+   0.0006194158118759925,
+   1.8701941359992287,
+   1.9702334155274683
+  ],
+  "tuttu": true
+ },
+ {
+  "no": "O12",
+  "vaka": "tum_kaba_sc0.7, isi bolgesi",
+  "olcut": "≤ 0,03",
+  "olculen": 0.02792080145019371,
+  "tuttu": true
+ },
+ {
+  "no": "O13",
+  "vaka": "tum_kaba_sc0.7, isi bolgesi",
+  "olcut": "16,02–18,60 bar",
+  "olculen": 19.029745672308938,
+  "tuttu": false
+ },
+ {
+  "no": "O14",
+  "vaka": "tum_kaba_sc0.7, isi bolgesi",
+  "olcut": "oran 0,7–1,3; sıra ≥ 0,8",
+  "olculen": [
+   4.865245187765755,
+   0.8359727120493046
+  ],
+  "tuttu": false
+ },
+ {
+  "no": "O12",
+  "vaka": "tum_kaba_sc0.7, karisim sinirli",
+  "olcut": "≤ 0,03",
+  "olculen": 0.01984829944706723,
+  "tuttu": true
+ },
+ {
+  "no": "O13",
+  "vaka": "tum_kaba_sc0.7, karisim sinirli",
+  "olcut": "16,02–18,60 bar",
+  "olculen": 14.706504756886636,
+  "tuttu": false
+ },
+ {
+  "no": "O14",
+  "vaka": "tum_kaba_sc0.7, karisim sinirli",
+  "olcut": "oran 0,7–1,3; sıra ≥ 0,8",
+  "olculen": [
+   1.8041016993996117,
+   0.9914939046504506
+  ],
+  "tuttu": false
+ },
+ {
+  "no": "O12",
+  "vaka": "tum_kaba_sc0.9, isi bolgesi",
+  "olcut": "≤ 0,03",
+  "olculen": 0.02769997338966057,
+  "tuttu": true
+ },
+ {
+  "no": "O13",
+  "vaka": "tum_kaba_sc0.9, isi bolgesi",
+  "olcut": "16,02–18,60 bar",
+  "olculen": 19.076294805626066,
+  "tuttu": false
+ },
+ {
+  "no": "O14",
+  "vaka": "tum_kaba_sc0.9, isi bolgesi",
+  "olcut": "oran 0,7–1,3; sıra ≥ 0,8",
+  "olculen": [
+   4.526306583233996,
+   0.7390828503096997
+  ],
+  "tuttu": false
+ },
+ {
+  "no": "O12",
+  "vaka": "tum_kaba_sc0.9, karisim sinirli",
+  "olcut": "≤ 0,03",
+  "olculen": 0.020849131706622837,
+  "tuttu": false
+ },
+ {
+  "no": "O13",
+  "vaka": "tum_kaba_sc0.9, karisim sinirli",
+  "olcut": "16,02–18,60 bar",
+  "olculen": 14.089879315768513,
+  "tuttu": false
+ },
+ {
+  "no": "O14",
+  "vaka": "tum_kaba_sc0.9, karisim sinirli",
+  "olcut": "oran 0,7–1,3; sıra ≥ 0,8",
+  "olculen": [
+   1.4438697114016108,
+   0.9914939046504506
+  ],
+  "tuttu": false
+ }
+]

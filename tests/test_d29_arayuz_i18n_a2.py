@@ -441,7 +441,7 @@ def test_p12ab2_09_curutme_kilidi_ciplak_birim_rozeti_yok():
     rozeti kalmamış (ölçüm a2/once.json M7: 0). Kilit, kusurun geri
     dönmesini engeller."""
     SIMGE = {'mm', 'bar', 'ms', 'kg', 'MJ', 'Pa', 'dB', 'deg', 'rad', 'Hz',
-             'kPa', 'MPa', 'um', 'Ra', 'psi', 'sec', 'kN'}
+             'kPa', 'MPa', 'um', 'Ra', 'psi', 'sec', 'kN', 'kW', 'Wh'}
     liq = oku(TPL / 'liquid.html')
     ciplak = []
     for i, l in enumerate(liq.split('\n'), 1):
