@@ -197,8 +197,8 @@
         root.style.display = 'none';
         status.style.color = 'var(--hd-ink-dim, #7d97a5)';
         status.textContent = refresh
-            ? T('panel.correlation.rerunning', 'RE-RUNNING FULL CORRELATION (cache ignored)…')
-            : T('panel.correlation.running', 'RUNNING CORRELATION REPORT…');
+            ? T('panel.correlation.rerunning', 'Re-running full correlation (cache ignored)…')
+            : T('panel.correlation.running', 'Running correlation report…');
         if (badge) badge.innerHTML = '';
 
         try {
@@ -215,8 +215,8 @@
             lastData = data;
             if (badge) {
                 badge.innerHTML = U.badge(
-                    data.cached ? T('panel.correlation.cached', 'CACHED')
-                                : T('panel.correlation.freshRun', 'FRESH RUN'),
+                    data.cached ? T('panel.correlation.cached', 'Cached')
+                                : T('panel.correlation.freshRun', 'Fresh run'),
                     data.cached ? 'dim' : 'ok',
                     data.cached
                         ? T('panel.correlation.cachedTip',
@@ -296,6 +296,7 @@
         thrust_vac: ['panel.correlation.q.thrust_vac', 'Vacuum thrust'],
         total_impulse: ['panel.correlation.q.total_impulse', 'Total impulse'],
         web_burn_time: ['panel.correlation.q.web_burn_time', 'Web burn time'],
+        action_time: ['panel.correlation.q.action_time', 'Action time (10 % of peak pressure)'],
         web_burn_time_vs_action_time: ['panel.correlation.q.web_burn_time_vs_action_time',
             'Web burn time vs measured action time'],
     };

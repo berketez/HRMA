@@ -583,19 +583,18 @@ def _s82_kayitlari():
         r"'fx\.s8_2\.model_note':\s*'((?:[^'\\]|\\.)*)'", src)]
 
 
-def test_s82_orani_EN_metninde_de_ornege_baglanir():
+def test_s82_notu_iki_dilde_de_ornek_orani_yazmaz():
+    """3.1.0: çözümlü örnek (2,81; 4,75 kat) 1,5 payının her zaman çarpıldığı
+    eski kurala aitti. Uç artık payla hedefin büyüğünü alır (app.py
+    ``_tasarim_payi``); not kuralı söyler, eski örneğin sayısını taşımaz."""
     kayit = _s82_kayitlari()
     assert len(kayit) == 2, 'fx.s8_2.model_note EN+TR bekleniyordu: %d' % len(
         kayit)
     en, tr = kayit
-    assert '4.75' in en, 'EN metinde oran yok — ölçüm dayanağı kayboldu'
-    assert 'belongs to this worked example' in en, (
-        'EN §8.2 model notu oranı hâlâ ATIFSIZ yazıyor (OH-D33-33): '
-        'kampanyanın kendi hükmü (raw/P12B/H2-hukum.md:311-318) bu oranı '
-        'motora bağlı buldu, genel kural olarak yazılamaz.\n%s' % en[-220:])
-    assert 'not a general rule' in en
-    assert 'Bu oran BU örneğe aittir' in tr, (
-        'TR beyanı (fix-37c) kaybolmuş')
+    for metin, sayilar in ((en, ('4.75', '2.81')), (tr, ('4,75', '2,81'))):
+        assert not [s for s in sayilar if s in metin]
+    assert 'are not multiplied, the larger one governs' in en
+    assert 'çarpılmaz, büyük olan geçer' in tr
 
 
 def test_s82_sablonu_EN_sozlukle_ayni():

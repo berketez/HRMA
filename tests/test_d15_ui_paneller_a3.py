@@ -243,7 +243,7 @@ class TestSuKocuYoneticiTepe:
 
     def test_hukum_rengi_kazanilmamis_karttan_alindi(self):
         h = self._html()
-        i = h.find('PEAK PRESSURE')
+        i = h.find('Peak pressure')
         assert i >= 0
         j = h.find('</div>', i)
         assert renk_ileri(h, j) == 'sonuk', (
@@ -493,7 +493,7 @@ class TestBlowdownSonumIsareti:
         for ad in ('calc_pc35', 'calc_pc40'):
             e = self._rozet(ad)
             # "DECAY %-32" ifadesi artık basılmaz.
-            assert 'THRUST DECAY -' not in duz(e['html']), ad
+            assert 'thrust decay -' not in duz(e['html']).lower(), ad
 
     def test_negatifte_seriden_olculen_itki_araligi_basiliyor(self):
         e = self._rozet('calc_pc40')
@@ -506,8 +506,8 @@ class TestBlowdownSonumIsareti:
         e = self._rozet('calc_pc20')
         assert e['decay'] > 0
         t = duz(e['html'])
-        assert 'THRUST DECAY 25%' in t, t[:300]
-        assert renk_geri(e['html'], e['html'].find('THRUST DECAY')) == 'mavi'
+        assert 'Thrust decay 25%' in t, t[:300]
+        assert renk_geri(e['html'], e['html'].find('Thrust decay')) == 'mavi'
 
 
 # ======================================================================
@@ -544,16 +544,16 @@ class TestSixDofBuyuklukKapisi:
         s = govde('sixdof_absurd')['summary']
         # V306/UÇUŞ (dil): rozet ham alan adı 'max_speed' yerine etiketle
         # basılır (sixdof.badgeMaxSpeed; sözlüksüz koşumda EN yedek
-        # 'MAX SPEED'). Bekçinin kilitlediği şey hızın ekranda ve kırmızı
+        # 'Max speed'). Bekçinin kilitlediği şey hızın ekranda ve kırmızı
         # olmasıdır, etiket metni değil.
-        i = e['badges'].find('MAX SPEED')
+        i = e['badges'].find('Max speed')
         assert i >= 0, 'azami hız hâlâ ekranda değil'
         assert ('%.1f' % s['max_speed']) in duz(e['badges'])
         assert renk_geri(e['badges'], i) == 'kirmizi'
 
     def test_mach_rozeti_notr_kalmaz(self):
         e = self._ekran('sixdof_absurd')
-        i = e['badges'].find('MAX MACH')
+        i = e['badges'].find('Max Mach')
         assert i >= 0
         assert renk_geri(e['badges'], i) == 'kirmizi'
 
@@ -565,7 +565,7 @@ class TestSixDofBuyuklukKapisi:
         # EN yedek 'INTEGRATION TIME LIMIT'). Ham kod 'TIME_LIMIT' kullanıcıya
         # gösterilmez — eski satır ham kodu ARIYORDU. Bekçinin sorusu
         # (apoje yokken başlık bitiş nedenini söyler) değişmedi.
-        assert 'INTEGRATION TIME LIMIT' in str(e['title']), e['title']
+        assert 'Integration time limit' in str(e['title']), e['title']
         assert 'TIME_LIMIT' not in str(e['title']), e['title']
 
     def test_normal_kosuda_hicbiri_kirmizi_degil(self):
@@ -573,8 +573,8 @@ class TestSixDofBuyuklukKapisi:
         e = self._ekran('sixdof_normal')
         s = govde('sixdof_normal')['summary']
         assert s['max_speed'] < self.C_LIGHT
-        assert renk_geri(e['badges'], e['badges'].find('MAX MACH')) == 'mavi'
-        assert renk_geri(e['badges'], e['badges'].find('MAX SPEED')) == 'mavi'
+        assert renk_geri(e['badges'], e['badges'].find('Max Mach')) == 'mavi'
+        assert renk_geri(e['badges'], e['badges'].find('Max speed')) == 'mavi'
         assert 'launch to apogee' in str(e['title'])
 
 

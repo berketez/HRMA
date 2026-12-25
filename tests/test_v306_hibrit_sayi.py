@@ -364,9 +364,11 @@ def test_k6_gecici_tepe_kendi_istasyonunun_dengesini_asmaz(l2_termal):
     assert rc['fea_peak_local_recovery_K'] == pytest.approx(yerel, rel=1e-12)
     assert rc['fea_peak_within_local_recovery'] is True
     assert rc['fea_peak_K'] <= max(wp['T_recovery'])
-    # Kusurun kendisi (boğaz dengesi < geçici tepe) bu vakada sürer ve
-    # artık NEDENİ yayımlanır.
-    assert rc['fea_peak_K'] > rc['equilibrium_K']
+    # Tepenin boğaz dengesinin üstünde mi altında mı kaldığı vakanın
+    # sayısıdır, ilke değildir (3.0.7: 3317 ⟷ 3297 K; 3.1.0: 3288 ⟷ 3297 K).
+    # İlke yukarıda; burada iki sıcaklığın hangi istasyonlara ait olduğu
+    # her iki durumda da yazılı kalır.
+    assert rc['equilibrium_K'] <= max(wp['T_recovery'])
     assert 'THROAT' in rc['station_basis']
 
 

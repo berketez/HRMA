@@ -62,6 +62,15 @@ class TestP2B101EgzozHiziTekKaynak:
         eta = float(m.nozzle_efficiency)
         # Beklenen oran TAM OLARAK 1/eta_nozzle; kaydın kendi c* sapması
         # (|<=0,006 %|) dışında başka bir çarpan kalmamalıdır.
+        # 3.1.0 SAYI 4 (3aba9cc01): irtifa tablosu manşet Isp'nin TOPLAM
+        # nozul verimini taşır; alüminyumlu motorda (apcp) buna iki faz kaybı
+        # da girer. Kaybın uygulandığı ve miktarı yanıtın kendi beyanıdır;
+        # sayının bağımsız sınaması tests/test_v310_kati_dogruluk.py'dedir.
+        iki_faz = res['delivered_performance_basis']['two_phase_loss']
+        assert iki_faz['applied_to_isp'] is (yakit == 'apcp'), iki_faz
+        if iki_faz['applied_to_isp']:
+            assert 0.0 < iki_faz['applied_loss_percent'] < 15.0
+            eta *= 1.0 - iki_faz['applied_loss_percent'] / 100.0
         oran = v_panel / v_irtifa
         assert oran == pytest.approx(1.0 / eta, rel=2e-4), (
             f'{yakit}: panel/irtifa = {oran:.6f}, 1/eta = {1.0 / eta:.6f}')

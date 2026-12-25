@@ -106,6 +106,17 @@ def _izgara(ni=NI, nj=NJ):
     return build_grid_from_wall(z, _duvar_yaricapi(z), nj)
 
 
+def _sinir_mertebesi(sonuc):
+    """Çözümün KENDİ sınır mertebesi (E2, 23 Ara 2026).
+
+    ``residual_axisym``in varsayılanı 1, sürücününki 3.1.0'dan beri 2'dir
+    (``DEFAULT_BOUNDARY_ORDER``, C1). Aygıt mertebeyi söylemeyince BAŞKA bir
+    şemanın kalıntısını ölçüyordu: aynı alanda mertebe 1 → 1,096e-01,
+    mertebe 2 → 9,642e-09 = yayımlanan sayı. Sabit yazılmaz, beyandan okunur.
+    """
+    return int(sonuc['inputs']['boundary_order'])
+
+
 def _sema_kalintisi(sonuc, izgara, second_order=True):
     """Geri dönen ALANIN, ŞEMANIN CANLI minmod operatörüyle L2 kalıntısı.
 
@@ -120,7 +131,8 @@ def _sema_kalintisi(sonuc, izgara, second_order=True):
     res, aux = residual_axisym(U, izgara, LULE['gamma'], LULE['R'],
                                LULE['P0'], LULE['T0'], Pb=LULE['Pb'],
                                second_order=second_order,
-                               geom=precompute_geometry(izgara))
+                               geom=precompute_geometry(izgara),
+                               boundary_order=_sinir_mertebesi(sonuc))
     vol = izgara.volume
     olcek = ((LULE['P0'] / (LULE['R'] * LULE['T0']))
              * math.sqrt(LULE['gamma'] * LULE['R'] * LULE['T0'])
@@ -243,6 +255,13 @@ def test_capa_acik_yolda_yayim_semayla_ozdes(acik, izgara):
     assert sema == pytest.approx(_yayim(acik), rel=1e-9)
     # Ürünün kendi çapraz ölçümü de aynı sayıyı vermeli (uydurma alan yok).
     assert acik['scheme_residual_norm'] == pytest.approx(sema, rel=1e-9)
+    # Aygıtın AYIRT EDİCİLİĞİ: aynı alanda öteki sınır mertebesi yayımı
+    # ÜRETEMEZ (ölçüldü 23 Ara 2026: 1,096e-01 ⟷ 9,642e-09, 1,1e7 kat).
+    # Aygıt bir gün mertebeyi okumayı bırakırsa çapa burada da düşer.
+    oteki = dict(acik, inputs=dict(
+        acik['inputs'], boundary_order=3 - _sinir_mertebesi(acik)))
+    yanlis, _ = _sema_kalintisi(oteki, izgara)
+    assert yanlis > 1e3 * sema, (yanlis, sema)
     assert acik['residual_operator'] == 'scheme_live_minmod'
     assert acik['slope_state']['walk_operator_is_scheme'] is True
 

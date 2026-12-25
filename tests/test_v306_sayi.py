@@ -441,8 +441,11 @@ def test_k3_lox_tank_basinci_motor_sonucuna_girmez():
         kod, j = _post('/calculate', dict(g, tank_pressure=tp))
         assert kod == 200
         m = dict(j['motor'])
-        for k in ('tank_pressure', 'tank_pressure_bar'):
-            m.pop(k, None)
+        for k in ('tank_pressure', 'tank_pressure_bar', 'identity'):
+            m.pop(k, None)          # identity: girdinin özeti (3.1.0)
+        if isinstance(m.get('motor_geometry'), dict):
+            m['motor_geometry'] = {k: v for k, v in m['motor_geometry'].items()
+                                   if k != 'identity'}
         sonuc.append(json.dumps(m, sort_keys=True, default=str))
     assert sonuc[0] == sonuc[1]
 
@@ -453,10 +456,10 @@ def test_k3_ekran_satiri_tasarim_dp_kullanilmadi_der(nr6_yanitlari):
     j = nr6_yanitlari['lox_varsayilan']
     tr, _ = _t10_varsayilan_satiri(j, 'tr', 'tank_pressure')
     en, _ = _t10_varsayilan_satiri(j, 'en', 'tank_pressure')
-    assert 'KULLANILMADI' in tr and 'tasarım basınç düşümü oranından' in tr, tr
+    assert 'bu koşuda kullanılmadı' in tr and 'tasarım basınç düşümü oranından' in tr, tr
     assert 'kendi varsayılanını uyguladı' not in tr, tr
     assert '36' in tr and 'P_c·(1 + ΔP/P_c)' in tr, tr
-    assert 'NOT used in this run' in en and 'design pressure-drop ratio' in en, en
+    assert 'not used in this run' in en and 'design pressure-drop ratio' in en, en
     assert 'applied its own default' not in en, en
 
 

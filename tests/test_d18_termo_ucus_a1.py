@@ -29,6 +29,7 @@ from hrma.analysis.trajectory_analysis import (
     TrajectoryAnalyzer, TrajectoryInputError, normalize_thrust_curve)
 from hrma.analysis.water_hammer import (
     FLOW_INPUT_REL_TOL, WaterHammerAnalyzer)
+from tests.support.sayi_kahinleri import duzlem_ayrisma_penceresi_bar
 
 # --------------------------------------------------------------------- #
 # Ortak fikstürler                                                       #
@@ -47,6 +48,14 @@ ARAC = {'initial_mass': 50.0, 'final_mass': 35.0, 'drag_coefficient': 0.5,
 SU_HATTI = dict(fluid='water', line_length_m=10.0, line_id_mm=25.4,
                 wall_thickness_mm=1.65, working_pressure_bar=10.0,
                 pipe_material='ss_304', valve_closure_time_ms=100.0)
+
+#: E8 (23 Ara) — SAYI 5 (39523421c): vanası tanımsız hatta kapanma süresi basınç
+#: artışını azaltmaz, tam Joukowsky kullanılır. Eski pencere (184,25–185,26 bar)
+#: Michaud azaltmasının sonucuydu; tam artışla 172,73–173,75 bar. Kusur değil:
+#: pencere yine tam bir atmosfer, yalnız yeri kaydı. Sınırlar artık kapalı
+#: formülden: σ_y·t/(1,5·r) − ρ·a·v (``tests/support/sayi_kahinleri.py``).
+PENCERE_ALT, PENCERE_UST = duzlem_ayrisma_penceresi_bar(SU_HATTI, 0.5)
+PENCERE_ORTASI = 0.5 * (PENCERE_ALT + PENCERE_UST)
 
 
 @pytest.fixture(scope='module')
@@ -404,7 +413,8 @@ class TestP4B409ReferansDuzlemi:
     """ÖLÇÜLDÜ (``once.json`` K8): yanıtta ``reference`` içeren tek alan
     yoktu, ama modül aynı sayıyı iki ZIT sözleşmeyle kullanıyordu.
     Ayrışma penceresi TAM 1 atm genişliğindedir (ölçüldü: ss_304 hattında
-    184,25–185,25 bar arası ret, dışı hüküm)."""
+    184,25–185,25 bar arası ret, dışı hüküm; SAYI 5'ten beri 172,73–173,75
+    bar, bkz. ``PENCERE_ALT``)."""
 
     def test_hukum_duzleme_bagli_degilse_yayimlanir_ve_beyan_edilir(self):
         r = WaterHammerAnalyzer().analyze(mdot_kg_s=0.5, **SU_HATTI)
@@ -422,15 +432,29 @@ class TestP4B409ReferansDuzlemi:
         with pytest.raises(ValueError) as exc:
             WaterHammerAnalyzer().analyze(
                 mdot_kg_s=0.5,
-                **dict(SU_HATTI, working_pressure_bar=185.0))
+                **dict(SU_HATTI, working_pressure_bar=PENCERE_ORTASI))
         m = str(exc.value)
         assert 'working_pressure_reference' in m
         assert 'ABSOLUTE' in m and 'GAUGE' in m
 
-    @pytest.mark.parametrize('pw,bekleme', [(184.0, 'gecer'),
-                                            (184.25, 'red'),
-                                            (185.25, 'red'),
-                                            (185.5, 'gecer')])
+    def test_pencerenin_yeri_tam_joukowsky_artisindan(self):
+        """Pencerenin kaymasını açıklayan tek şey kapanma azaltmasıdır:
+        aynı kapalı formül Michaud azaltmasıyla eski pencereyi verir."""
+        eski_alt, eski_ust = duzlem_ayrisma_penceresi_bar(
+            SU_HATTI, 0.5, kapanma_azaltmasi=True)
+        assert eski_alt < 184.25 and 185.25 < eski_ust     # D18 ölçümü
+        assert 184.0 < eski_alt and eski_ust < 185.5
+        assert PENCERE_UST < eski_alt
+        r = WaterHammerAnalyzer().analyze(
+            mdot_kg_s=0.5, **dict(SU_HATTI, working_pressure_bar=100.0))
+        assert r['closure_regime'] == 'slow'
+        assert r['applied_pressure_rise_bar'] == pytest.approx(
+            r['joukowsky_pressure_rise_bar'], rel=1e-12)
+
+    @pytest.mark.parametrize('pw,bekleme', [
+        (PENCERE_ALT - 0.25, 'gecer'), (PENCERE_ALT + 0.005, 'red'),
+        (PENCERE_UST - 0.005, 'red'), (PENCERE_UST + 0.25, 'gecer')],
+        ids=['alt-disi', 'alt-ici', 'ust-ici', 'ust-disi'])
     def test_ayrisma_penceresi_bir_atmosfer_genisliginde(self, pw, bekleme):
         cagri = dict(SU_HATTI, working_pressure_bar=pw)
         if bekleme == 'red':
@@ -444,7 +468,7 @@ class TestP4B409ReferansDuzlemi:
         for okuma in ('absolute', 'gauge'):
             r = WaterHammerAnalyzer().analyze(
                 mdot_kg_s=0.5,
-                **dict(SU_HATTI, working_pressure_bar=185.0,
+                **dict(SU_HATTI, working_pressure_bar=PENCERE_ORTASI,
                        working_pressure_reference=okuma))
             ref = r['working_pressure_reference']
             assert ref['supplied'] == okuma

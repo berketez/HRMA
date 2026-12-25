@@ -130,6 +130,29 @@ ALAN_GENISLIGI = {
     ('liquid.html', 'pintle_radial_hole_diameter'): 286,
     ('liquid.html', 'skip_distance'): 286,
     ('liquid.html', 'feed_line_wall_thickness'): 286,
+    # 3.1.0 T2 (24 Ara 2026): elektrikli pompa, açık genleştirici ve oda
+    # sayısının 17 alanı. Python Playwright (Chrome for Testing), en + tr;
+    # alanlar yalnız ilgili çevrim (ve seri türbin düzeni) seçilince görünür,
+    # öyle ölçüldü. 1440x900'de hepsi 286 px (aynı yöntemle chamber_diameter
+    # tablodaki 286'yı verdi), 1280x800'de 246, 720x900'de 257 px. Ölçüm:
+    # docs/scofield/raw/OH/V310/kirmizi-sivi-arayuz/olcum/genislik.{py,json}.
+    ('liquid.html', 'chamber_count'): 286,
+    ('liquid.html', 'electric_motor_efficiency'): 286,
+    ('liquid.html', 'electric_inverter_efficiency'): 286,
+    ('liquid.html', 'electric_motor_power_density'): 286,
+    ('liquid.html', 'electric_inverter_power_density'): 286,
+    ('liquid.html', 'electric_pump_power_density'): 286,
+    ('liquid.html', 'battery_specific_energy'): 286,
+    ('liquid.html', 'battery_specific_power'): 286,
+    ('liquid.html', 'battery_pack_factor'): 286,
+    ('liquid.html', 'battery_segment_count'): 286,
+    ('liquid.html', 'bleed_turbine_inlet_temp'): 286,
+    ('liquid.html', 'bleed_turbine_inlet_pressure'): 286,
+    ('liquid.html', 'bleed_turbine_efficiency'): 286,
+    ('liquid.html', 'oxidizer_turbine_expansion_ratio'): 286,
+    ('liquid.html', 'oxidizer_turbine_efficiency'): 286,
+    ('liquid.html', 'oxidizer_pump_discharge_pressure'): 286,
+    ('liquid.html', 'fuel_pump_discharge_pressure'): 286,
     ('liquid.html', 'fuel_density'): 286,
     ('liquid.html', 'fuel_viscosity'): 286,
     ('liquid.html', 'gimbal_actuator_arm'): 286,
@@ -206,6 +229,19 @@ ALAN_GENISLIGI = {
     ('launch_site.html', 'ls-a-chutearea'): 106,
     ('launch_site.html', 'ls-a-chutecd'): 106,
     ('launch_site.html', 'ls-a-chutedelay'): 238,
+    # V310/E10 (23 Ara): 3.1.0'ın beş isteğe bağlı hibrit girdisi (tank tam
+    # dolma sıcaklığı; kapak cıvatası, besleme hattı cidarı, vana kapanma
+    # süresi, ateşleme penceresi). Python Playwright, 1440x900 ve 1280x800, en +
+    # tr: 305 / 367 px, dil fark etmiyor; dar olanı yazıldı. Aynı koşuda komşu
+    # iki alan (``feed_line_length_m``, ``feed_line_inner_diameter_mm``) da 305
+    # veriyor, tablodaki 312 eski form düzeninindir. Ölçüm:
+    # docs/scofield/raw/OH/V310/kirmizi-ekran-belge/betik/olc_d33.py +
+    # alan_genisligi.json.
+    ('advanced.html', 'max_tank_temperature_k'): 305,
+    ('advanced.html', 'closure_bolt_count'): 305,
+    ('advanced.html', 'feed_line_wall_thickness_mm'): 305,
+    ('advanced.html', 'valve_closure_time_ms'): 305,
+    ('advanced.html', 'ignition_window_s'): 305,
 }
 
 #: Çeviri anahtarı ARANMAYAN yer tutucular ve GEREKÇESİ.
@@ -417,6 +453,35 @@ def test_muafiyet_gercekten_dilsiz(kayit):
         'çeviri anahtarına bağlanmalıdır.' % (_kimlik(kayit), metin))
 
 
+#: Sıvı formunun iki yeni çevrimine ve çok odaya özgü sayısal alanlar.
+#: İkisi elektrikli pompada zorunludur: kutuları tire değil "zorunlu" yazar (Y9).
+ZORUNLU_VERIMLER = ('electric_motor_efficiency', 'electric_inverter_efficiency')
+SIVI_CEVRIM_ALANLARI = (
+    'chamber_count', *ZORUNLU_VERIMLER, 'electric_motor_power_density',
+    'electric_inverter_power_density', 'electric_pump_power_density',
+    'battery_specific_energy', 'battery_specific_power',
+    'battery_pack_factor', 'battery_segment_count',
+    'bleed_turbine_inlet_temp', 'bleed_turbine_inlet_pressure',
+    'bleed_turbine_efficiency', 'oxidizer_turbine_expansion_ratio',
+    'oxidizer_turbine_efficiency', 'oxidizer_pump_discharge_pressure',
+    'fuel_pump_discharge_pressure')
+
+
+@pytest.mark.parametrize('kimlik', SIVI_CEVRIM_ALANLARI)
+def test_sivi_cevrim_alaninin_ipucu_bos_halini_soyler(kimlik):
+    """Uzun tireli alan: boş kalınca ne olur ya da zorunlu mu, iki dilde."""
+    tireli = any(k['kimlik'] == kimlik and k['dosya'] == 'liquid.html'
+                 and k['metin'] == UZUN_TIRE for k in MUAFLAR)
+    assert tireli is (kimlik not in ZORUNLU_VERIMLER)
+    sozluk = (JS_DIZINI / 'i18n_pages.js').read_text(encoding='utf-8')
+    metin = re.findall(r"'liq\.ui\.%s_tip':\s*'((?:[^'\\]|\\.)*)'" % kimlik,
+                       sozluk)
+    assert len(metin) == 2, metin
+    en, tr = metin
+    assert 'Left blank' in en or 'Required' in en, en
+    assert re.search(r'[Bb]oş|[Zz]orunlu|gerekli', tr), tr
+
+
 def test_muafiyet_kumesi_beklenen_boyutta():
     """Muafiyet sessizce büyümesin: sayı değişirse gerekçesi yazılmalı.
 
@@ -441,10 +506,40 @@ def test_muafiyet_kumesi_beklenen_boyutta():
     boşsa 2B çözücünün varsayılanı sonuçta beyanlı). Dil taşımaz (kardeş bekçi
     ``test_muafiyet_gercekten_dilsiz`` üçünü de ölçer). Küme yeniden 18'e
     inmek için bu üç alanın tireyi bırakması gerekir; tablo bunu yakalar.
+
+    V310/E10 (23 Ara): tavan 21 -> 26. 3.1.0 hibrit formuna boş bırakılabilen
+    beş girdi ekledi (``max_tank_temperature_k``, ``closure_bolt_count``,
+    ``feed_line_wall_thickness_mm``, ``valve_closure_time_ms``,
+    ``ignition_window_s``); yer tutucuları aynı uzun tire. Boş bırakılınca ne
+    olduğu her birinin İPUCU metninde iki dilde yazar (``adv.tip.*``). Küme
+    aşağıda ADLARIYLA da kilitlidir: tavanın altında kalan bir değiş tokuş da
+    görünür.
+
+    3.1.0 T2 (24 Ara): tavan 26 -> 43. Sıvı formuna elektrikli pompanın dokuz,
+    açık genleştiricinin yedi sayısal girdisi ve oda sayısı eklendi
+    (``SIVI_CEVRIM_ALANLARI``); on yedisinin de yer tutucusu uzun tire. Boş
+    bırakılınca ne olduğu ya da alanın zorunlu olduğu İPUCU metninde iki
+    dilde yazar; aşağıda adıyla sınanır.
     """
     tire = [k for k in MUAFLAR if k['metin'] == UZUN_TIRE]
     sayi = [k for k in MUAFLAR if SAYI_ORNEGI.match(k['metin'])]
     assert len(tire) + len(sayi) == len(MUAFLAR)
-    assert len(MUAFLAR) <= 21, (
-        'muafiyet kümesi büyümüş (%d > 21): yeni muafiyet eklenmişse '
+    assert len(MUAFLAR) <= 43, (
+        'muafiyet kümesi büyümüş (%d > 43): yeni muafiyet eklenmişse '
         'gerekçesi bu dosyaya yazılmalı' % len(MUAFLAR))
+    yeni = {'max_tank_temperature_k', 'closure_bolt_count',
+            'feed_line_wall_thickness_mm', 'valve_closure_time_ms',
+            'ignition_window_s'}
+    assert yeni <= {k['kimlik'] for k in tire if k['dosya'] == 'advanced.html'}
+    ipucu = (JS_DIZINI / 'i18n_advanced.js').read_text(encoding='utf-8')
+    for kimlik in sorted(yeni):
+        govde = (SABLONLAR / 'advanced.html').read_text(encoding='utf-8')
+        parca = govde[:govde.index('id="%s"' % kimlik)]
+        anahtar = re.findall(r'class="tooltip-text" data-i18n="([^"]+)"',
+                             parca)[-1]
+        metin = re.findall(r"'%s': '((?:[^'\\]|\\.)*)'"
+                           % re.escape(anahtar), ipucu)
+        assert len(metin) == 2 and 'Leave empty' in metin[0] \
+            and 'boş bırak' in metin[1], (
+                '%s: ipucu, boş bırakılınca ne olduğunu iki dilde söylemeli'
+                % kimlik)

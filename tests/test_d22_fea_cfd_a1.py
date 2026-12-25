@@ -305,7 +305,7 @@ class TestP8B103SapmaAyristirmasi:
         assert beyan['kapama_taban_sapma_orani'] is not None
         assert beyan['yerlesim_sapma_orani'] is not None
         assert beyan['sapma_orani'] == beyan['yerlesim_sapma_orani']
-        assert 'kapama' in beyan['_basis'] and 'yerleşim' in beyan['_basis']
+        assert 'closing' in beyan['_basis'] and 'placement' in beyan['_basis']
 
 
 def _kontur():
@@ -408,10 +408,21 @@ class TestP8B213InceCidarOnculu:
         assert 'thin_wall_holds' in tw
         assert tw['limit'] == B.THIN_WALL_T_OVER_R_LIMIT
         # Gerçek hibrit varsayılanında öncül KIRIKTIR ve bu SAYIYLA
-        # yayımlanır (ölçüldü: t/r = 1,5869 · sınır 0,10).
+        # yayımlanır. 3.1.0 (G6/H6): nozulda çizilen gövde durur (H10); beklenen
+        # oran planın kesitinden, köprüden bağımsız (shapely) okunur. Eskiden
+        # hazne cidarı boğazda da sürüyordu ve oran 1,5869 idi.
+        from hrma.export.assembly_full import size_full_motor
+        from tests.fea.govde_t6 import kesit
+        P = np.asarray(next(q for q in size_full_motor(motor, 'hybrid')[
+            'parts'] if q['id'] == 'H10')['geometry']['profile_rz_mm'])
+        P[:, 0] -= P[:, 0].min()
+        ic, dis = kesit(P, np.linspace(0.1, P[:, 0].max() - 0.1, 400))
+        beklenen = float(np.max((dis - ic) / ic))
         assert tw['thin_wall_holds'] is False, tw
-        assert tw['max_t_over_r'] > 1.0
-        assert tw['outer_over_inner_at_max'] > 2.0, (
+        assert beklenen > 0.10
+        assert tw['max_t_over_r'] == pytest.approx(beklenen, rel=0.03)
+        assert tw['outer_over_inner_at_max'] == pytest.approx(
+            1.0 + tw['max_t_over_r'], rel=1e-9), (
             'mesh dış yarıçapının iç yarıçapa oranı yayımlanmıyor')
         assert 'not_modelled' in (sonuc.get('meta') or {}), (
             'lüle için ayrı cidarın modellenmediği beyanı kayboldu')

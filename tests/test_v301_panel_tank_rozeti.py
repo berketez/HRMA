@@ -106,4 +106,4 @@ def test_rozet_anahtarlari_iki_dilde():
     for anahtar in ('transient.badgeTankTempInletOnly',
                     'transient.tankTempInletOnlyTip'):
         assert metin.count("'%s':" % anahtar) == 2, anahtar
-    assert 'TANK SICAKLIĞI KULLANILDI (regüleli)' in metin
+    assert 'Tank sıcaklığı kullanıldı (regüleli)' in metin

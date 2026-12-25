@@ -480,8 +480,11 @@ class TestP5B219UQBandKapisi:
 #: kaldırılan iki adsız sayı: ``anahtar[:60]`` (katalogda doğrulanmış
 #: anahtar) ve ölü ``max(mdp, 1e-6)`` taban kırpması. GÖVDE mandalı
 #: DEĞİŞMEDİ (küme aynı).
-P5B218_DEGISMEZ_TAVANI = 266
-P5B218_FARKLI_DEGER_TAVANI = 71
+#: 3.1.0 Y4 (25 Ara): 266 -> 255, 71 -> 65. ÖLÇÜLDÜ: miktar-mesafe denklemleri
+#: ``hrma/analysis/quantity_distance.py`` modülüne adlı sabitlerle taşındı; iki
+#: miktar eşiği (tehlike bölümü) kalktı. Gövdede 50 -> 43 farklı değer.
+P5B218_DEGISMEZ_TAVANI = 255
+P5B218_FARKLI_DEGER_TAVANI = 65
 
 #: FONKSİYON GÖVDESİNDEKİ farklı sayısal değer mandalı (ÖH D27 fix-26a).
 #: Sayım ``SAFETY_MODEL`` bloğunu VE modül düzeyindeki adlı atamaları
@@ -495,17 +498,17 @@ P5B218_FARKLI_DEGER_TAVANI = 71
 #: geldi" durumunu sessizce geçirirdi (ölçüldü, ters mutasyon M2b). Küme
 #: TEK YÖNLÜDÜR — yeni bir değerin GELMESİ kırmızıdır, gitmesi değil;
 #: aksi hâlde bu bekçi başka kulvarın P5B2-18 onarımını bloke ederdi.
-#: Listedeki 0/1 dışı değerler (0.28, 0.3966, 0.42, 570.0, 622.0, 825.0 …)
+#: Listedeki 0/1 dışı değerler (0.28, 0.42, 570.0, 622.0, 825.0 …)
 #: kalemin KALAN borcudur ve burada adıyla görünür.
 P5B218_GOVDE_FARKLI_DEGERLER = frozenset({
     0.0, 1e-09, 1e-06, 0.001, 0.005, 0.01,
-    0.1, 0.2, 0.28, 0.33, 0.35, 0.3966,
+    0.1, 0.2, 0.28, 0.33, 0.35,
     0.42, 0.48, 0.5, 0.55, 0.75, 0.8,
-    1.0, 1.25, 1.3, 1.5, 2.0, 3.0,
-    4.0, 5.0, 10.0, 12.0, 15.0, 18.0,
-    20.0, 22.0, 25.0, 30.0, 40.0, 50.0,
+    1.0, 1.3, 1.5, 2.0, 3.0,
+    4.0, 5.0, 10.0, 15.0,
+    20.0, 25.0, 30.0, 50.0,
     60.0, 80.0, 90.0, 100.0, 115.0, 200.0,
-    570.0, 622.0, 825.0, 1000.0, 3000.0, 30000.0,
+    570.0, 622.0, 825.0, 1000.0, 30000.0,
     100000.0, 1000000.0,
 })
 

@@ -5,15 +5,16 @@ statik basınç / statik sıcaklık) kesit kamasına ANSYS tarzı renkli kesit
 olarak bağlanması. Saf fonksiyonlar node ile izole koşulur (kalıp:
 tests/test_viz3d_gorsel_kalite.py); veri GERÇEK yük biçimiyle kurulur —
 kontur gerçek örnekleyiciden (nozzle_design.sample_nozzle_inner_contour),
-ızgara gerçek modülden (hrma.cfd.grid_axisym.build_grid_from_wall), yeniden
-örnekleme kuralı ucun kendi sözleşmesinden (hrma/app.py::_cfd_build_grid;
-kaynak-bağı testi kuralın uçta hâlâ aynı olduğunu doğrular).
+ızgara UCUN KENDİ işlevinden (hrma/app.py::_cfd_build_grid). 3.1.0'a kadar
+örnekleme kuralının burada bir kopyası (ayna) vardı; SAYI 10 kuralı değiştirince
+ayna, asıl kusuru örttü: sahne eski kuralda kalmış ve her motorun CFD alanını
+'contour_mismatch' ile reddeder olmuştu. Artık kopya yok.
 
-Ölçülen dayanaklar (2026-08-17):
-  * Yeniden örnekleme z_inlet/z_exit/r_exit çapalarını BİT-AYNI korur
-    (linspace uçları + np.interp uç değeri) — sapma TAM 0.
-  * r_throat çapasının ölçülen en kötü bağıl sapması 4,27e-3 (coarse,
-    küçük konik); tolerans 2× → 8,6e-3.
+Ölçülen dayanaklar (2026-08-17; r_throat 2026-12-23):
+  * Yeniden örnekleme z_inlet/z_exit çapalarını BİT-AYNI korur (sapma TAM
+    0); r_exit eğrinin uç değeridir, en çok birkaç ulp ayrılır.
+  * r_throat: konturun boğaz noktası ağın zorunlu istasyonudur; en küçük
+    düğüm yarıçapı konturunkine BİT-AYNIDIR (ni = 10…240, iki kontur).
   * r_centers radyal düzgünlük float gürültüsü <= 5,2e-12 bağıl;
     eşik 1e-8.
   * Görev öncülü "üç çözünürlük seviyesi" diyordu; ölçüm:
@@ -21,6 +22,7 @@ kaynak-bağı testi kuralın uçta hâlâ aynı olduğunu doğrular).
     standard 120x24) — testler yayımlı seviyelerin ikisinde de koşar.
 """
 
+import ast
 import json
 import math
 import re
@@ -31,7 +33,7 @@ import pathlib
 import numpy as np
 import pytest
 
-from hrma.cfd.grid_axisym import build_grid_from_wall
+from hrma.app import _cfd_build_grid
 from hrma.engines.nozzle_design import sample_nozzle_inner_contour
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -172,31 +174,31 @@ def _resolution_levels():
 
 
 def _kaynak_bagi_dogrula():
-    """Testin kullandığı yeniden örnekleme kuralı ucun kendisinde duruyor
-    mu? (linspace + interp — _cfd_build_grid). Kural uçta değişirse bu
-    bağ kopar ve test kırmızıya düşer: ikiz kopya sürüklenmesi olmaz."""
-    src = APP_PY.read_text(encoding='utf-8')
-    assert ('np.linspace(float(pts[0, 0]), float(pts[-1, 0]), '
-            'int(ni) + 1)') in src, (
-        'ucun yeniden ornekleme kurali degismis - testteki ayna kural '
-        'artik ucu temsil etmiyor, guncelle')
-    assert 'np.interp(z_nodes, pts[:, 0], pts[:, 1])' in src
+    """/api/cfd/nozzle ağını gerçekten bu işlevle mi kuruyor? Uç başka bir
+    kurucuya geçerse testin alanı ucu temsil etmez: kırmızı."""
+    agac = ast.parse(APP_PY.read_text(encoding='utf-8'))
+    uc = next(d for d in ast.walk(agac) if isinstance(d, ast.FunctionDef)
+              and any(isinstance(k, ast.Constant)
+                      and k.value == '/api/cfd/nozzle'
+                      for s in d.decorator_list for k in ast.walk(s)))
+    kurucular = {getattr(c.func, 'id', getattr(c.func, 'attr', None))
+                 for c in ast.walk(uc) if isinstance(c, ast.Call)}
+    assert '_cfd_build_grid' in kurucular, (
+        'uc agini artik _cfd_build_grid ile kurmuyor - testin alani ucu '
+        'temsil etmiyor, guncelle')
 
 
 def _yuk_kur(motor_adi, ni, nj, decimate=None):
     """Gerçek kontur + gerçek ızgara modülüyle cfd/dims yükü kurar.
 
-    Ayna kural: uç konturu ni+1 düzgün z istasyonuna linspace+interp ile
-    yeniden örnekler (_cfd_build_grid; _kaynak_bagi_dogrula bağlar) ve
-    ızgarayı build_grid_from_wall ile kurar — burada AYNISI yapılır.
+    Ağ ucun KENDİ işleviyle kurulur (_cfd_build_grid;
+    _kaynak_bagi_dogrula bağlar) — örnekleme kuralının kopyası yoktur.
     """
     _kaynak_bagi_dogrula()
     pts_mm, _meta = sample_nozzle_inner_contour(MOTORLAR[motor_adi])
     # Motorların yayımladığı biçim: [[z/1000, r/1000], ...] (metre)
     pts_m = np.asarray([[z / 1000.0, r / 1000.0] for z, r in pts_mm])
-    z_nodes = np.linspace(float(pts_m[0, 0]), float(pts_m[-1, 0]), ni + 1)
-    r_nodes = np.interp(z_nodes, pts_m[:, 0], pts_m[:, 1])
-    grid = build_grid_from_wall(z_nodes, r_nodes, nj)
+    grid, z_nodes, r_nodes = _cfd_build_grid(pts_m, ni, nj)
     i_bogaz = int(np.argmin(r_nodes))
 
     kes = list(range(ni)) if decimate is None else decimate
@@ -334,43 +336,52 @@ class TestHizalama:
                 cfd, dims, ham = _yuk_kur(motor, ni, nj)
                 res = _hizalama(cfd, dims)
                 assert res['ok'] is True, (motor, ad, res)
-                # z ve r_exit çapaları BİT-AYNI korunur (ölçülen gerçek)
+                # z çapaları BİT-AYNI korunur (ölçülen gerçek)
                 assert res['dz_inlet_mm'] == 0.0
                 assert res['dz_exit_mm'] == 0.0
-                assert res['dr_exit_mm'] == 0.0
+                # Çıkış yarıçapı SAYI 10'dan beri eğrinin uç değeridir: son
+                # bit yuvarlaması dışında konturun son noktası.
+                rx_mm = float(ham['pts_m'][-1, 1]) * 1000
+                assert res['dr_exit_mm'] <= 4 * np.spacing(rx_mm), (motor, ad)
                 rt_mm = float(np.min(ham['pts_m'][:, 1])) * 1000
                 # Kapı: yeniden üretim farkı saf float gürültüsü
                 assert res['dr_throat_node_mm'] <= 1e-9 * rt_mm, (motor, ad)
-                # Bilgi çapası beyan edilmeye devam ediyor ve sonlu
-                assert res['dr_throat_mm'] >= 0.0, (motor, ad)
+                # SAYI 10: ağın boğazı konturun boğazıdır; iki çapa aynı
+                assert res['dr_throat_mm'] == res['dr_throat_node_mm']
 
     def test_kaba_ornekleme_kalibre_aile_disinda_da_kabul(self):
-        """SINIF TEMSİLCİSİ (sıvı bell vakası, canlı ölçüm 18 Ağu):
-        yeniden örnekleme kabalaştıkça poligon-min sapması eski kalibre
-        toleransı (8,6e-3) AŞAR — eski kapı bu sınıfı reddediyordu ve
-        sıvı sayfası kendi alanını sahnede hiç gösteremiyordu. Yeni kapı
-        beyaz-liste dışı kabalıkta bile beyan-yeniden-üretimiyle kabul
-        eder; gerçek kontur uyuşmazlığı değildir."""
-        eski_tol = 8.6e-3
-        secilen = None
-        for ni in range(10, 60):
-            _, _, ham = _yuk_kur('konik', ni, 8)
-            rt_poly = float(np.min(ham['pts_m'][:, 1]))
-            rt_node = float(np.min(ham['r_nodes']))
-            if abs(rt_node - rt_poly) > eski_tol * rt_poly:
-                secilen = ni
-                break
-        assert secilen is not None, (
-            'eski toleransı aşan kaba örnekleme bulunamadı — sınıf '
-            'temsilcisi kurulamıyor, kontur ailesi değişmiş olabilir')
-        cfd, dims, ham = _yuk_kur('konik', secilen, 8)
-        res = _hizalama(cfd, dims)
-        assert res['ok'] is True, (secilen, res)
-        rt_mm = float(np.min(ham['pts_m'][:, 1])) * 1000
-        # Eski kapı bu vakayı reddederdi (belgeleyen ölçüm):
-        assert res['dr_throat_mm'] > eski_tol * rt_mm
-        # Yeni kapı yeniden üretimle kabul ediyor:
-        assert res['dr_throat_node_mm'] <= 1e-9 * rt_mm
+        """SINIF TEMSİLCİSİ (sıvı bell vakası, canlı ölçüm 18 Ağu): ağ
+        kabalaşınca da alan reddedilmez. 3.0.x kuralında (düzgün istasyon)
+        kaba ağ boğazı %0,86'dan çok ıskalayabiliyordu; SAYI 10'dan beri
+        boğaz noktası zorunlu istasyondur ve en kaba ağda bile sahne ile uç
+        AYNI yarıçapı verir."""
+        for motor in ('konik', 'bell'):
+            iskalayan = 0
+            for ni in (10, 17, 23, 41):
+                cfd, dims, ham = _yuk_kur(motor, ni, 8)
+                z, r = ham['pts_m'][:, 0], ham['pts_m'][:, 1]
+                assert cfd['grid']['r_throat_m'] == float(np.min(r))
+                res = _hizalama(cfd, dims)
+                assert res['ok'] is True, (motor, ni, res)
+                assert res['dr_throat_node_mm'] <= 1e-9 * np.min(r) * 1000
+                eski = np.interp(np.linspace(z[0], z[-1], ni + 1), z, r)
+                iskalayan += np.min(eski) > np.min(r) * (1.0 + 1e-9)
+            # Temsilci gerçekten zor vaka: eski kural boğazı kaçırıyordu.
+            assert iskalayan >= 3, (motor, iskalayan)
+
+    def test_eski_orneklemeyle_kurulan_alan_reddedilir(self):
+        """Kapı ısırıyor: 3.0.x'in düzgün istasyonlu ağından gelen boğaz
+        (konik %0,05, çan %0,2 büyük) bu konturun ağı değildir."""
+        for motor in ('konik', 'bell'):
+            cfd, dims, ham = _yuk_kur(motor, 60, 12)
+            z, r = ham['pts_m'][:, 0], ham['pts_m'][:, 1]
+            eski = float(np.min(np.interp(
+                np.linspace(z[0], z[-1], 61), z, r)))
+            assert 1e-4 < eski / np.min(r) - 1.0 < 1e-2, motor
+            cfd['grid']['r_throat_m'] = eski
+            res = _hizalama(cfd, dims)
+            assert res['ok'] is False, (motor, res)
+            assert res['code'] == 'contour_mismatch'
 
     def test_kaydirilmis_bogaz_reddedilir(self):
         """%2 boğaz kaydırması (tolerans 0,86%) -> contour_mismatch ve

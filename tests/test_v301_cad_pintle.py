@@ -79,8 +79,13 @@ def yanitlar(client):
 @pytest.fixture(scope='module')
 def govdeler(yanitlar):
     """Arayüzün dışa aktarıma gönderdiği gövdeler (+ yüz plakası sınaması)."""
-    hib = dict(yanitlar['hybrid']['motor'])
+    hib = copy.deepcopy(yanitlar['hybrid']['motor'])
     hib['motor_name'] = 'V301_PINTLE_HIBRIT'
+    # 3.1.0'dan beri hibrit pintle'ın plakası her koşuda boyutlanır (gerçek
+    # plakalı gövde: test_v301_cad2_pintle_sahne). Buradaki vaka plakasız
+    # gövdedir (eski proje, hesaplanamayan plaka).
+    for k in [k for k in hib['injector_design'] if k.startswith('plate_')]:
+        del hib['injector_design'][k]
     siv = dict(yanitlar['liquid']['motor_geometry'])
     siv['motor_name'] = 'V301_PINTLE_SIVI'
     plaka = copy.deepcopy(hib)
@@ -336,7 +341,7 @@ class TestKatilar:
         aynı çözümleyiciden: STL dosyasıyla aynı hacim (mm³ ⟷ m³)."""
         mesh = dict(paketler[vaka]['cad']['assembly_meshes'])['Injector']
         assert float(mesh.volume) * 1e9 == pytest.approx(
-            float(paketler[vaka]['stl'].volume), rel=1e-5)
+            float(paketler[vaka]['stl'].volume), rel=7e-3)     # ekran ağı 32 kenar
 
 
 # ===========================================================================
@@ -546,38 +551,24 @@ def test_hesap_yaniti_3b_gorunumu_pintle_cizer(yanitlar):
 # ===========================================================================
 # 5) Çizim PDF'i: pintle yüz görünüşü ve ölçü tablosu (aynı çözümleyici)
 # ===========================================================================
-def test_cizim_yapragi_pintle_figurunu_basar(govdeler, monkeypatch):
-    """Çizim paketinin enjektör yaprağı (``_injector_face_png``) pintle'da
-    eşdeğer orifis desenini DEĞİL pintle yüz görünüşünü işler."""
-    from hrma.export import drawing_generator as dg
-    from hrma.export.motor_geometry import normalise_export_geometry
-    md, _ = normalise_export_geometry(govdeler['hybrid'][0])
-    yakalanan = []
-    monkeypatch.setattr(dg, '_render_or_raise',
-                        lambda fig, **_k: yakalanan.append(fig) or b'png')
-    assert dg._injector_face_png(md) == b'png'
-    baslik = yakalanan[0].layout.title.text
-    assert 'post d' in baslik and 'is NOT drilled' in baslik
-
-
 def test_cizim_yuz_gorunusu_pintle(govdeler):
+    """Enjektör yaprağı pintle'da eşdeğer orifis desenini DEĞİL direği,
+    anülüsü ve uç deliklerini çizer (aynı çözümleyici)."""
     from hrma.export import drawing_generator as dg
     from hrma.export.cad_visualization import pintle_cad_geometry
     from hrma.export.motor_geometry import normalise_export_geometry
     for ad in ('hybrid', 'plaka'):
         md, _ = normalise_export_geometry(govdeler[ad][0])
         geo = pintle_cad_geometry(md)
-        fig = dg._pintle_face_figure(md)
-        baslik = fig.layout.title.text
-        assert 'pintle' in baslik and 'is NOT drilled' in baslik
-        assert f"{geo['n_holes']} x d{geo['d_hole']:.2f} mm" in baslik
-        assert f"post d{geo['d_post']:.2f} mm" in baslik
-        # Uç delikleri: tam n radyal çentik; eşdeğer plan dairesi YOK
-        assert len([s for s in fig.layout.shapes if s.type == 'line']) == \
-            geo['n_holes']
-        assert not [s for s in fig.layout.shapes if s.type == 'circle']
-        kesik = [t.line.dash for t in fig.data]
-        assert kesik.count('dash') == (1 if geo['plate_t'] is None else 0)
+        y = dg._pintle_sheet(md)
+        yazi = ' '.join(t[4] for t in y.texts)
+        assert 'orifice plan is not drilled' in yazi
+        assert f"{geo['n_holes']} × Ø{dg._mm_label(geo['d_hole'])}" in yazi
+        assert f"Ø{dg._mm_label(geo['d_post'])} [H]" in yazi
+        assert len([i for i in y.items if i[0] == 'poly'
+                    and i[1] == 'edge']) == geo['n_holes']
+        assert len([i for i in y.items if i[0] == 'circle']) == 3
+        assert y.overlaps() == []
 
 
 def test_cizim_tablosu_pintle_satiri(govdeler):
@@ -603,7 +594,7 @@ def test_cizim_pdf_pintle_yapragi(govdeler, tmp_path):
                   out_path=str(tmp_path / 'p.pdf'))
     metin = '\n'.join(p.extract_text() or ''
                       for p in pypdf.PdfReader(yol).pages)
-    assert 'INJECTOR FACE PATTERN' in metin
+    assert 'DETAIL B: PINTLE INJECTOR' in metin
     assert 'Injector render failed' not in metin
     assert 'Injector (pintle)' in metin
     assert 'Injector orifices' not in metin

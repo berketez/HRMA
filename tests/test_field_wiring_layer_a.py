@@ -15,6 +15,9 @@ her giriş bir GEREKÇE taşımak zorundadır ve gerekçe "sonra bağlarız"
 olamaz — o durumda alan arayüzden kaldırılmalıdır.
 """
 
+import pathlib
+import re
+
 import pytest
 
 from tests.support import inventory
@@ -39,6 +42,10 @@ OTHER_ENDPOINT = {
         'traj_final_mass': '/api/trajectory-analysis',
         'traj_initial_mass': '/api/trajectory-analysis',
         'traj_ref_area': '/api/trajectory-analysis',
+        # 3.1.0 (G1, T2): flight_handoff.js seedVehicleMass() gövdeyi ve yükü araç
+        # kütlesine ekler; toplam yukarıdaki iki kütle alanıyla gider.
+        'airframe_mass': '/api/trajectory-analysis',
+        'payload_mass': '/api/trajectory-analysis',
     },
     'liquid': {
         'traj_burn_time': '/api/trajectory-analysis',
@@ -46,6 +53,16 @@ OTHER_ENDPOINT = {
         'traj_final_mass': '/api/trajectory-analysis',
         'traj_initial_mass': '/api/trajectory-analysis',
         'traj_ref_area': '/api/trajectory-analysis',
+        'airframe_mass': '/api/trajectory-analysis',
+        'payload_mass': '/api/trajectory-analysis',
+        # V310/B16 (E10): gimbal ve hat girdileri hesaba değil tam motor
+        # montajına gider: ``ui/js/montaj.js`` BAGLANTI tablosu bunları
+        # ``mount`` altında yollar (test_mount_alanlari_montaj_istegine_gider).
+        'gimbal_material': '/api/cad/assembly',
+        'thrust_offset_mm': '/api/cad/assembly',
+        'slew_acceleration_deg_s2': '/api/cad/assembly',
+        'actuator_supply': '/api/cad/assembly',
+        'line_load_factor_g': '/api/cad/assembly',
     },
 }
 
@@ -115,8 +132,24 @@ DECLARED_UNMODELLED = {
 }
 
 
+def _listeden_toplanan(page):
+    """3.1.0 (G2): yalnız seçili çevrimin okuduğu sıvı alanları tek tek değil
+    ``LIQ_CYCLE_ONLY_FIELDS`` tablosu gezilerek toplanır (collectAllParameters
+    → tablo). Tablo şablondan okunur; toplayıcı onu gezmiyorsa küme boştur."""
+    if page != 'liquid':
+        return set()
+    kaynak = (pathlib.Path(__file__).resolve().parents[1] / 'hrma' / 'templates'
+              / 'liquid.html').read_text(encoding='utf-8')
+    blok = kaynak[kaynak.index('const LIQ_CYCLE_ONLY_FIELDS = {'):]
+    blok = re.sub(r'//[^\n]*', '', blok[:blok.index('};')])
+    if '(LIQ_CYCLE_ONLY_FIELDS[cycle] || []).forEach(' not in kaynak:
+        return set()
+    return set(re.findall(r"'(\w+)'", blok))
+
+
 def _allowed(page):
     return (set(OTHER_ENDPOINT.get(page, {}))
+            | _listeden_toplanan(page)
             | set(CLIENT_ONLY.get(page, {}))
             | set(DECLARED_UNMODELLED.get(page, {})))
 
@@ -176,6 +209,27 @@ def test_thermal_fields_regression(inventories):
     for field in ('chamber_material', 'wall_thickness', 'cooling_channels'):
         assert field in collected, (
             f'{field} hibrit toplayicisinda yok - v2.6.25 hatasi geri geldi')
+
+
+def test_mount_alanlari_montaj_istegine_gider():
+    """``/api/cad/assembly`` diye yazılan alan gerçekten o isteğe girer ve
+    sunucu tarafında okunur: beyan boşta kalmasın."""
+    import json
+    import pathlib
+    import re
+    from hrma.export.assembly_feed import FEED_INPUTS
+    kok = pathlib.Path(__file__).resolve().parents[1]
+    js = (kok / 'hrma/static/ui/js/montaj.js').read_text(encoding='utf-8')
+    tablo = re.search(r'const BAGLANTI = \{(.*?)\};', js).group(1)
+    giden = {m.group(1): json.loads('"%s"' % m.group(2)) for m in re.finditer(
+        r"(\w+): \['(\w+)'", tablo)}
+    assert "g.mount = m" in js and "'/api/cad/assembly'" in js
+    alanlar = {a for a, uc in OTHER_ENDPOINT['liquid'].items()
+               if uc == '/api/cad/assembly'}
+    assert len(alanlar) == 5
+    for a in sorted(alanlar):
+        assert a in giden, a
+        assert giden[a] in FEED_INPUTS, a
 
 
 def test_no_duplicate_collector_shadowing():

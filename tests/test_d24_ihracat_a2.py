@@ -587,7 +587,8 @@ class TestP16B425HaznebasinciEtiketi:
     def test_kardes_cad_katmani_ayni_kurali_kullaniyor(self):
         """TEK KAYNAK: cad_visualization kendi bandını KURMAZ."""
         kaynak = _oku('hrma', 'export', 'cad_visualization.py')
-        assert 'resolve_chamber_pressure_bar' in kaynak
+        # 3.1.0 (A4/A5): basıncı yazan eski Plotly başlığı söküldü; modül artık
+        # oda basıncı basmıyor. Aşağıdaki denetim ham ekonun dönmesini yakalar.
         canli = [ln.strip() for ln in kaynak.splitlines()
                  if not ln.lstrip().startswith('#')
                  and re.search(r'f"\{pc:\.1f\} bar"', ln)]

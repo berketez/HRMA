@@ -68,6 +68,9 @@ shapely==2.1.2
 # 2. AŞAMA: ocp-gordon==0.2.0 — aynı numpy deklarasyonu sorunu; --no-deps
 # 2. AŞAMA: rocketcea==1.2.1 — PyPI'da mac wheel yok; win --no-deps, mac anaconda kopyası
 # 2. AŞAMA: pywebview==6.2.1 — environment marker'lar çalışan yorumlayıcıya göre çözülüyor
+# 2. AŞAMA: gmsh==4.15.1 — 3B gerilmenin CAD ağı (GPL-2+); pip --target kitaplığını atlar, kitaplik_yerlestir.py açar
+# 2. AŞAMA: hrma_cfd_native==3.1.0 — kendi C++ akış çekirdeğimiz (native/cfd); mac bu ağaçtan derlenir, win CI tekerleği
+# 2. AŞAMA: hrma_liquid_native==3.1.0 — kendi C++ tank çekirdeğimiz (native/liquid); mac bu ağaçtan derlenir, win CI tekerleği
 #
 # HARİÇ: black — biçimlendirme aracı; çalışma zamanı bağımlılığı değildir
 # HARİÇ: flake8 — sözdizim denetleyicisi; çalışma zamanı bağımlılığı değildir

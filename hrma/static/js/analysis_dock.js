@@ -962,7 +962,7 @@
                 + escAttr(beyan) + '</td></tr>';
         }).join('');
         const title = o.title
-            || T('dock.src.ledger', 'VALUE SOURCES') + ' (' + decls.length + ')';
+            || T('dock.src.ledger', 'Value sources') + ' (' + decls.length + ')';
         // KATLI VARSAYILAN OLARAK KAPALI. Z5/C4 doktrini: hiçbir ürün
         // katlısı `open` ile açılmaz (bekçi: tests/test_z5_rozet_dock.py
         // ::test_c4_urun_katlilarinin_hepsi_hala_varsayilan_kapali).
@@ -1007,7 +1007,7 @@
             flex-wrap:wrap; align-items:center;"><span
             style="color:var(--hd-ink-dim, #7d97a5); font-family:var(--hd-mono, monospace);
             font-size:0.66rem; letter-spacing:0.08em;"
-            data-i18n="dock.src.legend">${T('dock.src.legend', 'VALUE SOURCE')}</span>
+            data-i18n="dock.src.legend">${T('dock.src.legend', 'Value source')}</span>
             ${items}</span>`;
     }
 
@@ -1190,7 +1190,7 @@
         const newTxt = (change['new'] == null) ? '—' : sayiYaz(dockSigFig(change['new'], 5));
         const arrow = change.dir === 'up' ? '▲'
             : (change.dir === 'down' ? '▼' : '•');
-        const pct = (change.rel == null) ? T('common.unknown', 'unknown')
+        const pct = (change.rel == null) ? T('common.unknown', 'Unknown')
             : (change.old === 0 ? T('dock.diff.fromZero', 'previous value 0')
                 : TF('dock.diff.pct', { v: sayiYaz(dockSigFig(change.rel * 100, 3)) }, '{v} %'));
         const tip = TF('dock.diff.badgeTip', { pct: pct },
@@ -2154,7 +2154,7 @@
                  flex-wrap:wrap; margin:12px 0 0; font-family:var(--hd-mono, monospace);
                  font-size:0.7rem;">
                 <span style="color:var(--hd-ink-dim, #7d97a5); letter-spacing:0.08em;"
-                    data-i18n="dock.layout.label">${T('dock.layout.label', 'LAYOUT')}</span>
+                    data-i18n="dock.layout.label">${T('dock.layout.label', 'Layout')}</span>
                 ${layoutButtonHtml('tabs', 'dock.layout.tabs', 'Tabs')}
                 ${layoutButtonHtml('grid', 'dock.layout.grid', 'Grid')}
                 <span id="ad_src_legend" style="display:none;"></span>
@@ -3219,8 +3219,8 @@
         btn.disabled = true;
         root.style.display = 'none';
         status.textContent = spec.long
-            ? T('common.runningLong', 'RUNNING — this analysis may take a while…')
-            : T('common.running', 'RUNNING…');
+            ? T('common.runningLong', 'Running — this analysis may take a while…')
+            : T('common.running', 'Running…');
         // ÖH D35 · OH-GT-36 — BİTİŞ GERİ BİLDİRİMİ (süre ölçümü burada başlar)
         const t0 = (window.performance && typeof performance.now === 'function')
             ? performance.now() : Date.now();
@@ -3269,7 +3269,7 @@
                                     'Completed in {seconds} s.');
         } catch (err) {
             status.textContent = TF('common.errorPrefix', { message: err.message },
-                                    'ERROR: {message}');
+                                    'Error: {message}');
         } finally {
             btn.disabled = false;
         }

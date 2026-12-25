@@ -1,0 +1,27 @@
+--- a/native/cfd/src/krylov.hpp
++++ b/native/cfd/src/krylov.hpp
+@@ -46,9 +46,23 @@
+ 
+ namespace hrma::native::implicit {
+ 
++// Sekiz şeritli toplam: tek şeritli toplam kayan nokta toplama gecikmesiyle
++// sınırlıdır (derleyici sırayı değiştiremez). Şerit sayısı sabittir, yani sonuç
++// yapıdan ve makineden bağımsız olarak belirlenimcidir.
+ inline double dot(const double* a, const double* b, std::size_t n) noexcept {
++    constexpr std::size_t kLanes = 8;
++    double lane[kLanes] = {};
++    const std::size_t whole = n - n % kLanes;
++    for (std::size_t k = 0; k < whole; k += kLanes) {
++        for (std::size_t q = 0; q < kLanes; ++q) {
++            lane[q] += a[k + q] * b[k + q];
++        }
++    }
+     double s = 0.0;
+-    for (std::size_t k = 0; k < n; ++k) {
++    for (std::size_t q = 0; q < kLanes; ++q) {
++        s += lane[q];
++    }
++    for (std::size_t k = whole; k < n; ++k) {
+         s += a[k] * b[k];
+     }
+     return s;

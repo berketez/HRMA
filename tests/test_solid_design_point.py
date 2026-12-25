@@ -340,8 +340,10 @@ def _assert_valid_warning_records(records):
             'uyarı kaydında tanınmayan alan: %s (%r)' % (sorted(fazla), rec))
         if 'fallback' in rec:
             assert isinstance(rec['fallback'], str) and rec['fallback'].strip()
+        # 'warn.motor.': üç motorun ortak uyarısı (çizilen parçanın dayanımı
+        # hedefin altında; hrma/export/assembly_weights.py, 3.1.0).
         assert isinstance(rec['code'], str) and rec['code'].startswith(
-            'warn.solid.'), rec
+            ('warn.solid.', 'warn.motor.')), rec
         assert rec['code'].isascii(), rec
         assert rec['severity'] in ('critical', 'warning', 'info'), rec
         assert isinstance(rec['params'], dict), rec

@@ -103,7 +103,9 @@ def test_ornek_kati_sekme_motorun_sicaklik_tanimiyla(kati):
     assert ca['hoop_safety_factor'] == pytest.approx(
         blok['safety_factor'] / f, rel=1e-9)
     m = d['metin']
-    assert 'ESTIMATED FROM GAS TEMPERATURE' not in m
+    # Rozetler cümle düzeninde (T25): eski rozetin sözcükleri arka arkaya
+    # hiçbir yazımda geçmemeli; yeni cümle 'the' ile ayrılır.
+    assert 'estimated from gas temperature' not in m.lower()
     assert 'not estimated from the gas temperature' in m
 
 
@@ -114,9 +116,12 @@ def test_motorun_cidar_denetimi_yan_yana_fark_adiyla(kati):
     assert 'Same wall in the motor result' in m
     assert 'Motor result — hoop SF /calculate_solid %.2f' % blok[
         'safety_factor'] in m
-    assert ('Load: the motor result takes the hoop stress at the chamber '
-            'pressure 40.0 bar; this tab takes it at the design pressure '
-            '60.0 bar (1.50 × chamber pressure).') in m
+    # 3.1.0: sekme de motorun yüküyle hesaplar (basınç payı hedefle
+    # çarpılmaz); iki emniyet aynı sayıdır, fark satırı yoktur.
+    assert 'Load: the motor result takes' not in m
+    assert 'Same load, strength and wall as the motor result' in m
+    assert d['uc']['structural_analysis']['chamber_analysis'][
+        'hoop_safety_factor'] == pytest.approx(blok['safety_factor'], rel=1e-9)
     # Dayanım ve cidar aynı: fark satırı yalnız yük.
     assert 'Strength: motor yield' not in m
     assert 'Wall: motor' not in m

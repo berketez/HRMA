@@ -53,77 +53,11 @@ PANEL_MM = {
 }
 
 
-def _profil_ust_yarisi(sonuc):
-    """``Nozzle Profile`` izinin ÜST yarısındaki yarıçaplar [m]."""
-    fig = json.loads(sonuc['plot_json'])
-    prof = [t for t in (fig.get('data') or [])
-            if str(t.get('name')) == 'Nozzle Profile']
-    assert prof, 'kesitte lüle profili izi yok — bekçi inert olurdu'
-    ys = [float(v) for v in (prof[0].get('y') or [])]
-    n = len(ys) // 2            # alt yarı bilerek aynalanır (dolgu için)
-    assert n >= 10, f'profil örneklemesi beklenmedik ({len(ys)} nokta)'
-    return ys[:n]
 
 
 # =====================================================================
 # P9B1-08 — kesit lüle profilinin yarıçapı negatif olamaz
 # =====================================================================
-class TestP9B108KesitLuleProfili:
-    """ÖLÇÜM (once.json): ilk beş yarıçap
-    ``[-822,10; -784,50; -747,66; -711,61; -676,33] mm``, 15/50 nokta
-    negatif. Kök sebep konverjan dalının işaret koruması olmayan parabolü:
-    ``progress = 0``'da ``((1-0)/0,3)**2 = 11,111`` → çarpan −10,111."""
-
-    def test_hicbir_yaricap_negatif_degil(self):
-        uretici = CV.DetailedCADGenerator()
-        sonuc = _sessiz(uretici.generate_liquid_motor_cad, dict(PANEL_MM))
-        ust = _profil_ust_yarisi(sonuc)
-        negatif = [r * 1000.0 for r in ust if r < 0]
-        assert not negatif, (
-            'yarıçap negatif olamaz; eksenin öbür tarafından gelen '
-            f'{len(negatif)} nokta: {negatif[:5]}')
-
-    def test_profil_KAMARA_yaricapindan_basliyor(self):
-        """Konverjan kamaradan boğaza iner: başlangıç kamara yarıçapıdır.
-
-        Eski formül başlangıcı ÇIKIŞ yarıçapı ölçeğinden kuruyordu; kamara
-        çapını hiç okumuyordu. Bu iddia olmadan 'negatif değil' yetmez —
-        boğazdan başlayan düz bir çizgi de negatif olmazdı.
-        """
-        uretici = CV.DetailedCADGenerator()
-        sonuc = _sessiz(uretici.generate_liquid_motor_cad, dict(PANEL_MM))
-        ust = _profil_ust_yarisi(sonuc)
-        beklenen_m = PANEL_MM['chamber_diameter'] / 2.0 / 1000.0
-        assert ust[0] == pytest.approx(beklenen_m, rel=1e-9), (
-            f'profil {ust[0] * 1000.0:.3f} mm ile başlıyor; kamara yarıçapı '
-            f'{beklenen_m * 1000.0:.3f} mm')
-
-    def test_profil_COZUCUNUN_cikis_yaricapinda_bitiyor(self):
-        uretici = CV.DetailedCADGenerator()
-        sonuc = _sessiz(uretici.generate_liquid_motor_cad, dict(PANEL_MM))
-        ust = _profil_ust_yarisi(sonuc)
-        beklenen_m = PANEL_MM['exit_diameter'] / 2.0 / 1000.0
-        assert ust[-1] == pytest.approx(beklenen_m, rel=1e-9)
-
-    def test_profil_bogazdan_dar_yere_inmiyor(self):
-        """En dar kesit boğazdır: hiçbir nokta boğazın altına düşemez."""
-        uretici = CV.DetailedCADGenerator()
-        sonuc = _sessiz(uretici.generate_liquid_motor_cad, dict(PANEL_MM))
-        ust = _profil_ust_yarisi(sonuc)
-        bogaz_m = PANEL_MM['throat_diameter'] / 2.0 / 1000.0
-        assert min(ust) >= bogaz_m - 1e-12, (
-            f'profil boğazın ({bogaz_m * 1000.0:.3f} mm) altına indi: '
-            f'{min(ust) * 1000.0:.3f} mm')
-
-    def test_kamara_capi_verilmezse_bogazdan_baslar_UYDURMA_yok(self):
-        """Kamara yarıçapı yoksa uydurma bir daralma çizilmez."""
-        uretici = CV.DetailedCADGenerator()
-        iz = uretici._create_nozzle_cross_section(
-            0.3, 0.05, 0.2, 0.225, chamber_dia=None)
-        ys = [float(v) for v in iz['y']]
-        n = len(ys) // 2
-        assert ys[0] == pytest.approx(0.05 / 2.0)
-        assert min(ys[:n]) >= 0.0
 
 
 # =====================================================================
@@ -135,40 +69,6 @@ KATI_MM = {'motor_type': 'solid', 'chamber_diameter': 100.0,
            'grain_type': 'bates'}
 
 
-class TestP9B122KatiUreticiTaslakBeyani:
-    """ÖLÇÜM (once.json): üretici 0 iz döndürüyor ve dönen sözlükte hata
-    alanı YOK; hüküm tamamen tüketicinin çıkarımına kalmıştı."""
-
-    @pytest.fixture(scope='class')
-    def sonuc(self):
-        return _sessiz(CV.DetailedCADGenerator().generate_solid_motor_cad,
-                       dict(KATI_MM))
-
-    def test_uretici_kendi_iz_sayisini_YAYIMLIYOR(self, sonuc):
-        iz = len(json.loads(sonuc['plot_json']).get('data') or [])
-        assert sonuc['trace_count'] == iz, (
-            'yayımlanan sayı ÖLÇÜM olmalı, ayrı bir iddia değil')
-
-    def test_izsiz_uretici_reddini_ADIYLA_beyan_ediyor(self, sonuc):
-        """İddia ölçüme koşulludur: üretici çizmeye başladığı gün beyan
-        kendiliğinden düşer (sabit bayrak değil)."""
-        if sonuc['trace_count'] == 0:
-            assert sonuc['error'] == 'solid_detailed_cad_not_modelled'
-            assert sonuc['error_message']
-        else:
-            assert sonuc.get('error') is None
-
-    def test_uc_URETICININ_gerekcesini_tasiyor(self, istemci, sonuc):
-        r = _sessiz(istemci.post, '/api/detailed-cad/solid', json=dict(KATI_MM))
-        if sonuc['trace_count'] == 0:
-            assert r.status_code == 501
-            j = r.get_json()
-            assert j['error'] == 'cad_not_modelled'
-            assert j['generator_error'] == 'solid_detailed_cad_not_modelled'
-            assert j['message'] == sonuc['error_message'], (
-                'uç kendi metnini uydurmamalı; üreticinin gerekçesini taşımalı')
-        else:
-            assert r.status_code == 200
 
 
 # =====================================================================

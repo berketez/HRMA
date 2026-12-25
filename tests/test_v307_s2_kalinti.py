@@ -35,7 +35,19 @@ KOK = pathlib.Path(__file__).resolve().parents[1]
 JS = KOK / 'hrma' / 'static' / 'js'
 SABLON = KOK / 'hrma' / 'templates'
 
-PORT = int(os.environ.get('S2K_PORT', '8918'))
+
+
+def _bos_port():
+    import socket
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
+#: ``S2K_PORT`` verilirse o portta açık duran sunucu kullanılır. Verilmezse boş
+#: port: sabit 8918'de açık kalmış, ağacı silinmiş bir sunucu vardı ve test ona
+#: bağlanıp "calculate is not defined" diye kırılıyordu (24 Ara 2026).
+PORT = int(os.environ.get('S2K_PORT') or _bos_port())
 URL = 'http://127.0.0.1:%d' % PORT
 CALISMA = pathlib.Path(os.environ.get(
     'S2K_CALISMA', str(pathlib.Path.home() / 'HRMA-calisma' / 's2-kalinti-bekci')))
@@ -389,9 +401,9 @@ def test_K3_rozet_blogu_yatay_uzakligi_basar(tmp_path):
     from tests.test_faz5_ui import _run_badge_block, SUMMARY_TIME_LIMIT
     s = dict(SUMMARY_TIME_LIMIT, lateral_drift_at_end=404.97)
     cikti = _run_badge_block(tmp_path, s, 's2k_drift')
-    assert 'HORIZONTAL DISTANCE AT FLIGHT END 405 m' in cikti
+    assert 'Horizontal distance at flight end 405 m' in cikti
     cikti_yok = _run_badge_block(tmp_path, dict(SUMMARY_TIME_LIMIT), 's2k_nodrift')
-    assert 'HORIZONTAL DISTANCE' not in cikti_yok
+    assert 'horizontal distance' not in cikti_yok.lower()
 
 
 def test_K3_sivi_6dof_ekraninda_tek_buyukluk(tarayici, sunucu):
@@ -425,7 +437,10 @@ def test_K3_sivi_6dof_ekraninda_tek_buyukluk(tarayici, sunucu):
             # örnek 17 Kas'tan beri t = 24,09 s'de sınırı aşıyordu; eski beklenti
             # yayımlanmayan sayıyı arıyordu.)
             assert not re.search(r'UÇUŞ SONU YATAY UZAKLIK [0-9]', rozet), rozet
-            assert 'DOĞRUSAL GEÇERLİLİK SINIRINI AŞTI' in rozet, rozet
+            # 3.1.0: örnek motorun kuru kütlesi baş tarafla arttı; sınır
+            # aşılmıyor, yayımlanmama nedeni kararsızlık penceresidir.
+            assert ('doğrusal geçerlilik sınırını aştı' in rozet
+                    or 'çalkantı kaynaklı kararsızlık penceresi' in rozet), rozet
         else:
             beklenen = s.evaluate('(v) => I18N.number(v, 0)', drift)
             assert 'UÇUŞ SONU YATAY UZAKLIK %s m' % beklenen in rozet

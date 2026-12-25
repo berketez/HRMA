@@ -167,8 +167,12 @@ class TestNasaBatesKayitlari:
         # girer; Isp sapması +8,47 -> +4,23 (tolerans aynı).
         assert s["isp"]["error_pct"] == pytest.approx(4.2, abs=1.0)
         assert s["chamber_pressure_peak"]["error_pct"] == pytest.approx(4.4, abs=1.0)
-        # Etki süresi için HRMA tahmini yok; web süresi varken çapraz kıyas da yok.
-        assert s["action_time"]["status"] == "no_prediction"
+        # V310/A11: motor etki süresini AYRI üretir (%10 basınç eşiği). Kuyruk
+        # parametresi bu koşulardan ayarlandığı için kıyas 'in_sample'dır.
+        # Eski beklenti: "no_prediction" (HRMA etki süresi üretmiyordu).
+        assert s["action_time"]["status"] == "scored"
+        assert s["action_time"]["flags"] == ["in_sample"]
+        assert s["action_time"]["error_pct"] < 0.0
         assert ra.SOLID_CROSS_DEFINITION_TIME not in s
         # c* kaydın girdisidir (kuramsal değer); skorlanmaz.
         assert s["c_star"]["status"] == "no_prediction"
@@ -298,7 +302,7 @@ class TestTeslimPerformansiDayanagi:
         satirlar = [s for s in kaynak.splitlines() if f"'{_KOD_2FAZ_YOK}'" in s]
         assert len(satirlar) == 2, 'EN ve TR metni birer kez olmalı'
         en, tr = satirlar
-        assert 'do NOT include' in en and 'İÇERMEZ' in tr
+        assert 'do not include' in en and 'kaybını içermez' in tr
         yer_tutucu = re.compile(r'\{(\w+)\}')
         assert set(yer_tutucu.findall(en)) == set(yer_tutucu.findall(tr)) == {
             'condensed_percent', 'window_low_percent', 'window_high_percent'}
@@ -403,22 +407,23 @@ class TestB1IkiFazliKayipUygulanir:
         assert r['two_phase_loss']['two_phase_correction_status'] == durum
         assert _tva(r)['two_phase_efficiency_applied'] == 1.0
 
-    def test_kucuk_bogazda_uygulanmaz_ve_soylenir(self):
-        """Boğaz 25,4 mm'nin altında: korelasyon sayı üretmez, çarpan girmez,
-        'hesaplanamadı' beyanı ve eski uyarı kalır."""
+    def test_kucuk_bogazda_akis_cozumu_uygulanir_ve_soylenir(self):
+        """Boğaz 25,4 mm'nin altında: korelasyon sayı üretmez; V310/A11'den beri
+        kayıp gecikmeli damlacıklı nozul akışından gelir. Eski beklenti (3.0.7):
+        çarpan 1,0 ve 'hesaplanamadı' beyanı (kayıp sıfır sayılıyordu)."""
         r = SolidRocketEngine(grain_type='bates', propellant_type='apcp',
                               chamber_diameter=54.0, grain_length=300.0,
                               core_diameter=20.0, chamber_pressure=50.0).calculate_performance()
         assert r['throat_diameter'] < 25.4
         blok = r['two_phase_loss']
         assert blok['status'] == 'OUT_OF_PUBLISHED_RANGE'
-        assert blok['applied_to_isp'] is False
-        assert _tva(r)['two_phase_efficiency_applied'] == 1.0
+        assert blok['applied_to_isp'] is True
+        assert 0.95 < _tva(r)['two_phase_efficiency_applied'] < 0.99
         b = r['delivered_performance_basis']['two_phase_loss']
-        assert b['calculable'] is False and b['applied_to_isp'] is False
-        assert 'NOT CALCULABLE for this motor' in b['basis']
+        assert b['calculable'] is True and b['applied_to_isp'] is True
+        assert '25.4 mm' in b['basis']
         assert [w for w in r['warnings']
-                if w['code'] == 'warn.solid.two_phase_correction_unverified_no_estimate']
+                if w['code'] == 'warn.solid.two_phase_estimate_applied']
 
     def test_tahmin_donanim_degisince_yeniden_hesaplanir(self):
         e = _motor('apcp')

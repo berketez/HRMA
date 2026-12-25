@@ -139,6 +139,20 @@ def _node_kos(tmp_path, script, *args):
     return json.loads(p.stdout)
 
 
+def _kullanilmadi_metni():
+    """Girilen akı kullanılmadığında ekrana inen cümle — ürünün sözlüğünden.
+
+    24 Ara 2026: cümle elle ('NOT used in this run') yazılıydı; vurgu
+    büyük harfi ekrandan kalkınca bir bekçi boşuna kızardı, tersini sınayan
+    öteki (``test_eski_yol_bit_ayni_kaliyor``) hiçbir şeyi ölçmez oldu.
+    """
+    sozluk = (STATIC_JS / 'i18n_common.js').read_text(encoding='utf-8')
+    en, tr = re.findall(
+        r"'panel\.protection\.callerNotUsed':\s*'([^']+)'", sozluk)
+    assert 'not used in this run' in en.lower() and 'kullanılmadı' in tr
+    return en
+
+
 def _panel_ciz(tmp_path, responses, motor_result=None, motor_type=None):
     girdi = tmp_path / 'girdi_d16.json'
     girdi.write_text(json.dumps({'responses': responses,
@@ -219,11 +233,12 @@ class TestP11S1_03KullanilanAkininKunyesi:
         koşuma girmediği açıkça yazılır."""
         cevap = {('q%g' % q): supurme[q] for q in (2.0e6, 5.0e7)}
         ciz = _panel_ciz(tmp_path, cevap)
+        kullanilmadi = _kullanilmadi_metni()
         for ad, html in ciz.items():
             temel = supurme[float(ad[1:])]['flux_basis']
             assert temel in html, (
                 f'{ad}: ucun flux_basis hükmü ({temel!r}) ekranda yok')
-            assert 'NOT used in this run' in html, (
+            assert kullanilmadi in html, (
                 f'{ad}: girilen akının kullanılmadığı ekranda söylenmiyor')
             kanca = re.findall(r'data-tps-caller-used="(\w+)"', html)
             assert kanca == ['false'], (
@@ -272,7 +287,7 @@ class TestP11S1_03KullanilanAkininKunyesi:
         y = r.get_json()
         assert y['flux_basis'] == 'caller_supplied_no_energy_balance'
         html = _panel_ciz(tmp_path, {'eski': y})['eski']
-        assert 'NOT used in this run' not in html, (
+        assert _kullanilmadi_metni() not in html, (
             'eski yolda akı KULLANILIYOR ama ekran kullanılmadı diyor')
         assert re.findall(r'data-tps-caller-used="(\w+)"', html) == ['true']
 

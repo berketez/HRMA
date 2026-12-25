@@ -263,8 +263,10 @@ class TestHybridAdapterRezaei:
         rr = run["records"][0]
         # gox (yanma-ortalamalı akı) için model tahmini üretilmiyor
         assert rr["scores"]["gox"]["status"] == "no_prediction"
-        # Varsayımlar dürüstçe listeleniyor
-        assert "expansion_ratio" in rr["assumed_defaults"]
+        # Varsayımlar dürüstçe listeleniyor. 3.1.0: genişleme oranı artık
+        # VARSAYILMIYOR. Çıkış çapı (22,4 mm) makalede yazılıydı ama kayda
+        # girmemişti; boğaz 8,9 mm ile oran kayıttan okunuyor.
+        assert "expansion_ratio" not in rr["assumed_defaults"]
 
     def test_cell_statistics_schema(self, run):
         cells = run["statistics"]["cells"]

@@ -272,7 +272,11 @@ class TestMotorBaglantisi:
         o = r['geometri']['motor_tanki_olcegi']
         assert o['uyari'] is True
         assert o['R_orani'] == pytest.approx(1000.0, rel=1e-9)
-        assert o['V_orani'] == pytest.approx(1e9, rel=1e-9)
+        # Motorun tankı 2:1 elips başlıklı (SAYI 3): V = πR²(H − R/3); yüklenen
+        # tank aynı R ve H'nin düz silindiri. Elips profil çokgenle örneklenir:
+        # tank hacmi kapalı formülden yüz binde 4 küçüktür.
+        assert o['V_orani'] == pytest.approx(
+            1e9 * H_m / (H_m - R_m / 3.0), rel=1e-4)
         assert o['uyari_kati'] == smb.TANK_GEOMETRISI_OLCEK_UYARI_KATI
         assert r['f1_hz_1g']['tablo'] is None
         assert r['f1_hz_1g']['tablo_sebep'] == ['IZGARA_DISI']

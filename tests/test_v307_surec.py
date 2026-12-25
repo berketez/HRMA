@@ -343,8 +343,42 @@ def _surum(kok):
 
 
 def _sonraki(surum):
+    """Üretilecek ad: paket yeni adı şimdiden taşıyorsa o, yoksa bir sonraki."""
+    paket = _surum(DEPO)
+    if paket != surum:
+        return paket
     x, y, z = (int(p) for p in surum.split('.'))
     return '%d.%d.%d' % (x, y, z + 1)
+
+
+def test_not_tarihsizse_kapi_1_10_kaldi_der(tmp_path):
+    """Tarihi doldurulmamış notla yayın çıkamaz (GitHub'da "@@TARIH@@" görünürdü)."""
+    kok, eski = _agac_kopyasi(tmp_path)
+    yeni = _sonraki(eski)
+    notu, cl = _taslaklar(tmp_path, yeni)
+    assert _uret(kok, yeni, notu, cl).returncode == 0
+    yol = kok / 'packaging' / ('release_notes_v%s.md' % yeni)
+    yol.write_text(yol.read_text(encoding='utf-8').replace('2099-01-02', '@@TARIH@@'),
+                   encoding='utf-8')
+    satirlar, _ = _kapi_1_10(kok)
+    assert any(x.startswith('KALDI|sürüm notunda doldurulmamış') for x in satirlar), satirlar
+
+
+def test_ad_onceden_yazilmissa_uretici_calisir(tmp_path):
+    """Kapanış zinciri adı önceden yazar (24 Ara 2026: araç 'büyük değil' diye duruyordu)."""
+    kok, eski = _agac_kopyasi(tmp_path)
+    yeni = _sonraki(eski)
+    init = kok / 'hrma' / '__init__.py'
+    init.write_text(re.sub(r'__version__ = "[^"]+"', '__version__ = "%s"' % yeni,
+                           init.read_text(encoding='utf-8')), encoding='utf-8')
+    notu, cl = _taslaklar(tmp_path, yeni)
+    s = _uret(kok, yeni, notu, cl)
+    assert s.returncode == 0, s.stdout + s.stderr
+    satirlar, surum = _kapi_1_10(kok)
+    assert surum == yeni and not [x for x in satirlar if x.startswith('KALDI')], satirlar
+    # ikinci kez: günlük artık bu sürümü taşıyor, hiçbir dosya yazılmaz
+    s = _uret(kok, yeni, notu, cl)
+    assert s.returncode == 2 and 'DURDU' in s.stderr
 
 
 def _taslaklar(tmp_path, surum):
@@ -365,11 +399,14 @@ def _taslaklar(tmp_path, surum):
 
 
 def _agac_kopyasi(tmp_path):
-    """Bugünkü deponun sürüm dosyaları + sürüm notu, geçici ağaçta."""
+    """Bugünkü deponun sürüm dosyaları + yayımlanmış son sürümün notu, geçici
+    ağaçta. Dönen sürüm günlüğün en üst kaydıdır: kapanış zincirinden sonra
+    paket yeni adı taşır, günlük henüz taşımaz."""
     kok = tmp_path / 'agac'
     for bagil in SURUM_DOSYALARI:
         _yaz(kok, bagil, (DEPO / bagil).read_text(encoding='utf-8'))
-    surum = _surum(kok)
+    surum = json.loads((kok / 'hrma/data/changelog.json').read_text(
+        encoding='utf-8'))['versions'][0]['version']
     bagil = 'packaging/release_notes_v%s.md' % surum
     _yaz(kok, bagil, (DEPO / bagil).read_text(encoding='utf-8'))
     return kok, surum

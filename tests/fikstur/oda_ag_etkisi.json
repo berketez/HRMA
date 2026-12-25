@@ -1,0 +1,31 @@
+{
+ "kaynak": "Oda içi akış kartının üç ağı, örnek hibrit (N2O-HTPB 3 kN, yanma başı) ve sıvı (LOX-RP1 25 kN) motorda; hrma.cfd.chamber_post.solve_chamber, 25 Ara 2026. Ekrandaki \"Ne işe yarar\" cümlesinin sayıları buradandır.",
+ "hybrid": {
+  "coarse": {
+   "throat_mixing_efficiency": 0.539418,
+   "face_gas_temperature_k": 2625.364889
+  },
+  "medium": {
+   "throat_mixing_efficiency": 0.552443,
+   "face_gas_temperature_k": 2648.4403
+  },
+  "fine": {
+   "throat_mixing_efficiency": 0.529539,
+   "face_gas_temperature_k": 2729.163264
+  }
+ },
+ "liquid": {
+  "coarse": {
+   "throat_mixing_efficiency": 0.318303,
+   "face_gas_temperature_k": 1497.432226
+  },
+  "medium": {
+   "throat_mixing_efficiency": 0.272986,
+   "face_gas_temperature_k": 1561.120321
+  },
+  "fine": {
+   "throat_mixing_efficiency": 0.245798,
+   "face_gas_temperature_k": 1701.232026
+  }
+ }
+}

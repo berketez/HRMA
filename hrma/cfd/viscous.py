@@ -83,7 +83,8 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
-from hrma.cfd.euler_core import cons_to_prim_axisym, precompute_geometry
+from hrma.cfd.euler_core import (_check_boundary_order, cons_to_prim_axisym,
+                                 precompute_geometry)
 from hrma.cfd.gas_transport import effective_conductivity
 from hrma.cfd.gradients import (
     BoundaryFaceValues,
@@ -91,6 +92,9 @@ from hrma.cfd.gradients import (
     green_gauss_gradient,
     interpolate_to_faces,
     precompute_gradient_geometry,
+    wall_arc_derivative,
+    wall_gradient_geometry,
+    wall_gradient_second,
 )
 from hrma.cfd.viscous_tensor import hoop_momentum_source, stress_from_gradients
 
@@ -414,7 +418,7 @@ def _face_primitives(name, value, nj):
 def viscous_residual(grid, U, transport, *, R, wall_thermal, T_wall=None,
                      T_wall_source=None, mu_t=None, geom=None, grad_geom=None,
                      inlet_face_primitives=None, outlet_face_primitives=None,
-                     skew_iters=None, corrected=True):
+                     skew_iters=None, corrected=True, boundary_order=1):
     """Laminer viskoz kalıntı R_viskoz ve duvar çıktıları.
 
     Args:
@@ -436,6 +440,8 @@ def viscous_residual(grid, U, transport, *, R, wall_thermal, T_wall=None,
         geom: ``euler_core.precompute_geometry`` çıktısı (birim normaller,
             alanlar) — sürücü bir kez hesaplayıp geçirir.
         grad_geom: ``gradients.precompute_gradient_geometry`` çıktısı.
+        boundary_order: 1 (bit-özdeş) ya da 2 — duvar yüzü gradyanı üç nokta
+            tek yanlı (gradients.wall_gradient_second); τ_w ve q_w birlikte.
         inlet_face_primitives: (nj, 4) giriş yüzü primitifleri ya da None
             (None → bir-yanlı doğrusal uzatma; sabit nokta süpürmesi
             yavaşlar, gradients.py'nin ölçtüğü kip).
@@ -459,6 +465,12 @@ def viscous_residual(grid, U, transport, *, R, wall_thermal, T_wall=None,
     if U.shape != (ni, nj, 4):
         raise ValueError(
             f'U biçimi ({ni}, {nj}, 4) olmalı — gelen {U.shape}.')
+    if _check_boundary_order(boundary_order) == 2 and not corrected:
+        raise ValueError('corrected=False yalnız boundary_order=1 ile '
+                         'karşılaştırılır (üç nokta duvar türevi düzeltmedir).')
+    if boundary_order == 2 and ni < 3:
+        raise ValueError('boundary_order=2 viskoz koşuda en az üç eksenel hücre '
+                         'ister.')
     mu_t_cell = None if mu_t is None else _check_mu_t(mu_t, ni, nj)
 
     R, gamma = _check_gas_consistency(transport, R)
@@ -568,6 +580,21 @@ def viscous_residual(grid, U, transport, *, R, wall_thermal, T_wall=None,
                                   corrected=corrected, geom=grad_geom)
     gT_i, gT_j = face_gradients(grid, T, grad=grad_T, bc=bc_T,
                                 corrected=corrected, geom=grad_geom)
+
+    if boundary_order == 2:
+        # Giriş/çıkış yüzü: iki komşu İÇ yüzden doğrusal dışdeğer (yüz değeri
+        # kendisi dışdeğer olduğundan kompakt fark geri farka iner).
+        for g_i in (guz_i, gur_i, gT_i):
+            g_i[0] = 2.0 * g_i[1] - g_i[2]
+            g_i[-1] = 2.0 * g_i[-2] - g_i[-3]
+        # Duvar yüzü: üç nokta tek yanlı türev (τ_w ve q_w birlikte). Kaymaz
+        # duvarda hızın duvar boyunca türevi 0; sabit sıcaklıkta T_w'ninki.
+        ws = wall_gradient_geometry(grid, grad_geom)
+        guz_j[:, -1] = wall_gradient_second(ws, uz, grad_uz, uz_j[:, -1], 0.0)
+        gur_j[:, -1] = wall_gradient_second(ws, ur, grad_ur, ur_j[:, -1], 0.0)
+        if wall_thermal == 'isothermal':    # adyabatikte akı tam sıfırdır
+            gT_j[:, -1] = wall_gradient_second(
+                ws, T, grad_T, T_j[:, -1], wall_arc_derivative(ws, T_j[:, -1]))
 
     r_i = 0.5 * (grid.R[:, :-1] + grid.R[:, 1:])          # (ni+1, nj) > 0
     r_j = 0.5 * (grid.R[:-1, :] + grid.R[1:, :])          # (ni, nj+1), j=0 → 0

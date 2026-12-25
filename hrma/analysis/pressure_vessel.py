@@ -1065,21 +1065,28 @@ class PressureVesselAnalyzer:
         head_margin = (head_used_m / head_required_m
                        if head_required_m > 0 else float('inf'))
         head_ok = math.isfinite(head_required_m) and head_margin >= 1.0 - 1e-9
+        # Gövdenin kendi hükmü kapaktan AYRI kurulur (v3.1.0). Kapak uyarısı
+        # "gövde denetimi tek başına geçiyor" cümlesini koşulsuz basıyordu:
+        # 4 MPa'da Ø85 mm, 0,5 mm çelik gövde 340 MPa çember gerilmesiyle
+        # (akma 250) akarken de aynı onay yazıyordu.
+        thickness_margin = t / t_req if t_req > 0 else float('inf')
+        shell_ok = not (derating['exceeds_max_service_temp']
+                        or burst_margin < 1.0
+                        or (not auto_sized and t < t_req * (1.0 - 1e-9))
+                        or mawp < P * (1.0 - 1e-9))
         if not head_ok:
             warnings.append(
                 f"HEAD UNDER-THICKNESS: the {HEAD_TYPE_NAMES[head_type]} head needs "
                 f"{head_required_m * 1e3:.3f} mm (UG-32) but only "
-                f"{head_used_m * 1e3:.3f} mm is available. The shell check "
-                "passes on its own, but a vessel is not stronger than its "
-                "head, so no overall PASS is issued.")
+                f"{head_used_m * 1e3:.3f} mm is available. "
+                + ("The shell check passes on its own, but a vessel is not "
+                   "stronger than its head, so no overall PASS is issued."
+                   if shell_ok else
+                   "The shell check fails as well: neither the shell nor "
+                   "the head carries this pressure."))
 
         # --- Durum kararı ---
-        thickness_margin = t / t_req if t_req > 0 else float('inf')
-        if (derating['exceeds_max_service_temp']
-                or burst_margin < 1.0
-                or (not auto_sized and t < t_req * (1.0 - 1e-9))
-                or not head_ok
-                or mawp < P * (1.0 - 1e-9)):
+        if not shell_ok or not head_ok:
             status = 'FAIL'
         elif burst_margin < MARGINAL_BURST_MARGIN:
             status = 'MARGINAL'
