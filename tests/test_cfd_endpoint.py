@@ -249,6 +249,13 @@ def yanit_vakum(client, kontur_iyi):
     return r.get_json()
 
 
+def _baslangic(grid):
+    """Ucun sürtünmesiz koşuda kullandığı başlangıç alanı (çekirdek yoksa None)."""
+    from hrma.cfd_section_mach import converged_start
+    return converged_start(grid, P0=GAZ['P0_Pa'], T0=GAZ['T0_K'],
+                           gamma=GAZ['gamma'], R=GAZ['R_J_per_kgK'])
+
+
 @pytest.fixture(scope='module')
 def yerel_cozum(kontur_iyi, yanit_iyi):
     """Ucun DIŞINDA, aynı yardımcı + aynı çözücü varsayılanlarıyla çözüm.
@@ -267,7 +274,8 @@ def yerel_cozum(kontur_iyi, yanit_iyi):
         yanit_iyi['cfd']['grid']['ni'], yanit_iyi['cfd']['grid']['nj'])
     return _sessiz(solve_steady_axisym, grid,
                    P0=GAZ['P0_Pa'], T0=GAZ['T0_K'], gamma=GAZ['gamma'],
-                   R=GAZ['R_J_per_kgK'], Pb=None)
+                   R=GAZ['R_J_per_kgK'], Pb=None,
+                   initial_state=_baslangic(grid))
 
 
 @pytest.fixture(scope='module')
@@ -301,7 +309,8 @@ def yerel_cozum_standard(kontur_iyi, yanit_standard):
         yanit_standard['cfd']['grid']['nj'])
     return _sessiz(solve_steady_axisym, grid,
                    P0=GAZ['P0_Pa'], T0=GAZ['T0_K'], gamma=GAZ['gamma'],
-                   R=GAZ['R_J_per_kgK'], Pb=None)
+                   R=GAZ['R_J_per_kgK'], Pb=None,
+                   initial_state=_baslangic(grid))
 
 
 #: Bütçe kısıtlı vakanın tavanı. ÖLÇÜLDÜ (2026-08-16 akşamı, bu fixture
@@ -700,13 +709,15 @@ class TestIcTutarlilik:
         cfd = yanit_iyi['cfd']
         alan = cfd['field']
         assert alan['radial_indices'] == list(range(cfd['grid']['nj']))
-        # Duvara komşu hücre basıncı, duvar basıncı dizisiyle aynı olmalı
-        # (ikisi de aynı hücrenin ham değeri — uç ikisini ayrı ÜRETMİYOR).
+        # Yayımlanan duvar basıncı duvar YÜZÜNÜN değeridir (boundary_order = 2):
+        # duvara komşu iki hücreden doğrusal dışdeğer. Uç onu ayrı ÜRETMİYOR.
+        assert cfd['inputs']['boundary_order'] == 2
         duvar_p = np.asarray(cfd['wall_pressure']['pressure_Pa'], dtype=float)
-        alan_p = np.asarray([satir[-1] for satir in alan['pressure_Pa']],
-                            dtype=float)
+        p1, p2 = (np.asarray([satir[k] for satir in alan['pressure_Pa']],
+                             dtype=float) for k in (-1, -2))
+        alan_p = np.maximum(1.5 * p1 - 0.5 * p2, 0.5 * p1)
         secilen = np.asarray(alan['axial_indices'], dtype=int)
-        assert np.allclose(alan_p, duvar_p[secilen], rtol=0, atol=0)
+        assert np.allclose(alan_p, duvar_p[secilen], rtol=1e-12, atol=0)
 
     def test_kalinti_gecmisi_inceltmesi_beyanli(self, yanit_iyi):
         from hrma.app import CFD_RESIDUAL_MAX_POINTS
@@ -796,7 +807,8 @@ class TestIcTutarlilik:
         _r_final, aux = residual_axisym(
             U, grid, GAZ['gamma'], GAZ['R_J_per_kgK'], GAZ['P0_Pa'],
             GAZ['T0_K'], Pb=None, second_order=True,
-            geom=precompute_geometry(grid))
+            geom=precompute_geometry(grid),
+            boundary_order=cfd['inputs']['boundary_order'])
         m_in, m_out = aux['mass_flow_in_kg_s'], aux['mass_flow_out_kg_s']
         e_in, e_out = aux['energy_flux_in_W'], aux['energy_flux_out_W']
         sema_mass = abs(m_in - m_out) / max(abs(m_in), 1e-300)
@@ -1654,9 +1666,11 @@ class TestGirisKosullandirma:
             'uyarı ateşledi diye koşu engellenmiş ya da hüküm bastırılmış')
         # Uyarının HAKLI olduğu da ölçülür: bu koşu bütçenin yarısından
         # fazlasını yedi (bandın tanımı buydu).
+        # C++ kökünden başlayan koşu bütçeyi yemez; uyarı soğuk başlangıcındır.
         from hrma.app import CFD_BUDGET_RISK_FRACTION
-        assert (cfd['iterations']
-                >= CFD_BUDGET_RISK_FRACTION * cfd['max_iterations'])
+        if cfd['inputs']['initial_state'] != 'given':
+            assert (cfd['iterations']
+                    >= CFD_BUDGET_RISK_FRACTION * cfd['max_iterations'])
 
 
 # ---------------------------------------------------------------------------
@@ -1815,24 +1829,115 @@ def viskoz_blok(**degisiklik):
     return b
 
 
+def _iki_yuz(client, viscous, kontur):
+    """Tek koşudan iki yanıt: (iç hesap, yayımlanan).
+
+    Cidarı çözülmemiş koşuda cidar gradyanından gelen sayılar yanıttan silinir
+    (``cfd_validity.withhold_unresolved_wall``). Bloğun iç hesabını (köprü,
+    normal, tanım özdeşlikleri) sınayan testler silmeden ÖNCEKİ gövdeyi okur;
+    kullanıcının gördüğü gövde ``TestCidarCozulmediyseSayiYok``ta sınanır.
+    """
+    import copy
+
+    from hrma import cfd_validity
+    from hrma.app import sanitize_json_values
+    ic, asil = {}, cfd_validity.withhold_unresolved_wall
+
+    def sakla(cfd):
+        ic['cfd'] = copy.deepcopy(cfd)
+        return asil(cfd)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(cfd_validity, 'withhold_unresolved_wall', sakla)
+        r = _sessiz(client.post, UC, json=govde(nozzle_contour=kontur,
+                                                viscous=viscous))
+    assert r.status_code == 200, r.get_data(as_text=True)[:800]
+    ham = {'status': 'success', 'cfd': sanitize_json_values(ic['cfd'])}
+    return json.loads(json.dumps(ham)), r.get_json()
+
+
 @pytest.fixture(scope='module')
-def yanit_viskoz(client, kontur_iyi):
+def viskoz_iki_yuz(client, kontur_iyi):
     """Laminer izotermal viskoz koşu (ölçüldü: ~13 s, 'coarse')."""
-    r = _sessiz(client.post, UC, json=govde(
-        nozzle_contour=kontur_iyi,
-        viscous=viskoz_blok(y_plus_target=1.0)))
-    assert r.status_code == 200, r.get_data(as_text=True)[:800]
-    return r.get_json()
+    return _iki_yuz(client, viskoz_blok(y_plus_target=1.0), kontur_iyi)
 
 
 @pytest.fixture(scope='module')
-def yanit_viskoz_adiabatik(client, kontur_iyi):
+def yanit_viskoz(viskoz_iki_yuz):
+    return viskoz_iki_yuz[0]
+
+
+@pytest.fixture(scope='module')
+def adiabatik_iki_yuz(client, kontur_iyi):
     """Adyabatik duvarlı viskoz koşu: h_g TANIMSIZ olan dal (~13 s)."""
-    r = _sessiz(client.post, UC, json=govde(
-        nozzle_contour=kontur_iyi,
-        viscous={'enabled': True, 'wall_thermal': 'adiabatic'}))
-    assert r.status_code == 200, r.get_data(as_text=True)[:800]
-    return r.get_json()
+    return _iki_yuz(client, {'enabled': True, 'wall_thermal': 'adiabatic'},
+                    kontur_iyi)
+
+
+@pytest.fixture(scope='module')
+def yanit_viskoz_adiabatik(adiabatik_iki_yuz):
+    return adiabatik_iki_yuz[0]
+
+
+#: Cidar gradyanından gelen alanlar: y⁺ sınırın üstündeyse hiçbiri sayı taşımaz.
+GRADYAN_ALANLARI = ('shear_Pa', 'heat_flux_W_m2')
+
+
+class TestCidarCozulmediyseSayiYok:
+    """Y5 1. aşama: y⁺ sınırın üstündeyse sürtünme, kayma gerilmesi ve ısı
+    akısı yanıtta SAYI ya da EĞRİ olarak yoktur; yerinde iki dilde neden var."""
+
+    @pytest.mark.parametrize('ad', ['viskoz_iki_yuz', 'adiabatik_iki_yuz'])
+    def test_sayi_yerine_neden(self, request, ad):
+        ic, dis = (y['cfd'] for y in request.getfixturevalue(ad))
+        v, y_plus = dis['viscous'], ic['viscous']['y_plus']['achieved_max']
+        assert y_plus > 30.0                       # bu ağ cidarı çözmüyor
+        assert ic['viscous']['friction']['friction_force_N'] is not None
+        for alan in GRADYAN_ALANLARI:
+            assert v['wall'][alan] is None, alan
+        for alan in ('wall_heat_W', 'axial_friction_force_on_fluid_N'):
+            assert v[alan] is None, alan
+        for alan in ('thermal_profile', 'skin_friction', 'friction'):
+            assert v[alan]['available'] is False, alan
+            assert v[alan]['reason'], alan
+            assert not [k for k, d in v[alan].items()
+                        if isinstance(d, (list, float))], alan
+        assert not [k for k in v['bartz_comparison']
+                    if k == 'h_g_cfd' or k in ('ratio_min', 'ratio_max',
+                                               'ratio_cfd_over_bartz')]
+        neden = v['wall_withheld']
+        assert neden['code'] == 'cfd.wall_not_resolved'
+        assert neden['params']['y_plus'] == pytest.approx(y_plus)
+        assert 'sürtünme' in neden['text']['tr'].lower()
+        assert 'friction' in neden['text']['en'].lower()
+        assert dis['separation']['criteria']['cfd_tau_w']['available'] is False
+
+    def test_kalan_alanlar_degismez(self, viskoz_iki_yuz):
+        """Silme yalnız cidar gradyanına dokunur: akış, bütçe, y⁺ aynı."""
+        ic, dis = (y['cfd'] for y in viskoz_iki_yuz)
+        for alan in ('field', 'section_average', 'wall_pressure', 'budget',
+                     'throat', 'result_validity', 'nozzle_performance_2d'):
+            assert ic[alan] == dis[alan], alan
+        for alan in ('z_m', 'r_m', 'y_plus', 'temperature_K'):
+            assert (ic['viscous']['wall'][alan]
+                    == dis['viscous']['wall'][alan]), alan
+        for alan in ('separated', 'separation_z_m', 'criterion'):
+            assert ic['separation'][alan] == dis['separation'][alan], alan
+
+    def test_cidar_cozulduyse_sayi_kalir(self, viskoz_iki_yuz):
+        """Silme koşulsuz değildir: y⁺ sınırın altındaysa sayılar durur."""
+        import copy
+
+        from hrma import cfd_validity as cv
+        cfd = copy.deepcopy(viskoz_iki_yuz[0]['cfd'])
+        cfd['result_validity']['fields']['wall_shear'] = {
+            'verdict': 'usable', 'reasons': [], 'notes': []}
+        cv.withhold_unresolved_wall(cfd)
+        assert cfd['viscous'] == viskoz_iki_yuz[0]['cfd']['viscous']
+        # hüküm kaydı yoksa çözülmemiş sayılır (fail-closed)
+        del cfd['result_validity']['fields']['wall_shear']
+        cv.withhold_unresolved_wall(cfd)
+        assert cfd['viscous']['wall']['shear_Pa'] is None
+        assert 'not measured' in cfd['viscous']['wall_withheld']['text']['en']
 
 
 class TestViskozOptIn:
@@ -2108,7 +2213,9 @@ class TestBartzCfdIkiKaynak:
     def test_c_star_OLCULDU_ideal_formul_degil(self, yanit_viskoz):
         cfd = yanit_viskoz['cfd']
         bz = cfd['viscous']['bartz_comparison']
-        beklenen = (cfd['inputs']['P0_Pa'] * cfd['throat']['area_m2']
+        # 3.1.0: alan konturun en dar kesiti (hücre sütunu ~%1 geniştir)
+        beklenen = (cfd['inputs']['P0_Pa'] * np.pi
+                    * cfd['throat']['minimum_radius_m'] ** 2
                     / cfd['budget']['mass_flow_in_kg_s'])
         assert bz['c_star_m_s'] == pytest.approx(beklenen, rel=1e-12)
         assert 'MEASURED from this run' in bz['c_star_basis']
@@ -2155,6 +2262,9 @@ class TestViskozKopruleri:
         beklenen = sanitize_json_values(thermal_axial_profile(yerel))
         alinan = dict(cfd['viscous']['thermal_profile'])
         assert alinan.pop('available') is True
+        # SK-3: profil kendi kullanıcı kararını yanında taşır (yeni alan).
+        assert alinan.pop('result_validity')['verdict'] in (
+            'usable', 'diagnostic_only')
         assert set(alinan) == set(beklenen)
         # runtime_s İKİ KOŞUMUN DUVAR SAATİDİR ve eşit olması BEKLENMEZ;
         # bit-tutarlılığın konusu taşınan SAYILAR ve BEYANLARDIR.

@@ -174,10 +174,31 @@ def _kosuyu_dogrula(out, motor, cidar_mm, beklenen_tip):
                           rel=1e-3)
         assert ins['pressure_load'].yalniz_radyal is True
     else:
-        # Kamara uzantısı varsa kontur = [uzantı noktası] + motor noktaları;
-        # kuyruk yine birebir motor noktaları olmalı.
-        assert np.array_equal(ins['contour'][-motor_pts.shape[0]:],
-                              motor_pts)
+        # 3.1.0 (H6): katı ve hibritte ağın nozulda iç yüzü çizilen gövdedir
+        # (planın H10 / S09 parçası): aynı ön yüzde başlar, gaz konturunun
+        # hiçbir yerde içinde değildir. Basınç motor noktalarından okunur.
+        kont = np.asarray(ins['contour'])
+        govde = kont[kont[:, 0] >= 0.0]
+        assert ins['nozzle_wall']['part'] == {
+            'hybrid': 'H10', 'solid': 'S09'}[beklenen_tip]
+        gaz = np.interp(govde[:, 0], motor_pts[:, 0], motor_pts[:, 1])
+        assert np.all(govde[:, 1] > gaz - 1e-9)
+        yuk = ins['load_model']['housing_load']
+        assert np.array_equal(np.column_stack([yuk['gas_z_m'],
+                                               yuk['gas_r_m']]), motor_pts)
+        if ins['chamber_extension_m'] is None:
+            # hazne istenmedi: ağ çizilen gövdenin ön yüzünde başlar (gövde
+            # yalıtımın dışında olduğu için gaz konturundan geniştir)
+            from hrma.export.assembly_full import size_full_motor
+            P = next(np.asarray(q['geometry']['profile_rz_mm'], float) for q
+                     in size_full_motor(motor, beklenen_tip)['parts']
+                     if q['id'] == ins['nozzle_wall']['part'])
+            on = P[np.isclose(P[:, 0], P[:, 0].min())][:, 1].min() / 1000.0
+            assert kont[0, 0] == 0.0
+            assert kont[0, 1] == pytest.approx(on, abs=1e-9)
+        else:
+            # hazne silindiri motorun iç yarıçapında kalır
+            assert kont[0, 1] == motor_pts[0, 1]
         assert ins['thickness_m'] == cidar_mm / 1000.0, \
             'cidar kalınlığı çözücünün yayımladığı değerden sapmış'
         assert ins['inner_pressure_pa'] == \
@@ -195,7 +216,7 @@ def _kosuyu_dogrula(out, motor, cidar_mm, beklenen_tip):
     conv = out['convergence']
     assert isinstance(conv['converged'], bool)
     assert conv['history'], 'inceltme geçmişi boş olamaz'
-    assert isinstance(conv['beyan'], str) and 'YAKINSA' in conv['beyan'].upper()
+    assert isinstance(conv['beyan'], str) and 'CONVERGE' in conv['beyan'].upper()
 
     # Girdilerin _basis zinciri: her alanın kaynağı beyanlı. OH-DK-04 (v3
     # fea-yuk, karar §28-18 B): P(x) artık modellenir — dağılımın beyanı yük
@@ -242,7 +263,7 @@ def test_kati_uctan_uca_yapisal(kati_motor):
                 ['wall_thickness_mm'])
     _kosuyu_dogrula(out, kati_motor, cidar_mm, 'solid')
     assert out['inputs']['chamber_extension_m'] is None
-    assert 'istenmedi' in out['inputs']['_basis']['kamara_uzantisi']['beyan']
+    assert 'not requested' in out['inputs']['_basis']['kamara_uzantisi']['beyan']
     # Ürün akışı (varsayılan): kasa silindiri CAD'in kasa iç çapında ve
     # lüle CAD'in örneklediği konturla (motor_geometry).
     from hrma.fea.bridge import extract_structural_inputs
@@ -264,7 +285,7 @@ def test_kati_akma_cozucunun_degeri(kati_motor):
     y_mpa = (kati_motor['structural_analysis']['case_analysis']
              ['yield_strength_mpa'])
     assert ins['material'].yield_strength == pytest.approx(y_mpa * 1e6)
-    assert 'FİİLEN' in ins['_basis']['malzeme']['akma_kaynagi']
+    assert 'ACTUALLY' in ins['_basis']['malzeme']['akma_kaynagi']
 
 
 # ---------------------------------------------------------------------------
@@ -296,7 +317,7 @@ def test_yapisal_blogu_eksik_motor_red(hibrit_motor):
 def test_bilinmeyen_malzeme_red(hibrit_motor):
     m = copy.deepcopy(hibrit_motor)
     m['structural_analysis']['design_parameters']['material'] = 'unobtainium'
-    _red_dogrula(run_structural_from_motor(m), 'malzeme')
+    _red_dogrula(run_structural_from_motor(m), 'material')
 
 
 def test_basinci_eksik_motor_red(hibrit_motor):
@@ -368,7 +389,7 @@ def _ornek_profil(motor=None):
             import numpy as _np
             _gir = extract_structural_inputs(motor, include_chamber=False)
             if _gir.get('status') == 'ok':
-                _k = _np.asarray(_gir['contour'], dtype=float)
+                _k = _np.asarray(_gir['nozzle_points'], dtype=float)
                 _z = _k[:, 0] * 1000.0
                 _z_bogaz = float(_z[int(_np.argmin(_k[:, 1]))])
                 _z0, _z1 = float(_z.min()), float(_z.max())

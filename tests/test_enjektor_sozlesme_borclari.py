@@ -255,7 +255,7 @@ def _sayi_gecisleri(yol, hedefler):
 #: Bu iki dosyada mekanik olarak 0,15/0,20 taşıyan AMA chug ΔP/Pc kuralı
 #: OLMAYAN geçişler. Gerekçesiz muafiyet yoktur.
 INJ_SEMANTIK_DISI = {
-    ('hrma/utils/injector_design.py', 'INJECTOR_PLATE_MIN_LIGAMENT'):
+    ('hrma/engines/injector_design.py', 'INJECTOR_PLATE_MIN_LIGAMENT'):
         'plaka ligament kalınlığı alt sınırı [mm] — basınç oranı değil',
 }
 

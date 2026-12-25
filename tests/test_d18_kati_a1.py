@@ -12,6 +12,7 @@ import re
 
 import pytest
 from tests.support.kanit import kanit_gerekli
+from tests.support.kati_kutle import motor_farki_kg
 
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -311,7 +312,9 @@ class TestKuruKutleZinciri:
         # kasası 14 mm'ye çıktı ve fiziksel kütle 0,128 kg oldu (100 g
         # eşiğinin ÜSTÜ — taban değil, gerçek kütle). Düğümün iddiası
         # (100 g tabanı yok) ince astarla (0,5 mm; 0,0953 kg) ölçülür.
-        e = _motor(chamber_diameter=10.0, grain_length=10.0,
+        # 3.1.0 SAYI 14: kasa halka kesitinden tartılınca 10 mm'lik blok da
+        # eşiği geçti (0,100136 kg, gerçek kütle); blok 5 mm'ye indirildi.
+        e = _motor(chamber_diameter=10.0, grain_length=5.0,
                    core_diameter=3.0, overrides={'liner_thickness': 0.5})
         toplam = float(_sessiz(e._calculate_dry_mass))
         dokum = _sessiz(e._dry_mass_breakdown)
@@ -435,9 +438,12 @@ def test_olculen_sayilar_capasi():
     # yeniden ölçüldü (tolerans aynı).
     # 5,891083551005131 -> 5,895587320354508 kg; küçük motor
     # 0,11537275158817248 -> 0,1160001707418952 kg.
-    assert dokum['total_kg'] == pytest.approx(5.895587320354508, rel=1e-9)
+    # 3.1.0 SAYI 14 (5b2abc22f: kasa halka kesitinden) + karar K5 (kapağın
+    # kendisi): eski çapa + iki adımın kapalı form farkı. Tolerans aynı.
+    assert dokum['total_kg'] == pytest.approx(
+        5.895587320354508 + motor_farki_kg(e), rel=1e-9)
     assert dokum['liner_kg'] == pytest.approx(0.4614371289592694, rel=1e-6)
     kucuk = _motor(chamber_diameter=10.0, grain_length=10.0,
                    core_diameter=3.0)
     assert float(_sessiz(kucuk._calculate_dry_mass)) == pytest.approx(
-        0.1160001707418952, rel=1e-9)
+        0.1160001707418952 + motor_farki_kg(kucuk), rel=1e-9)

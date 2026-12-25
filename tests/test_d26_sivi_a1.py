@@ -30,6 +30,7 @@ import re
 
 import pytest
 
+from tests.support.kimlik import kimliksiz
 from hrma.app import (
     HIBRIT_SOGUTMA_VARSAYILANI,
     LIQUID_COOLING_TYPE_DEFAULT,
@@ -243,7 +244,7 @@ class TestAyirtEdilebilirlik:
                                      injector_type='impinging')).get_json()
         yok.pop('defaults_applied', None)
         acik.pop('defaults_applied', None)
-        assert _sha(yok) == _sha(acik), (
+        assert _sha(kimliksiz(yok)) == _sha(kimliksiz(acik)), (
             'Künye dışında da fark var: onarım yalnız beyan eklemedi, '
             'ürünün sayısını da değiştirdi.')
 
@@ -514,6 +515,8 @@ class TestHibritAyirtEdilebilirlik:
             yol, json=dict(HIBRIT, cooling_channels='none')).get_json()
         ya, yb = _yapraklar(yok), _yapraklar(acik)
         fark = sorted(k for k in set(ya) | set(yb) if ya.get(k) != yb.get(k))
+        # 3.1.0: sonuç kimliği girdinin özetidir, girdi değişince değişir.
+        fark = [k for k in fark if 'identity' not in k.split('.')]
         assert fark, 'fark yok — üstteki bekçi zaten kırmızı olmalıydı'
         assert all(k.startswith('defaults_applied') for k in fark), (
             f'{yol}: künye DIŞINDA da fark var, yani onarım sayı oynattı: '

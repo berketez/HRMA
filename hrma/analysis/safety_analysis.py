@@ -83,8 +83,9 @@ def _mk_warning(code: str, severity: str = 'info', **params) -> Dict:
 #      değişikliğinde bu sayı 55 -> 50 DÜŞTÜ (el tablosu gövdeden çıktı).
 #
 # BUGÜNKÜ ÖLÇÜM (aynı betik, bu ağaç): blok dışında 264 sayısal değişmez,
-# 70 farklı değer (3.0.7 GÜVERTE-ISIL kalem 4: iki kaynaksız 3000 K varsayılanı
-# kalktı, 266 -> 264 ve 71 -> 70); gövde içinde 50 farklı değer. (Eşiklerin taşınmasıyla
+# 71 farklı değer (3.0.7 GÜVERTE-ISIL kalem 4: iki kaynaksız 3000 K varsayılanı
+# kalktı, 266 -> 264 ve 71 -> 70; 3.1.0'da uzaklık katsayıları ``QD_K_FACTORS_FT_LB``
+# tablosuna çıktı, 70 -> 71); gövde içinde 50 farklı değer. (Eşiklerin taşınmasıyla
 # 246 -> 212 ve 58 -> 55 düşmüştü;
 # ÖH D26 / P5B2-05 patlama modelini elle yazılmış Z tablosundan Kinney-Graham
 # BAĞINTISINA çevirince 212 -> 227 ve 55 -> 60 çıktı: bağıntının katsayıları
@@ -143,6 +144,19 @@ def _mk_warning(code: str, severity: str = 'info', **params) -> Dict:
 # ``tests/test_d20_yapisal_sistem_a1.py::TestP5B218KunyeOlcumleSenkron``
 # künyeyi ölçümle karşılaştırır.)
 # ---------------------------------------------------------------------------
+#: Miktar-mesafe katsayıları K [ft/lb^(1/3)]; R = K·W^(1/3).
+#: DESR 6055.09 (DoD): kamu yolu K24 [Km 9,52]; K18 [Km 7,14] kamu yolunun
+#: değil, siperi olmayan tesis içi (intraline) mesafenin katsayısıdır. 3.0.7'ye
+#: kadar kamu yolunda K18, patlayıcı tesisinde K12 yazıyordu: ikisi de kısa
+#: mesafe veriyordu.
+QD_K_FACTORS_FT_LB = {
+    'inhabited_building': 40,
+    'public_traffic_route': 24,
+    'explosives_facility': 18,
+    'personnel_facility': 22,
+    'ammunition_storage': 12,
+}
+
 SAFETY_MODEL = {
     # Ortam / radyasyon
     'ambient_temperature_k': 293.15,
@@ -3739,7 +3753,10 @@ class SafetyAnalyzer:
             'required_restraint_force_n': restraint_force,
             'note': ('If the motor breaks free of its restraint it becomes '
                      'a projectile: burnout speed is total impulse divided '
-                     'by mean flight mass. The tie-down must react the '
+                     'by mean flight mass. That mass is the estimated case '
+                     'plus half the propellant; nozzle, closures and other '
+                     'parts are not counted, so the speed and the energy are '
+                     'upper bounds. The tie-down must react the '
                      'thrust with the structural safety factor. No '
                      'trajectory range is quoted because it depends on '
                      'drag and attitude, which this model does not solve.'),
@@ -3848,13 +3865,8 @@ class SafetyAnalyzer:
         # metrik girdiye uygulanıp mesafeler ~2.5x abartılıyordu.
         # Örn. IBD: 40 ft/lb^(1/3) → 15.9 m/kg^(1/3).
         _IMP_TO_METRIC = 0.3966
-        k_factors = {
-            'inhabited_building':   40 * _IMP_TO_METRIC,   # ≈15.9 (IBD)
-            'public_traffic_route': 18 * _IMP_TO_METRIC,   # ≈7.14 (PTRD)
-            'explosives_facility':  12 * _IMP_TO_METRIC,   # ≈4.76
-            'personnel_facility':   22 * _IMP_TO_METRIC,   # ≈8.73
-            'ammunition_storage':   12 * _IMP_TO_METRIC,   # ≈4.76
-        }
+        k_factors = {yer: k * _IMP_TO_METRIC
+                     for yer, k in QD_K_FACTORS_FT_LB.items()}
         
         qd_distances = {}
         for site_type, k_factor in k_factors.items():
@@ -4812,7 +4824,9 @@ class SafetyAnalyzer:
             'protective_action_distance_m': round(distance_m, 0),
             'hazard_distance_m': round(distance_m, 0),  # tüketici bu adı okuyor
             'facility_type': facility_type,
-            'scenario': 'Worst-case full inventory release, neutral weather (F stability)',
+            # Karekök ölçekleme hava durumu ya da Pasquill sınıfı almaz; eski metin
+            # "neutral weather (F stability)" diyordu (F ayrıca nötr değil kararlıdır).
+            'scenario': 'Worst-case full inventory release; weather and dispersion are not modelled',
             # SAFE-TEXT-3 (2026-07-28): katsayıların ERG/NIOSH/SDS atfı YOK.
             # Sayı korunur (planlama için tamamen silmek kullanıcıyı bilgisiz
             # bırakır) ama dayanağı açıkça beyan edilir; doğrulama şartı
@@ -4839,7 +4853,7 @@ class SafetyAnalyzer:
             return ['SCBA or supplied-air respirator for transfer operations',
                     'Chemical splash suit (Level B) for hypergolic handling',
                     'Butyl rubber gloves; emergency shower/eyewash within 10 s reach']
-        return ['Half-mask respirator with appropriate cartridge available',
+        return ['Supplied-air respirator or SCBA where N2O can accumulate; filter cartridges are not suitable for N2O',
                 'Chemical splash goggles and gloves']
 
     def _assess_toxic_hazard_level(self, release_scenarios: List[Dict]) -> str:

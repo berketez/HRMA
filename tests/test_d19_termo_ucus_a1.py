@@ -189,7 +189,9 @@ class TestP4B318UcKatmani:
 # ===========================================================================
 SIXDOF_GOVDE = {
     'dry_mass': 35.0, 'propellant_mass': 15.0, 'thrust': 4000.0,
-    'burn_time': 8.0, 'diameter': 0.1128, 'length': 2.0,
+    # 3.1.0 (T9): bu iki ad eskiden 'diameter' ve 'length' yazılıydı; uç
+    # okumuyor, kendi yedek gövdesini (Ø0,1 m, 2,0 m) uçuruyordu.
+    'burn_time': 8.0, 'body_diameter': 0.1128, 'body_length': 2.0,
     'launch_elevation_deg': 85.0, 'launch_azimuth_deg': 0.0,
     'latitude_deg': 39.9, 'launch_rail_length_m': 5.0,
 }

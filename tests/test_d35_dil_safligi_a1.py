@@ -230,12 +230,30 @@ def test_gt19_mesajlar_tr_ekranda_ingilizce_kalmiyor(duzenek, tmp_path):
             'İngilizce kalıntı %s -> %s' % (en_kalinti(tr), tr[:120])
 
 
+#: Kullanıcının tanımadığı ham alan adı (``wall_thickness_m``, ``case_thickness``).
+HAM_ALAN = re.compile(r'\b[a-z]+(?:_[a-zA-Z]+)+\b')
+
+
+def _en_kipi_yalniz_alan_adini_cevirir(kaynaklar, ciktilar):
+    """EN kipinde cümle aynen kalır. 3.1.0 (görsel kapı, 0396bae3c) tek istisna
+    koydu: ham alan adı okunur ada döner. Sayı değişmez, Türkçe girmez.
+    V310/T25 ikinci istisna: vurgu için büyük harf (NOT, LOADED) küçük yazılır."""
+    assert len(ciktilar) == len(kaynaklar)
+    for k, c in zip(kaynaklar, ciktilar):
+        if c.casefold() == k.casefold():
+            continue
+        assert len(HAM_ALAN.findall(c)) < len(HAM_ALAN.findall(k)), (k, c)
+        assert re.findall(r'\d+(?:\.\d+)?', c) == re.findall(
+            r'\d+(?:\.\d+)?', k), (k, c)
+        assert not re.search('[çğışöüÇĞİŞÖÜ]', c), c
+
+
 @node_gerek
 def test_gt19_en_kipinde_mesaja_dokunulmuyor(duzenek, tmp_path):
     res = _cagir(line_label='fuel line')
     mesajlar = [k['message'] for k in res['validity']]
     out = node_kos(duzenek, tmp_path, serverTexts=mesajlar)
-    assert out['serverEn'] == mesajlar
+    _en_kipi_yalniz_alan_adini_cevirir(mesajlar, out['serverEn'])
 
 
 # ---------------------------------------------------------------------------
@@ -303,7 +321,7 @@ GT21_PARAGRAFLAR = [
     'No acceptance is issued: no case thickness was supplied, so HRMA sized '
     'the wall itself from the hoop stress to meet the design safety factor. '
     'Checking that wall and reporting a pass is the design target read back, '
-    "not an independent verification. Supply 'case_thickness' (mm) to obtain "
+    'not an independent verification. Enter the case wall thickness to obtain '
     'one. A remaining MARGINAL/FAIL status is a warning and is never '
     'suppressed.',
     # hybrid_rocket_engine.py key_dimensions.total_mass_basis
@@ -343,7 +361,7 @@ def test_gt21_enjektor_plakasi_uyarisinda_sayilar_korunuyor(duzenek, tmp_path):
 @node_gerek
 def test_gt21_en_kipinde_paragraflara_dokunulmuyor(duzenek, tmp_path):
     out = node_kos(duzenek, tmp_path, serverTexts=GT21_PARAGRAFLAR)
-    assert out['serverEn'] == GT21_PARAGRAFLAR
+    _en_kipi_yalniz_alan_adini_cevirir(GT21_PARAGRAFLAR, out['serverEn'])
 
 
 # ---------------------------------------------------------------------------
@@ -465,7 +483,9 @@ def test_gt24d_desen_yakalamalari_ondalik_kanonundan_geciyor(duzenek, tmp_path):
 @node_gerek
 def test_gt24d_en_kipinde_sayiya_dokunulmuyor(duzenek, tmp_path):
     out = node_kos(duzenek, tmp_path, serverTexts=[REGEN_UYARISI])
-    assert out['serverEn'][0] == REGEN_UYARISI
+    # Baştaki 'THIN-WALL ENVELOPE:' etiketi İngilizce ekranda cümle düzeninde
+    # yazılır (T25); sayılar ve sözcükler aynı kalır.
+    assert out['serverEn'][0].lower() == REGEN_UYARISI.lower()
 
 
 @node_gerek

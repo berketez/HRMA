@@ -243,8 +243,21 @@ def test_turkish_values_use_turkish_characters():
 # --------------------------------------------------------------------------
 # 2. Şablon ↔ sözlük eşleşmesi
 # --------------------------------------------------------------------------
+def _ortak_arac_anahtarlari(lang):
+    """3.1.0: araç kütlesi metinleri (``arac.*``) üç motor sayfasının ve uçuş
+    ekranının ortak sözlüğünde durur (i18n_common.js); sayfada onu
+    analysis_dock.js yükler."""
+    kaynak = read(REPO_ROOT / 'hrma' / 'static' / 'js' / 'i18n_common.js')
+    kesim = kaynak.index('\n        tr: {')
+    bolge = kaynak[kesim:] if lang == 'tr' else kaynak[:kesim]
+    return set(re.findall(r"^\s*'(arac\.[\w.]+)':", bolge, re.M))
+
+
 def test_every_template_key_exists_in_dictionary():
-    known = {k for k, _ in pairs('en')}
+    assert '/static/js/analysis_dock.js' in read(PAGE)
+    ortak = _ortak_arac_anahtarlari('en')
+    assert ortak == _ortak_arac_anahtarlari('tr'), 'arac.* EN ve TR kümesi farklı'
+    known = {k for k, _ in pairs('en')} | ortak
     unknown = sorted(k for k in template_keys() if k not in known)
     assert not unknown, 'Sözlükte karşılığı olmayan anahtarlar: %s' % unknown
 

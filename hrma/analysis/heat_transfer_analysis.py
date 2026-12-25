@@ -1183,6 +1183,30 @@ class HeatTransferAnalyzer:
     # ------------------------------------------------------------------
     # Bartz gas-side coefficient
     # ------------------------------------------------------------------
+    @staticmethod
+    def _bartz_station_terms(throat_diameter: float, chamber_pressure: float,
+                             c_star: float, gas: Dict, rc_over_dt: float,
+                             area_ratio_local: float, mach_local: float):
+        """Bartz çarpımının cidar sıcaklığına bağlı OLMAYAN kısmı.
+
+        Döner ``(önçarpan, m2, m2^0.12)``; h_g = önçarpan * sigma(T_w). Cidar
+        yinelemesi (``regen_cooling``) aynı istasyonda yalnız sigma'yı yeniler;
+        çarpım sırası tek formülünkiyle aynıdır, sonuç bit aynı kalır.
+        """
+        mu = gas['gas_viscosity']
+        cp = gas['gas_cp']
+        Pr = gas['prandtl']
+        gamma = gas['gamma']
+        m2 = 1.0 + (gamma - 1.0) / 2.0 * mach_local ** 2
+
+        # NO g0 in SI: Pc/c* already has units kg/(m^2*s).
+        mass_flux_term = (chamber_pressure / c_star) ** 0.8
+        prop_term = (mu ** 0.2) * cp / (Pr ** 0.6)
+        curvature_term = (1.0 / rc_over_dt) ** 0.1  # (D_t / R_c)^0.1
+        area_term = area_ratio_local ** 0.9
+        return ((0.026 / throat_diameter ** 0.2) * prop_term * mass_flux_term
+                * curvature_term * area_term, m2, m2 ** 0.12)
+
     def _bartz_coefficient(self, throat_diameter: float, chamber_pressure: float,
                            c_star: float, gas: Dict, chamber_temperature: float,
                            wall_temperature: float, rc_over_dt: float,
@@ -1211,25 +1235,13 @@ class HeatTransferAnalyzer:
 
         Returns h_g in W/(m^2*K).  area_ratio_local = A_t/A (=1 at throat).
         """
-        mu = gas['gas_viscosity']
-        cp = gas['gas_cp']
-        Pr = gas['prandtl']
-        gamma = gas['gamma']
-
+        prefactor, m2, m2_pow = self._bartz_station_terms(
+            throat_diameter, chamber_pressure, c_star, gas, rc_over_dt,
+            area_ratio_local, mach_local)
         # boundary-layer correction factor sigma
-        m2 = 1.0 + (gamma - 1.0) / 2.0 * mach_local ** 2
         t_ratio = wall_temperature / chamber_temperature
-        sigma = 1.0 / ((0.5 * t_ratio * m2 + 0.5) ** 0.68 * m2 ** 0.12)
-
-        # NO g0 in SI: Pc/c* already has units kg/(m^2*s).
-        mass_flux_term = (chamber_pressure / c_star) ** 0.8
-        prop_term = (mu ** 0.2) * cp / (Pr ** 0.6)
-        curvature_term = (1.0 / rc_over_dt) ** 0.1  # (D_t / R_c)^0.1
-        area_term = area_ratio_local ** 0.9
-
-        h_g = (0.026 / throat_diameter ** 0.2) * prop_term * mass_flux_term \
-            * curvature_term * area_term * sigma
-        return h_g
+        sigma = 1.0 / ((0.5 * t_ratio * m2 + 0.5) ** 0.68 * m2_pow)
+        return prefactor * sigma
 
     def _adiabatic_wall_temperature(self, chamber_temperature: float, gas: Dict,
                                     mach_local: float = 1.0) -> float:
@@ -3796,6 +3808,14 @@ WALL_PROFILE_MOTOR_PATHS = {
         'expansion_ratio': [(('expansion_ratio',), 1.0)],
         'gamma': [(('gamma',), 1.0)],
         'molecular_weight': [(('molecular_weight',), 1.0)],
+        # V310/T19: motorun Bartz zincirinin c_p, μ, Pr'si. Yokken profil
+        # üçünü genleşme üssünden kuruyor, aynı motorda ikinci bir h_g
+        # veriyordu (RP-1 10 kN boğazda motorun 1,2 katı).
+        'gas_cp': [(('cooling_system', 'gas_property_set', 'cp_J_kgK'),
+                    1.0)],
+        'gas_viscosity': [(('cooling_system', 'gas_property_set',
+                            'mu_Pa_s'), 1.0)],
+        'prandtl': [(('cooling_system', 'gas_property_set', 'Pr'), 1.0)],
         'c_star': [(('c_star',), 1.0)],
         'material': [(('structural_analysis', 'chamber_structure',
                        'material_key'), None)],

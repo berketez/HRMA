@@ -1,0 +1,78 @@
+diff --git a/native/cfd/src/bind_solver.cpp b/native/cfd/src/bind_solver.cpp
+--- a/native/cfd/src/bind_solver.cpp
++++ b/native/cfd/src/bind_solver.cpp
+@@ -328,8 +328,12 @@
+ euler::EulerConfig euler_config(double gamma, double R, double P0, double T0,
+                                 const std::optional<double>& pb, const std::string& band,
+                                 const std::string& anchor, int boundary_order,
+-                                const std::string& limiter) {
++                                const std::string& limiter, double backflow_T0) {
+     euler::EulerConfig c;
++    if (!std::isfinite(backflow_T0) || backflow_T0 < 0.0 || (backflow_T0 > 0.0 && !pb)) {
++        throw py::value_error("outlet_backflow_T0 ≥ 0 ve sonlu olmalı; yalnız Pb ile verilir");
++    }
++    c.outlet_backflow_T0 = backflow_T0;
+     c.boundary_order = boundary_order;
+     if (limiter == "mc") {
+         c.limiter = euler::Limiter::kMc;
+@@ -363,10 +367,11 @@
+ public:
+     PyAxisymSolver(const py::object& grid, double gamma, double R, double P0, double T0,
+                    std::optional<double> pb, const std::string& band, const std::string& anchor,
+-                   const py::object& visc, int boundary_order, const std::string& limiter)
++                   const py::object& visc, int boundary_order, const std::string& limiter,
++                   double backflow_T0)
+         : PyAxisymSolver(GridArrays(grid),
+                          euler_config(gamma, R, P0, T0, pb, band, anchor, boundary_order,
+-                                      limiter),
++                                      limiter, backflow_T0),
+                          visc) {}
+ 
+     py::tuple residual(const Array& U, const py::object& nu_tilde) {
+@@ -713,11 +718,12 @@
+     py::class_<PyAxisymSolver>(m, "AxisymSolver")
+         .def(py::init<const py::object&, double, double, double, double, std::optional<double>,
+                       const std::string&, const std::string&, const py::object&, int,
+-                      const std::string&>(),
++                      const std::string&, double>(),
+              py::arg("grid"), py::kw_only(), py::arg("gamma"), py::arg("R"), py::arg("P0"),
+              py::arg("T0"), py::arg("Pb") = py::none(), py::arg("shock_band_flux") = "hllc",
+              py::arg("outlet_subsonic_anchor") = "extrapolate", py::arg("viscous") = py::none(),
+-             py::arg("boundary_order") = 1, py::arg("limiter") = "minmod")
++             py::arg("boundary_order") = 1, py::arg("limiter") = "minmod",
++             py::arg("outlet_backflow_T0") = 0.0)
+         .def("residual", &PyAxisymSolver::residual, py::arg("U").noconvert(),
+              py::arg("nu_tilde") = py::none())
+         .def("sa_residual", &PyAxisymSolver::sa_residual, py::arg("U").noconvert(),
+diff --git a/native/cfd/src/euler_residual.hpp b/native/cfd/src/euler_residual.hpp
+--- a/native/cfd/src/euler_residual.hpp
++++ b/native/cfd/src/euler_residual.hpp
+@@ -94,6 +94,7 @@
+     WallBc wall_bc = WallBc::kSlip;
+     OutletAnchor outlet_anchor = OutletAnchor::kExtrapolate;
+     bool outlet_pb_characteristic = false;
++    double outlet_backflow_T0 = 0.0;  // [K] çıkıştan İÇERİ giren gazın durma sıcaklığı; 0 → kopya
+     ShockBandFlux shock_band_flux = ShockBandFlux::kHllc;
+     double sensor_threshold = kShockSensorThreshold;
+     double sensor_threshold_low = kShockSensorThresholdLow;
+@@ -465,6 +466,20 @@
+         if (cfg_.outlet_pb_characteristic) {
+             return outlet_characteristic(w, nz, nr, cfg_.pb, g, ni_ - 1, j);
+         }
++        // Geri akış: giren gaz dışarının gazıdır; durma hâli (p_b, T0) olan hazneden
++        // içerideki hızla izantropik alınır, hız ses hızında tavanlanır (hazneden giren
++        // akımın sınırı). ρ içeriden kopyalanınca giriş enerjisi belirlenmez: ayrılmalı
++        // nozulda duvar dibi gazı T0'ın 1,9 katına ısındı. p = p_b'yi STATİK vermek de
++        // yetmez: giriş hızı sınırsız kalır, 290×64 ağda patladı (A30, ikisi de ölçüldü).
++        if (cfg_.outlet_backflow_T0 > 0.0 && w.uz * nz + w.ur * nr < 0.0) {
++            const double t0 = cfg_.outlet_backflow_T0;
++            const double u2 = w.uz * w.uz + w.ur * w.ur;
++            const double lim = 2.0 * g * cfg_.R * t0 / (g + 1.0);
++            const double k = u2 > lim ? std::sqrt(lim / u2) : 1.0;
++            const double T = t0 - 0.5 * (g - 1.0) / (g * cfg_.R) * (u2 * k * k);
++            const double p = cfg_.pb * std::pow(T / t0, g / (g - 1.0));
++            return {p / (cfg_.R * T), w.uz * k, w.ur * k, p};
++        }
+         return {w.rho, w.uz, w.ur, cfg_.pb};
+     }
+ 

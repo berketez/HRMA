@@ -438,7 +438,7 @@ def test_dv3602_uyari_kutusu_TR_satir_satir(hibrit, tmp):
     # artık 'INFO' düzeyindedir (beklenen hâl, uyarı değil). Düzey sözcüğü
     # EN kutunun kendi satırından okunur, TR karşılığı sözlükte.
     en_satirlar = kutu[0].split('<br>')[1:]
-    duzey_tr = {'WARNING': 'UYARI', 'INFO': 'BİLGİ'}
+    duzey_tr = {'WARNING': 'Uyarı', 'INFO': 'Bilgi'}
     duzeyler = [re.match(r'- ([A-Z]+): ', x).group(1) for x in en_satirlar]
     assert set(duzeyler) <= set(duzey_tr), duzeyler
     beklenen = ['- %s: %s' % (duzey_tr[d], m)
@@ -601,7 +601,7 @@ def test_dv3616_final_port_TR_virgul(kati, tmp):
     assert r['en']['chart'] == metin
     for t in r['tr']['chart']:
         assert not re.search(r'Ø\d+\.\d', t), t
-    assert r['tr']['chart'][-2] == 'Son port Ø99,8 mm (web tamamen tükendi)'
+    assert r['tr']['chart'][-2] == 'Son port Ø99,8 mm (et kalınlığı tamamen tükendi)'
 
 
 # ===========================================================================
@@ -687,14 +687,14 @@ def proje(sivi, tmp):
 
 @node_gerek
 def test_dvliquid_rozet_ve_serit_TR(proje):
-    assert proje['tr']['rozet'] == {'liquid': 'SIVI', 'solid': 'KATI',
-                                    'hybrid': 'HİBRİT', 'weird': 'WEIRD',
+    assert proje['tr']['rozet'] == {'liquid': 'Sıvı', 'solid': 'Katı',
+                                    'hybrid': 'Hibrit', 'weird': 'WEIRD',
                                     'null': '?'}
-    assert proje['en']['rozet'] == {'liquid': 'LIQUID', 'solid': 'SOLID',
-                                    'hybrid': 'HYBRID', 'weird': 'WEIRD',
+    assert proje['en']['rozet'] == {'liquid': 'Liquid', 'solid': 'Solid',
+                                    'hybrid': 'Hybrid', 'weird': 'WEIRD',
                                     'null': '?'}
-    assert proje['tr']['serit'] == [' [SIVI]', ' [HİBRİT]', ' [WEIRD]']
-    assert proje['en']['serit'] == [' [LIQUID]', ' [HYBRID]', ' [WEIRD]']
+    assert proje['tr']['serit'] == [' [Sıvı]', ' [Hibrit]', ' [WEIRD]']
+    assert proje['en']['serit'] == [' [Liquid]', ' [Hybrid]', ' [WEIRD]']
 
 
 @node_gerek

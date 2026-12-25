@@ -1488,10 +1488,39 @@ def test_e2_bayrak_acik_ama_sayi_hedefi_geri_okumuyor(client, hibrit_sonuc):
     ama 1 mm imalat tabanı yönetir; kazanılmış katsayı hedefin ÜSTÜNDE ve
     hedefle ölçeklenmez — geri okuma DEĞİL (keskin ölçüt False).
     """
-    ca = (((hibrit_sonuc.get('motor') or {}).get('structural_analysis') or {})
-          .get('chamber_analysis') or {})
+    def kamara(motor):
+        return ((motor or {}).get('structural_analysis') or {}).get(
+            'chamber_analysis') or {}
+
+    def kural_mm(motor, ca):
+        """Elle: 1,2 (imalat payı) · p · r / (σ_akma / SF)."""
+        return (1.2 * motor['chamber_pressure'] / 10.0
+                * motor['chamber_diameter'] * 500.0
+                * ca['design_safety_factor_target']
+                / ca['yield_strength_used_MPa'])
+
+    # 3.1.0 (3671e334a): HRMA'nın seçtiği hibrit cidarının 2 mm imalat tabanı
+    # var. 1 kN'lik bu motorda kural daha incesini ister; taban yönetir ve
+    # sayı hedefin geri okunması DEĞİLDİR (lüle gövdesiyle aynı ölçüt).
+    ca = kamara(hibrit_sonuc.get('motor'))
     assert ca.get('design_mode') == 'size'
     assert ca.get('safety_factor_is_tautological') is True
+    kural = kural_mm(hibrit_sonuc['motor'], ca)
+    assert kural < 2.0
+    assert ca['wall_thickness_used_mm'] == pytest.approx(2.0, rel=1e-12)
+    assert ca.get('governing_condition') == 'minimum_thickness'
+    assert ca['hoop_safety_factor'] > ca['design_safety_factor_target'] * 1.2
+    assert ca.get('safety_factor_reads_back_target') is False
+    assert 'reads back' not in ca['safety_factor_basis']
+
+    # Büyük motorda gerilme kuralı tabanın üstündedir: sayı hedef × pay.
+    r = client.post('/calculate', json=dict(
+        HIBRIT_YUKU, thrust=8000, chamber_pressure=30.0), headers=HEADERS)
+    assert r.status_code == 200, r.get_data(as_text=True)[:400]
+    m = r.get_json()['motor']
+    ca = kamara(m)
+    assert kural_mm(m, ca) > 2.0
+    assert ca['design_mode'] == 'size'
     # Kamara: gerilme kuralı yönetir, sayı hedef × pay (geri okuma).
     assert ca.get('governing_condition') == 'stress'
     assert float(ca['hoop_safety_factor']) >= float(
@@ -1527,7 +1556,9 @@ def test_e3_keskin_olcut_bayragin_takma_adi_degil(client, hibrit_sonuc):
 
     Bu bekçinin ödediği borç şu: birisi keskin ölçütü "bayrağın kopyası"
     yapıp künyeyi süse çevirebilir. Ölçüt kendi tanımından türemeli:
-    boyutlandırılmış (``size``) VE sayı hedefin üstünde. Bekçi bunu iki
+    boyutlandırılmış (``size``), gerilme kuralı yönetiyor (imalat tabanının
+    seçtiği et hedefle değişmez; lüle gövdesinin ölçütüyle aynı) VE sayı
+    hedefin üstünde. Bekçi bunu iki
     ayrı koşumda doğrular — kullanıcının cidarı verildiğinde ölçüt de,
     bayrak da düşer; verilmediğinde bayrak kalkar, ölçüt sayının yerine
     göre karar verir.
@@ -1536,7 +1567,9 @@ def test_e3_keskin_olcut_bayragin_takma_adi_degil(client, hibrit_sonuc):
         mode = ca.get('design_mode')
         hedef = ca.get('design_safety_factor_target')
         sayi = ca.get('hoop_safety_factor')
-        beklenen = bool(mode == 'size' and isinstance(sayi, (int, float))
+        beklenen = bool(mode == 'size'
+                        and ca.get('governing_condition') == 'stress'
+                        and isinstance(sayi, (int, float))
                         and isinstance(hedef, (int, float))
                         and sayi >= hedef * (1.0 - 1e-9))
         assert ca.get('safety_factor_reads_back_target') is beklenen, (

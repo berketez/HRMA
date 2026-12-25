@@ -219,6 +219,9 @@ Section "HRMA" SecMain
   CreateDirectory "$SMPROGRAMS\HRMA"
   CreateShortCut "$SMPROGRAMS\HRMA\HRMA.lnk" "$INSTDIR\python\pythonw.exe" '"$INSTDIR\app\launcher.py"' "$INSTDIR\hrma.ico" 0 SW_SHOWNORMAL "" "HRMA - Rocket Motor Analysis"
 
+  ; Ölçüm paketi (python -m hrma.olcum): süre + donanım JSON'u, Belgeler\HRMA\olcum'a.
+  CreateShortCut "$SMPROGRAMS\HRMA\HRMA Measurement.lnk" "$INSTDIR\app\hrma_olcum.bat" "" "$INSTDIR\hrma.ico" 0 SW_SHOWNORMAL "" "HRMA speed and accuracy check on this computer"
+
   ; Kaldırıcı + Program Ekle/Kaldır kaydı
   ; Kurulum imzası: kaldırma bu dosyayı GÖRMEDEN $INSTDIR'a dokunmaz
   ; (P10B3-23). İçerik insan tarafından da okunabilir olsun diye yazılır.

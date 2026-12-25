@@ -302,8 +302,10 @@ class TestOHZ519KapsamBeyani:
         assert oran == pytest.approx(sema / yayim, rel=1e-9)
         # ÖLÇÜLDÜ (ARA KAYIT 7 dondurma koşusu, izantropik_120x24: şema
         # 2,118e-4 / yayım 7,221e-12): ~2,93e7×. (D31 a2 sok_60x12: 44,288×.)
-        assert oran == pytest.approx(2.933e7, rel=0.05), (
-            f'yayım ⟷ şema farkı {oran:.4g}× — ölçüm ≈2,93e7× idi')
+        # E2, 23 Ara 2026: sınır mertebesi 2 (3.1.0, C1) ile şema 5,800e-4 /
+        # yayım 1,098e-11 = 5,283e7×; mertebe 1 bugün de 2,934e7 veriyor.
+        assert oran == pytest.approx(5.283e7, rel=0.05), (
+            f'yayım ⟷ şema farkı {oran:.4g}× — ölçüm ≈5,28e7× idi')
 
     def test_KAPSAM_ICINDE_bayrak_DUSMELI(self):
         """Bayrak 'her koşumda True' değil: kapsam içinde False.

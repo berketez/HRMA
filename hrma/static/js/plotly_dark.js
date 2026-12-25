@@ -720,6 +720,11 @@
                         && gerekli > (parseFloat(gd.style.height) || 0)) {
                     gd.style.height = gerekli + 'px';
                 }
+            } else if (gd.style) {
+                // Pencere daralınca Plotly layout.height'ı siler; kendi
+                // yüksekliği olmayan kap CSS alt sınırına çöküyor (850 → 640),
+                // figür sonraki bölümün üstüne taşıyordu.
+                gd.style.minHeight = (yeniH + dikeyDolgu(gd)) + 'px';
             }
             if (ek) {
                 // v3.0.5 (V305/G2) — GENİŞLİK SABİTLENMEZ.

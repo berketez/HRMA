@@ -44,6 +44,7 @@ import pytest
 from tests.support import serilestirme
 
 from hrma.engines.hybrid_rocket_engine import (
+    DELIVERY_SOURCE_BLOWDOWN,
     OF_PERF_GRID_STEP,
     OF_PERF_INTERP_ERROR_BOUND_PCT,
     OF_SHIFT_WARN_FRACTION,
@@ -84,8 +85,20 @@ def _regule_seri(sonuc):
 
 @pytest.fixture(scope='module')
 def varsayilan():
-    """HTPB varsayılanı: n = 0,555 > 0,5, yani O/F yanma boyunca ARTAR."""
+    """HTPB varsayılanı: n = 0,347 < 0,5, yani O/F yanma boyunca AZALIR.
+
+    3.1.0'a kadar n = 0,555'ti ve regüle O/F artıyordu (karar K1).
+    """
     return _kos()
+
+
+@pytest.fixture(scope='module')
+def kayma_kucuk():
+    """n = 0,555: ṁ_f neredeyse sabit, iki beslemede de kayma eşiğin altında.
+
+    3.1.0 öncesinin HTPB çiftidir (ölçüldü: regüle %3,9, boşalma %7,3).
+    """
+    return _kos(regression_n=0.555, regression_a=3.68e-5)
 
 
 @pytest.fixture(scope='module')
@@ -218,9 +231,20 @@ def test_blowdown_of_orani_kendi_debilerinden(varsayilan):
     assert mo[-1] < mo[0], 'blowdown beslemesinde ṁ_ox düşmeli'
 
 
-def test_blowdown_ve_reguleli_ayri_kayma_veriyor(varsayilan):
-    """İki besleme aynı motorda farklı O/F kayması üretir (tek durum yetmez)."""
-    _, sonuc = varsayilan
+def test_blowdown_ve_reguleli_ayri_kayma_veriyor(varsayilan, kayma_kucuk):
+    """İki besleme aynı motorda farklı O/F kayması üretir (tek durum yetmez).
+
+    3.1.0 — İDDİA YENİDEN YAZILDI. "Regüle yukarı, boşalma aşağı" n > 0,5'e
+    özgüdür: regülede O/F ∝ D^(2n−1). Yeni HTPB çiftinde (n = 0,347) iki
+    besleme de aşağı kayar ve boşalma daha çok kayar, çünkü ṁ_ox da düşer
+    (O/F ∝ ṁ_ox^(1−n)). Ölçüldü (O/F 2,5): regüle 2,151, boşalma 1,814.
+    Zıt yön iddiası n = 0,555 fikstüründe sınanmaya devam eder.
+    """
+    _, yeni = varsayilan
+    b = yeni['of_shift']
+    assert (b['blowdown']['of_ratio_final'] < b['regulated']['of_ratio_final']
+            < b['design_point']['of_ratio'])
+    _, sonuc = kayma_kucuk
     blok = sonuc['of_shift']
     reg_son = blok['regulated']['of_ratio_final']
     bd_son = blok['blowdown']['of_ratio_final']
@@ -427,11 +451,17 @@ def _uyarilar(sonuc):
     return [k for k in sonuc['design_warnings'] if k.get('code') == UYARI_KODU]
 
 
+def _teslim(sonuc):
+    """Motorun teslim eğrisinin O/F özeti: itki eğrisinin seçimiyle aynı kural."""
+    kip = 'blowdown' if sonuc['delivered_source'] == DELIVERY_SOURCE_BLOWDOWN else 'regulated'
+    return kip, sonuc['of_shift'][kip]
+
+
 def test_uyari_esik_ustunde_cikiyor(ussu_yuksek):
     motor, sonuc = ussu_yuksek
-    blok = sonuc['of_shift']
+    kip, teslim = _teslim(sonuc)
     # Önkoşul gerçek: bu motor gerçekten eşiği aşıyor
-    assert blok['regulated']['of_shift_fraction'] > OF_SHIFT_WARN_FRACTION
+    assert teslim['of_shift_fraction'] > OF_SHIFT_WARN_FRACTION
     kayitlar = _uyarilar(sonuc)
     assert len(kayitlar) == 1, 'tek bir O/F kayması uyarısı beklenir'
     kayit = kayitlar[0]
@@ -440,18 +470,40 @@ def test_uyari_esik_ustunde_cikiyor(ussu_yuksek):
     # Eşik TEK kaynaktan yayımlanır (kopya eşik yasak)
     assert p['threshold_pct'] == pytest.approx(OF_SHIFT_WARN_FRACTION * 100.0)
     # Değerler bloğun kendi sayılarından gelir, uydurulmaz
+    assert p['feed_mode'] == kip
     assert p['of_design'] == pytest.approx(motor.OF, abs=0.005)
-    assert p['shift_pct'] == pytest.approx(
-        blok['regulated']['of_shift_fraction'] * 100.0, abs=0.05)
-    assert p['of_max'] == pytest.approx(
-        blok['regulated']['of_ratio_max'], abs=0.005)
-    assert p['isp_delta_pct'] == pytest.approx(
-        blok['regulated']['isp_delta_vs_design_pct'], abs=0.005)
-    assert p['feed_mode'] in ('regulated', 'blowdown')
+    assert p['shift_pct'] == pytest.approx(teslim['of_shift_fraction'] * 100.0, abs=0.05)
+    assert p['isp_delta_pct'] == pytest.approx(teslim['isp_delta_vs_design_pct'], abs=0.005)
 
 
-def test_uyari_esik_altinda_cikmiyor(varsayilan):
+def test_uyari_teslim_egrisinin_sayilarini_soyler(ussu_yuksek):
+    """3.1.0 (24 Ara 2026 incelemesi, N2O/ABS): tankı boşalan motorda uyarı regüleli
+    yürüyüşü anlatıyordu ("regulated", 2,75–3,74, Isp %3,56); O/F kayması ekranı ve
+    itki eğrisi ise boşalmayı (2,75 → 3,50, %1,3). Uyarı motorun eğrisini anlatır."""
+    _, sonuc = ussu_yuksek
+    assert sonuc['delivered_source'] == DELIVERY_SOURCE_BLOWDOWN
+    p = _uyarilar(sonuc)[0]['params']
+    seri = sonuc['of_shift_performance']['of_ratio']     # ekranın çizdiği seri
+    assert p['of_min'] == pytest.approx(min(seri), abs=0.005)
+    assert p['of_max'] == pytest.approx(max(seri), abs=0.005)
+    reg = sonuc['of_shift']['regulated']
+    assert reg['of_ratio_max'] > p['of_max'] + 0.02, 'iki eğri bu motorda ayrışmalı'
+
+
+def test_varsayilan_htpb_bosalmada_uyari_ALIR(varsayilan):
+    """3.1.0: yeni HTPB çiftiyle varsayılan motorun boşalma kayması eşiği
+    aşıyor (ölçüldü %27,5; eski çiftle %7,3) ve kullanıcı bunu görüyor."""
     _, sonuc = varsayilan
+    assert (sonuc['of_shift']['blowdown']['of_shift_fraction']
+            > OF_SHIFT_WARN_FRACTION)
+    kayit, = _uyarilar(sonuc)
+    assert kayit['params']['feed_mode'] == 'blowdown'
+
+
+def test_uyari_esik_altinda_cikmiyor(kayma_kucuk):
+    # 3.1.0: fikstür varsayılan HTPB'den n = 0,555'e taşındı; varsayılan artık
+    # eşiğin üstünde (yukarıdaki bekçi), sınanan kural değişmedi.
+    _, sonuc = kayma_kucuk
     blok = sonuc['of_shift']
     # Önkoşul gerçek: hem regüleli hem blowdown eşiğin altında
     assert blok['regulated']['of_shift_fraction'] <= OF_SHIFT_WARN_FRACTION

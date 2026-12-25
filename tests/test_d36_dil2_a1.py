@@ -183,6 +183,14 @@ HIBRIT_KAYIT = {
              'code': 'warn.hybrid.htpb_campaign_entry', 'medape_pct': 43.5,
              'oxidizer': 'n2o', 'params': {'points': 16}, 'points': 16,
              'severity': 'info'},
+            # K1 (3.1.0): motor tek noktalı kampanyayı artık bu listede, medape'siz
+            # cümlesiyle yayımlıyor (``HTPB_INDEPENDENT_CAMPAIGN_RECORDS``).
+            {'bias_pct': -47.8, 'campaign': 'Heydari 2017',
+             'code': 'warn.hybrid.htpb_campaign_entry_no_medape',
+             'oxidizer': 'n2o',
+             'params': {'bias_pct': -47.8, 'campaign': 'Heydari 2017',
+                        'oxidizer': 'n2o', 'points': 1},
+             'points': 1, 'severity': 'info'},
         ],
         'unreconciled_reasons': [
             {'code': 'warn.hybrid.htpb_campaign_entry_no_medape',
@@ -238,7 +246,9 @@ class TestK2SolverWarningsRepr:
         # V306/RAPOR-HATA (kalem 6a) — BEKLENTİ DEĞİŞTİ: ham kod yerine
         # ekranın sözlüğündeki cümle; iç içe kampanya kaydı kendi cümlesiyle.
         assert 'warn.hybrid.htpb_coeff_bias' not in metin
-        assert 'regression coefficients are biased' in metin
+        # K1 (3.1.0): yerleşik HTPB çifti değişti, sapmanın yönü döndü; sözlük
+        # cümlesi yeni yönü söylüyor. İddia aynı: ham kod yerine o cümle basılır.
+        assert 'built-in HTPB regression pair predicts a somewhat higher regression rate' in metin
         assert "{'" not in metin, metin
         assert 'Rezaei 2018' in metin
 
@@ -266,7 +276,8 @@ class TestK2bTeknikEkRepr:
         # cümle; iç içe kampanya kayıtları kendi cümleleriyle. Şablonda yeri
         # olmayan parametre (ör. 'uzun') ekranda olduğu gibi belgede de yok.
         assert metin.count('warn.hybrid.htpb_coeff_bias') == 0
-        assert metin.count('regression coefficients are biased') == 2
+        # Aynı kayıt iki listede de var: belgede BİR kez basılır (24 Ara 2026).
+        assert metin.count('built-in HTPB regression pair predicts a somewhat higher regression rate') == 1
         assert "{'" not in metin and "': " not in metin, metin
         for ad in ('Rezaei 2018', 'Heydari 2017'):
             assert ad in metin, '%r beyan satırında yok:\n%s' % (ad, metin)

@@ -121,7 +121,10 @@ STRUCTURAL_BASE = {
 }
 
 #: B5 ölçümünde kullanılan sağlıklı araç (0,09 s'de apoje 7512,6 m).
+#: 3.1.0 (T9): çap ve boy istekte zorunlu; aynı iki sayı (ucun eskiden
+#: sessizce koyduğu Ø0,1 m ve 2,0 m) burada istenir, uçuş aynıdır.
 SIXDOF_BASE = {
+    'body_diameter': 0.1, 'body_length': 2.0,
     'dry_mass': 20.0, 'propellant_mass': 10.0,
     'thrust': 3000.0, 'burn_time': 5.0,
 }

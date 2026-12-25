@@ -56,6 +56,7 @@ from hrma.app import (
 )
 from hrma.analysis.heat_transfer_analysis import COOLING_DESIGN_DELTA_T
 from hrma.engines.hybrid_rocket_engine import COOLING_CHANNEL_TO_TYPE
+from tests.support.kimlik import kimliksiz
 
 KOK = pathlib.Path(__file__).resolve().parents[1]
 
@@ -91,8 +92,10 @@ DIGER_RET = ('uydurma', 0, 80, True, ['radial'], {'x': 1}, -1)
 GECMESI_GEREKEN = tuple(COOLING_CHANNEL_TO_TYPE) + (
     'REGENERATIVE', ' spiral ', 'NONE')
 
-#: Kapının bağlı olduğu üç hibrit uç.
-UCLAR = ('/calculate', '/api/quick-geometry', '/api/transient-analysis')
+#: Kapının bağlı olduğu hibrit uçlar. ``/api/n2o-tank-check`` (3.1.0) aynı
+#: motoru yeniden çözer, o yüzden aynı kapıyı taşır.
+UCLAR = ('/calculate', '/api/quick-geometry', '/api/transient-analysis',
+         '/api/n2o-tank-check')
 
 #: Ürünün KENDİ kaynağından okunan varsayılan: ``advanced.html`` soğutma
 #: menüsünün ilk ``<option>``ı. Bekçi beklenen değeri app.py'den ALMAZ —
@@ -301,7 +304,7 @@ def test_gonderilmeyen_alan_urun_varsayilanina_duser(client, yama):
                        json=dict(HIBRIT, cooling_channels=MENU_ILK_SECENEK))
     ornek = client.post('/calculate', json=dict(HIBRIT, **yama))
     assert ornek.status_code == 200, ornek.get_data(as_text=True)[:200]
-    acik_g, ornek_g = acik.get_json(), ornek.get_json()
+    acik_g, ornek_g = kimliksiz(acik.get_json()), kimliksiz(ornek.get_json())
 
     # (1) KÜNYE DIŞINDA BİT-AYNI. Fark çıkarsa 2,5 MB metin değil, ayrışan
     #     yaprakların ADI basılır (difflib tuzağına girilmez).
@@ -403,13 +406,95 @@ def test_app_py_ucluk_or_none_literalini_tasimiyor():
         'tek tanımlı olmalı')
 
 
+def _sogutma_kaynaklari(agac):
+    """``HybridRocketEngine(cooling_type=…)`` kuran her yolun kapısı.
+
+    Dönüş: ``(kapılı görünümler, kapısız yerler, seçim geçirmeyenler)``. Değer ya aynı işlevde
+    ``_hibrit_sogutma_secimi``nin döndürdüğü addır ya da kurucu bir
+    yardımcıdaysa onun parametresidir; o zaman yardımcıyı çağıran her işlev
+    aynı kurala bakar.
+    """
+    import ast as _ast
+
+    def ad(c):
+        return getattr(c.func, 'id', getattr(c.func, 'attr', None))
+
+    islevler = [d for d in _ast.walk(agac)
+                if isinstance(d, _ast.FunctionDef)]
+    cagrilar = {f.name: [c for c in _ast.walk(f)
+                         if isinstance(c, _ast.Call)] for f in islevler}
+    kapili_adlar = {}
+    for f in islevler:
+        for d in _ast.walk(f):
+            if isinstance(d, _ast.Assign) and isinstance(
+                    d.value, _ast.Call) and ad(d.value) == \
+                    '_hibrit_sogutma_secimi' and isinstance(
+                    d.targets[0], _ast.Tuple):
+                kapili_adlar.setdefault(f.name, set()).add(
+                    d.targets[0].elts[0].id)
+    kapili, kapisiz, secimsiz = set(), [], set()
+
+    def izle(f, deger):
+        isim = getattr(deger, 'id', None)
+        if isim in kapili_adlar.get(f.name, ()):
+            kapili.add(f.name)
+            return
+        params = [a.arg for a in f.args.args]
+        cagiranlar = [(g, c) for g in islevler for c in cagrilar[g.name]
+                      if ad(c) == f.name]
+        if isim not in params or not cagiranlar:
+            kapisiz.append((f.name, deger.lineno))
+            return
+        for g, c in cagiranlar:
+            verilen = {k.arg: k.value for k in c.keywords}
+            verilen.update(zip(params, c.args))
+            izle(g, verilen.get(isim, deger))
+
+    for f in islevler:
+        for c in cagrilar[f.name]:
+            if ad(c) != 'HybridRocketEngine':
+                continue
+            deger = {k.arg: k.value for k in c.keywords}.get('cooling_type')
+            if deger is None:
+                secimsiz.add(f.name)
+            else:
+                izle(f, deger)
+    return kapili, kapisiz, secimsiz
+
+
 def test_kapi_uc_hibrit_ucta_da_bagli():
-    """Üç uç de yardımcıyı çağırmalı (biri unutulursa delik açılır)."""
-    kaynak = (KOK / 'hrma/app.py').read_text(encoding='utf-8')
-    cagri = kaynak.count('= _hibrit_sogutma_secimi(')
-    assert cagri == len(UCLAR), (
-        f'kapı {len(UCLAR)} uçta beklenirken {cagri} çağrı bulundu')
-    assert kaynak.count('cooling_type=cooling_secimi,') == len(UCLAR)
+    """Hibrit motoru kuran HER görünüm kapıdan geçer; küme ``UCLAR``dır.
+
+    3.1.0'a kadar çağrı metni sayılıyordu (3 = 3). Dördüncü uç motoru bir
+    yardımcıda kurunca sayım yanıldı; artık ``cooling_type`` değerinin nereden
+    geldiği izleniyor, yani kapıyı atlayan yeni bir uç adıyla görünür.
+    """
+    import ast as _ast
+    agac = _ast.parse((KOK / 'hrma/app.py').read_text(encoding='utf-8'))
+    kapili, kapisiz, secimsiz = _sogutma_kaynaklari(agac)
+    assert not kapisiz, f'soğutma seçimi kapıdan geçmeyen kurucu: {kapisiz}'
+    # Tarama noktaları soğutma seçimi almaz: yayımladığı dokuz alanın hiçbiri
+    # soğutmayı okumaz, motor kendi varsayılanında kalır.
+    assert secimsiz == {'parametric_analysis'}, secimsiz
+    kurallar = {k.rule for k in flask_app.url_map.iter_rules()
+                if k.endpoint in kapili}
+    assert kurallar == set(UCLAR), kurallar
+
+
+def test_kapi_izleyicisi_atlanan_kapiyi_yakalar():
+    """Negatif kontrol: seçimi ham okuyan uç ve onu yardımcıya geçiren uç."""
+    import ast as _ast
+    kapili, kapisiz, secimsiz = _sogutma_kaynaklari(_ast.parse(
+        "def iyi():\n    s, r = _hibrit_sogutma_secimi(d)\n"
+        "    HybridRocketEngine(cooling_type=s)\n"
+        "def kur(d, cooling):\n    HybridRocketEngine(cooling_type=cooling)\n"
+        "def dolayli():\n    s, r = _hibrit_sogutma_secimi(d)\n    kur(d, s)\n"
+        "def ham():\n    HybridRocketEngine(cooling_type=d.get('c'))\n"
+        "def ham_dolayli():\n    kur(d, d.get('c'))\n"
+        "def unutan():\n    HybridRocketEngine(thrust=1)\n"))
+    assert kapili == {'iyi', 'dolayli'}
+    assert {k[0] for k in kapisiz} == {'ham', 'ham_dolayli'}
+    assert secimsiz == {'unutan'}
 
 
 # ---------------------------------------------------------------------------

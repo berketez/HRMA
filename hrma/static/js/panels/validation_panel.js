@@ -313,7 +313,7 @@
         }
         btn.disabled = true;
         root.style.display = 'none';
-        status.textContent = T('panel.validation.comparing', 'COMPARING…');
+        status.textContent = T('panel.validation.comparing', 'Comparing…');
         const vehicle = await motorVehicle();
         refreshPredictionSourceLabel(vehicle);
         const pred = predictedCurve(vehicle);
@@ -451,7 +451,7 @@
         refreshPredictionSourceLabel(vehicle);
         const pred = predictedCurve(vehicle);
         if (status) status.textContent = T('panel.validation.importing',
-            'IMPORTING MOTOR FILE…');
+            'Importing motor file…');
         try {
             // Değişken adı BİLEREK 'data' değil: sözleşme bekçisi
             // (tests/test_wave4a_contract.py) 'data.' erişimlerini upload-csv
@@ -501,7 +501,7 @@
         const vehicle = await motorVehicle();
         refreshPredictionSourceLabel(vehicle);
         const pred = predictedCurve(vehicle);
-        if (status) status.textContent = T('panel.validation.comparing', 'COMPARING…');
+        if (status) status.textContent = T('panel.validation.comparing', 'Comparing…');
         // V3 KK 2. tur (UPL devri): seçili motorun eğrisi de aynı upload-csv
         // gövdesiyle gider; runValidation ile AYNI ortak denetimden geçer
         // (import_ui.js uploadSizeError / payloadTooLargeMessage). ÖLÇÜLDÜ
@@ -642,29 +642,29 @@
             'Not part of the agreement score (the score is '
             + 'max(|impulse difference|, NRMSE)) — shown uncoloured.');
         return '<div style="display:flex; gap:10px; flex-wrap:wrap;">'
-            + U.statCard(T('panel.validation.cardTotalImpulse', 'TOTAL IMPULSE'),
+            + U.statCard(T('panel.validation.cardTotalImpulse', 'Total impulse'),
                 U.fmt(metrics.total_impulse_user_ns, 1) + ' / '
                 + U.fmt(metrics.total_impulse_predicted_ns, 1), 'N·s',
                 diffKind(metrics.total_impulse_diff_pct, 'total_impulse_diff_pct'),
                 T('panel.validation.cardTotalImpulseTip',
                   'Measured / predicted — Sutton Eq. 2-1 (trapezoidal)'))
-            + U.statCard(T('panel.validation.cardImpulseDiff', 'IMPULSE DIFF'),
+            + U.statCard(T('panel.validation.cardImpulseDiff', 'Impulse diff'),
                 (metrics.total_impulse_diff_pct >= 0 ? '+' : '')
                 + U.fmt(metrics.total_impulse_diff_pct, 1), '%',
                 diffKind(metrics.total_impulse_diff_pct, 'total_impulse_diff_pct'), '')
-            + U.statCard(T('panel.validation.cardPeakThrust', 'PEAK THRUST'),
+            + U.statCard(T('panel.validation.cardPeakThrust', 'Peak thrust'),
                 U.fmt(metrics.peak_thrust_user_n, 0) + ' / '
                 + U.fmt(metrics.peak_thrust_predicted_n, 0), 'N',
                 diffKind(metrics.peak_thrust_diff_pct, 'peak_thrust_diff_pct'),
                 T('panel.validation.measuredPredicted', 'Measured / predicted')
                     + ' — ' + unscoredTip)
-            + U.statCard(T('panel.validation.cardMeanThrust', 'MEAN THRUST'),
+            + U.statCard(T('panel.validation.cardMeanThrust', 'Mean thrust'),
                 U.fmt(metrics.mean_thrust_user_n, 0) + ' / '
                 + U.fmt(metrics.mean_thrust_predicted_n, 0), 'N',
                 diffKind(metrics.mean_thrust_diff_pct, 'mean_thrust_diff_pct'),
                 T('panel.validation.cardMeanThrustTip', 'F_avg = I_t / t_burn (NFPA 1125 convention)')
                     + ' — ' + unscoredTip)
-            + U.statCard(T('panel.validation.cardBurnTime', 'BURN TIME'),
+            + U.statCard(T('panel.validation.cardBurnTime', 'Burn time'),
                 U.fmt(metrics.burn_time_user_s, 2) + ' / '
                 + U.fmt(metrics.burn_time_predicted_s, 2), 's',
                 diffKind(metrics.burn_time_diff_pct, 'burn_time_diff_pct'),
@@ -706,7 +706,7 @@
             html += U.sectionTitle(T('panel.validation.secAgreement', 'Agreement With HRMA Prediction'))
                 + `<div style="margin:4px 0 8px;">${U.badge(
                     String(comparison.grade || '?').toUpperCase() + ' '
-                        + T('panel.validation.agreementWord', 'AGREEMENT'),
+                        + T('panel.validation.agreementWord', 'Agreement'),
                     kind, gradeTip)}</div>`
                 // ÖH D27 / P11B4-23 — KIYAS EĞRİSİNİN NE OLDUĞU SONUÇ
                 // BLOĞUNDA YAZAR. Ölçüldü: koşturulmuş sonuç bloğunda

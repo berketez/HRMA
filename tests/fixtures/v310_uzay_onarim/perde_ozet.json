@@ -1,0 +1,189 @@
+{
+ "yok": {
+  "genel_hukum": "CALKANTI_KAYNAKLI_KARARSIZLIK",
+  "gerekce_kodu": "YANMA_ICI_CALKANTI_KARARSIZLIK_PENCERESI",
+  "pencere_sayisi": 2,
+  "pencereler": [
+   {
+    "t1": 6.182213273737476,
+    "t2": 36.85782605935226,
+    "zeta_min": 0.06628541815450761
+   },
+   {
+    "t1": 36.91053717092813,
+    "t2": 36.97548682740086,
+    "zeta_min": 0.0002971187513720608
+   }
+  ],
+  "max_eta_R": 27.39419481330325,
+  "dogrusal_sinir_asildi": true,
+  "apogee_m": null,
+  "max_mach": null,
+  "halka_sayisi": null,
+  "tanklar": [
+   {
+    "tank_id": "oksitleyici",
+    "kodlar": [
+     "GENLIK_DOGRUSAL_SINIR_DISI",
+     "I0_UYGULANMADI",
+     "YANMA_BITTI"
+    ],
+    "perdeler": {}
+   },
+   {
+    "tank_id": "yakit",
+    "kodlar": [
+     "BOND_HESAPLANAMADI",
+     "GENLIK_DOGRUSAL_SINIR_DISI",
+     "I0_UYGULANMADI",
+     "YANMA_BITTI"
+    ],
+    "perdeler": {}
+   }
+  ],
+  "bafl_onerisi_var": true
+ },
+ "nominal": {
+  "genel_hukum": "KARARLI",
+  "gerekce_kodu": "TARAMADA_KARARSIZLIK_YOK",
+  "pencere_sayisi": 0,
+  "pencereler": [],
+  "max_eta_R": 0.04385665814709162,
+  "dogrusal_sinir_asildi": false,
+  "apogee_m": 119799.73182264176,
+  "max_mach": 4.8547756939154585,
+  "halka_sayisi": 9,
+  "tanklar": [
+   {
+    "tank_id": "oksitleyici",
+    "kodlar": [
+     "BAFL_GECERLILIK_DISI",
+     "I0_UYGULANMADI",
+     "SONUM_TOPLANABILIRLIGI",
+     "YANMA_BITTI"
+    ],
+    "perdeler": {
+     "genlik_orani": 0.05,
+     "halka_sayisi": 9,
+     "halka_yukseklikleri_m": [
+      1.0038037366789576,
+      0.9196662461568896,
+      0.8355287556348218,
+      0.7513912651127538,
+      0.6672537745906858,
+      0.5831162840686179,
+      0.49897879354654995,
+      0.41484130302448197,
+      0.330703812502414
+     ],
+     "width_m": 0.09565866137417298,
+     "width_ratio": 0.3707389126879921,
+     "zeta_max_yanma": 0.38167375293636185,
+     "zeta_min_yanma": 0.0003343668087783294
+    }
+   },
+   {
+    "tank_id": "yakit",
+    "kodlar": [
+     "BAFL_GECERLILIK_DISI",
+     "BOND_HESAPLANAMADI",
+     "I0_UYGULANMADI",
+     "SONUM_TOPLANABILIRLIGI",
+     "YANMA_BITTI"
+    ],
+    "perdeler": {
+     "genlik_orani": 0.05,
+     "halka_sayisi": 9,
+     "halka_yukseklikleri_m": [
+      0.880552757725724,
+      0.8067459998903285,
+      0.732939242054933,
+      0.6591324842195375,
+      0.585325726384142,
+      0.5115189685487466,
+      0.4377122107133511,
+      0.3639054528779556,
+      0.29009869504256014
+     ],
+     "width_m": 0.08391331392335608,
+     "width_ratio": 0.3707389126879921,
+     "zeta_max_yanma": 0.38255855332312666,
+     "zeta_min_yanma": 0.0010836657394807747
+    }
+   }
+  ],
+  "bafl_onerisi_var": false
+ },
+ "tutucu": {
+  "genel_hukum": "KARARLI",
+  "gerekce_kodu": "TARAMADA_KARARSIZLIK_YOK",
+  "pencere_sayisi": 0,
+  "pencereler": [],
+  "max_eta_R": 0.04385665814709162,
+  "dogrusal_sinir_asildi": false,
+  "apogee_m": 119832.75541527192,
+  "max_mach": 4.855425958820814,
+  "halka_sayisi": 9,
+  "tanklar": [
+   {
+    "tank_id": "oksitleyici",
+    "kodlar": [
+     "BAFL_GECERLILIK_DISI",
+     "I0_UYGULANMADI",
+     "SONUM_TOPLANABILIRLIGI",
+     "YANMA_BITTI"
+    ],
+    "perdeler": {
+     "genlik_orani": 0.05,
+     "halka_sayisi": 9,
+     "halka_yukseklikleri_m": [
+      1.0038037366789576,
+      0.9196662461568896,
+      0.8355287556348218,
+      0.7513912651127538,
+      0.6672537745906858,
+      0.5831162840686179,
+      0.49897879354654995,
+      0.41484130302448197,
+      0.330703812502414
+     ],
+     "width_m": 0.20567352107280518,
+     "width_ratio": 0.7971173386274228,
+     "zeta_max_yanma": 0.7630464117898389,
+     "zeta_min_yanma": 0.0003343646447120194
+    }
+   },
+   {
+    "tank_id": "yakit",
+    "kodlar": [
+     "BAFL_GECERLILIK_DISI",
+     "BOND_HESAPLANAMADI",
+     "I0_UYGULANMADI",
+     "SONUM_TOPLANABILIRLIGI",
+     "YANMA_BITTI"
+    ],
+    "perdeler": {
+     "genlik_orani": 0.05,
+     "halka_sayisi": 9,
+     "halka_yukseklikleri_m": [
+      0.880552757725724,
+      0.8067459998903285,
+      0.732939242054933,
+      0.6591324842195375,
+      0.585325726384142,
+      0.5115189685487466,
+      0.4377122107133511,
+      0.3639054528779556,
+      0.29009869504256014
+     ],
+     "width_m": 0.18042011556063867,
+     "width_ratio": 0.7971173386274228,
+     "zeta_max_yanma": 0.7639567781113135,
+     "zeta_min_yanma": 0.0010836587258524581
+    }
+   }
+  ],
+  "bafl_onerisi_var": false
+ },
+ "kaynak": "22 Ara 2026 uzay denemesi ucus_istek.json, /api/six-dof-analysis (perde.py)"
+}

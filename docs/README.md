@@ -32,7 +32,7 @@ STL/STEP/DXF/drawing-PDF/report exports.
 
 ```
 hrma/
-├── app.py            # Flask routes (~73)
+├── app.py            # Flask application
 ├── run.py            # Launcher: waitress on http://localhost:8080
 ├── engines/          # hybrid/solid/liquid solvers, combustion, nozzle, injector
 ├── analysis/         # thermal, structural, transient, 6-DOF, feed system,

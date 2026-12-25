@@ -31,6 +31,7 @@ import pytest
 
 from hrma.app import app
 from tests.bagimlilik_kapisi import kurulu_mu
+from tests.test_d15_app_api_a3 import assert_tek_govde_stl
 
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -66,6 +67,10 @@ SAGLIKLI_KATI = {
     'motor_type': 'solid', 'chamber_diameter': 0.1, 'chamber_length': 0.4,
     'throat_diameter': 0.02, 'exit_diameter': 0.04,
 }
+#: CV-8: STL de STEP gibi yalnız yayımlanan cidardan çıkar.
+CIDAR = {'structural_analysis': {'chamber_analysis': {
+    'wall_thickness_used_mm': 5.0, 'recommended_thickness': 5.0,
+    'hoop_safety_factor': 4.0}}}
 
 
 # =====================================================================
@@ -110,9 +115,8 @@ class TestP7B335IsaretKapisiPortCapi:
     def test_saglikli_govde_hala_STL_uretiyor(self, istemci):
         """ÖK-22: kapı sağlıklı envanteri daraltmaz."""
         r = _sessiz(istemci.post, '/api/export-stl',
-                    json={'motor_data': dict(SAGLIKLI_HIBRIT)})
-        assert r.status_code == 200
-        assert len(r.get_data()) > 100_000
+                    json={'motor_data': dict(SAGLIKLI_HIBRIT, **CIDAR)})
+        assert_tek_govde_stl(r, asgari_bayt=100_000)
 
     def test_kati_cad_ucu_SIFIR_olcude_ham_500_vermiyor(self, istemci):
         """ÖLÇÜM (taban): chamber_diameter 0 → HTTP 500 + gövdede paket
@@ -195,7 +199,7 @@ class TestP7B335IsaretKapisiPortCapi:
                     json={'motor_data': {
                         'motor_type': 'solid', 'chamber_diameter': 100.0,
                         'chamber_length': 400.0, 'throat_diameter': 20.0,
-                        'exit_diameter': 40.0}})
+                        'exit_diameter': 40.0, **CIDAR}})
         assert r.status_code == 200
         assert r.get_data()[:2] == b'PK'
 

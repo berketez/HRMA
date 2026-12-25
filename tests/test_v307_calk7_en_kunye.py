@@ -65,8 +65,12 @@ def test_tr_aktarim_kunyesi_turkce_kalir(sonuclar):
     r = _aktar_mt(sonuclar['liquid'], 'liquid', 'json', 'tr', 'oksitleyici')
     satirlar = _kunye_satirlari('json', r.data.decode('utf-8'))
     birlesik = '\n'.join(satirlar)
-    assert 'SP-8009 Tablo I' in birlesik and 'debi × süre' in birlesik
-    assert 'Table I' not in birlesik
+    # SAYI 3 (ee7b2fcd8): motor tankı 2:1 elips başlıklıdır, tablosu silindir
+    # kapalı biçiminden değil meridyen sonlu elemanından gelir; künye onu yazar.
+    assert 'sonlu eleman, m = 1' in birlesik and 'debi × süre' in birlesik
+    assert 'silindirik gövde içindir' in birlesik
+    for en in ('Table I', 'Method: ', 'finite elements', 'flow × time'):
+        assert en not in birlesik, en
 
 
 def test_ceviri_sozlugu_kaynak_satirlarla_eslesiyor():
@@ -81,3 +85,45 @@ def test_ceviri_sozlugu_kaynak_satirlarla_eslesiyor():
     eslesmeyen = [s for s in kunye if (_TRK.search(s) or _TR_KISALTMA.search(s))
                   and s not in ca._EN_KUNYE_SATIRLARI]
     assert not eslesmeyen, eslesmeyen
+
+
+#: Silindir gövde + 2:1 elips başlar (R 0,2 m, gövde 0,6 m) ve silindir
+#: bölümü olmayan küre: üreticilerin bütün künye kolları.
+def _profiller():
+    import numpy as np
+    a = np.linspace(-np.pi / 2, np.pi / 2, 61)
+    kure = np.column_stack([0.3 * np.cos(a), 0.3 + 0.3 * np.sin(a)])
+    kure[0, 0] = kure[-1, 0] = 0.0
+    r, h, b = 0.2, 0.1, 0.6
+    alt = np.linspace(-np.pi / 2, 0.0, 31)
+    ust = np.linspace(0.0, np.pi / 2, 31)
+    elips = np.vstack([
+        np.column_stack([r * np.cos(alt), h + h * np.sin(alt)]),
+        np.column_stack([r * np.cos(ust), h + b + h * np.sin(ust)])])
+    elips[0, 0] = elips[-1, 0] = 0.0
+    return {'elips': elips, 'kure': kure}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize('ad', ['elips', 'kure'])
+def test_profil_tablolarinin_kunyesi_de_cevrilir(ad):
+    """Yüklenen ya da motorun kendi tank profilinden kurulan üç tablonun
+    (silindir formülü h_eş ile; sonlu eleman; ölçekli form) her künye satırının
+    İngilizcesi Türkçe taşımaz ve satırdaki sayılar aynıdır."""
+    from hrma.analysis import calkanti_arayuz as ca
+    from hrma.analysis.slosh_analysis import esdeger_model_tablosu
+    from hrma.analysis.tank_mass_properties import slosh_table_for_profile
+    p = _profiller()[ad]
+    sivi = {'ad': 'LOX', 'rho_kg_m3': 1141.0}
+    tank = {'tur': 'profil', 'profil_rz_m': p.tolist()}
+    tablolar = [esdeger_model_tablosu('oksitleyici', tank, sivi,
+                                      yontem=y)['tablo']
+                for y in ('kapali_bicim', 'sayisal')]
+    tablolar.append(slosh_table_for_profile('oksitleyici', p, sivi, 'sınama'))
+    sayi = lambda s: sorted(re.findall(r'\d+(?:[.]\d+)?(?:e-?\d+)?',  # noqa: E731
+                                       re.sub(r'(\d),(\d)', r'\1.\2', s)))
+    for t in tablolar:
+        for s in t.sozluk()['kunye']:
+            en = ca._en_kunye(s)
+            assert not _TRK.search(en) and not _TR_KISALTMA.search(en), s
+            assert sayi(en) == sayi(s), (s, en)

@@ -199,11 +199,12 @@ class TestCstarSessizKalmiyor:
                'thrust': 5000.0, 'burn_time': 3.0,
                'chamber_diameter': 100.0, 'grain_length': 500.0,
                'core_diameter': _CEKIRDEK_MM, 'expansion_ratio': 8.0}
-        taban = cli.post('/calculate_solid', json=yuk).get_data(as_text=True)
+        from tests.support.kimlik import kimliksiz
+        taban = kimliksiz(cli.post('/calculate_solid', json=yuk).get_json())
         for v in (900.0, 2400.0):
             y = dict(yuk, c_star=v)
-            assert cli.post('/calculate_solid', json=y).get_data(
-                as_text=True) == taban, (
+            assert kimliksiz(cli.post('/calculate_solid', json=y)
+                             .get_json()) == taban, (
                 'c_star artık sonucu değiştiriyor (%r): alan CANLI, '
                 'unwired_inputs beyanı çürüdü — beyan kaldırılmalı.' % v)
 

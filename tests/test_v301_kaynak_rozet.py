@@ -245,7 +245,7 @@ def test_yakit_satiri_kosum_kunyesinden(node_cikti):
     # Enjeksiyon kaçırıldı.
     assert '<img' not in o['yakit_sonra']
     assert '&lt;img src=x onerror=alert(1)&gt;' in o['yakit_sonra']
-    assert 'Last CALCULATE' in o['oks_sonra']
+    assert 'Last calculation' in o['oks_sonra']
 
 
 @node_gerekli

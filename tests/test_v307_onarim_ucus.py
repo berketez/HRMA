@@ -284,7 +284,7 @@ def test_kuru_kutle_metinleri_iki_dilde_ve_yardim_tanimi():
     for k in ('sixdof.dryMassEngineOnly', 'sixdof.dryMassLedgerAbove', 'sixdof.dryMassFlown',
               'sixdof.dryMassFlownResidual', 'sixdof.dryMassSeededHasPayload'):
         assert I18N_C.count("'" + k + "':") == 2, k
-    assert 'NOT including the mass entered in Payload Mass' in I18N_C
+    assert 'not including the mass entered in Payload Mass' in I18N_C
     assert 'Faydalı Yük Kütlesi alanına girilen kütle bu alana dahil değildir (koşu onu ayrıca ekler)' in I18N_C
     # Fırlatma Sahası yardım metni 6-DOF alanıyla ilişkiyi söyler (iki dil).
     assert 'that sum is the Dry Mass field of the motor page 6-DOF panel' in I18N_LS

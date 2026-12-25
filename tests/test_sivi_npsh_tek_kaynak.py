@@ -421,6 +421,16 @@ class TestDevirVeMil:
         (PUMP_MAX_SPEED_RPM) ve devir KIRPILMAMIŞ olmalıdır (speed_source
         emme sınırının derate katı). Oks tavanı (45 000) değişmedi.
         YENİ ÇAPA: oks 14 513,1 / yakıt 86 298,5 rpm, aynı ±%20 pay.
+
+        ÇAPA HESABA ÇEVRİLDİ (24 Ara 2026, SAYI 7667701b7). Oksitleyici
+        pompasının devri artık hız yükü tabanındaki NPSH ile değil, uçmuş
+        LOX pompalarının ortancasıyla (SP-8107 Tablo II s. 4: 33 ft) seçilir:
+        14 238 → 28 413 rpm. Ölçülmüş sayı ±%20 yerine devir burada ürünün
+        çıktısından bağımsız kurulur ve binde bir payla aranır:
+            ω = 0,9 · 8 · (g·NPSH)^0,75 / √Q,   Q = ṁ/ρ
+        Oks: NPSH = 33 ft. Yakıt: ortak tank basıncını LOX belirlediği için
+        NPSH = (p_tank − p_buhar − Δp_emme)/(ρ·g), p_tank = LOX'un gereği.
+        İkinci yol: aynı tabloda uçmuş pompaların emme özgül devri.
         """
         from hrma.engines.liquid_rocket_engine import PUMP_MAX_SPEED_RPM
         oks = besleme['turbopump_analysis']['oxidizer_pump']
@@ -435,13 +445,38 @@ class TestDevirVeMil:
         for p in (oks, yakit):
             assert p['speed_source'].startswith(
                 'suction specific speed limit derated by'), p['speed_source']
-        # 2) YENİLENEN ÇAPA — ölçülen sınıf ±%20 (pay büyütülmedi).
-        assert 11610 < oks['rotational_speed'] < 17416, (
-            f"Oks devri {oks['rotational_speed']:.0f} rpm yenilenen "
-            'çapanın (14 513,1 ±%20) dışında')
-        assert 69039 < yakit['rotational_speed'] < 103558, (
-            f"Yakıt devri {yakit['rotational_speed']:.0f} rpm yenilenen "
-            'çapanın (86 298,5 ±%20) dışında')
+        # 2) BAĞIMSIZ HESAP — tasarım NPSH'sinden devir.
+        npsh_oks = 33.0 * 0.3048
+        p_tank = (oks['vapor_pressure_Pa']
+                  + oks['fluid_density_kg_m3'] * G_0 * npsh_oks
+                  + oks['suction_line_dp_bar'] * 1e5)
+        npsh_yakit = ((p_tank - yakit['vapor_pressure_Pa']
+                       - yakit['suction_line_dp_bar'] * 1e5)
+                      / (yakit['fluid_density_kg_m3'] * G_0))
+        for ad, p, npsh in (('oks', oks, npsh_oks),
+                            ('yakıt', yakit, npsh_yakit)):
+            q = p['design_flow_rate'] / p['fluid_density_kg_m3']
+            rpm = (0.9 * 8.0 * (G_0 * npsh) ** 0.75 / math.sqrt(q)
+                   * 30.0 / math.pi)
+            assert p['rotational_speed'] == pytest.approx(rpm, rel=1e-3), ad
+        # 3) İKİNCİ YOL — uçmuş pompaların emme özgül devri N·√Q/NPSH^0,75
+        # (rpm, gpm, ft; SP-8107 Tablo II s. 4). HRMA'nın pompası bu
+        # aralığın içinde kalmalı.
+        ucmus = {
+            'oks': ((4718, 1290, 18), (6303, 2870, 55), (7949, 2600, 40),
+                    (8945, 1100, 31), (6680, 3410, 35), (10160, 1200, 30),
+                    (6314, 2862, 40), (5488, 25200, 65), (12100, 184, 17),
+                    (8753, 2920, 25)),
+            'yakıt': ((6303, 1700, 34), (8780, 1630, 30), (25207, 659, 100),
+                      (6680, 2130, 35), (10160, 745, 85), (6314, 1867, 33),
+                      (5488, 15250, 70))}
+        for ad, p, npsh in (('oks', oks, npsh_oks),
+                            ('yakıt', yakit, npsh_yakit)):
+            q = p['design_flow_rate'] / p['fluid_density_kg_m3']
+            ss = (p['rotational_speed'] * math.sqrt(q * 15850.323)
+                  / (npsh / 0.3048) ** 0.75)
+            aralik = [n * math.sqrt(g) / h ** 0.75 for n, g, h in ucmus[ad]]
+            assert min(aralik) < ss < max(aralik), (ad, ss, aralik)
         # Türbin oks miline boyutlanır.
         turbin = besleme['turbopump_analysis']['turbine']
         assert turbin['rotational_speed'] == pytest.approx(

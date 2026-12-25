@@ -693,8 +693,8 @@
                 if (typeof root.liquidCollectWarnings !== 'function') return null;
                 // Sıvı toplayıcısı önem derecesini EKRAN ETİKETİ olarak taşır
                 // ("CRITICAL" / "KRİTİK"); pakette dil bağımsız ada çevrilir.
-                var kritik = T('liq.msg.critical_warning_tag', 'CRITICAL');
-                var girdi = T('liq.msg.input_warning_tag', 'INPUT');
+                var kritik = T('liq.msg.critical_warning_tag', 'Critical');
+                var girdi = T('liq.msg.input_warning_tag', 'Input');
                 return root.liquidCollectWarnings(r).map(function (w) {
                     return { code: w.code || null, text: w.text,
                              severity: w.tag === kritik ? 'critical'

@@ -35,8 +35,6 @@ def oku(p):
 P12AB2_06_BORC = (
     ("Trajectory could not be computed: ' + e.message",
      'liq.js.trajectory_could_not_be_computed'),
-    ('Detailed CAD generation failed: ${errorData.error}',
-     'liq.js.detailed_cad_generation_failed'),
     ("row('Material',", 'liq.js.row_material'),
     ("row('Coolant',", 'liq.js.row_coolant'),
     ("row('Title',", 'liq.js.row_title'),
