@@ -147,9 +147,27 @@ class TestKalem3MesnetKipi:
         assert 'kisit_yeri_duyarliligi_yuksek' not in \
             hk['geri_cekme_gerekceleri']
         # Lüle çıkışı mesnetli çözüm BEYANLI karşılaştırmadır, manşet değil.
+        # Manşet ön gövde mesnetlidir; ikisi ayrı ayrı yayımlanır. (3.0.6'da
+        # nozul hazne cidarını taşıdığından z_max daha düşüktü; 3.1.0'da
+        # nozulda çizilen gövde var ve en küçük emniyeti hazne verir.)
         k = kapi['karsilastirma']
         assert k['kip'] == 'z_max'
-        assert k['min_safety_factor'] < f['scalars']['min_safety_factor']
+        sf = f['scalars']['min_safety_factor']
+        assert k['min_safety_factor'] != sf
+        assert k['yayimlanan_cozumle_orani'] == pytest.approx(
+            k['min_safety_factor'] / sf, rel=1e-9)
+        # elle: hazne silindirinde σθ = p r/t, σz = N/A ile 1,5·P_m
+        yuk = f['load_model']
+        r, t = yuk['end_force']['r0_m'], f['scalars']['wall_thickness_m']
+        p = yuk['p_c_pa']
+        N = yuk['analytic_axial']['convergent_n'] + yuk['analytic_axial'][
+            'divergent_n']
+        sth = p * r / t
+        sz, sr = N / (np.pi * ((r + t) ** 2 - r ** 2)), -p / 2
+        vm = np.sqrt(0.5 * ((sth - sz) ** 2 + (sz - sr) ** 2
+                            + (sr - sth) ** 2))
+        elle = f['scalars']['yield_strength_pa'] / (1.5 * vm)
+        assert sf == pytest.approx(elle, rel=0.05)
 
     def test_ayrisma_esigi_asilirsa_hukum_geri_cekilir(self, client,
                                                       monkeypatch):
@@ -392,7 +410,7 @@ class TestKalem4KapPaneli:
                         if f"'panel.vessel.help.{anahtar}':" in x]
             assert len(satirlar) == 2
             assert any('two-layer' in x for x in satirlar)
-            assert any('katmanlı rejeneratif' in x for x in satirlar)
+            assert any('layer regenerative' in x for x in satirlar)
         assert 'auto_sized in the result' not in t
 
 

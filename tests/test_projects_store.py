@@ -21,6 +21,7 @@ import sys
 
 import pytest
 
+from hrma.data.propellant_database import HYBRID_REGRESSION_COEFFICIENTS
 from hrma.utils import projects as store
 
 
@@ -145,7 +146,13 @@ class TestNameValidation:
 
 class TestSaveLoad:
     def test_roundtrip_inputs_byte_equal(self, proj_dir):
+        # 3.1.0 (karar K1): hibrit sayfası gerileme çiftini forma yazar ve
+        # dosyaya kaydeder. Bugünkü sayfanın kaydı bugünkü katalog çiftini
+        # taşır; çiftsiz kayıt ayrı testte.
+        cift = HYBRID_REGRESSION_COEFFICIENTS['htpb']
         payload = make_payload()
+        payload['inputs']['fields'].update(regression_a=cift['a'],
+                                           regression_n=cift['n'])
         info = store.save_project('gidis donus', payload)
         assert info['name'] == 'gidis donus'
         assert info['app_version']
@@ -158,6 +165,20 @@ class TestSaveLoad:
         assert doc['motor_type'] == 'hybrid'
         assert doc['results_summary'] == payload['results_summary']
         assert warnings == []  # aynı sürümde uyarı yok
+
+    @pytest.mark.parametrize('surum, kodlar', [
+        ('3.0.7', ['warn.project.hybrid_htpb_pair_missing']), ('3.1.0', [])])
+    def test_ciftsiz_hibrit_kaydi_yalniz_eski_surumde_uyarir(
+            self, proj_dir, monkeypatch, surum, kodlar):
+        """Uyarı kaydın SÜRÜMÜNE bağlıdır: katalog çifti 3.1.0'da değişti.
+        3.1.0'ın kendi kaydı çiftsiz de olsa uyarı üretmez."""
+        monkeypatch.setattr(store, 'APP_VERSION', surum)
+        store.save_project('ciftsiz', make_payload())
+        doc, warnings = store.load_project('ciftsiz')
+        assert doc['app_version'] == surum
+        _doc, kayitlar = store.load_project_records('ciftsiz')
+        assert [w['code'] for w in kayitlar] == kodlar
+        assert len(warnings) == len(kodlar)
 
     def test_server_stamps(self, proj_dir):
         # İstemcinin gönderdiği damgalar sunucu tarafından ezilir

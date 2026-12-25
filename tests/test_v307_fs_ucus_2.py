@@ -105,9 +105,54 @@ def kural_ucuslari(istemci, araclar):
     return out
 
 
+def _kanat_govdesi(cap, boy):
+    from hrma.analysis import launch_site_flight as lsf
+    from hrma.analysis.six_dof_trajectory import (
+        CG_ASSUMED_EMPTY_FRACTION, CG_ASSUMED_FULL_FRACTION)
+    pl = {k: v[0] for k, v in lsf.fin_planform_by_rule(cap).items()}
+    return dict(body_diameter=cap, nose_length=BURUN_M, body_length=boy,
+                nose_type='ogive', fin_count=4, fin_position=None, **pl), (
+        CG_ASSUMED_FULL_FRACTION * boy, CG_ASSUMED_EMPTY_FRACTION * boy)
+
+
+def _hedef_sinir_machi(cap, boy):
+    """4·d açıklıkta marjın 1,5 kalibreye indiği Mach (süpersonik dalda marj
+    Mach ile azalır; ikiye bölme)."""
+    from hrma.analysis.six_dof_trajectory import BarrowmanAero
+    args, xcg = _kanat_govdesi(cap, boy)
+    aero = BarrowmanAero(**dict(args, fin_span=4.0 * cap))
+    marj = lambda m: min(aero.static_margin(x, m) for x in xcg)
+    alt, ust = 1.5, 12.0
+    assert marj(alt) > 1.5
+    if marj(ust) >= 1.5:
+        return float('inf')       # uzun gövde: aranan aralıkta sınır yok
+    for _ in range(60):
+        orta = 0.5 * (alt + ust)
+        alt, ust = (orta, ust) if marj(orta) >= 1.5 else (alt, orta)
+    return alt
+
+
 # ------------------------------------------------------------- A1 kanat kuralı
+def test_hedef_sinir_machinin_iki_yani(araclar):
+    """Sınır Mach'ın hemen altında hedef (1,5) tutar; hemen üstünde kural
+    kararlılık eşiğine (1,0) düşer ve bunu söyler. Sıvı örneğin gövdesinde."""
+    from hrma.analysis import launch_site_flight as lsf
+    g = sayfa_govdesi(araclar['liquid'], GOVDE_KURU_KG['liquid'])
+    args, (xf, xe) = _kanat_govdesi(g['body_diameter'], g['body_length'])
+    m = _hedef_sinir_machi(g['body_diameter'], g['body_length'])
+    alti = lsf.fin_span_for_target(args, xf, xe, 0.99 * m)
+    ustu = lsf.fin_span_for_target(args, xf, xe, 1.01 * m)
+    assert alti['target_met'] is True and alti['margin_target_used_cal'] == 1.5
+    assert alti['min_margin_over_mach_range_cal'] >= 1.5
+    assert ustu['target_met'] is False
+    assert ustu['margin_target_used_cal'] == 1.0
+    assert 1.0 < ustu['min_margin_over_mach_range_cal'] < 1.5
+    assert ustu['min_fin_span_m'] < alti['min_fin_span_m'] <= 4.0 * g[
+        'body_diameter']
+
+
 @pytest.mark.parametrize('mt', ['solid', 'liquid', 'hybrid'])
-def test_ornek_araclar_kuralla_kararli_ucar(kural_ucuslari, mt):
+def test_ornek_araclar_kuralla_kararli_ucar(kural_ucuslari, araclar, mt):
     durum, d = kural_ucuslari[mt]
     assert durum == 200, d
     sm = d['summary']
@@ -126,14 +171,20 @@ def test_ornek_araclar_kuralla_kararli_ucar(kural_ucuslari, mt):
     # 4·d içinde sağlanamazsa eşik (1,0) kullanılır ve adıyla yazılır.
     kr = fg['criterion']
     assert kr['target_cal'] == 1.5 and kr['threshold_cal'] == 1.0
-    if mt == 'liquid':
-        # Mach 4,26: Barrowman süpersonik düzeltmesiyle 4·d içinde 1,5 yok.
-        assert kr['target_met'] is False and kr['target_used_cal'] == 1.0
-        assert fg['target_met_over_mach_range'] is False
-    else:
-        assert kr['target_met'] is True and kr['target_used_cal'] == 1.5
+    # Hedefin tutup tutmadığı aracın sınır Mach'ından gelir: 4·d açıklığın
+    # 1,5 kalibre verdiği en yüksek Mach. 3.0.x'te sıvı örnek onu aşıyordu
+    # (Ø0,473 × 3,35 m gövde: sınır 3,99, uçuş 4,26). 3.1.0 SAYI 3 (f9b08dc9a, 2:1 elips
+    # tank başlığı) gövdeyi 3,52 m yaptı, sınır 4,37'ye çıktı; uçuş 4,19'da
+    # kaldığı için hedef artık tutuyor. Karar burada sayıdan değil bu
+    # karşılaştırmadan kurulur.
+    govde, son = sayfa_govdesi(araclar[mt], GOVDE_KURU_KG[mt]), fg['sizing']
+    tutar = son['mach_range_max'] <= _hedef_sinir_machi(
+        govde['body_diameter'], govde['body_length'])
+    assert kr['target_met'] is tutar
+    assert fg['target_met_over_mach_range'] is tutar
+    assert kr['target_used_cal'] == (1.5 if tutar else 1.0)
+    if tutar:
         assert fg['min_margin_over_mach_range_cal'] >= 1.5
-        assert fg['target_met_over_mach_range'] is True
     # Yayımlanan marj = çözücünün Mach 0 marjı (tek sayı).
     assert fg['margin_full_cal'] == pytest.approx(sm['static_margin_full'], rel=1e-12)
     assert d['track']['descent']['status'] == 'solved'
@@ -421,7 +472,8 @@ def test_dosya_ve_kayitli_proje_ayni_arac(istemci, araclar, tmp_path, monkeypatc
     v = y.get_json()['vehicle']
     f = araclar['hybrid']
     assert f['source'] == 'file' and f['file_name'] == ORNEK_DOSYA['hybrid']
-    farkli = [k for k in v if k not in ('source', 'airframe_resolved', 'sixdof_setup')
+    farkli = [k for k in v if k not in ('source', 'airframe_resolved', 'sixdof_setup',
+                                        'payload')
               and json.dumps(v[k], sort_keys=True) != json.dumps(f.get(k), sort_keys=True)]
     assert farkli == []
     # V307/ONARIM-UÇUŞ (M7-FS-14): 6-DOF kurulum bloğu, airframe_resolved gibi
@@ -429,6 +481,18 @@ def test_dosya_ve_kayitli_proje_ayni_arac(istemci, araclar, tmp_path, monkeypatc
     kv, kf = dict(v['sixdof_setup']), dict(f['sixdof_setup'])
     assert (kv.pop('source'), kf.pop('source')) == ('project', 'file')
     assert kv == kf and kv['cd0'] == 0.5
+    # b1c18650f (24 Ara 2026): örnek araçlar faydalı yük taşıyor; yük bloğu da
+    # kendi kaynağını yazar. Değerler iki yolda aynı ve dosyadaki alanların
+    # kendisidir (dosya burada doğrudan okunur).
+    pv, pf = dict(v['payload']), dict(f['payload'])
+    assert (pv.pop('source'), pf.pop('source')) == ('project', 'file')
+    assert pv == pf and pv['unreadable'] == []
+    alan = json.loads((ORNEKLER / ORNEK_DOSYA['hybrid']).read_text(
+        encoding='utf-8'))['inputs']['dynamic']['flight']['sixdof']['fields']
+    assert pv['payload_mass_kg'] == pytest.approx(
+        float(alan['sd_payload_m']), rel=1e-12) and pv['payload_mass_kg'] > 0
+    assert pv['payload_station_m'] == pytest.approx(
+        float(alan['sd_payload_x']), rel=1e-12)
 
 
 def test_load_project_document_yukleme_kapisiyla_ayni(tmp_path, monkeypatch):
@@ -635,9 +699,16 @@ def test_tarayici_dosyadan_ice_aktarip_kuralla_kararli_ucar(sunucu):
             # (araç kuralla kararlı) rijit koşunun hükmünde ve statik marjda.
             y = uc.value.json()
             yayim = r['slosh_publication'] or {}
-            if yayim.get('neden_kodu') == 'BAGLASIK_KOSU_DOGRUSAL_SINIRI_ASTI':
+            # 24 Ara 2026 (4cf96d2aa, b1c18650f): motor çizilen montajının
+            # ağırlık merkezinde, araç 5 kg yük taşıyor; aynı koşuda artık
+            # öteki sözleşme nedeni çıkıyor (8,61 s'de kararsız pencere, sınır
+            # aşımı yok). İki nedende de hüküm adıyla geri çekilir.
+            if yayim.get('neden_kodu') in (
+                    'BAGLASIK_KOSU_DOGRUSAL_SINIRI_ASTI',
+                    'BAGLASIK_KOSU_KARARSIZ_PENCERE'):
                 assert r['solver']['stable'] is None
                 assert 'stable' in yayim['yayimlanmayan_alanlar']
+                assert y['summary']['flight_verdict']['stability'] == 'not_evaluated'
             else:
                 assert r['solver']['stable'] is True
             assert y['calkanti']['rijit_karsilastirma']['flight_verdict']['stability'] == 'stable'

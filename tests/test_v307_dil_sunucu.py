@@ -194,7 +194,7 @@ def test_hibrit_tau_secimi_olculmedi_gerekcesi_turkce():
                     'The tau-choice sensitivity block is NOT published: this')]
     assert len(metinler) == 1
     tr = _tr(metinler[0])
-    assert tr.startswith('τ seçimi duyarlılık bloğu YAYIMLANMAZ')
+    assert tr.startswith('τ seçimi duyarlılık bloğu yayımlanmaz')
     assert not _INGILIZCE.search(tr)
 
 

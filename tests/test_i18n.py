@@ -321,6 +321,8 @@ def test_no_emoji_in_templates(page):
 # Değeri iki dilde AYNI kalabilen teknik kısaltmalar/işaretler. Bunlar
 # çevrilmez (çevrilirse yanlış olur), o yüzden 'kopya' sayılmazlar.
 TECH_TOKENS = (
+    # 'NIST WebBook' bir yayının adıdır (veri kaynağı sütunu); çevrilmez.
+    'NIST WebBook',
     'NASA CEA', 'NASA', 'CEA', 'NIST', '6-DOF', 'O/F', 'BATES', 'NHNE',
     'HTPB', 'APCP', 'LOX', 'RP-1', 'LH2', 'N2O', 'H2O2', 'PMMA', 'ABS',
     'Isp', 'c*', 'CF', 'Kn', 'L*', 'STL', 'STEP', 'DXF', 'PDF', 'CSV',
@@ -350,6 +352,9 @@ SAME_IN_BOTH = {
     # muaftır; 'gerilme/stress' gibi çevrilebilir sözcükler taranmaya devam
     # eder, yani 'von Mises stress' TR'de kopya kalırsa yine yakalanır.
     'von', 'mises', 'jacobian', 'gauss',
+    # T25: rozetler cümle düzenine indi; 'risk' iki dilde aynı yazılır
+    # (eskiden yalnız büyük harfte 'RISK' / 'RİSK' diye ayrılıyordu).
+    'risk',
 }
 
 # ASCII'ye kaçış avcısı: doğru yazımında MUTLAKA Türkçe harf içeren kökler.
@@ -389,7 +394,10 @@ ASCII_SLIP = re.compile(
     # görünmez — ölçülen alternatif (kökü tümden silmek) 'hızlı' sınıfının
     # tamamını kör ederdi.
     r'yaricap|hiz(?!a)|agir|asagi|yukari|kaydir|kisim|kisa|sinir|sart|sekil|sema|'
-    r'islem|isaret|cok|tum|hic|acik|kapali|sayi|tasiyici|cevir|kati|sivi'
+    # 'sivi' kökü 'sıvı' içindir; 'sivil' (alacakaranlık adı, 3.1.0) doğru
+    # yazımdır. 'sivi', 'sivinin', 'sivilar' hâlâ yakalanır, yalnız 'sivil'
+    # ve ekleri değil.
+    r'islem|isaret|cok|tum|hic|acik|kapali|sayi|tasiyici|cevir|kati|sivi(?!l(?!ar))'
     r')'
 )
 
@@ -946,7 +954,7 @@ def test_ascii_slip_detector_accepts_correct_turkish():
         'Oda basıncı', 'Sıcaklık profili', 'Yakıt kütlesi', 'Tasarım raporu',
         'Güvenlik katsayısı', 'Regresyon hızı', 'Boğaz çapı', 'Enjektör tipi',
         'Çıktı dosyası', 'Özgül itki (Isp)', 'Yükleniyor', 'Ayarları değiştir',
-        'KATI YAKIT', 'SIVI OKSİTLEYİCİ', 'İtki eğrisi', 'NASA CEA doğrulaması',
+        'KATI YAKIT', 'Sıvı oksitleyici', 'İtki eğrisi', 'NASA CEA doğrulaması',
         'BATES grain geometrisi', '6-DOF yörünge analizi', 'Ortalama akış hızı',
         'Toplam yanma süresi', 'Cidar sıcaklığı', 'L* karakteristik uzunluk',
         'O/F oranı', 'CSV olarak dışa aktar', 'Emniyet katsayısı yeterli',

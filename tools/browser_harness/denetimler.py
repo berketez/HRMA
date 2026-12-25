@@ -398,6 +398,19 @@ def imza_haric_varyantlari(imza_adi: str) -> Sequence[str]:
     return tuple(tanim.get('haric_varyantlar', ()))
 
 
+_KAT = str.maketrans({'İ': 'i', 'I': 'i', 'ı': 'i'})
+
+
+def _kat(metin: str) -> str:
+    """Rozet metni karşılaştırması harf büyüklüğünden bağımsızdır.
+
+    V310/T25: ekrandaki rozetler cümle düzenine indi ("CONVERGED" yerine
+    "Converged"); imza sözcükleri aynı kaldı. Türkçe I/İ/ı tek harfe katlanır,
+    metnin boyu değişmez.
+    """
+    return metin.translate(_KAT).lower()
+
+
 def imza_metinde_var(metin: Optional[str], imza_adi: str) -> bool:
     """İmza serbest bir metinde geçiyor mu (rozet dışı taramalar için).
 
@@ -407,8 +420,9 @@ def imza_metinde_var(metin: Optional[str], imza_adi: str) -> bool:
     """
     if not metin:
         return False
-    haric = imza_haric_varyantlari(imza_adi)
-    for varyant in imza_varyantlari(imza_adi):
+    metin = _kat(metin)
+    haric = [_kat(h) for h in imza_haric_varyantlari(imza_adi)]
+    for varyant in map(_kat, imza_varyantlari(imza_adi)):
         basla = 0
         while True:
             yer = metin.find(varyant, basla)
@@ -426,20 +440,21 @@ def imza_eslesen_rozetler(rozetler: Sequence[Dict[str, Any]],
                           imza_adi: str) -> List[Dict[str, Any]]:
     """İmzanın herhangi bir dil varyantını taşıyan rozetleri döner.
 
-    Karşılaştırma büyük/küçük harf DUYARLIDIR: rozet başlıkları ürün
-    tarafında büyük harfle basılıyor ve "acceptance" kelimesinin cümle
-    içinde geçmesi rozetin varlığı anlamına gelmez.
+    Karşılaştırma harf büyüklüğünden bağımsızdır (``_kat``). Rozet cümlesi
+    büyük harfle başlar; küçük harfle başlayan metin ("the acceptance metric
+    is described below") rozet sayılmaz.
 
     ``haric_varyantlar`` taşıyan imzalarda eşleşme NEGATİF bağlamla
     düşürülür: "CONVERGED" arayan dar imza "NOT CONVERGED" rozetini
     eşleşme saymaz.
     """
-    varyantlar = imza_varyantlari(imza_adi)
-    haric = imza_haric_varyantlari(imza_adi)
+    varyantlar = [_kat(v) for v in imza_varyantlari(imza_adi)]
+    haric = [_kat(h) for h in imza_haric_varyantlari(imza_adi)]
     eslesenler = []
     for r in rozetler:
-        metin = r.get('metin') or ''
-        if not any(v in metin for v in varyantlar):
+        ham = r.get('metin') or ''
+        metin = _kat(ham)
+        if not any(v in metin for v in varyantlar) or ham[:1].islower():
             continue
         if haric and any(h in metin for h in haric):
             continue
@@ -605,15 +620,15 @@ def renk_durustlugu_kusurlari(rozetler: Sequence[Dict[str, Any]],
         metin = r.get('metin') or ''
         tur = r.get('tur')
         for cekirdek in esikler.KABUL_RENGI_YASAK_BEYANLAR:
-            if cekirdek in metin and tur == kabul:
+            if _kat(cekirdek) in _kat(metin) and tur == kabul:
                 kusurlar.append(
                     '%s: rozet kendi metninde %r diyor ama KABUL rengiyle '
                     'basılmış: %r' % (kaynak, cekirdek, _kirp(metin, 160)))
                 break
         for cekirdekler, aile in esikler.ROZET_SAYISAL_HUKUM_AILELERI:
-            if not any(c in metin for c in cekirdekler):
+            if not any(_kat(c) in _kat(metin) for c in cekirdekler):
                 continue
-            if any(c in metin for c in ('NOT PUBLISHED', 'YAYIMLANMADI')):
+            if any(_kat(c) in _kat(metin) for c in ('NOT PUBLISHED', 'YAYIMLANMADI')):
                 break
             m = _ROZET_ILK_SAYI.search(metin)
             if not m:
@@ -1094,9 +1109,9 @@ def fea_yuk_caprazi_denetimi(panel_adi: str,
         adaylar = []
         for r in rozetler:
             metin = r.get('metin') or ''
-            if not any(cekirdek in metin for cekirdek in b['metinler']):
+            if not any(_kat(cekirdek) in _kat(metin) for cekirdek in b['metinler']):
                 continue
-            if any(h in metin for h in b['haric']):
+            if any(_kat(h) in _kat(metin) for h in b['haric']):
                 continue
             adaylar.append(r)
         if not adaylar:

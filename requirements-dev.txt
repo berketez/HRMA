@@ -113,3 +113,10 @@ ansys-mapdl-reader>=0.56
 # "ModuleNotFoundError: No module named 'networkx'" ile KIRMIZI. Uygulama
 # çalışma zamanında trimesh.path KULLANMAZ; yalnız test bağımlılığıdır.
 networkx>=3.0
+
+# jsonschema — aktarım paketinin manifest.json'u kendi şemasıyla doğrulanır
+# (tests/test_v310_api_aktarim.py, tests/test_v35_aktarim_paket.py). Hiçbir
+# requirements dosyasında yoktu; bu altı hücre CI'da her koşuda atlanıyordu
+# (koşu 51591502196). Uygulama çalışma zamanında KULLANMAZ. CI sürümü:
+# packaging/ci_ek_kisitlar.txt.
+jsonschema>=4.23

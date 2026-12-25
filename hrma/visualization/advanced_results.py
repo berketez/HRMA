@@ -370,8 +370,12 @@ def create_cea_style_results(motor_results: Dict) -> str:
     port_final = motor_results['port_diameter_final'] * 1000
     regression_rate = motor_results['regression_rate'] * 1000  # Convert to mm/s
     
-    results_text.append(f"Initial Port Diameter: {port_initial:.2f} mm")
-    results_text.append(f"Final Port Diameter: {port_final:.2f} mm")
+    # V310 H8: port düzeni olan motorda bu iki alan hidrolik çaptır.
+    port_adi = ('Port Hydraulic Diameter' if (motor_results.get(
+        'grain_design') or {}).get('grain_type') == 'port_layout'
+        else 'Port Diameter')
+    results_text.append(f"Initial {port_adi}: {port_initial:.2f} mm")
+    results_text.append(f"Final {port_adi}: {port_final:.2f} mm")
     results_text.append(f"Regression Rate: {regression_rate:.3f} mm/s")
     results_text.append(f"Initial G_ox: {motor_results['g_ox_initial']:.1f} kg/(m²⋅s)")
     results_text.append(f"Final G_ox: {motor_results['g_ox_final']:.1f} kg/(m²⋅s)")

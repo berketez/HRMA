@@ -11,6 +11,8 @@ import re
 
 import pytest
 
+from tests.support.ucus_tohumu import NODE, sivi_tohumu
+
 KOK = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 #: T-ÇAPA-C2 (27 Eki): testin okuduğu küçük fikstürler tests/fikstur/v301/
 #: altında (docs/ yayın dalında ve CI'da yok; kaynak docs kanıtıyla md5 aynı).
@@ -125,6 +127,7 @@ def test_uc_butce_kapisi_degismedi_ve_cumle_sayili(istemci, kati_yanit):
     assert '%.4g' % p['implied_kg'] in j['message']
 
 
+@pytest.mark.skipif(NODE is None, reason='node kurulu değil')
 def test_sivi_sayfa_govdesi_deniz_seviyesi_ciftini_ve_motor_kutlelerini_kullanir():
     govde = _islev(_oku(LIQUID), 'computeTrajectory')
     assert 'cr.isp_vacuum' not in govde
@@ -140,13 +143,21 @@ def test_sivi_sayfa_govdesi_deniz_seviyesi_ciftini_ve_motor_kutlelerini_kullanir
     assert 'liquidTrajectorySeed(cr);' in govde
     tohum = _islev(_oku(LIQUID), 'liquidTrajectorySeed')
     assert 'FlightHandoff.vehicleFor(cr)' in tohum
-    # V306/UÇUŞ NR-13/NR-10: yazma ortak yardımcıdan (FlightHandoff.
-    # seedField; kullanıcının yazdığı ezilmez, farkı alanın altında yazar).
-    # Son = araç engine_inert_mass; ilk = ALANDA KALAN kuru + itici (kullanıcı
-    # kuru kütleye gövde eklediyse bütçe yine tutar).
-    assert "FH.seedField(sonEl,\n                (arac && poz(arac.engine_inert_mass)) ? arac.engine_inert_mass : null" in tohum
-    assert ("FH.seedField(ilkEl, (arac && poz(kuruAlan) && poz(arac.propellant_mass))\n"
-            "                ? kuruAlan + arac.propellant_mass : null") in tohum
+    # 3.1.0 (0cef1d497): toplam artık ortak işlevde kurulur
+    # (FlightHandoff.seedVehicleMass: motor + gövde + yük); sayfa yalnız aracın
+    # iki kütlesini verir. Metin yerine DAVRANIŞ sınanır: gerçek işlevler
+    # node'da koşar, alanlara yazılan kütleye bakılır.
+    assert 'FH.seedVehicleMass(arac ? arac.engine_inert_mass : null' in tohum
+    arac = {'engine_inert_mass': 145.448, 'propellant_mass': 262.5}
+    y = sivi_tohumu(arac)
+    assert float(y['traj_final_mass']) == pytest.approx(145.448, abs=1e-9)
+    assert float(y['traj_initial_mass']) == pytest.approx(
+        145.448 + 262.5, abs=1e-9)
+    # Kullanıcı kuru kütleyi kendisi yazdıysa ezilmez; kalkış kütlesi ALANDA
+    # KALAN kuru + itici olur (itici bütçesi tutar).
+    y = sivi_tohumu(arac, elle={'traj_final_mass': 200})
+    assert y['traj_final_mass'] == '200'
+    assert float(y['traj_initial_mass']) == pytest.approx(462.5, abs=1e-9)
     assert 'liquidTrajectorySeed(results);' in _islev(_oku(LIQUID), 'displayResults')
     assert 'HRMAReject.metni(govde, resp.status)' in govde
 

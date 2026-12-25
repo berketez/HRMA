@@ -20,6 +20,7 @@ import contextlib
 import inspect
 import io
 import json
+import math
 import pathlib
 import re
 import shutil
@@ -433,7 +434,13 @@ def test_fs_dar_govdede_ret_adiyla_ve_ucus_rijit(istemci, sivi_dosya_araci):
     veh, ms = d1['vehicle'], d1['motor_result']
     blok = {'motor_type': 'liquid', 'motor_sonucu': ms,
             'arac_duzeni': {'ardisik': {'sira': ['oksitleyici', 'yakit']}}}
-    dar = dict(body_diameter=0.242, body_length=2.0)
+    # Motoru taşıyan, tankı taşımayan gövde: genişlik motorun en geniş
+    # parçasından (sabit 0,242 m örnek motorun kendisinden dar kalmıştı).
+    d_mm = math.ceil(veh['engine_od_m'] * 1000.0)
+    assert d_mm / 1000.0 < min(t['diameter_m'] for t in veh['propellant_tanks'])
+    # Boy 2,0 → 2,6 m: motor kendi ağırlık merkezinde (3.1.0) dururken 2,0 m'lik
+    # gövdede kanat kuralı sağlanmıyor; bu test kanadı değil tankı sınar.
+    dar = dict(body_diameter=d_mm / 1000.0, body_length=2.6)
     k, d = _post(istemci, '/api/six-dof-analysis', _fs_govdesi(veh, 60.0, calkanti=blok, **dar))
     k0, d0 = _post(istemci, '/api/six-dof-analysis', _fs_govdesi(veh, 60.0, **dar))
     assert k == k0 == 200
@@ -471,7 +478,7 @@ def test_fs_ayni_blogu_kurar_kendi_hukum_kurali_yok():
     i = panel.index('function sixdofBlok()')
     assert 'const b = { motor_type: mt, motor_sonucu: window.currentResults, arac_duzeni: duzen };' in panel[i:i + 600]
     i = saha.index('function calkantiBloguKur()')
-    assert 'return { motor_type: mt, motor_sonucu: currentMotorResult, arac_duzeni: duzen };' in saha[i:i + 800]
+    assert '{ motor_type: mt, motor_sonucu: currentMotorResult, arac_duzeni: duzen }' in saha[i:i + 1600]
     assert 'if (calkantiBlogu) body.calkanti = calkantiBlogu;' in saha
     # Hüküm, gerekçe ve kodlar motor sayfasının tablolarından; sayfada hüküm
     # kodu yazılı değil, hüküm kararı verilmiyor.

@@ -457,7 +457,7 @@
             '  <div class="viz-design" id="' + p + '_cfd">' +
             '    <div class="viz-dctrl">' +
             '      <div class="dk"><span id="' + p + '_cfd_k">' +
-                     T('viz.cfd.group', 'CFD FIELD') + '</span>' +
+                     T('viz.cfd.group', 'CFD field') + '</span>' +
             '        <b id="' + p + '_cfd_range">—</b></div>' +
             '      <div class="viz-toolbar">' + dugmeler +
             '        <button class="viz-btn warn" id="' + p + '_cfd_off" ' +
@@ -901,7 +901,7 @@
                 // Çıplak cidar hükmü bölgelere geçti: sayı ve gerekçe kalır,
                 // kritik öneki ve ham alan adı basılmaz.
                 box.innerHTML = '<b>' + escText(T('viz.heat.bareWallSuperseded',
-                    'BARE WALL (no protection):')) + '</b> '
+                    'Bare wall (no protection):')) + '</b> '
                     + vd.superseded.map(escText).join('<br>') + '<br>'
                     + escText(T('viz.heat.bareWallSupersededBy',
                         'The design verdict is given by the chamber wall zones: the grain covers the case during the burn and the open zones get the liner HRMA sized.'));
@@ -916,7 +916,7 @@
             var body = vd.texts.length
                 ? vd.texts.map(escText).join('<br>')
                 : 'wall_temperature_unphysical = true';
-            box.innerHTML = '<b>' + escText(T('app.warn.critical', 'CRITICAL'))
+            box.innerHTML = '<b>' + escText(T('app.warn.critical', 'Critical'))
                 + '</b> ' + body;
             box.style.color = '#ff7a85';
             box.style.whiteSpace = 'normal';
@@ -1049,7 +1049,7 @@
                 var rj = cfdRejectBlock();
                 if (rj) {
                     return T('viz.cfd.rejected',
-                        'The 3D scene REFUSED the CFD field that was sent; '
+                        'The 3D scene refused the CFD field that was sent; '
                         + 'nothing is drawn. Reason:')
                         + ' ' + cfdReasonText(rj);
                 }
@@ -1313,7 +1313,7 @@
             // CFD grubu: başlık + düğme title'ları + durum satırı yeni
             // dilde yeniden yazılır (durum satırının kaynağı sahnenin
             // GERÇEK durumudur, metin donmaz).
-            setText(p + '_cfd_k', T('viz.cfd.group', 'CFD FIELD'));
+            setText(p + '_cfd_k', T('viz.cfd.group', 'CFD field'));
             setText(p + '_cfd_off', T('viz.cfd.close', 'Close'));
             cfdRefresh(true);
         }

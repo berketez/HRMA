@@ -9,6 +9,7 @@ Kullanıcıya görünen ürün metinleri İngilizce'dir; bekçi açıklamaları 
 import ast
 import inspect
 import json
+import math
 
 import pytest
 
@@ -16,6 +17,7 @@ from hrma.analysis.bolted_joint import PROOF_SF_ACCEPTANCE_LIMIT
 from hrma.analysis.slosh_analysis import analyze_slosh
 from hrma.analysis.structural_analysis import StructuralAnalyzer
 from hrma.analysis.valve_feedline import analyze_valve_feedline
+from hrma.data.materials_db import get_material
 
 
 @pytest.fixture(scope='module')
@@ -242,23 +244,34 @@ class TestP5B209KardesUretici:
         ps = govde['safety_analysis']['pressure_safety']
         return ps
 
-    def test_sayi_degismedi(self, basinc):
-        # ÖH KİTAP p1b (B11, §28-36 Ş-3): eski 4,652338212874558 geri
-        # çözülmüş APCP dörtlüsündendi; CEA denge dörtlüsüyle ölçülen yeni
-        # taban (−3·10⁻⁷ bağıl; tanım ve yön aynı).
-        # V301/K-D: 4,652336825318477 -> 4,652337530766883 (+1,5·10⁻⁷ bağıl)
-        # V301/N-CEA-2'den (termokimya motorun Pc'sinde CEA): CEA kapalı koşu
-        # eski sayıyı BİT-AYNI veriyor (K-D/capa_olcum.json). Kasa cidarını
-        # HRMA boyutladığı için oran yarıçaptan bağımsızdır (t ∝ r), K-A
-        # KT-03'ün +4 mm kasası bu sayıyı değiştirmez; kayan yalnız MEOP
-        # (40,0001617 -> 40,0001556 bar).
-        # V307 KATI-DOĞRULAMA faz 3 (B1, 16 Kas 2026): 4,652337530766883 -> 4,652339064440147
-        # (+3,3·10⁻⁷ bağıl). Yük hedef itkilidir (5000 N); boyutlandırma artık
-        # iki fazlı kaybı gördüğü için taneyi biraz farklı boyutluyor ve MEOP
-        # son basamaklarda kayıyor. Oran yarıçaptan bağımsız kalmaya devam
-        # ediyor (tanım ve yön aynı); tolerans aynı.
-        assert basinc['burst_margin'] == pytest.approx(4.652339064440147,
-                                                       rel=1e-9)
+    @pytest.fixture(scope='class')
+    def kasa(self, istemci):
+        _durum, govde = _post(istemci, '/calculate_solid', dict(self.YUK))
+        return govde['cad_design']['case_design']
+
+    def test_sayi_tanimindan(self, basinc, kasa):
+        """Pay = Faupel patlama basıncı / MEOP, burada elle.
+
+        P_b = (2 sigma_y/√3) ln(r_d/r_i) (2 - sigma_y/sigma_u). Eski hâli
+        ölçülmüş bir çapaydı (4,652338... -> 4,652339...) ve MEOP'un son
+        basamağı oynayınca düşüyordu; 3.1.0'da hedef itki payı %10 -> %1
+        olunca (dafa802ea) 3e-7 kaydı. Tanım ve yön değişmedi."""
+        m = get_material(basinc['case_material'])
+        sy, su = m['yield_strength'] / 1e6, m['ultimate_strength'] / 1e6
+        ri = kasa['inner_diameter'] / 2.0
+        t = basinc['evaluated_case_thickness_mm']
+        meop = basinc['max_operating_pressure_bar'] / 10.0
+        P_b = 2.0 * sy / math.sqrt(3.0) * math.log((ri + t) / ri) * (
+            2.0 - sy / su)
+        assert basinc['burst_margin'] == pytest.approx(P_b / meop, rel=1e-9)
+        assert basinc['burst_margin_vs_meop'] == basinc['burst_margin']
+        # Cidarı HRMA boyutladı: t = P r SF/sigma_y, istenen 40 bar ve SF ile.
+        assert t == pytest.approx(self.YUK['chamber_pressure'] / 10.0 * ri
+                                  * basinc['design_safety_factor'] / sy,
+                                  rel=1e-9)
+        # MEOP çözülen basınç eğrisinin tepesidir; hedefi 40 bar.
+        assert meop == pytest.approx(self.YUK['chamber_pressure'] / 10.0,
+                                     rel=1e-4)
 
     def test_tanim_adiyla_yayimlanir(self, basinc):
         assert basinc['burst_margin_vs_meop'] == pytest.approx(

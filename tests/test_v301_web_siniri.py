@@ -64,12 +64,24 @@ def n4():
     return _motor(of_ratio=2.5, port_count=4)
 
 
+#: Kullanıcı kamarası ve artık et (mm): sınır D_ch − 2t = 64 mm, t'siz sınır
+#: 70 mm, eski kural 0,8·70 = 56 mm.
+#: E8 (23 Ara), SAYI 1 (karar K1): kamara 62 mm'ydi (sınır 56). Yeni HTPB/N2O
+#: çiftiyle 10 s sonunda port ≈ 61,1 mm (eskiden 53,8) ve zarf kapısı 62 mm'yi
+#: reddeder; gövde yeni portu alacak kadar büyüdü, sınanan kural aynı.
+KULLANICI_KAMARA_MM = 70.0
+KULLANICI_ARTIK_ET_MM = 3.0
+KULLANICI_SINIR_M = (KULLANICI_KAMARA_MM - 2 * KULLANICI_ARTIK_ET_MM) / 1e3
+
+
 @pytest.fixture(scope='module')
 def kullanici_kamarasi():
-    # 62 mm kamara, 3 mm artık et: sınır D_ch − 2t = 56 mm; eski kural
-    # 0,8·62 = 49,6 mm, t'siz sınır 62 mm. D_son ≈ 53,77 mm, zarf kapısı geçer.
-    return _motor(of_ratio=2.5, chamber_diameter_input=62.0,
-                  residual_web_thickness=3.0)
+    e, sonuc = _motor(of_ratio=2.5,
+                      chamber_diameter_input=KULLANICI_KAMARA_MM,
+                      residual_web_thickness=KULLANICI_ARTIK_ET_MM)
+    # Vaka üç kuralı ayırmalı: eski 0,8·D_ch < son port < D_ch − 2t < D_ch.
+    assert 0.8 * e.D_ch < e.D_port_final < KULLANICI_SINIR_M
+    return e, sonuc
 
 
 @pytest.fixture(scope='module')
@@ -138,10 +150,10 @@ class TestSinirTanimi:
 
     def test_kullanici_kamarasi_D_ch_eksi_2t(self, kullanici_kamarasi):
         e, _ = kullanici_kamarasi
-        assert e.D_ch == pytest.approx(0.062, rel=1e-12)
+        assert e.D_ch == pytest.approx(KULLANICI_KAMARA_MM / 1e3, rel=1e-12)
         assert e.D_ch > e.D_port_final
         assert web_limit(e)['port_diameter_m'] == pytest.approx(
-            0.062 - 2 * 0.003, abs=1e-12)
+            KULLANICI_SINIR_M, abs=1e-12)
 
     def test_cok_port_sinir_halka_zarfi(self, n4):
         e, _ = n4
@@ -286,11 +298,11 @@ class TestWebOlayiNerede:
         e, _ = kullanici_kamarasi
         sinir = e.D_ch - 2 * e.residual_web
         sol = _blowdown(e, m_ox_kat=3.0)
-        # Önce: web_exhausted 7,05 s, port 49,56 mm (0,8·62). Sonra:
-        # web_exhausted 12,05 s, port 55,99 mm (sınır 56).
+        # Önce (62 mm kamara, eski çift): web_exhausted 7,05 s, port 49,56 mm
+        # (0,8·62). Sonra: web_exhausted 12,05 s, port 55,99 mm (sınır 56).
         assert sol['end_event'] == 'web_exhausted'
         assert sol['residual_oxidizer_kg'] > 0.0
         port_son = float(sol['port_diameter'][-1])
         assert port_son <= sinir * (1 + 1e-9)
         assert port_son >= sinir * (1 - WEB_OLAYI_PORT_TOLERANSI)
-        assert math.isclose(sinir, 0.056, abs_tol=1e-12)
+        assert math.isclose(sinir, KULLANICI_SINIR_M, abs_tol=1e-12)

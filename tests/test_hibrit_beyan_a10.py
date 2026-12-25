@@ -250,7 +250,7 @@ def test_ld_uyarisi_metni_iki_dilli_ve_oneri_iceriyor(boru_motor):
     assert 'port diameter' in en
     # Türkçe yarı + öneri; Türkçe karakterler ASCII'ye kaçmamış
     assert 'port sayısını artırın' in tr
-    assert 'port çapını büyütün' in tr
+    assert 'Port çapını büyütmek' in tr
     assert 'aşıyor' in tr
 
 

@@ -11,7 +11,7 @@
     "confidence": "high",
     "date_checked": "2026-07-17",
     "data_extraction": "table",
-    "extraction_note": "Sayilar makale PDF'inin Tablo 4'unden (s.259) dogrudan okundu; bu oturumda PDF yeniden acilip satir satir teyit edildi (docs/arge-guven-2026-07/arge_hibrit_veri.md, Kampanya 1). Olcum belirsizlikleri Tablo 1'den."
+    "extraction_note": "Sayilar makale PDF'inin Tablo 4'unden (s.259) dogrudan okundu; bu oturumda PDF yeniden acilip satir satir teyit edildi (docs/arge-guven-2026-07/arge_hibrit_veri.md, Kampanya 1). Olcum belirsizlikleri Tablo 1'den. DÜZELTME (3.0.9 HİBRİT): makalenin kendi Eş. 4'ü (c* = Pc·At/ṁ) 31 testin 30'unda c*·ṁ/At − Pc = 0,872 ± 0,007 bar verir; raporlanan Pc GÖSTERGE basıncıdır ve test yeri ortam basıncı 0,872 bar'dır (çıkarım; makalede yazılı değil). Çıkış çapı Tablo 7'den 22,4 mm."
   },
   "propellants": {
     "oxidizer": "n2o",
@@ -27,11 +27,14 @@
     "pre_chamber_length_mm": 25,
     "post_chamber_length_mm": 25,
     "port_diameter_initial_mm": 46.7,
-    "grain_length_mm": 249.0
+    "grain_length_mm": 249.0,
+    "expansion_ratio": 6.335,
+    "chamber_pressure_reference": "gauge"
   },
   "inputs": {
     "mdot_ox_gps": 83.26,
-    "burn_time_s": 1.55
+    "burn_time_s": 1.55,
+    "ambient_pressure_bar": 0.872
   },
   "measured": {
     "port_diameter_final_mm": 48.8,

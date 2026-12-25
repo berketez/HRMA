@@ -55,6 +55,7 @@ import pytest
 from hrma.engines.solid_rocket_engine import SOLID_DEFAULT_GEOMETRY_MM
 from tests.support import form_defaults
 from tests.support.platform_capa import capa_rel
+from tests.support.sayi_kahinleri import eski_htpb_cifti
 
 warnings.filterwarnings('ignore')
 
@@ -257,6 +258,13 @@ def hibrit_cidarsiz(client):
 @pytest.fixture(scope='module')
 def hibrit_cidarli(client):
     return _post_ok(client, '/calculate', HIBRIT_CIDARLI)
+
+
+@pytest.fixture(scope='module')
+def hibrit_cidarli_eski_cift(client):
+    """Aynı gövde, çapanın ölçüldüğü HTPB çiftiyle (kayıtlı proje gibi)."""
+    return _post_ok(client, '/calculate',
+                    dict(HIBRIT_CIDARLI, **eski_htpb_cifti()))
 
 
 @pytest.fixture(scope='module')
@@ -685,7 +693,7 @@ def test_c3_rozet_seridi_yapiskan_ve_uc_rozet_de_basiliyor(tmp_path, civata):
     assert durum_renkleri, (
         'şeritte tek bir DURUM rengi yok — hepsi nötr künye tonunda: '
         f'{d["renkler"]}')
-    assert any('BOLT STRESS' in t for t in d['metinler']), (
+    assert any('Bolt stress' in t for t in d['metinler']), (
         f'cıvata gerilme hükmü şeride inmiyor: {d["metinler"]}')
 
 
@@ -889,7 +897,10 @@ URUN_KATLI_ALANLARI = [
     # V307/FS-HARİTA-KÜRE (16 Kas): Fırlatma Sahası "Harita paketleri" paneli
     # (<details id="ls-packs" class="ls-basis">; indirme onayı + ilerleme).
     # Varsayılan KAPALI.
-    ("launch_site.html", 1, ('class', 'id')),
+    # 3.1.0 (22 Ara 2026): "Saha ayrıntısı" (yerel g, engebe, dönüş hızı) saha
+    # özetinin altında; aynı biçim, varsayılan KAPALI. Harita paketleri 2. oldu.
+    ("launch_site.html", 1, ('class',)),
+    ("launch_site.html", 2, ('class', 'id')),
     ("fea_panel.js", 1, ('id', 'style')),
     ("fea_panel.js", 2, ('id', 'style')),
     ("fea_panel.js", 3, ('id', 'style')),
@@ -1151,22 +1162,39 @@ def test_c5_guverte_efsanesi_cidar_kaynagini_beyan_eder():
     assert 'wall_temperature_status' in src and 'wall_temperature_source' in src
 
 
-def test_c5_hibrit_isi_zinciri_bit_ayni(hibrit_cidarli):
+def _bogaz_akisi(yanit):
+    gas = ((yanit.get('heat_transfer_analysis') or {})
+           .get('gas_side_analysis') or {})
+    return gas.get('throat_heat_flux')
+
+
+def test_c5_hibrit_isi_zinciri_bit_ayni(hibrit_cidarli,
+                                        hibrit_cidarli_eski_cift):
     """ÇAPA: dokunulmayan hibrit yolu BİT-AYNI kalmalı.
 
     Z5-C yalnız sıvı motorda yeni blok yayımlıyor; hibritin ısı zinciri
     değişmemeli (aynı girdi, aynı sayı).
+
+    E8 (23 Ara), SAYI 1 (karar K1): katalog HTPB çifti değişti. Eski çift
+    açıkça verilince akı eski çapaya bit düzeyinde döner; yeni çiftle akı
+    yalnız boğaz çapıyla kayar (Bartz: h ∝ D_t^−0,2; P_c, c*, T_c aynı;
+    7069588,7476 → 7069507,7628, −1,1e-5).
     """
-    gas = ((hibrit_cidarli.get('heat_transfer_analysis') or {})
-           .get('gas_side_analysis') or {})
     # v3.0.0 (15 Eki) — referans platformda (darwin/arm64) BİT-AYNI; CI
     # linux/x86_64'te AYNI kod 8,6e-10 bağıl sapma verdi (koşum
     # 38770162288). Orada 1e-8 bağıl (çapa yenilemeleri 1e-5 – 4e-2).
-    akis = gas.get('throat_heat_flux')
+    akis = _bogaz_akisi(hibrit_cidarli_eski_cift)
     assert akis == pytest.approx(HIBRIT_BOGAZ_AKISI_W_M2,
                                  rel=capa_rel(0.0, 1e-8), abs=0.0), (
         'hibrit boğaz ısı akısı değişti: '
-        f'{gas.get("throat_heat_flux")!r} != {HIBRIT_BOGAZ_AKISI_W_M2!r}')
+        f'{akis!r} != {HIBRIT_BOGAZ_AKISI_W_M2!r}')
+    yeni, eski = hibrit_cidarli, hibrit_cidarli_eski_cift
+    for alan in ('chamber_pressure', 'c_star', 'chamber_temperature'):
+        assert yeni[alan] == pytest.approx(eski[alan], rel=1e-12), alan
+    oran = (yeni['throat_diameter'] / eski['throat_diameter']) ** -0.2
+    assert oran != 1.0
+    assert _bogaz_akisi(hibrit_cidarli) == pytest.approx(
+        HIBRIT_BOGAZ_AKISI_W_M2 * oran, rel=1e-8)
 
 
 # ===========================================================================

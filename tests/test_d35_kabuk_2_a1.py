@@ -320,7 +320,7 @@ buildRecentStrip().then(function () {
             'kalıyor — ekranda "EXAMPLE LİQUİD … 25KN" olur (OH-GT-33)')
         assert r['a_dogrudan_metni'] == '', (
             'ad hâlâ bağlantının kendi metni; kendi kabında olmalı')
-        assert r['tip_metni'] == ' [LIQUID]'
+        assert r['tip_metni'] == ' [Liquid]'
 
     def test_proje_listesi_tip_rozeti_yerelden_bagimsiz(self):
         """ÜRÜN KOŞUMU: ``projectRow`` node altında koşturulur."""
@@ -356,8 +356,9 @@ process.stdout.write(JSON.stringify({
 }));
 """
         r = node(betik)
-        assert r['rozet_metni'] == 'LIQUID', (
-            'rozet metni ham enum ("liquid"); büyütme CSS’e bırakılırsa '
+        # 3.1.0 metin kuralı: rozet sözlük etiketidir ('Liquid' / 'Sıvı').
+        assert r['rozet_metni'] == 'Liquid', (
+            'rozet metni sözlük etiketi değil; büyütme CSS’e bırakılırsa '
             'Türkçe kipte "LİQUİD" olur (OH-GT-33)')
         assert not r['css_buyutme'], (
             'rozet hâlâ CSS ile büyütülüyor — dile bağlı `i→İ` kuralı '

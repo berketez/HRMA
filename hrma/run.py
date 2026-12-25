@@ -71,6 +71,9 @@ def run_server():
     """Run the web server with platform-specific settings"""
     check_python_version()
     from hrma.app import app
+    # Aynı motorun ardışık hesapları denge çözümlerini paylaşır (bit aynı).
+    from hrma.engines.combustion_analysis import share_analyses
+    share_analyses()
 
     forced = os.environ.get("HRMA_PORT")
     port = int(forced) if forced else pick_port()

@@ -105,7 +105,9 @@ def _bare_to_json_lines(path: pathlib.Path):
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call)
                 and isinstance(node.func, ast.Attribute)
-                and node.func.attr == 'to_json'):
+                and node.func.attr == 'to_json'
+                # aktarım paketinin belge yazıcısı (modül işlevi), figür değil
+                and getattr(node.func.value, 'id', None) != 'manifest'):
             lines.append(node.lineno)
     return lines
 
@@ -157,13 +159,9 @@ def _muaf_fonksiyonlar():
 
 def _sondalar():
     """Fonksiyon adı -> o fonksiyonu GERÇEKTEN çalıştıran çağrı."""
-    from hrma.export.cad_visualization import (
-        DetailedCADGenerator,
-        MotorCADDesigner,
-    )
+    from hrma.export.cad_visualization import MotorCADDesigner
 
     tasarimci = MotorCADDesigner()
-    uretici = DetailedCADGenerator()
     return {
         # Mesh listesi boş -> ürün "geçerli mesh yok" yedeğine düşer; kusurun
         # canlı olduğu yol tam olarak budur (P13B2-09).
@@ -171,10 +169,6 @@ def _sondalar():
             lambda: tasarimci._create_plotly_visualization([], SONDA_MOTORU),
         '_create_fallback_visualization':
             lambda: tasarimci._create_fallback_visualization(SONDA_MOTORU),
-        'generate_liquid_motor_cad':
-            lambda: uretici.generate_liquid_motor_cad(SONDA_MOTORU),
-        'generate_solid_motor_cad':
-            lambda: uretici.generate_solid_motor_cad(SONDA_MOTORU),
     }
 
 

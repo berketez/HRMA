@@ -472,7 +472,7 @@ def test_kararlilik_hukum_rozeti_ekran_dilinde(tmp_path):
     assert o['params'] == {'verdict': 'MARGINAL',
                            'scope': veri['assessment']['verdict_scope']}
     sozluk = (JS / 'i18n_common.js').read_text(encoding='utf-8')
-    assert ("'panel.stab.verdictBadge.marginalChugNoInertance': 'SINIRDA — "
+    assert ("'panel.stab.verdictBadge.marginalChugNoInertance': 'Sınırda — "
             "besleme bağlaşımlı chug (yalnız modellenen mekanizma), ataletsiz "
             "besleme hattı'") in sozluk
     # Tanınmayan kapsam: genel kalıp, hüküm kelimesi yine sözlükten.

@@ -72,6 +72,10 @@ TABAN_ATIL_SURE = 4.479165439800482
 #: V301/T-ÇAPA-A: N-CEA-2 (termokimya motorun Pc'sinde NASA CEA'dan)
 #: sonrası yeniden ölçüldü: 1946,6898189765143 -> 1932,123297811677 N;
 #: CEA kapalı aynı gövde eski sayıyı BİT-AYNI verir, süre değişmedi.
+#: 3.1.0 SAYI 4 (3aba9cc01): bu sayı İKİ FAZ KAYBI ÖNCESİ itkidir. Boğazı
+#: 25,4 mm'den küçük alüminyumlu motorda kayıp artık itki katsayısına girer;
+#: yayımlanan itki = bu sayı × (1 − kayıp). Kaybı kullanıcı verirse (0,95) sayı
+#: onun çarpanıyla çıkar, yani taban modülden bağımsız sınanır.
 HEDEFSIZ_GEOMETRI_ITKI = 1932.123297811677
 
 
@@ -127,13 +131,19 @@ class TestZarfKapisiFailClosed:
         dörtlüsüne geçince (§28-36 Ş-3) atıl üçlünün itki yarısı hiçbir yolun
         üretemeyeceği bir sayıya dönüştü; gerileme olursa yayımlanacak itki
         bugünkü hedefsiz geometri itkisidir (HEDEFSIZ_GEOMETRI_ITKI). İkisi
-        birden sınanır."""
+        birden sınanır. 3.1.0: bugünkü hedefsiz itki koşuda ölçülür (donmuş
+        sayı değildir), böylece motorun sayısı değişince bekçi körleşmez."""
+        govde_g = {k: v for k, v in KATI_TABAN.items() if k != 'burn_time'}
+        with contextlib.redirect_stdout(io.StringIO()):
+            bugun = client.post('/calculate_solid', json=govde_g).get_json()
+        assert bugun['average_thrust'] > 0.0
         for itki in ZARF_DISI_ITKILER:
             kod, govde = _post(client, thrust=itki)
             assert kod == 422, (itki, kod)
             duz = json.dumps(govde, default=str)
             assert repr(TABAN_ATIL_ITKI) not in duz, itki
             assert repr(HEDEFSIZ_GEOMETRI_ITKI) not in duz, itki
+            assert repr(bugun['average_thrust']) not in duz, itki
             assert repr(TABAN_ATIL_SURE) not in duz, itki
 
     def test_zarf_disi_yanit_istekle_gercekten_degisir(self, client):
@@ -245,8 +255,20 @@ class TestSaglikliYolDegismedi:
         govde = cevap.get_json()
         assert govde.get('design_point') is None
         # once.json/sonra.json: hedefsiz geometri kipi bit-aynı.
-        assert govde['average_thrust'] == pytest.approx(HEDEFSIZ_GEOMETRI_ITKI)
+        # 3.1.0 SAYI 4: aynı itki × (1 − yayımlanan iki faz kaybı).
+        kayip = govde['delivered_performance_basis']['two_phase_loss']
+        assert kayip['applied_source'] == 'module_estimate'
+        assert 0.0 < kayip['applied_loss_percent'] < 15.0
+        assert govde['average_thrust'] == pytest.approx(
+            HEDEFSIZ_GEOMETRI_ITKI * (1.0 - kayip['applied_loss_percent']
+                                      / 100.0))
         assert govde['burn_time'] == pytest.approx(TABAN_ATIL_SURE)
+        # Modülden bağımsız: kullanıcının kendi çarpanı tahminin YERİNE geçer.
+        with contextlib.redirect_stdout(io.StringIO()):
+            elle = client.post('/calculate_solid', json=dict(
+                govde_g, two_phase_loss=0.95)).get_json()
+        assert elle['average_thrust'] == pytest.approx(
+            0.95 * HEDEFSIZ_GEOMETRI_ITKI)
 
 
 # ---------------------------------------------------------------------------
@@ -291,8 +313,15 @@ class TestHedefinDusurulduguOtekiDallar:
         """Uç-yanmalı sağlıklı koşu (20 N / 3 s) değişmedi."""
         kod, govde = _post(client, grain_type='end_burner', thrust=20)
         assert kod == 200
-        assert govde['average_thrust'] == pytest.approx(20.0, rel=1e-9)
         assert govde['design_point']['achieved'] is True
+        # 3.1.0: boğaz, kendi çapındaki iki faz kaybıyla kurulur (sabit nokta);
+        # uç yanmalı ailede hedef tam tutar. Aynı ölçüt kaybı olmayan iticide.
+        assert govde['average_thrust'] == pytest.approx(20.0, rel=1e-9)
+        assert govde['burn_time'] == pytest.approx(3.0, rel=1e-9)
+        kod, seker = _post(client, grain_type='end_burner', thrust=20,
+                           propellant_type='knsu')
+        assert kod == 200
+        assert seker['average_thrust'] == pytest.approx(20.0, rel=1e-9)
 
 
 # ---------------------------------------------------------------------------

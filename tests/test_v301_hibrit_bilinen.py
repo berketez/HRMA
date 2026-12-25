@@ -88,10 +88,26 @@ def test_h1_kap_ayni_analizorden_ayni_girdilerle():
     kap = m['oxidizer_tank_pressure_vessel']
     sl = m['oxidizer_tank_slosh']
     assert kap['inner_diameter_m'] == sl['tank_diameter_m']
+    # E8 (23 Ara), SAYI 3 (2200de85f, A1): kap iki adımda. Önce et basınçtan
+    # boyutlanır, 3 mm asgari imalat etine yükseltilir; sonra SEÇİLEN et ve
+    # 2:1 elips başlıkla yeniden denetlenir. Başlık eti burada bağımsız:
+    # ASME VIII-1 UG-32(d) t = P·D/(2·S − 0,2·P), S = akma/1,5 (kabul katsayısı).
+    cap_mm = sl['tank_diameter_m'] * 1000.0
+    ortak = dict(meop_bar=60.0, inner_diameter_mm=cap_mm,
+                 material=OX_TANK_MATERIAL_DEFAULT,
+                 temperature_K=kap['design_temperature_K'])
+    boyut = PressureVesselAnalyzer().analyze(wall_thickness_mm=None, **ortak)
+    et = max(boyut['wall_thickness_used_mm'], 3.0)
+    s_mpa = (boyut['derating']['derated_yield_strength_Pa'] / 1e6
+             / AIAA_PROOF_KATSAYISI)
+    bas_mm = 6.0 * cap_mm / (2.0 * s_mpa - 0.2 * 6.0)
+    assert kap['dimensions']['head_thickness_mm'] == pytest.approx(
+        max(bas_mm, 3.0), rel=1e-12)
     beklenen = PressureVesselAnalyzer().analyze(
-        meop_bar=60.0, inner_diameter_mm=sl['tank_diameter_m'] * 1000.0,
-        material=OX_TANK_MATERIAL_DEFAULT, wall_thickness_mm=None,
-        temperature_K=kap['design_temperature_K'])
+        wall_thickness_mm=et, head_thickness_mm=max(bas_mm, 3.0),
+        head_type='ellipsoidal_2_1', **ortak)
+    assert beklenen['head_thickness_selected_mm'] == pytest.approx(
+        bas_mm, rel=1e-9)
     pv = kap['pressure_vessel']
     for anahtar in ('required_thickness_mm', 'wall_thickness_used_mm',
                     'mawp_bar', 'proof_pressure_bar',

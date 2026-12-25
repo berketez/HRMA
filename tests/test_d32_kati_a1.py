@@ -17,12 +17,16 @@ Bu dosya üç şeyi kilitler:
      Hermsen d43 yeniden üretimi; limitler),
   B) durum beyanının ÜÇ kanalda birden bulunması (API gövdesi, panel
      şablonu, PDF'in okuduğu uyarı kaydı) ve
-  C) çözücü varsayılanının DEĞİŞMEDİĞİ (eta = 1,0; Isp 248,5791 s).
+  C) uygulanan çarpanın yayımlanan kayıp OLDUĞU ve bir kez uygulandığı.
+     3.1.0: ölçülmüş mutlak Isp'ler kalktı (boyutlandırma payı %10 -> %1,
+     dafa802ea, sayıları %0,007-0,02 oynattı); yerine tanımın kendisi
+     sınanır: Isp = ∫F dt/(m g0) ve C_F c* eta/g0.
 
 Her iddia ters-mutasyonla kırmızı görüldü
 (docs/scofield/raw/OH/D32/kati/a1/mutasyon.json).
 """
 import json
+import math
 import os
 import re
 
@@ -69,6 +73,44 @@ def bos_yol(istemci):
 def _tva(j):
     return ((j.get('detailed_analysis') or {}).get('performance_metrics')
             or {}).get('theoretical_vs_actual_isp') or {}
+
+
+def _isp_tanimdan(y):
+    """Bağımsız: Isp = ∫F dt / (m_itici g0), yayımlanan itki eğrisinden.
+
+    Eğri en çok 400 noktaya seyreltilir; ölçülen fark 4e-7, sınır 1e-5."""
+    t, F = y['thrust_curve']['time'], y['thrust_curve']['thrust']
+    I = sum((b - a) * (f + g) / 2.0
+            for a, b, f, g in zip(t, t[1:], F, F[1:]))
+    assert y['isp_sea_level'] == pytest.approx(
+        I / (y['propellant_mass'] * 9.80665), rel=1e-5)
+
+
+def _isp_itki_katsayisindan(y):
+    """Bağımsız: Isp = C_F c* eta / g0; C_F Sutton Denk. 3-30'dan, yayımlanan
+    gama, genişleme oranı ve ortalama basınçla. Ortalamaların çarpımı
+    çarpımın ortalaması değildir ve çözücü soğuyan genişlemede gamayı
+    yürütür: sınır %0,5 (uygulanmayan %4,9'luk kaybı yine yakalar)."""
+    k, e = y['gamma'], y['expansion_ratio']
+    t, P = y['thrust_curve']['time'], y['thrust_curve']['pressure']
+    pc = sum((b - a) * (p + q) / 2.0 for a, b, p, q in zip(
+        t, t[1:], P, P[1:])) / (t[-1] - t[0])
+
+    def alan_orani(M):
+        return (1.0 / M) * ((2.0 / (k + 1.0)) * (1.0 + (k - 1.0) / 2.0 * M * M
+                                                 )) ** ((k + 1.0) / (2.0 * (
+                                                     k - 1.0)))
+    alt, ust = 1.0, 10.0
+    for _ in range(200):
+        M = 0.5 * (alt + ust)
+        alt, ust = (alt, M) if alan_orani(M) > e else (M, ust)
+    pe = (1.0 + (k - 1.0) / 2.0 * M * M) ** (-k / (k - 1.0))
+    CF = math.sqrt(2.0 * k * k / (k - 1.0) * (2.0 / (k + 1.0)) ** (
+        (k + 1.0) / (k - 1.0)) * (1.0 - pe ** ((k - 1.0) / k))) + (
+            pe - 1.01325 / pc) * e
+    assert y['isp_sea_level'] == pytest.approx(
+        CF * y['c_star'] * _tva(y)['nozzle_efficiency_applied'] / 9.80665,
+        rel=5e-3)
 
 
 # =====================================================================
@@ -351,27 +393,21 @@ class TestCVarsayilanDegismedi:
     (berke_kararlari_2026-09-15.md §1 UYGULAMA satırı)."""
 
     def test_varsayilan_eta_bir_ve_Isp_tabandaki_sayi(self, bos_yol):
-        # V307 KATI-DOĞRULAMA faz 3 (B1, 16 Kas 2026) — VARSAYILAN BİLİNÇLİ DEĞİŞTİ.
-        # Eski (T-ÇAPA-A sonrası taban): eta 1,0 / applied False /
-        # Isp 250,8498930866734 / vakum 277,96092362420086 s.
-        # Yeni: modülün boyut düzeltmeli tahmini (%4,8698) uygulanır ->
-        # eta 0,951301840236341, Isp 238,65299346641592 (-%4,86), vakum
-        # 264,4247597381701 s. Bu test "varsayılan değişmedi"yi
-        # kilitliyordu; şimdi B1'in sayısını ve iç tutarlılığını (uygulanan
-        # çarpan = 1 - yayımlanan kayıp/100) kilitler.
+        # V307 KATI-DOĞRULAMA faz 3 (B1, 16 Kas 2026) — VARSAYILAN BİLİNÇLİ
+        # DEĞİŞTİ: modülün boyut düzeltmeli tahmini uygulanır.
+        # 3.1.0 (dafa802ea, SAYI BATES): hedef itki payı %10'dan %1'e indi;
+        # 5000 N isteği 4796,8 yerine 5026,8 N veriyor, boğaz büyüdü, kayıp
+        # boğaz çapına bağlı olduğundan eta 0,95130 -> 0,95124. Kaybın kendisi
+        # A sınıfında kapalı formdan sınanıyor; burada uygulanışı sınanır.
         tva = _tva(bos_yol)
         kayip = bos_yol['two_phase_loss']['two_phase_loss_pct']
         assert tva['two_phase_efficiency_applied'] == pytest.approx(
             1.0 - kayip / 100.0, rel=1e-12)
-        assert tva['two_phase_efficiency_applied'] == pytest.approx(
-            0.951301840236341, rel=1e-12)
         assert tva['two_phase_losses_applied'] is True
         assert tva['two_phase_applied_source'] == 'module_estimate'
         assert bos_yol['two_phase_loss']['applied_to_isp'] is True
-        assert bos_yol['isp_sea_level'] == pytest.approx(
-            238.65299346641592, rel=1e-12)
-        assert bos_yol['isp_vacuum'] == pytest.approx(
-            264.4247597381701, rel=1e-12)
+        _isp_tanimdan(bos_yol)
+        _isp_itki_katsayisindan(bos_yol)
 
     def test_kayip_en_fazla_BIR_KEZ_uygulanir(self, istemci):
         """Kullanıcı çarpanı verildiğinde toplam nozul verimi TAM olarak
@@ -396,36 +432,28 @@ class TestCVarsayilanDegismedi:
         assert kul['two_phase_loss']['applied_to_isp'] is False
         assert bos['two_phase_loss']['two_phase_loss_pct'] > 0.0
 
-    def test_uc_yolun_onceden_olculen_sayilari(self, istemci):
-        """0,98 yolu ⟷ boş yol ⟷ aday model — Berke'nin karar tablosu
-        (once.json Z2a/Z2b/Z2c). Sayılar KAYAR SA rapor bayatlar."""
+    def test_uc_yolun_isp_orani_carpanlarin_oranidir(self, istemci):
+        """0,98 yolu ⟷ boş yol ⟷ aday model — Berke'nin karar tablosu.
+
+        Üç yolun mutlak Isp'si ölçülmüş çapaydı; her biri artık kendi itki
+        eğrisinden doğrulanır, aralarındaki oran çarpanların oranıdır. Çarpan
+        iki kez uygulansa ya da hiç uygulanmasa oran %2-5 kayardı."""
         bos = _kos(istemci)
         kul = _kos(istemci, two_phase_loss=0.98)
-        aday_eta = 1.0 - bos['two_phase_loss']['two_phase_loss_pct'] / 100.0
-        aday = _kos(istemci, two_phase_loss=round(aday_eta, 6))
-        # V307 KATI-DOĞRULAMA faz 3 (B1, 16 Kas 2026): boş yol artık karar tablosundaki
-        # "aday model"in kendisidir. 0,98 yolu DEĞİŞMEDİ
-        # (245,85152033355664: kullanıcı çarpanı modülün yerine geçer).
-        # Boş yol 250,8498930866734 -> 238,65299346641592 s. Aday yolu
-        # 238,68178089908514 -> 238,67803101839135 s: aday çarpanı boş yolun
-        # yayımladığı kayıptan türetilir ve hedefli boyutlandırma artık kaybı
-        # gördüğü için o kayıp %0,002 kaydı. İki yol %0,011 içinde aynı Isp'yi
-        # verir (çarpanın 6 haneye yuvarlanması + boyutlandırmanın kabul
-        # ettiği iterasyon). Eski tarihçe: 246,9758 / 251,9975 / 239,7895
-        # (N-CEA-2 öncesi).
-        assert kul['isp_sea_level'] == pytest.approx(245.85152033355664,
-                                                     rel=1e-9)
-        assert bos['isp_sea_level'] == pytest.approx(238.65299346641592,
-                                                     rel=1e-9)
-        assert aday['isp_sea_level'] == pytest.approx(238.67803101839135,
-                                                      rel=1e-9)
+        eta = 1.0 - bos['two_phase_loss']['two_phase_loss_pct'] / 100.0
+        aday = _kos(istemci, two_phase_loss=round(eta, 6))
+        for y in (bos, kul, aday):
+            _isp_tanimdan(y)
+            # İstenen 5000 N, %1 içinde (dafa802ea).
+            assert y['average_thrust'] == pytest.approx(5000.0, rel=0.01)
+        # Kayıpsız Isp yollar arasında yalnız ortalama basınçla oynar.
+        ideal = [_tva(y)['theoretical_isp'] for y in (bos, kul)]
+        assert bos['isp_sea_level'] / kul['isp_sea_level'] == pytest.approx(
+            eta / 0.98 * ideal[0] / ideal[1], rel=1e-4)
+        # Boş yol, "aday model"in kendisidir (çarpanın altı haneye
+        # yuvarlanması ve boyutlandırmanın durduğu yineleme kadar fark).
         assert bos['isp_sea_level'] == pytest.approx(aday['isp_sea_level'],
                                                      rel=2e-4)
-        # Aday yol (sabit kullanıcı çarpanı) hedef itkiye daha yakın oturur
-        # ve yakıt kütlesi boş yoldan büyüktür: hedefli boyutlandırma %10
-        # toleransla İLK kabul edilen iterasyonda durur (boş yol 4796,8 N,
-        # aday 4938,3 N; hedef 5000 N).
-        assert aday['propellant_mass'] > bos['propellant_mass']
 
 
 # =====================================================================
