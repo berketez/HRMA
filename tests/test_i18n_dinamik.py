@@ -455,7 +455,7 @@ def test_guverte_tr_kipinde_turkce_metin_basiyor(deck_sonuc):
     """Kalıntı yokluğu yetmez — yerine Türkçesi yazılmış olmalı."""
     tr = deck_sonuc['tr']
     for beklenen in ('Kesit', 'Egzoz', 'Isı haritası', 'Görünümü sıfırla',
-                     'BEKLEMEDE', 'MOTOR BENZETİMİ', 'Kalan web'):
+                     'Beklemede', 'Motor benzetimi', 'Kalan et kalınlığı'):
         assert beklenen in tr, 'güvertede beklenen Türkçe metin yok: %r' % beklenen
 
 

@@ -479,7 +479,13 @@ def test_ucus18_ret_iletisi_ic_alan_yolu_tasimaz(client, sivi):
     f = y['invalid_fields'][0]
     assert f['reason'] == 'KUTLE_TUTARSIZ'
     assert f['tank_id'] == 'oksitleyici'
-    assert f['tank_kg'] == pytest.approx(225.825, abs=1e-3)
+    # Donmuş sayı yerine elle: tank hacmi x (1 - %5 boşluk) x formdaki LOX
+    # yoğunluğu (1141,16 kg/m³). 3.0.7'de 225,825 kg'dı; SAYI 31 pompa yükünü,
+    # o da debiyi 3e-5 oynattı (225,832 kg).
+    tank = next(t for t in arac['propellant_tanks']
+                if t['key'] == 'oxidizer_tank')
+    assert f['tank_kg'] == pytest.approx(
+        tank['volume_m3'] * 0.95 * 1141.16, rel=1e-6)
     assert f['vehicle_kg'] == pytest.approx(12.0)
 
 
@@ -524,8 +530,9 @@ def test_fs13_kisayol_cozumu_tetikler_ve_ucus_adiyla_bekler():
     b = SAHA.index('})();', a)
     assert 'sahayiCoz();' in SAHA[a:b]
     assert "el('ls-resolve').addEventListener('click', function () { sahayiCoz(); });" in SAHA
-    assert 'var red = kisayolCozulmedi()' in SAHA
-    a = SAHA.index('var red = kisayolCozulmedi()')
+    # 3.1.0 (SAHA-03): aralık dışı koordinat ondan da önce, kendi adıyla reddedilir.
+    a = SAHA.index("var red = (la < -90 || la > 90)")
+    a = SAHA.index(': kisayolCozulmedi()', a, a + 700)
     assert "t('site.resolveShortcutFirst'" in SAHA[a:a + 300]
     assert ': ucusReddi(veh);' in SAHA[a:a + 600]
     assert 'var siteAltM = sahaRakimi();' in SAHA

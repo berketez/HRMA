@@ -364,17 +364,17 @@ class TestKunyeEkranda:
         """Künye eklendi diye panelin geri kalanı düşmemeli (regresyon)."""
         out = kos_panel(tmp_path, eksik_yanit)
         # V301/T-ÇAPA-D: FİZİK-2 kalem 8b (ce7d13e1b) tesis ekseni ayrılınca
-        # yanıt ``facility_hazard`` taşıyorsa motor rozeti 'MOTOR DESIGN RISK'
-        # adını alır ve tesis rozeti ayrıca basılır; taşımıyorsa 'OVERALL
-        # RISK' kalır (safety_panel.js). Bölüm aynı rozettir, adı yanıttan.
+        # yanıt ``facility_hazard`` taşıyorsa motor rozeti 'Motor design risk'
+        # adını alır ve tesis rozeti ayrıca basılır; taşımıyorsa 'Overall
+        # risk' kalır (safety_panel.js). Bölüm aynı rozettir, adı yanıttan.
         risk = ((eksik_yanit.get('safety_analysis') or {})
                 .get('risk_assessment') or {})
         if risk.get('facility_hazard'):
-            rozet = ('MOTOR DESIGN RISK',)
+            rozet = ('Motor design risk',)
             if (risk['facility_hazard'] or {}).get('risk_level'):
-                rozet += ('FACILITY / SITING HAZARD',)
+                rozet += ('Facility / siting hazard',)
         else:
-            rozet = ('OVERALL RISK',)
+            rozet = ('Overall risk',)
         for parca in rozet + ('Individual Risks', 'Risk Matrix',
                               'Pressure Vessel Summary'):
             assert parca in out['html'], f'{parca} bölümü kayboldu'

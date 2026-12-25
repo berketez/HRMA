@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.0",
+  "test_id": "sol-nasa1979-bates-e1456",
+  "record_type": "static_fire",
+  "motor_type": "solid",
+  "source": {
+    "citation": "F. A. Anderson, W. R. West, 'Alternate Propellant Program Phase I Final Report', JPL Publication 79-29 (NASA-CR-158815), Jet Propulsion Laboratory, 1 Temmuz 1979 — Tablo 3-22, s. 3-61..3-63 (koşu E-1456, 1975-09-26)",
+    "doi": null,
+    "url": "https://ntrs.nasa.gov/citations/19790020174",
+    "access": "public_domain",
+    "confidence": "medium",
+    "date_checked": "2026-12-23",
+    "data_extraction": "table",
+    "extraction_note": "Ölçümler tablonun SI sütunundan elle aktarıldı; İngiliz birimi sütunuyla çapraz denetlendi (kimlik: I_t/(W_p·g0) = tablo Isp, fark ≤ 0,02 s). Taranmış belge. GÜVEN 'medium' ÇÜNKÜ girdilerin bir kısmı TÜRETİLDİ: tane dış çapı, iç çapı ve boyu raporda yok — K_N,ilk·A_t, W_p/ρ ve web'den çözülen balistik eşdeğer silindir (kötü koşullu; çap ±%10 oynayabilir, K_N(web) ve hacim korunur); γ ve molekül ağırlığı raporun kuramsal c* ve Isp⁰ (1000 → 14,7 psia) değerlerini yeniden üreten tek faz eşdeğeri."
+  },
+  "propellants": {
+    "propellant": "AN-59 — AN 59 / AP 10 / Al 10 / Zr 5 / AD 2 / CU-0202P 2 / HTPB 12 (ağırlıkça %)",
+    "propellant_family": "an_ap_al_zr_htpb",
+    "hrma_propellant_key": null,
+    "propellant_density_kgpm3": 1663.0,
+    "density_source": "Tablo 3-20 (s. 3-55), parti SB-74",
+    "missing_note": "Raporda bu iticinin kuramsal T_f, c*, Isp⁰ ve 1000 psia yanma hızı çapası YOK (Tablo 2-2 ve 2-3 altı adayı verir, AN-59 içlerinde değil). Kayıt bu yüzden tam motor koşusuna girmez; ölçümler süre ve verim kıyası içindir."
+  },
+  "geometry": {
+    "grain_geometry": "BATES, tek tane, iç delik + iki uç yanar (32 kg / 70 lb sınıfı JPL BATES motoru)",
+    "n_segments": 1,
+    "web_thickness_cm": 3.8298,
+    "grain_outer_diameter_mm": 298.87,
+    "core_diameter_mm": 222.28,
+    "grain_length_mm": 491.2,
+    "grain_dimensions_derived": true,
+    "grain_dimensions_note": "TÜRETİLDİ (raporda yok): K_N,ilk·A_t0 = A_b0, W_p/ρ = hacim ve web kalınlığından çözülen iç delikli, iki ucu yanan silindir",
+    "kn_initial": 531,
+    "kn_average": 523,
+    "throat_diameter_initial_cm": 3.119,
+    "throat_diameter_final_cm": 3.142,
+    "expansion_ratio": 6.94,
+    "nozzle_note": "Deniz seviyesi ateşlemesi; lüle ε ≈ 7,16'ya kesilmiş. Yarı açı raporda yok. Boğaz çapı koşu boyunca değişmiş (ilk ve son değer kayıtlı); kıyasta İLK çap kullanılır."
+  },
+  "inputs": {
+    "propellant_mass_kg": 25.61,
+    "grain_conditioning_temperature_c": 25
+  },
+  "measured": {
+    "web_burn_time_s": 7.4,
+    "action_time_s": 7.84,
+    "chamber_pressure_initial_npcm2": 552,
+    "chamber_pressure_max_npcm2": 620,
+    "chamber_pressure_final_npcm2": 614,
+    "chamber_pressure_avg_npcm2": 605.7,
+    "burn_rate_at_avg_pressure_cmps": 0.518,
+    "thrust_avg_n": 6835,
+    "isp_s": 208.5,
+    "isp_vac_corrected_s": 224.5,
+    "propellant_mass_expended_kg": 25.28
+  },
+  "units_original": "SI birincil, İngiliz birimi parantez içinde: cm (in.), kg (lb), N/cm² (psia), N·s (lb·s), m/s (ft/s), s",
+  "digitized": false,
+  "synthetic": false,
+  "tags": [
+    "static_fire",
+    "bates_70lb",
+    "composite",
+    "aluminized",
+    "htpb",
+    "nasa_report",
+    "published_literature",
+    "turetilmis_tane_olcusu",
+    "turetilmis_gamma_M",
+    "web_ve_etki_suresi_ayri"
+  ],
+  "notes": "V310/A11 kalem 4. NASA raporu, 70-lb BATES. İTİCİ AİLESİ: an_ap_al_zr_htpb; AP/HTPB ana sınıfının doğrulaması SAYILMAZ. SÜRE: web (t_b) ve etki (t_a) süresi raporda AYRI. ∫P dt (t_b) 4482.0 N·s/cm², (t_a) 4600.0 N·s/cm²; ∫F dt (t_b) 50576 N·s. Tablo Isp verimi %86.5, c* verimi %95.27. ORTALAMA BASINÇ ∫P dt/t_b'den alındı. Çapraz denetim (tools/kati_dogruluk/bates_aktarim.py, sınır %0,5): SI ⟷ İngiliz sütunu tutmayan hücreler (sapma %): It -0.6. Yazılmayan alanlar: total_impulse_ns, c_star_mps + eta_c_star. Yüklenen itici kütlesi GİRDİDİR (tane ölçüsü ondan türetildi). "
+}

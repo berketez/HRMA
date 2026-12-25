@@ -435,17 +435,118 @@ def _motor_anahtarlari():
     return keys
 
 
+#: Yalnız yeni sıvı formunda olan alanların tablosu (3.1.0, E4).
+YENI_FORM_JS = REPO_ROOT / 'hrma' / 'static' / 'ui' / 'js' / 'sivi_form.js'
+
+
+def _yeni_form_ek_alanlari():
+    """``EK_ALANLAR`` satırları: ``{alan: {'min': ..., 'max': ...}}``."""
+    blok = re.search(r'export const EK_ALANLAR = \[(.*?)\n\];',
+                     read(YENI_FORM_JS), re.S)
+    assert blok, 'sivi_form.js EK_ALANLAR tablosu bulunamadı'
+    out = {}
+    for satir in blok.group(1).strip().split('\n'):
+        ad = re.search(r"alan: '([a-z_0-9]+)'", satir).group(1)
+        out[ad] = dict(re.findall(r"\b(min|max): '([0-9.]+)'", satir))
+    return out
+
+
 def _form_alan_idleri():
     html = read(LIQUID_HTML)
-    return set(re.findall(r'<(?:input|select)[^>]*\bid="([A-Za-z_0-9]+)"',
+    eski = set(re.findall(r'<(?:input|select)[^>]*\bid="([A-Za-z_0-9]+)"',
                           html))
+    # Yeni form /liquid'in alanlarını + EK_ALANLAR'ı basar; ek alan ancak bir
+    # başlık altına yerleştirilmiş ve gövdeye giriyorsa kapıdır.
+    js = read(YENI_FORM_JS)
+    taslak = js[js.index('export const TASLAK'):js.index('const HESAP_DISI')]
+    govde = js[js.index('export function govde()'):js.index('const YAKITA_BAGLI')]
+    return eski | {a for a in _yeni_form_ek_alanlari()
+                   if "'%s'" % a in taslak and 'q.%s =' % a in govde}
+
+
+def test_yeni_form_sinirlari_motorun_tablosuyla_ayni():
+    """Alanın min/max'ı motorun kabul bandıdır; ayrışırsa kullanıcı formda
+    geçerli görünen değerle reddedilir."""
+    from hrma.engines.liquid_rocket_engine import LIQUID_INPUT_BANDS
+    ek = _yeni_form_ek_alanlari()
+    assert {'cooling_channel_width', 'coolant_velocity_target',
+            'tank_geometries'} <= set(ek)
+    for ad, sinir in ek.items():
+        if ad == 'tank_geometries':         # dosya alanı, sayı bandı yok
+            assert sinir == {}
+            continue
+        alt, ust = LIQUID_INPUT_BANDS[ad][:2]
+        assert (float(sinir['min']), float(sinir['max'])) == (alt, ust), ad
+
+
+def _astar(y):
+    return next(k for k in y['structural_analysis']['chamber_structure'][
+        'wall_layers'] if k['role'] == 'liner')
+
+
+#: Sıvı örnek proje (rejeneratif LOX/RP-1, 25 kN): kanal hızı ~14 m/s, yani hız
+#: hedefinin bandı içinde. Boş alanlar formdaki gibi gövdeye girmez.
+REJENERATIF = {k: v for k, v in json.loads(read(
+    REPO_ROOT / 'examples' / 'Example Liquid LOX-RP1 25kN.hrma'))[
+        'inputs']['fields'].items() if v not in ('', None)}
+
+
+def test_kanal_girdileri_cidar_sicakligina_ulasiyor(client):
+    """cooling_channel_width (mm) ve coolant_velocity_target (m/s) doludur
+    → kanal kesiti, hız ve çözülen astar sıcaklığı değişir."""
+    bos = _calculate(client, copy.deepcopy(REJENERATIF))
+    dar = _calculate(client, dict(REJENERATIF, cooling_channel_width=1.5))
+    assert bos['cooling_system']['channel_width_mm'] != 1.5
+    assert dar['cooling_system']['channel_width_mm'] == pytest.approx(1.5)
+    assert _astar(dar)['max_temperature_K'] != _astar(bos)['max_temperature_K']
+    hiz = 0.7 * bos['cooling_system']['coolant_velocity']
+    yavas = _calculate(client, dict(REJENERATIF, coolant_velocity_target=hiz))
+    assert yavas['cooling_system']['channel_height_auto_sized'] is True
+    assert yavas['cooling_system']['channel_height_mm'] > \
+        bos['cooling_system']['channel_height_mm']
+    assert _astar(yavas)['max_temperature_K'] > _astar(bos)['max_temperature_K']
+
+
+def test_tank_basligi_tank_boyunu_ve_kutlesini_degistirir(client, taban):
+    yari = _calculate(client, dict(BASE_PAYLOAD,
+                                   tank_head_type='hemispherical'))
+    for t in ('oxidizer_tank', 'fuel_tank'):
+        a, b = taban['propellant_tanks'][t], yari['propellant_tanks'][t]
+        assert b['dimensions']['head_type'] == 'hemispherical'
+        assert b['dimensions']['length'] > a['dimensions']['length']
+        assert b['structural']['tank_mass'] != a['structural']['tank_mass']
+
+
+def test_yuklenen_tank_motorun_tankinin_yerine_gecer(client, taban):
+    """Çalkantı ucunun kabul ettiği profil, aynı kayıt biçimiyle motora girer."""
+    import io
+    ac = taban['propellant_tanks']['oxidizer_tank']['dimensions']
+    R, H = 0.6e-3 * ac['diameter'], 1.1e-3 * ac['length']
+    csv = 'r,z\n0,0\n%.6f,%.6f\n%.6f,%.6f\n0,%.6f\n' % (
+        R, R / 2, R, H - R / 2, H)
+    r = client.post('/api/slosh-analysis/tank-geometry', data={
+        'file': (io.BytesIO(csv.encode()), 'tank.csv'), 'birim': 'm'},
+        content_type='multipart/form-data', headers=LOCAL_HOST)
+    assert r.status_code == 200, r.get_json()
+    g = r.get_json()['geometri']
+    kayit = {'profil_rz_m': g['profil_rz_m'], 'sebep': g['sebep'],
+             'dosya_adi': g['kunye']['dosya_adi'],
+             'sha256': g['kunye']['sha256']}
+    y = _calculate(client, dict(BASE_PAYLOAD,
+                                tank_geometries={'oksitleyici': kayit}))
+    b = y['propellant_tanks']['oxidizer_tank']['dimensions']
+    assert b['head_type'] == 'profile'
+    assert b['diameter'] == pytest.approx(2e3 * R, rel=1e-6)
+    assert b['length'] == pytest.approx(1e3 * H, rel=1e-6)
+    assert y['propellant_tanks']['fuel_tank'] == \
+        taban['propellant_tanks']['fuel_tank']
 
 
 def test_motorda_okunan_her_anahtarin_formda_kapisi_var():
     """Yeni bir override kanalı açılır da formda kapısı unutulursa kırılır."""
     eksik = _motor_anahtarlari() - _form_alan_idleri() - BILINCLI_ISTISNALAR
     assert not eksik, (
-        'Motor şu anahtarları okuyor ama liquid.html\'de alanları yok '
+        'Motor şu anahtarları okuyor ama sıvı formlarında alanları yok '
         '(kanal var kapı yok): %s — alan ekleyin ya da gerekçesiyle '
         'BILINCLI_ISTISNALAR listesine yazın' % sorted(eksik))
 

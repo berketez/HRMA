@@ -261,7 +261,10 @@ def test_pw_sozlesmesi(sok_cozumu):
     assert np.all(np.isfinite(pw)) and np.all(pw > 0.0)
     assert np.all(np.diff(zw) > 0.0), 'wall_pressure_z_m kesin artan değil'
     basis = res.get('wall_pressure_basis', '')
-    assert 'wall_pressure_z_m' in basis and 'separation' in basis, (
+    # boundary_order 2'de (3.1.0 varsayılanı) değer duvar YÜZÜNE dışdeğerlidir;
+    # iki cümle de ekseni adıyla söyler.
+    assert 'wall_pressure_z_m' in basis and (
+            'separation' in basis or 'Duvar yüzü basıncı' in basis), (
         f'wall_pressure_basis beyanı eksik: {basis!r}')
     # Şok imzası: ıraksakta maks ardışık basınç oranı + konumu
     i_th = res['throat']['i']

@@ -417,7 +417,7 @@
         // V307/DİL-EKRAN (kalem 18): cümle kullanıcı dilinde; temel kodu
         // (flux_basis) data-tps-flux-basis kancasında kalır.
         var ortak = T('panel.protection.provSurfaceBalance',
-            'The entered net heat flux is NOT used; the flux is solved at the '
+            'The entered net heat flux is not used; the flux is solved at the '
             + 'ablation surface from h_gas and T_recovery (surface energy balance)');
         var yok = T('panel.cfd.critNoCriticalValue', 'not published');
         if (pairMeasured) {
@@ -494,7 +494,7 @@
     }
 
     function simplifiedBadge(note) {
-        return U.badge(T('panel.protection.simplified', 'SIMPLIFIED MODEL'), 'warn',
+        return U.badge(T('panel.protection.simplified', 'Simplified model'), 'warn',
             note || T('panel.protection.simplifiedTip',
                       'Preliminary hand-calculation model — see assumptions.'));
     }
@@ -553,7 +553,7 @@
     //: Zarf dışı koşumun rozeti. Etiket sabit, GEREKÇE ucun cümlesidir.
     function validityBadge(d) {
         if (!modelInvalid(d)) return '';
-        return U.badge(T('panel.protection.modelNotValid', 'MODEL NOT VALID'),
+        return U.badge(T('panel.protection.modelNotValid', 'Model not valid'),
                        'err', SRV(d.validity_note || ''));
     }
 
@@ -624,7 +624,7 @@
         var dash = '—';
         el.innerHTML =
             '<div style="display:flex; flex-wrap:wrap; gap:8px; margin:8px 0;">'
-            + U.badge(T('panel.protection.badgeAblative', 'MODE: ABLATIVE (Q*)'), 'info')
+            + U.badge(T('panel.protection.badgeAblative', 'Mode: ablative (Q*)'), 'info')
             + U.badge(d.material_name || d.material || '—', 'info')
             + validityBadge(d)
             + simplifiedBadge(d.model_note)
@@ -675,7 +675,7 @@
                     : U.fmt(d.q_caller_W_m2 / 1e6, 2) + ' MW/m²')
                  + (prov.callerUsed === false
                     ? ' — ' + T('panel.protection.callerNotUsed',
-                        'NOT used in this run (echoed for comparison only; '
+                        'Not used in this run (echoed for comparison only; '
                         + 'the used value is the mean heat flux below)')
                     : (prov.callerUsed === true
                        ? ' — ' + U.tf('panel.protection.callerUsedDirect',
@@ -721,15 +721,15 @@
         var exceeded = !!d.exceeds_limit;
         el.innerHTML =
             '<div style="display:flex; flex-wrap:wrap; gap:8px; margin:8px 0;">'
-            + U.badge(T('panel.protection.badgeHeatSink', 'MODE: HEAT SINK (1-D FD)'), 'info')
+            + U.badge(T('panel.protection.badgeHeatSink', 'Mode: heat sink (1-D FD)'), 'info')
             + U.badge(d.material_name || d.wall_material || '—', 'info')
             + (exceeded
-                ? U.badge(T('panel.protection.limitExceeded', 'SERVICE LIMIT EXCEEDED'), 'err',
+                ? U.badge(T('panel.protection.limitExceeded', 'Service limit exceeded'), 'err',
                     T('panel.protection.limitExceededTip',
                       'Inner wall reaches the material service limit during the burn'))
-                : U.badge(T('panel.protection.withinLimit', 'WITHIN SERVICE LIMIT'), 'ok'))
+                : U.badge(T('panel.protection.withinLimit', 'Within service limit'), 'ok'))
             + (d.cfl_ok === false
-                ? U.badge(T('panel.protection.cflUnstable', 'CFL UNSTABLE'), 'err',
+                ? U.badge(T('panel.protection.cflUnstable', 'CFL unstable'), 'err',
                           T('panel.protection.cflTip', 'Explicit FD stability criterion violated'))
                 : '')
             // ERİME (P11B5-01): uç `exceeds_melting` yayımlıyordu, panel
@@ -738,7 +738,7 @@
             // sonrası sayı bir sıcaklık değil bir üst sınır ihlalidir.
             + (d.exceeds_melting === true
                 ? U.badge(T('panel.protection.exceedsMelting',
-                            'EXCEEDS MELTING POINT'), 'err',
+                            'Exceeds melting point'), 'err',
                           SRV(d.validity_note || ''))
                 : '')
             + validityBadge(d)
@@ -888,27 +888,27 @@
         if (d.within_limit != null) {
             if (!d.within_limit) {
                 verdictBadge = U.badge(
-                    T('panel.protection.limitExceeded', 'SERVICE LIMIT EXCEEDED'), 'err');
+                    T('panel.protection.limitExceeded', 'Service limit exceeded'), 'err');
             } else if (uncons) {
                 // Sınırın altında AMA hüküm KAZANILMAMIŞ: yeşil BASILMAZ.
                 // Etiket aynı kalır (mevcut anahtar), RENK ve İPUCU değişir;
                 // ipucu ucun kendi cümlesidir — panel yeni bir iddia
                 // uydurmaz, susturulan iddiayı ekrana taşır.
                 verdictBadge = U.badge(
-                    T('panel.protection.withinLimit', 'WITHIN SERVICE LIMIT'),
+                    T('panel.protection.withinLimit', 'Within service limit'),
                     'warn', uncNote);
             } else {
                 verdictBadge = U.badge(
-                    T('panel.protection.withinLimit', 'WITHIN SERVICE LIMIT'), 'ok');
+                    T('panel.protection.withinLimit', 'Within service limit'), 'ok');
             }
         }
         el.innerHTML =
             '<div style="display:flex; flex-wrap:wrap; gap:8px; margin:8px 0;">'
-            + U.badge(T('panel.protection.badgeRadiation', 'MODE: RADIATION EQUILIBRIUM'), 'info')
+            + U.badge(T('panel.protection.badgeRadiation', 'Mode: radiation equilibrium'), 'info')
             + (d.material_name ? U.badge(d.material_name, 'info') : '')
             + verdictBadge
             + (uncons ? U.badge(T('panel.protection.badgeUnconservative',
-                                  'UNCONSERVATIVE VERDICT'), 'warn', uncNote) : '')
+                                  'Unconservative verdict'), 'warn', uncNote) : '')
             + validityBadge(d)
             + simplifiedBadge(d.model_note)
             + '</div>'

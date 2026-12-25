@@ -406,6 +406,10 @@ class ValidationSystem:
             t_artik_mm = _finite_positive(data.get('residual_web_mm')) or 0.0
             zarf_mm = (grain_port_layout_factor(n_port) * d_port_final
                        + 2.0 * t_artik_mm)
+            # V310 G3: seçilen port düzeninde zarf, düzenin kendi dış çapıdır.
+            duzen = (data.get('grain_design') or {}).get('port_layout') or {}
+            zarf_mm = _finite_positive(
+                duzen.get('required_outer_diameter_mm')) or zarf_mm
             if zarf_mm > d_chamber * (1.0 + PORT_ENVELOPE_COMPARE_REL_TOL):
                 warnings_list.append(_w("warn.validation.port_exceeds_chamber", "critical"))
 

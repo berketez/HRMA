@@ -354,7 +354,7 @@ class TestRozetImzalari:
                 '%s sözlükte iki dilde bulunmalı, bulunan: %d'
                 % (anahtar, len(degerler)))
             for deger in degerler:
-                assert any(v in deger for v in varyantlar), (
+                assert any(denetimler._kat(v) in denetimler._kat(deger) for v in varyantlar), (
                     'imza %r, %s karşılığında geçmiyor: %r'
                     % (varyantlar, anahtar, deger))
 
@@ -366,8 +366,9 @@ class TestRozetImzalari:
         """Sözlük yüklenmezse panel YEDEK metni basar; imza orada da olmalı."""
         tanim = esikler.ROZET_IMZALARI[imza]
         for dosya in tanim['kaynak_dosyalar']:
-            metin = (ROOT / dosya).read_text(encoding='utf-8')
-            assert any(v in metin for v in tanim['varyantlar']), (imza, dosya)
+            metin = denetimler._kat((ROOT / dosya).read_text(encoding='utf-8'))
+            assert any(denetimler._kat(v) in metin
+                       for v in tanim['varyantlar']), (imza, dosya)
 
     def test_eski_birlesik_rozet_anahtari_sozlukten_kalkti(self):
         """Ayrışmanın kanıtı: eski anahtar sözlükte artık yok."""

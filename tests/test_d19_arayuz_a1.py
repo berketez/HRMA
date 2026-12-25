@@ -141,7 +141,7 @@ class TestP11B301MotorunKendiHukmu:
                 or {}).get('verildi') is False:
             assert e['sf_rozet_turu'] is None
             assert re.search(r'NO SAFETY FACTOR PUBLISHED|EMNİYET KATSAYISI '
-                             r'YAYIMLANMADI', e['rozet']), e['rozet'][:300]
+                             r'YAYIMLANMADI', e['rozet'], re.I), e['rozet'][:300]
             assert e['motor_rozeti_turu'] is not None, (
                 'motorun kendi katsayısı için ayrı rozet basılmıyor')
             return
@@ -379,6 +379,6 @@ class TestP11B307ViskozButceRozeti:
         assert e['euler_bicimi_niteleniyor'] is False, (
             'Euler koşusunda olmayan viskoz bütçe İDDİA EDİLİYOR')
         assert re.search(r'ENERGY IMBALANCE [0-9.e+-]+ \(relative\)',
-                         e['rozet_metni']), (
+                         e['rozet_metni'], re.I), (
             'Euler koşusunda eski rozet kayboldu: '
             + e['rozet_metni'][:300])

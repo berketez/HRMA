@@ -298,7 +298,9 @@ class TestProjeListesiSemaKapisi:
         assert 'validate_payload(doc)' in govde, (
             'liste yükleme ile aynı şema kapısından geçmiyor — açılamayacak '
             'dosya listede sağlam görünür')
-        assert "'schema'" in govde and "entry['corrupt'] = True" in govde
+        # Neden kodu ('schema' ya da daha yeni sürümün dosyası) yardımcıdan gelir
+        assert "entry['reason_kind'] = _schema_reason_kind(doc)" in govde
+        assert "entry['corrupt'] = True" in govde
 
     def test_damgasiz_kayit_basa_gecmez(self):
         py = oku('hrma/utils/projects.py')

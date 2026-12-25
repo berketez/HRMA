@@ -184,7 +184,7 @@ def test_ornekte_capasiz_sonucta_kamara_ag_lule(motor, profil):
     # Çapanın referans cidarı motorun yayımladığı alandan (ss_304: 1073 K).
     assert kapi['capa_referans_cidar_K'] == pytest.approx(1073.0)
     # Beyan çapa alanlarını ve iki malzemeyi ADIYLA söyler.
-    for parca in ('ss_304', 'graphite', 'LÜLE BÖLGESİ',
+    for parca in ('ss_304', 'graphite', 'NOZZLE REGION',
                   'heat_transfer_analysis.heat_transfer_coefficients.gas_side'):
         assert parca in kapi['beyan'], parca
 
@@ -199,7 +199,9 @@ ASIM_OF_ORANI = 7.0
 
 @pytest.fixture(scope='module')
 def motor_asim(client):
-    return _hibrit_motor(client, of_ratio=ASIM_OF_ORANI)
+    # 24 Ara 2026: ısıl ağ çizilen nozulun etini taşır (T27); örneğin 10 s'lik
+    # yanmasında tepe 3287 K ile iznin (3300 K) altında kalıyor, 15 s'de 3310 K.
+    return _hibrit_motor(client, of_ratio=ASIM_OF_ORANI, burn_time=15)
 
 
 @pytest.fixture(scope='module')
@@ -289,7 +291,7 @@ def test_sahte_dusuk_profil_lulede_adiyla_reddedilir(client, motor, profil):
     assert kod == 422, str(j)[:300]
     fea = j['fea']
     assert fea['status'] == bridge.BRIDGE_STATUS_NOT_MODELLED
-    assert any('lüle boğaz katsayısıyla' in m for m in fea['missing'])
+    assert any('nozzle throat coefficient' in m for m in fea['missing'])
     for alan in ('material_limits', 'scalars', 'fields'):
         assert alan not in fea, alan
 
@@ -332,7 +334,7 @@ def test_iki_malzemeli_ret_profilden_once(motor, profil):
     out = _sessiz(bridge.extract_thermal_inputs, motor, axial_profile=profil,
                   include_chamber=True)
     assert out['status'] == bridge.BRIDGE_STATUS_NOT_MODELLED
-    assert out['missing'] == ['iki malzemeli cidar (kamara + lüle)']
+    assert out['missing'] == ['two-material wall (chamber + nozzle)']
 
 
 def test_neden_kodu_ekranda_iki_dilde():

@@ -1,0 +1,189 @@
+diff --git a/native/cfd/src/bind_mb_viscous.cpp b/native/cfd/src/bind_mb_viscous.cpp
+--- a/native/cfd/src/bind_mb_viscous.cpp
++++ b/native/cfd/src/bind_mb_viscous.cpp
+@@ -278,15 +278,16 @@
+         if (c.sst) {
+             const py::dict q = sst.cast<py::dict>();
+             for (const char* key : {"k_inlet", "omega_inlet", "k_ambient", "omega_ambient"}) {
+-                if (q.size() != 4 || !q.contains(key)) {
++                if (q.size() != 4 + (q.contains("compressible") ? 1U : 0U) || !q.contains(key)) {
+                     throw py::value_error("sst: tam olarak k_inlet, omega_inlet, k_ambient ve "
+-                                          "omega_ambient verilir");
++                                          "omega_ambient verilir (isteğe bağlı: compressible)");
+                 }
+             }
+             c.k_inlet = q["k_inlet"].cast<double>();
+             c.omega_inlet = q["omega_inlet"].cast<double>();
+             c.k_ambient = q["k_ambient"].cast<double>();
+             c.omega_ambient = q["omega_ambient"].cast<double>();
++            c.sst_compressible = q.contains("compressible") && q["compressible"].cast<bool>();
+         } else {
+             c.c5 = c5;
+             c.nu_ratio_inlet = ri;
+diff --git a/native/cfd/src/bind_solver.cpp b/native/cfd/src/bind_solver.cpp
+--- a/native/cfd/src/bind_solver.cpp
++++ b/native/cfd/src/bind_solver.cpp
+@@ -279,6 +279,7 @@
+         }
+         take(d, "sst_k_inf", s->sst_k_inf);
+         take(d, "sst_omega_inf", s->sst_omega_inf);
++        take(d, "sst_compressible", s->sst_compressible);
+         const std::string ks = take_name(d, "sst_scheme", "upwind1");
+         if (ks != "upwind1" && ks != "muscl2") {
+             throw py::value_error("sst_scheme 'upwind1' ya da 'muscl2' olmalı");
+diff --git a/native/cfd/src/bind_sst.cpp b/native/cfd/src/bind_sst.cpp
+--- a/native/cfd/src/bind_sst.cpp
++++ b/native/cfd/src/bind_sst.cpp
+@@ -36,7 +36,7 @@
+ }
+ 
+ struct Columns {
+-    ConstField rho, k, omega, mu, strain, cross, d;
++    ConstField rho, k, omega, mu, strain, cross, d, mt2;  // mt2 boş → düzeltme kapalı
+     Index n = 0;
+     Columns(const Array& r, const Array& kk, const Array& w, const Array& m, const Array& s,
+             const Array& c, const Array& y) {
+@@ -64,13 +64,23 @@
+         }
+     }
+     SstPoint at(Index q) const {
+-        return SstPoint{rho[q], k[q], omega[q], mu[q], strain[q], cross[q], d[q]};
++        return SstPoint{rho[q], k[q], omega[q], mu[q], strain[q], cross[q], d[q],
++                        mt2.size() != 0 ? mt2[q] : 0.0};
+     }
+ };
+ 
+ py::dict source(const Array& r, const Array& k, const Array& w, const Array& m, const Array& s,
+-                const Array& c, const Array& y) {
+-    const Columns in(r, k, w, m, s, c, y);
++                const Array& c, const Array& y, const std::optional<Array>& mt2) {
++    Columns in(r, k, w, m, s, c, y);
++    if (mt2) {
++        in.mt2 = column(*mt2, static_cast<py::ssize_t>(in.n), "mt2");
++        require_finite(in.mt2, "mt2");
++        for (Index q = 0; q < in.n; ++q) {
++            if (in.mt2[q] < 0.0) {
++                throw InvalidInput("mt2 negatif olamaz (nokta " + std::to_string(q) + ")");
++            }
++        }
++    }
+     struct Out {
+         const char* name;
+         double SstSource::* field;
+@@ -287,7 +297,7 @@
+     py::module_ m = root.def_submodule("sst", "Menter SST-2003m: kaynak terimleri ve 2B taşınım");
+     const auto nc = [](const char* n) { return py::arg(n).noconvert(); };
+     m.def("source", &source, nc("rho"), nc("k"), nc("omega"), nc("mu"), nc("strain"),
+-          nc("cross"), nc("wall_distance"));
++          nc("cross"), nc("wall_distance"), py::arg("mt2") = py::none());
+     m.def("integrate", &integrate, nc("rho"), nc("k"), nc("omega"), nc("mu"), nc("strain"),
+           nc("cross"), nc("wall_distance"), py::arg("dt"), py::arg("steps") = 1,
+           "Yalnız kaynakla nokta örtük adımlar: (k, omega)");
+diff --git a/native/cfd/src/mb_viscous.hpp b/native/cfd/src/mb_viscous.hpp
+--- a/native/cfd/src/mb_viscous.hpp
++++ b/native/cfd/src/mb_viscous.hpp
+@@ -65,6 +65,7 @@
+     double nu_ratio_ambient = 0.0;
+     std::vector<std::vector<double>> wall_distance;  // blok başına ni*nj, > 0
+     bool sst = false;                   // SST-2003m (turbulent = false iken)
++    bool sst_compressible = false;      // sst.hpp'nin sıkıştırılabilirlik düzeltmesi
+     double k_inlet = 0.0, omega_inlet = 0.0;      // [m²/s²], [1/s]; hepsi > 0
+     double k_ambient = 0.0, omega_ambient = 0.0;
+ };
+@@ -706,7 +707,10 @@
+             // Kaymaz duvar hayaletinde k < 0: orada μ_t kullanılmaz (yüzde 0).
+             const double tk = q[5 * np + c] > 0.0 ? q[5 * np + c] : 0.0;
+             return viscous::sst_source({q[4 * np + c], tk, q[6 * np + c], k.pmu[c], strain, cross,
+-                                        k.pd[c]});
++                                        k.pd[c],
++                                        cfg_.sst_compressible
++                                            ? 2.0 * tk / (cfg_.transport.gamma * cfg_.R * q[2 * np + c])
++                                            : 0.0});
+         };
+         for (std::size_t c = 0; c < np; ++c) {
+             if (!(q[4 * np + c] > 0.0)) {
+diff --git a/native/cfd/src/solver_axisym.hpp b/native/cfd/src/solver_axisym.hpp
+--- a/native/cfd/src/solver_axisym.hpp
++++ b/native/cfd/src/solver_axisym.hpp
+@@ -142,6 +142,7 @@
+     viscous::SaScheme sst_scheme = viscous::SaScheme::upwind1;
+     double sst_k_inf = 0.0;         // giriş/serbest akım k [m²/s²], > 0 (varsayılan yok)
+     double sst_omega_inf = 0.0;     // giriş/serbest akım ω [1/s], > 0 (varsayılan yok)
++    bool sst_compressible = false;  // sst.hpp'nin sıkıştırılabilirlik düzeltmesi (varsayılan kapalı)
+ };
+ 
+ // Dış (ayrık) çevrim ayarları — ALGORİTMA ayarı, kökü değiştirmez. sa_* adları
+@@ -439,6 +440,7 @@
+         in.mu_wall = cfield(wall_[6]);
+         in.wall_omega = cfield(sst_wall_w_);
+         in.scheme = visc_->sst_scheme;
++        in.compressible = visc_->sst_compressible;
+         in.sweeps = sweeps();
+         auto& b = sst_buf_;
+         sst_->residual(in, {field(b[0]), field(b[1]), field(b[2]), field(b[3]), field(b[4]),
+diff --git a/native/cfd/src/sst.hpp b/native/cfd/src/sst.hpp
+--- a/native/cfd/src/sst.hpp
++++ b/native/cfd/src/sst.hpp
+@@ -39,6 +39,12 @@
+ constexpr double sigma_k2 = 1.0, sigma_w2 = 0.856, beta2 = 0.0828, gamma2 = 0.44;
+ constexpr double production_limit = 10.0;
+ constexpr double cd_floor = 1.0e-10;
++// Sıkıştırılabilirlik düzeltmesi (seçenek): Suzen–Hoffmann, AIAA 1998-0322 (metni
++// OKUNMADI); biçim ve katsayılar NASA Wind-US belgesinden (winddocs/user/keywords/
++// turbulence.html, 23 Ara 2026'da okundu): k denklemine ρε·M_t²·(−α1 − α2 P/ρε + α3),
++// M_t = √(2k)/a, ε denklemi değişmez. (1−F1) çarpanı (duvar tabakasında kapalı):
++// kaynak doğrulanmadı; serbest kesmede F1 ≈ 0 olduğundan orada etkisizdir.
++constexpr double comp_a1 = 1.0, comp_a2 = 0.40, comp_a3 = 0.20;
+ }  // namespace sst
+ 
+ struct SstPoint {
+@@ -47,6 +53,7 @@
+     double strain;         // S ≥ 0 [1/s]
+     double cross;          // ∇k·∇ω [1/s³]
+     double wall_distance;  // > 0
++    double mt2 = 0.0;      // M_t² = 2k/a²; 0 → sıkıştırılabilirlik düzeltmesi kapalı
+ };
+ 
+ struct SstSource {
+@@ -98,6 +105,19 @@
+     s.diag_k = sst::beta_star * p.omega;
+     s.diag_w = 2.0 * beta * p.omega +
+                (s.cross_w < 0.0 ? -s.cross_w / (p.rho * p.omega) : 0.0);
++    if (p.mt2 > 0.0) {
++        // E_k = (1−F1)M_t²(−α1 D − α2 P̃ + α3 D), D = β*ρωk. ε = β*kω denklemi
++        // değişmediğinden ω'ya −(ω/k)E_k girer. P̃/(ρk) k = 0'da da sonludur.
++        const double c = (1.0 - s.f1) * p.mt2;
++        const double p_k = sst::a1 / den * (s2 < w_cap ? s2 : w_cap);  // P̃/(ρk) [1/s]
++        const double e_k = sst::beta_star * p.omega;                   // ε/k [1/s]
++        s.production_k += c * sst::comp_a3 * s.destruction_k;
++        s.destruction_k += c * p.rho * p.k * (sst::comp_a1 * e_k + sst::comp_a2 * p_k);
++        s.production_w += c * p.rho * p.omega * (sst::comp_a1 * e_k + sst::comp_a2 * p_k);
++        s.destruction_w += c * p.rho * p.omega * sst::comp_a3 * e_k;
++        s.diag_k += c * (sst::comp_a1 * e_k + sst::comp_a2 * p_k);
++        s.diag_w += 2.0 * c * sst::comp_a3 * e_k;
++    }
+     return s;
+ }
+ 
+diff --git a/native/cfd/src/sst_transport.hpp b/native/cfd/src/sst_transport.hpp
+--- a/native/cfd/src/sst_transport.hpp
++++ b/native/cfd/src/sst_transport.hpp
+@@ -96,6 +96,7 @@
+     SaScheme scheme = SaScheme::upwind1;
+     SweepControl sweeps;
+     bool corrected = true;
++    bool compressible = false;  // sst.hpp'nin sıkıştırılabilirlik düzeltmesi
+ };
+ 
+ /// Hepsi ni*nj. residual = convective + diffusive + üretim − yıkım (+ çapraz).
+@@ -256,7 +257,9 @@
+     for (Index c = 0; c < n; ++c) {
+         const SstSource s = sst_source(SstPoint{in.u.rho[c], in.k[c], in.omega[c], mu[c],
+                                                 in.strain[c], kz[c] * wz[c] + kr[c] * wr[c],
+-                                                in.wall_distance[c]});
++                                                in.wall_distance[c],
++                                                in.compressible ? 2.0 * in.k[c] / (in.transport.gamma * in.R * T[c])
++                                                                : 0.0});
+         ws.gam_k[c] = mu[c] + s.sigma_k * s.mu_t;
+         ws.gam_w[c] = mu[c] + s.sigma_w * s.mu_t;
+         const double q = (1.0 - s.f1) * 2.0 * in.u.rho[c] * sst::sigma_w2 / in.omega[c];

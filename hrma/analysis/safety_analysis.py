@@ -14,6 +14,9 @@ from hrma.utils.input_guard import finite_number
 from hrma.constants import STEFAN_BOLTZMANN as _STEFAN_BOLTZMANN
 from hrma.constants import LB_KG as _LB_KG
 from hrma.data.materials_db import get_material
+from hrma.analysis.quantity_distance import (
+    LIQUID_CLASSIFICATION, SOLID_CLASSIFICATION, is_solid_explosive,
+    qd_explosive_weight, quantity_distances)
 
 
 def _mk_warning(code: str, severity: str = 'info', **params) -> Dict:
@@ -82,9 +85,11 @@ def _mk_warning(code: str, severity: str = 'info', **params) -> Dict:
 #      çiğnemez, gövdeye gömülü ADSIZ sayı çiğner. Aynı P5B2-05
 #      değişikliğinde bu sayı 55 -> 50 DÜŞTÜ (el tablosu gövdeden çıktı).
 #
-# BUGÜNKÜ ÖLÇÜM (aynı betik, bu ağaç): blok dışında 264 sayısal değişmez,
-# 70 farklı değer (3.0.7 GÜVERTE-ISIL kalem 4: iki kaynaksız 3000 K varsayılanı
-# kalktı, 266 -> 264 ve 71 -> 70); gövde içinde 50 farklı değer. (Eşiklerin taşınmasıyla
+# BUGÜNKÜ ÖLÇÜM (aynı betik, bu ağaç): blok dışında 255 sayısal değişmez,
+# 65 farklı değer (3.0.7 GÜVERTE-ISIL kalem 4: iki kaynaksız 3000 K varsayılanı
+# kalktı, 266 -> 264 ve 71 -> 70; 3.1.0'da miktar-mesafe denklemleri
+# ``hrma/analysis/quantity_distance.py`` modülüne taşındı, 264 -> 255 ve
+# 71 -> 65); gövde içinde 43 farklı değer. (Eşiklerin taşınmasıyla
 # 246 -> 212 ve 58 -> 55 düşmüştü;
 # ÖH D26 / P5B2-05 patlama modelini elle yazılmış Z tablosundan Kinney-Graham
 # BAĞINTISINA çevirince 212 -> 227 ve 55 -> 60 çıktı: bağıntının katsayıları
@@ -200,12 +205,10 @@ SAFETY_MODEL = {
     'burst_margin_critical': 1.25,
     'burst_margin_adequate': 2.0,
 
-    # TNT eşdeğeri bantları (kg). HD sınıfları ADR/DOT terimleridir;
-    # sayısal sınırlar bu modülün kaba kabulüdür, mevzuat alıntısı DEĞİL.
+    # TNT eşdeğeri bantları (kg), yalnız risk ekseni: bu modülün kaba kabulü,
+    # mevzuat alıntısı DEĞİL. Tehlike bölümü (HD) miktardan okunmaz (3.1.0).
     'tnt_mass_explosion_kg': 100.0,   # risk ekseni: 5
     'tnt_major_blast_kg': 10.0,       # risk ekseni: 4
-    'tnt_mass_fire_kg': 5.0,          # HD 1.3 üst sınırı
-    'tnt_minor_hazard_kg': 0.5,       # HD 1.4 sınırı = magazin/taşıma tetiği
 
     # Toksik bulut tehlike mesafesi bantları (m).
     'toxic_high_distance_m': 300.0,
@@ -3124,9 +3127,9 @@ class SafetyAnalyzer:
                 'transport_requirements':
                     self._determine_transport_requirements(None, None),
                 'requirements_scope': (
-                    'Unconditional items only: the TNT-threshold items '
-                    '(magazine siting, Class 1 routing) are withheld with '
-                    'the explosive verdict.'),
+                    'Unconditional items only: the items that depend on the '
+                    'explosive class (magazine siting, Class 1 routing) are '
+                    'withheld with the explosive verdict.'),
             }
             # Anahtar YALNIZ beyan varken eklenir: çözülemeyen ad kolunun
             # yanıtı (OH-ON-06 / OH-AS-03 bekçileri) bayt bayt aynı kalır.
@@ -3153,8 +3156,12 @@ class SafetyAnalyzer:
         # Blast overpressure distances (Hopkinson-Cranz law)
         distances = self._calculate_blast_distances(tnt_equivalent)
 
-        # Quantity-distance (Q-D) requirements
-        qd_requirements = self._calculate_qd_requirements(tnt_equivalent)
+        # Miktar-mesafe: tabloya giren ağırlık katıda itici kütlesinin tamamı,
+        # sıvı ve hibritte TNT eşdeğeridir (DESR 6055.09 V1.E7.2, V5.E4.6.2).
+        solid = is_solid_explosive(class_key)
+        qd_weight = qd_explosive_weight(propellant_mass, tnt_equivalent, class_key)
+        qd_requirements = self._calculate_qd_requirements(
+            qd_weight['weight_kg'], liquid=not solid)
 
         return {
             'propellant_mass_kg': propellant_mass,
@@ -3167,9 +3174,11 @@ class SafetyAnalyzer:
             'blast_distances': distances,
             'fragment_hazards': fragment_hazards,
             'qd_requirements': qd_requirements,
-            'explosive_classification': self._classify_explosive_hazard(tnt_equivalent),
-            'storage_requirements': self._determine_storage_requirements(tnt_equivalent, propellant_type),
-            'transport_requirements': self._determine_transport_requirements(tnt_equivalent, propellant_type)
+            'qd_explosive_weight_kg': qd_weight['weight_kg'],
+            'qd_explosive_weight_basis': qd_weight['basis'],
+            'explosive_classification': self._classify_explosive_hazard(class_key),
+            'storage_requirements': self._determine_storage_requirements(solid, propellant_type),
+            'transport_requirements': self._determine_transport_requirements(solid, propellant_type)
         }
     
     def _analyze_toxic_hazards(self, propellant_type: str,
@@ -3739,7 +3748,10 @@ class SafetyAnalyzer:
             'required_restraint_force_n': restraint_force,
             'note': ('If the motor breaks free of its restraint it becomes '
                      'a projectile: burnout speed is total impulse divided '
-                     'by mean flight mass. The tie-down must react the '
+                     'by mean flight mass. That mass is the estimated case '
+                     'plus half the propellant; nozzle, closures and other '
+                     'parts are not counted, so the speed and the energy are '
+                     'upper bounds. The tie-down must react the '
                      'thrust with the structural safety factor. No '
                      'trajectory range is quoted because it depends on '
                      'drag and attitude, which this model does not solve.'),
@@ -3837,36 +3849,15 @@ class SafetyAnalyzer:
                 'rather than presented as an analysis result.'),
         }
     
-    def _calculate_qd_requirements(self, tnt_equivalent: float) -> Dict:
-        """Calculate quantity-distance requirements for different exposed sites"""
-        
-        # NATO STANAG 4123 / DOD 6055.9-STD ilişkileri, R = K·W^(1/3).
-        # DDESB/UFC 3-340-02 K-faktörleri klasik olarak ft/lb^(1/3)
-        # birimindedir; bu modül W'yi kg, R'yi m ile kullandığından metrik
-        # eşdeğere çevrildi (çarpan 0.3048/0.4536^(1/3) = 0.3966 m·lb^(1/3)/
-        # (ft·kg^(1/3))). ESKİ HATA: imperial 40/18/... değerleri doğrudan
-        # metrik girdiye uygulanıp mesafeler ~2.5x abartılıyordu.
-        # Örn. IBD: 40 ft/lb^(1/3) → 15.9 m/kg^(1/3).
-        _IMP_TO_METRIC = 0.3966
-        k_factors = {
-            'inhabited_building':   40 * _IMP_TO_METRIC,   # ≈15.9 (IBD)
-            'public_traffic_route': 18 * _IMP_TO_METRIC,   # ≈7.14 (PTRD)
-            'explosives_facility':  12 * _IMP_TO_METRIC,   # ≈4.76
-            'personnel_facility':   22 * _IMP_TO_METRIC,   # ≈8.73
-            'ammunition_storage':   12 * _IMP_TO_METRIC,   # ≈4.76
-        }
-        
-        qd_distances = {}
-        for site_type, k_factor in k_factors.items():
-            # Distance = K * W^(1/3), minimum 30m
-            distance = max(30, k_factor * (tnt_equivalent ** (1/3)))
-            qd_distances[site_type] = {
-                'distance_m': distance,
-                'k_factor': k_factor
-            }
-        
-        return qd_distances
-    
+    def _calculate_qd_requirements(self, explosive_weight_kg: float,
+                                   liquid: bool = False) -> Dict:
+        """Beş komşu için en küçük mesafe (DESR 6055.09, HD 1.1).
+
+        Girdi patlayıcı ağırlığıdır (NEWQD, :func:`qd_explosive_weight`);
+        denklemler ve kaynakları ``hrma/analysis/quantity_distance.py``.
+        """
+        return quantity_distances(explosive_weight_kg, liquid=liquid)
+
     def _generate_operational_safety_procedures(self, motor_data: Dict, 
                                               propellant_type: str, facility_type: str) -> Dict:
         """Generate operational safety procedures"""
@@ -4769,33 +4760,34 @@ class SafetyAnalyzer:
             devices.append(_mk_warning('warn.safety.redundant_transducers', 'info'))
         return devices
 
-    def _classify_explosive_hazard(self, tnt_equivalent: float) -> str:
-        if tnt_equivalent < SAFETY_MODEL['tnt_minor_hazard_kg']:
-            return 'HD 1.4 equivalent — minor hazard, local effects only'
-        if tnt_equivalent < SAFETY_MODEL['tnt_mass_fire_kg']:
-            return 'HD 1.3 equivalent — mass fire / minor blast hazard'
-        return 'HD 1.1 equivalent treatment recommended — mass explosion potential'
+    def _classify_explosive_hazard(self, class_key) -> str:
+        """Tehlike bölümü cümlesi; miktara bakmaz (DESR 6055.09 V1.E6.2.1.1).
 
-    def _determine_storage_requirements(self, tnt_equivalent, propellant_type) -> List[str]:
-        # ÖH D35 / OH-ON-06: ``tnt_equivalent`` ve ``propellant_type``
-        # ``None`` olabilir (patlayıcı ekseni geri çekildi). Eşiğe bağlı
-        # madde o hâlde EKLENMEZ — ölçülemeyen bir karşılaştırma "eşiğin
-        # altında" sayılmaz.
+        3.1.0'a kadar bölüm TNT eşdeğerinden okunuyordu: aynı barut 1 kg'da
+        "HD 1.4, minor hazard", 12 kg'da "HD 1.1" çıkıyordu.
+        """
+        return (SOLID_CLASSIFICATION if is_solid_explosive(class_key)
+                else LIQUID_CLASSIFICATION)
+
+    def _determine_storage_requirements(self, solid: Optional[bool], propellant_type) -> List[str]:
+        # ÖH D35 / OH-ON-06: ``solid`` ``None`` olabilir (patlayıcı ekseni geri
+        # çekildi); sınıfa bağlı madde o hâlde EKLENMEZ. Sınıf 1 barut 0,5 kg
+        # altında da Sınıf 1'dir: maddeler miktara değil sınıfa bağlı (3.1.0).
         reqs = ['Segregate oxidizer and fuel storage', 'Grounded, ventilated storage area',
                 'No ignition sources within exclusion zone']
-        if tnt_equivalent is not None and \
-                tnt_equivalent >= SAFETY_MODEL['tnt_minor_hazard_kg']:
-            reqs.append('Dedicated magazine with quantity-distance siting')
+        if solid is not None:
+            reqs.append('Dedicated magazine with quantity-distance siting' if solid else
+                        'Tank siting by TNT equivalent (DESR 6055.09 V5.E4)')
         if 'liquid' in str(propellant_type or '').lower():
             reqs.append('Secondary containment and leak detection for liquid propellants')
         return reqs
 
-    def _determine_transport_requirements(self, tnt_equivalent, propellant_type) -> List[str]:
-        # ÖH D35 / OH-ON-06 — yukarıdaki kardeşiyle aynı kural.
+    def _determine_transport_requirements(self, solid: Optional[bool], propellant_type) -> List[str]:
+        # Yukarıdaki kardeşiyle aynı kural.
         reqs = ['Transport per ADR/DOT dangerous goods rules', 'Documented and placarded load']
-        if tnt_equivalent is not None and \
-                tnt_equivalent >= SAFETY_MODEL['tnt_minor_hazard_kg']:
-            reqs.append('Class 1 explosives routing and escort requirements apply')
+        if solid is not None:
+            reqs.append('Class 1 explosives routing and escort requirements apply' if solid else
+                        'Each liquid propellant travels under its own hazard class')
         if 'liquid' in str(propellant_type or '').lower():
             reqs.append('Pressure-rated, relief-equipped transport containers')
         return reqs
@@ -4812,7 +4804,9 @@ class SafetyAnalyzer:
             'protective_action_distance_m': round(distance_m, 0),
             'hazard_distance_m': round(distance_m, 0),  # tüketici bu adı okuyor
             'facility_type': facility_type,
-            'scenario': 'Worst-case full inventory release, neutral weather (F stability)',
+            # Karekök ölçekleme hava durumu ya da Pasquill sınıfı almaz; eski metin
+            # "neutral weather (F stability)" diyordu (F ayrıca nötr değil kararlıdır).
+            'scenario': 'Worst-case full inventory release; weather and dispersion are not modelled',
             # SAFE-TEXT-3 (2026-07-28): katsayıların ERG/NIOSH/SDS atfı YOK.
             # Sayı korunur (planlama için tamamen silmek kullanıcıyı bilgisiz
             # bırakır) ama dayanağı açıkça beyan edilir; doğrulama şartı
@@ -4839,7 +4833,7 @@ class SafetyAnalyzer:
             return ['SCBA or supplied-air respirator for transfer operations',
                     'Chemical splash suit (Level B) for hypergolic handling',
                     'Butyl rubber gloves; emergency shower/eyewash within 10 s reach']
-        return ['Half-mask respirator with appropriate cartridge available',
+        return ['Supplied-air respirator or SCBA where N2O can accumulate; filter cartridges are not suitable for N2O',
                 'Chemical splash goggles and gloves']
 
     def _assess_toxic_hazard_level(self, release_scenarios: List[Dict]) -> str:
@@ -5047,8 +5041,9 @@ class SafetyAnalyzer:
             # SAFE-TEXT-3 (2026-07-28): 20*m^(1/3) katsayılarının NFPA/QD
             # tablosu atfı yok. Sayılar korunur, dayanağı beyan edilir.
             'source': ('generic cube-root mass scaling chosen for this '
-                       'tool - not taken from NFPA or quantity-distance '
-                       'tables; verify against the applicable range safety '
+                       'tool, for fire only - not taken from NFPA or '
+                       'quantity-distance tables; where a safety distance '
+                       'is longer, use that one, and check the range safety '
                        'rules before use'),
             'disclaimer_code': 'warn.safety.fire_distance_basis_unverified',
         }

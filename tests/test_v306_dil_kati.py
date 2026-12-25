@@ -97,7 +97,6 @@ def test_sablondaki_ipucu_metni_en_sozlukle_ayni(ipuclari):
     yeniden_yazilan = {
         'solid.ui.performance_reduction_due_to_solid_particles',
         'solid.ui.axial_length_of_individual_propellant_grain',
-        'solid.ui.combined_mass_of_forward_and_aft',
         'solid.ui.mass_of_motor_casing_including_forward',
         'solid.ui.mass_of_thermal_insulation_materials_including',
         'solid.ui.c_efficiency_factor_accounts_for_incomplete',
@@ -120,7 +119,7 @@ def test_kap_rozeti_ham_kod_basmaz():
         anahtar = 'panel.safety.vesselStatus.' + kod
         assert ("ortakMetin('%s'" % anahtar) in html, anahtar
         assert len(ortak.get(anahtar, [])) == 2, anahtar
-    assert ortak['panel.safety.vesselStatus.NOT_EVALUATED'][1] == 'DEĞERLENDİRİLMEDİ'
+    assert ortak['panel.safety.vesselStatus.NOT_EVALUATED'][1] == 'Değerlendirilmedi'
 
 
 def test_sayfanin_cevirdigi_cozucu_cumleleri_cozucude_ayni():
@@ -179,7 +178,7 @@ def test_ceviriciler_tr_metin_verir_taninmayani_ham_birakir():
                            timeout=60)
     assert cikti.returncode == 0, cikti.stderr[-2000:]
     s = json.loads(cikti.stdout)
-    assert s['kap'] == 'DEĞERLENDİRİLMEDİ' and s['kap_pass'] == 'GEÇTİ'
+    assert s['kap'] == 'Değerlendirilmedi' and s['kap_pass'] == 'Geçti'
     assert s['kap_bilinmeyen'] == 'XYZ'
     assert s['mat'].startswith('Grafit') and s['mat_kasa'].startswith('Karbon çeliği')
     assert s['mat_ham'] == 'Unobtainium 9'
@@ -281,7 +280,7 @@ def test_tr_ekranda_mesh_degil_ag():
     assert not kotu, kotu[:10]
     ortak = _sozluk(ORTAK_SOZLUK, 'fea.')
     sayfa = _sozluk(SAYFA_SOZLUK, 'solid.fea.')
-    assert ortak['fea.badgeMesh'][1] == sayfa['solid.fea.badge_mesh'][1] == 'AĞ {elems} eleman / {nodes} düğüm'
+    assert ortak['fea.badgeMesh'][1] == sayfa['solid.fea.badge_mesh'][1] == 'Ağ {elems} eleman / {nodes} düğüm'
 
 
 def test_termal_panel_ipuclari_ve_http_yedegi():

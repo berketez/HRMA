@@ -343,13 +343,16 @@ def test_a2_slosh_gercek_tank_geometrisiyle(saha_motor):
         blowdown['liquid_fill_fraction'])
     assert 'tank_blowdown' in blok['tank_volume_source']
 
-    # Geometri özdeşlikleri: V = (π/4)·D²·L, L = D·(L/D), h = doluluk·L
+    # Geometri özdeşlikleri (3.1.0 A1, CV-9: 2:1 elips başlık, h_b = R/2):
+    # V = (π/4)·D²·(L − 2h_b/3), L_eş = D·(L/D), L = L_eş + R/3; yüzey gövdede
+    # iken h = doluluk·L_eş + h_b/3.
     d, l = blok['tank_diameter_m'], blok['tank_length_m']
-    assert l == pytest.approx(d * OX_TANK_LD_RATIO, rel=1e-9)
-    assert np.pi / 4.0 * d ** 2 * l == pytest.approx(
+    l_es = d * OX_TANK_LD_RATIO
+    assert l == pytest.approx(l_es + d / 6.0, rel=1e-9)
+    assert np.pi / 4.0 * d ** 2 * (l - d / 6.0) == pytest.approx(
         blok['tank_volume_m3'], rel=1e-9)
     assert blok['fill_height_m'] == pytest.approx(
-        blok['liquid_fill_fraction'] * l, rel=1e-6)
+        blok['liquid_fill_fraction'] * l_es + d / 12.0, rel=1e-4)
     assert blok['tank_ld_ratio_basis'], 'L/D bir tasarım seçimidir; beyan şart'
 
     # Sıvı kütlesi çözücünün m_ox'u; yoğunluk fiziksel sıvı N2O bandında
@@ -368,7 +371,7 @@ def test_a2_slosh_gercek_tank_geometrisiyle(saha_motor):
     lam1 = float(jnp_zeros(1, 1)[0])
     r = blok['tank_diameter_m'] / 2.0
     omega2 = (lam1 * blok['g_eff_m_s2'] / r) * np.tanh(
-        lam1 * blok['fill_height_m'] / r)
+        lam1 * blok['liquid_fill_fraction'] * l_es / r)
     assert s['f1_hz'] == pytest.approx(np.sqrt(omega2) / (2 * np.pi),
                                        rel=1e-6)
     # Bafl ihtiyacı: hedef sönümlemeye halka genişliği önerisi

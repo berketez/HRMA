@@ -692,6 +692,12 @@ class TrajectoryAnalyzer:
         """
         cd0 = self.drag_coefficient
         m = max(float(mach), 0.0)
+        # V310/UZAY-ONARIM (kalem 5): Mach 2'nin üstü 6-DOF ile TEK tanımdan
+        # (yayımlanmış roketlerin düşüşü; kaynaklar orada). Altı aynı.
+        from hrma.analysis import six_dof_trajectory as _sdt
+        if (_sdt.DRAG_CURVE_DEFAULT == _sdt.DRAG_CURVE_PUBLISHED
+                and m > _sdt.CD_DECAY_FROM_MACH):
+            return _sdt._drag_coefficient_mach(m, cd0)
 
         # Bant oranları (subsonik Cd0'a göre çarpan)
         TRANSONIC_PEAK = 1.5   # transonik tepe çarpanı (Hoerner/OpenRocket)

@@ -1,0 +1,14 @@
+# native/cfd/requirements-build.txt — yerel çekirdeğin DERLEME bağımlılıkları.
+#
+# TEK KAYNAK (CLAUDE.md §11; N-0a 3. tur, denetçi Ş7): sürümler yalnız
+# burada yazılır. Okuyanlar:
+#   * native/cfd/derle.sh — ağsız; KURMAZ, kurulu sürümün buna EŞİT
+#     olduğunu denetler (eşit değilse ÖNKOŞUL YOK, çıkış 3);
+#   * CI yamaları (docs/scofield/raw/OH/A4c/cpp-iskelet/patch/tests_yml.patch:
+#     cfd-native-mac ve cfd-native-windows işleri 'pip install -r').
+# Bu makinedeki derleme venv'i (/Users/apple/HRMA-calisma/venv-native)
+# bu sürümlerle kuruldu. Ürün requirements.txt'ine GİRMEZ (ayrı ortam).
+# pyproject.toml [build-system] requires satırları alt sınırdır
+# (izole derleme içindir), sabitleme değildir.
+pybind11==3.1.0
+scikit-build-core==1.1.1

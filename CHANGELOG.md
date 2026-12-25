@@ -11,6 +11,198 @@ listesini taşır.
 
 ---
 
+## 3.1.0 — English
+*Released 2026-12-25.*
+
+HRMA 3.1.0 replaces the screens, draws the complete engine, and adds flow, stress, stability, start-up, turbopump and design-search calculations. Every new analysis states what it was compared with and which criterion it did not meet (`docs/VALIDATION_STATUS.md`). Published numbers that changed are listed at the end with their old and new values.
+
+### Corrected faults of 3.0.7
+
+- **NASA CEA on a Mac.** On Macs without the Homebrew gcc package the CEA library (RocketCEA) did not load: pump-fed LOX/RP-1 engines were not calculated, and the c* of solid motors shifted by about 0.2 %. The library now comes with the package. The oldest supported macOS is 12.
+- **Security.** The fuel name in a project file from someone else could run as code on the old solid page; it is now plain text.
+
+### Screens
+
+- **New pages.** Opening page, hybrid, solid, liquid, flight, analysis, design space, formulas, user guide, release notes and settings share one design in Turkish and English. The earlier hybrid, solid and liquid pages stay available.
+- **Complete engine in the 3D view.** The view shows the solids of the STEP assembly: filled cutaway, selectable parts with their names, exploded view and step-by-step assembly.
+- **Flight page.** A scaled drawing of the vehicle, the planar and the 6-DOF flight on one time bar, the slosh verdict, import of an OpenRocket design and hand-over to the Launch Site. The planar flight on this page flies the vehicle on the screen.
+- **Vehicle mass.** The engine and its tank come from the calculation; you enter the airframe mass and the payload. A vehicle lighter than its own engine is refused with the least mass needed. The body is never narrower than the widest drawn part of the engine. In a hybrid project saved before 3.1.0 the dry mass is read as the total.
+- **Design space.** Candidate engines for a mission or for a thrust and burn time, sized with the engine solvers; rejected ones show their reason and the chosen one opens on its own page.
+- **Parametric sweeps.** One or two variables for all three engine types; every point is the engine's own calculation, and the chosen point can be applied to the engine.
+- **Background jobs.** Flow and finite-element analyses run in a separate process; at most two at a time. The counter is the solver's own, and Stop ends the process.
+
+### Complete engine and drawings
+
+- **One plan for every file.** STEP, STL, DXF, the drawing PDF and the 3D view come from one CAD plan and the same solids; the combined STL is a single closed body in the sample engines.
+- **Parts.** Injector hole pattern, inner fuel gallery, cooling channels and jacket, manifolds, flanges with bolts, seals with grooves, insulation, throat insert, igniter and mounting flange, each with its own calculation. Liquid engines also carry feed lines, valves, bellows, gimbal and turbopumps; hybrids carry the oxidiser line and valve. The solid motor has no vehicle attachment, because it is not calculated. A part that cannot be built is left out and named with its reason.
+- **DXF dimension texts.** Linked dimension texts were 100 times too large in 3.0.x; the geometry was right.
+- **Refusals.** An engine whose solution did not converge, or with a safety factor below 1 on the cap or the injector plate, gives no manufacturing files.
+- **Hand-off package.** Mesh, loads, materials and results as Abaqus/CalculiX, ANSYS and Nastran input files with a manifest. The CalculiX files were solved and compared; the ANSYS and Nastran files have not been tried in those programs.
+
+### Flow and combustion
+
+- **2D.** Second-order boundaries; wall pressure is read at the wall instead of the first cell. Largest difference from the measured wall pressure of the Back–Massier–Gier nozzle: 6.5 %.
+- **3D.** Full circumference or a sector, three mesh levels, with or without friction. The field is drawn only when mass flow and thrust agree with the 2D solution within 1 %, wall pressure within 2 % on average and 1 % of the chamber pressure at most; these bands are HRMA's own criterion.
+- **Not shown.** Wall heat flux of both solutions, because it could not be validated.
+- **Jet and cluster.** The jet of one nozzle or of several side by side in 3D. The shock cell is the distance from one shock to the next. If the flow has not settled, no number is given; the Long run takes 3 to 4 times longer.
+- **Chamber flow.** Mixing from the injector to the throat for liquid engines and single-port hybrids, with the mixing efficiency as two limits. The liquid spray is not solved.
+- **Combustion view (preliminary study).** Reacting flow with detailed chemistry in the port of a hybrid engine and in one published test chamber, where the wall heat came out 1.4 to 1.9 times the measured value; the engine result does not use it.
+
+### 3D stress and vibration
+
+- **Parts.** Cooling channel wall, injector plate, oxidiser dome, bolted flange and gimbal lug, with bolt preload and contact where it matters, next to the closed-form value.
+- **What it shows on the sample engines.** The cooled copper liner is stressed beyond yield at every firing because the hot liner and the cold jacket expand differently; the closed form does not contain this. The jacket carries the pressure by itself. The pin of a gimbal lug bends, so the bearing pressure is higher at the inner edge; the card gives the calculated ratio.
+- **Natural frequencies.** Bending, axial and torsion as a band between two meshes, marked "not validated". Shell modes of the thin body are not published.
+- **Firing life of a cooled liner.** Separate from the pressure verdict; the lower end of the band carries the factor found on NASA chambers.
+
+### Stability and start-up
+
+- **Combustion stability.** Chamber modes with their growth band and the size of baffles or resonators. No stable or unstable verdict is given.
+- **Start, shutdown, throttling, restart.** Pressure and thrust over time from your valve times and ignition delay. There is no published data to check deep throttling and restart.
+
+### Solid, hybrid and liquid engines
+
+- **Solid.** Action time next to the web burn time; twelve 70-lb BATES firings of NASA-CR-158815 in the validation database (226 records in total). The aft closure is held by a retaining ring (DIN 472) or by bolts, whichever is lighter and meets every limit. The throat diameter and the expansion ratio can be inputs; the chamber pressure is then solved.
+- **Potassium nitrate–sugar propellants.** Two-phase loss from a gas and droplet nozzle solution, shown as a band. It closes the Isp difference of the KDX-002 motor only from +11.2 % to +7.3 %, so it is not subtracted.
+- **Hybrid.** Closure bolts, water hammer and igniter are calculated when their inputs are given (bolt count, line wall, valve time, ignition window). The port layout can be chosen and applied to the engine: single port, ring of round ports, wagon wheel, double D or star. New sections: strength of the fuel left between the ports, manufacturing plan and cost, and a discharge check of the N₂O tank without the equilibrium assumption.
+- **Liquid.** The gas-side temperature of film, ablative and radiation cooling is solved; dump cooling is solved along the channel when the dumped share of the fuel is entered; the tap-off cycle closes its injector flow. New cycles: electric pump and expander bleed, with one to eight chambers. Turbopump, shafts and feed lines are sized on their own card, which lists every check that fails.
+
+### Reports, language and formulas
+
+- **Turkish PDF report.** No untranslated sentence in the reports of the three sample engines. Finite-element texts come from one table for the screen and the report. Drawings and the Excel file still contain English sentences.
+- **Report charts** are drawn by the server from the engine's own result.
+- **Formulas page.** 37 of the 146 formulas were written incorrectly on the page in 3.0.7 (the calculations were right) and are corrected; 24 formulas of the new analyses were added. Every formula that yields a number is compared with the program.
+
+### Published numbers that changed
+
+- **Safety distances.** Fragments and debris now count as well as the blast (US DoD explosives safety standard). The old distances were far too short: do not use them, calculate again. Solid motor, 12 kg of APCP: nearest inhabited building 30 → 168 m.
+- **HTPB hybrids: regression rate.** The old pair did not match the source it cited: on 46 published HTPB/N₂O firings its mean error was −48 %, the error of the new pair is +6 %. The grain is shorter and wider. N₂O/HTPB, 3 kN, 30 bar, 8 s: grain length 1125 → 747 mm, outer diameter 81.1 → 88.2 mm.
+- **HTPB with liquid oxygen, and ABS: regression rate.** LOX/HTPB used the N₂O pair and ABS the HTPB pair; each now has its own published fit. LOX/HTPB, 1 kN, 20 bar, 10 s: grain length 1421 → 823 mm, outer diameter 47.8 → 54.8 mm. N₂O/ABS, 1 kN, 20 bar, 10 s: grain length 593 → 443 mm, outer diameter 56.2 → 58.9 mm.
+- **Hybrid safety target and chamber wall.** If you enter no safety factor the target is 2.5, as for solid and liquid engines; it came from the material record (4 for most metals). HRMA’s own margin of 1.5 and the target are no longer multiplied; the larger one counts. A wall chosen by HRMA is at least 2.0 mm, or thicker where the forward flange is welded. Example hybrid: wall 3.24 → 2.16 mm. N₂O/HTPB, 3 kN, 30 bar, 8 s: wall 4.30 → 2.00 mm.
+- **Hybrid injector and forward closure.** The N₂O flow is limited where it chokes at the hole. The plate is sized from the real holes, running and at start; the closure and its bolts are sized at the feed pressure. Example hybrid: holes 8 → 9, plate 3 → 30 mm, dished closure 2.71 → 3.05 mm.
+- **Hybrid and solid motors: nozzle housing.** The wall and the safety factor are now those of the housing that is drawn and weighed; before, a hybrid gave the wall the throat rule asks for and a solid motor an assumed one. The drawn housing’s safety factor is 4.41 in the example hybrid and 3.43 in the example solid motor. Example hybrid: wall 1.73 → 7.50 mm. Example solid motor: wall 3.00 → 7.50 mm.
+- **Hybrid burn time and chamber volume.** The headline is the time the liquid oxidiser feeds; the gas tail is given next to it and the total does not change. The chamber volume counts every port; before, only one. Example hybrid: headline 10.41 → 9.97 s. N₂O/HTPB, 3 kN, 30 bar, 8 s, 4 ports: achieved L* 2.25 → 4.99 m.
+- **Dry mass of hybrids and solid motors.** It is the sum of every drawn part, with flanges, bolts, nozzle housing, insulation and a hybrid’s oxidiser tank shell; before, only the main parts were counted. A solid motor’s OpenRocket file now carries it; it carried the propellant only, so the rocket flew too light. Example hybrid: dry mass 7.5 → 44.0 kg. Example solid motor: dry mass 3.42 → 6.63 kg.
+- **Flight.** The body is at least as wide as the widest drawn part of the engine, and without a vehicle mass the 6-DOF flight uses the calculated engine mass instead of an assumed vehicle. Example hybrid: widest part 110 → 218 mm. Example hybrid project: apogee 8.42 → 3.99 km. N₂O/HTPB, 3 kN, 30 bar, 8 s, engine alone: apogee 16.32 → 4.54 km.
+- **BATES motors: thrust and burn time.** The values you ask for are met within 1 %; before, within 10 %. KNDX, 1.5 kN, 2.5 s: average thrust 1387 → 1491 N, burn time 2.67 → 2.51 s.
+- **Aluminised solid motors: Isp.** The altitude table uses the nozzle efficiency of the headline Isp. Below a throat of 25.4 mm the two-phase loss is solved; it was taken as zero. APCP, 5 kN, 3 s: table, sea level 245.6 → 237.2 s. APCP, 900 N, 2 s: Isp 244.9 → 234.7 s.
+- **Solid motors: closure and acoustic modes.** The dished cap is the one that is drawn and weighed, at least 2.0 mm thick; the modes come from the drawn, insulated cavity instead of an equal cylinder. Example solid motor: cap 9.44 → 2.00 mm, longitudinal mode 660 → 482 Hz, transverse mode 7916 → 4658 Hz.
+- **RP-1 cooling channels.** If you leave the channel empty, HRMA picks its width, depth and count for the wall temperature and strength limits; if none meets them, the closest one is shown with what is missing. LOX/RP-1, 10 kN, 50 bar: channel width 3.0 → 1.0 mm, channels 30 → 54, gas side 757 → 611 K. Example liquid engine: gas side 612 → 568 K.
+- **Methane and hydrogen engines: wall and throat.** The hot wall is solved with the engine’s own gas properties (for methane it was assumed) and HRMA picks the channel for it. The verdict uses a cautious coolant correlation, so the real wall can be cooler; the range is shown. A methane engine can now miss its wall limit. The throat coefficient of methane, which had no source, now equals that of the other pairs. LOX/methane, 50 kN, 50 bar, gas generator: gas side 800 → 953 K, throat 93.9 → 92.0 mm. LOX/hydrogen, 60 kN, 50 bar, expander: gas side 1206 → 768 K.
+- **Methane and hydrogen engines: fuel holes.** The fuel leaves the cooling jacket as a gas and the holes are sized for that gas; before, for the liquid in the tank. LOX/methane, 50 kN, 50 bar, gas generator: total hole area 183 → 649 mm². LOX/hydrogen, 60 kN, 50 bar, expander: total hole area 278 → 851 mm².
+- **Cooled liner: pressure margin.** The liner is checked for the pressure over each channel with bending, and the outer shell HRMA sizes is thick enough for that check. Example liquid engine: liner safety factor 3.48 → 2.64, whole wall 5.3 → 5.8 mm.
+- **Film, radiation, ablative and dump cooling (liquid).** The gas-side temperature is solved instead of assumed; the headline thrust and Isp stay the same. A chamber cooled by film alone at high pressure can be reported as melting, without manufacturing files. The pump, the line and the efficiency table count the film flow. Dump cooling values stay empty until you enter the share of fuel that is dumped; they rested on an assumed flow. LOX/RP-1, 10 kN, 50 bar, film 8 %: gas side 900 → 3283 K, Isp in the efficiency table 298.1 → 290.5 s. LOX/RP-1, 10 kN, 50 bar, radiation: gas side 1800 → 2747 K.
+- **Ablative liquid engines: shell and mass.** The metal shell is drawn, weighed and sized outside the liner, at the temperature behind it when both liners are sized, and the liner is part of the engine mass; before, chamber and nozzle were weighed at the gas diameter. LOX/RP-1, 5 kN, 15 bar, ablative: shell 4.0 → 2.0 mm, engine mass 9.6 → 29.6 kg. LOX/RP-1, 10 kN, 50 bar, ablative: engine mass 18.9 → 99.1 kg.
+- **Liquid engine mass and pump speed.** Turbopump, lines, valves and gimbal are weighed from published engines, the wall and the head end as drawn. The total of a pump-fed engine is scaled to 14 published engines (from 32.5 kN up, fully at 62.7 kN) and given with its range. The oxidiser pump follows the suction head of flown pumps. Example liquid engine: engine mass 62.6 → 65.7 kg, oxidiser pump 14 238 → 28 416 rpm. LOX/RP-1, 200 kN, 100 bar, staged combustion: engine mass 525.0 → 272.7 kg.
+- **Liquid feed lines and water hammer.** Of two parallel lines, each carries half of the flow. A valve closes its opening, not the speed of the liquid, so a slow valve gives a much larger pressure rise and HRMA suggests a longer closing time. Example liquid engine, 200 ms valve: oxidiser speed 11.69 → 5.84 m/s, pressure rise 1.7 → 40.2 bar, suggested time 8 → 184 ms.
+- **Liquid propellant tanks.** The heads are ellipsoidal by default; liquid oxygen, hydrogen and methane tanks are pressurised with helium. Example liquid engine: oxidiser tank length 1183 → 1262 mm, tanks in total 35.3 → 34.0 kg.
+- **Liquid injector plate and forward closure.** Both are now the parts that are drawn (the plate when its material is selected); the closure has its own temperature and pressure. Example liquid engine: closure 10.7 → 2.5 mm. Example liquid engine, stainless steel: thickness 20 → 40 mm.
+- **Structural FEA and 2D nozzle flow.** The FEA mesh carries the drawn nozzle housing, the outer shell of a cooled wall and the shell outside an ablative liner. The 2D flow has second-order boundaries and reads the pressure at the wall. Example hybrid: smallest safety factor 3.31 → 2.16. Example liquid engine: pressure at the exit wall 0.778 → 0.824 bar.
+- **Structural safety tab.** The tab’s own pressure margin and your safety factor are no longer multiplied; the larger one counts. 70 bar, Ø104 mm, 6061-T6, wall 6 mm: hoop safety factor 2.85 → 4.27.
+
+### Known limitations
+
+- The original paper of the new HTPB/N₂O regression pair was not read; the numbers come from a figure in Rezaei et al.
+- No validated wall heat flux from the flow solutions; no reacting flow in the engine result; no ignition transient in the published thrust curve.
+- 3D stress covers the listed parts, not the whole engine, and no vibration test has been compared.
+- The hybrid regression rate of a new fuel batch can differ by 20–30 % from the catalogue; enter your own coefficient when you have one.
+
+## 3.1.0 — Türkçe
+*Yayın tarihi: 2026-12-25.*
+
+HRMA 3.1.0 ekranları yeniler, motorun tamamını çizer; akış, gerilme, kararlılık, ateşleme, turbopompa ve tasarım arama hesaplarını ekler. Her yeni hesap neyle karşılaştırıldığını ve hangi ölçütü tutmadığını yazar (`docs/VALIDATION_STATUS.md`). Değişen yayımlanmış sayılar eski ve yeni değerleriyle sondadır.
+
+### 3.0.7’nin düzeltilen kusurları
+
+- **Mac’te NASA CEA.** Homebrew gcc paketi olmayan Mac’lerde CEA kitaplığı (RocketCEA) yüklenmiyordu: turbopompalı LOX/RP-1 motor hesaplanmıyor, katı motorun c* değeri yaklaşık %0,2 kayıyordu. Kitaplık artık paketle gelir. Desteklenen en eski macOS 12’dir.
+- **Güvenlik.** Başkasından gelen proje dosyasındaki yakıt adı eski katı sayfasında kod olarak çalışabiliyordu; artık düz metindir.
+
+### Ekranlar
+
+- **Yeni sayfalar.** Açılış, hibrit, katı, sıvı, uçuş, analiz, tasarım uzayı, formüller, kılavuz, sürüm notları ve ayarlar tek tasarımda, Türkçe ve İngilizcedir. Önceki hibrit, katı ve sıvı sayfaları açılabilir.
+- **3B görünümde motorun tamamı.** Görünüm STEP montajının katılarını gösterir: dolu kesit, adıyla seçilen parçalar, patlatılmış görünüm ve adım adım montaj.
+- **Uçuş sayfası.** Aracın ölçekli çizimi, tek zaman çubuğunda düzlemsel ve 6 serbestlik dereceli uçuş, çalkantı hükmü, OpenRocket tasarımı alma ve Fırlatma Sahası'na aktarma. Bu sayfadaki düzlemsel uçuş, ekrandaki aracı uçurur.
+- **Araç kütlesi.** Motor ve tankı hesaptan gelir; siz gövde kütlesini ve faydalı yükü girersiniz. Kendi motorundan hafif araç, gereken en az kütle yazılarak reddedilir. Gövde, motorun çizilen en geniş parçasından dar olamaz. 3.1.0 öncesinde kaydedilen hibrit projede kuru kütle toplam sayılır.
+- **Tasarım uzayı.** Bir görev ya da itki ve süre için aday motorlar motor çözücüleriyle boyutlanır; elenenlerin nedeni yazılır, seçilen aday kendi sayfasında açılır.
+- **Parametrik tarama.** Üç motor tipinde bir ya da iki değişken; her nokta motorun kendi hesabıdır, seçilen nokta motora uygulanabilir.
+- **Arka plan işleri.** Akış ve sonlu eleman hesapları ayrı süreçte koşar, aynı anda en çok iki tane. Sayaç çözücünündür, Durdur süreci bitirir.
+
+### Motorun tamamı ve teknik resim
+
+- **Her dosya için tek plan.** STEP, STL, DXF, teknik resim PDF'i ve 3B görünüm tek CAD planından ve aynı katılardan çıkar; birleşik STL örnek motorlarda tek kapalı gövdedir.
+- **Parçalar.** Enjektör delik deseni, iç yakıt galerisi, soğutma kanalları ve ceket, manifoldlar, cıvatalı flanşlar, oluklarıyla contalar, yalıtım, boğaz eki, ateşleyici ve bağlantı flanşı; her birinin kendi hesabı vardır. Sıvı motorda besleme hatları, vanalar, körükler, gimbal ve turbopompalar, hibritte oksitleyici hattı ve vanası da çizilir. Katı motorda araca bağlantı yoktur, çünkü hesabı yoktur. Kurulamayan parça çizilmez, adı ve nedeni yazılır.
+- **DXF ölçü yazıları.** Bağlı ölçü yazıları 3.0.x'te 100 kat büyüktü; geometri doğruydu.
+- **Retler.** Çözümü yakınsamayan ya da kapağında veya enjektör plakasında emniyet katsayısı 1'in altında kalan motor imalat dosyası vermez.
+- **Aktarım paketi.** Ağ, yük, malzeme ve sonuçlar Abaqus/CalculiX, ANSYS ve Nastran girdi dosyaları olarak bir bildirimle yazılır. CalculiX dosyaları çözülüp karşılaştırıldı; ANSYS ve Nastran dosyaları o programlarda denenmedi.
+
+### Akış ve yanma
+
+- **2B.** İkinci mertebe sınırlar; duvar basıncı ilk hücreden değil duvardan okunur. Back–Massier–Gier nozulunun ölçülen duvar basıncıyla en büyük fark %6,5.
+- **3B.** Tam çevre ya da dilim, üç ağ düzeyi, sürtünmeli ya da sürtünmesiz. Alan ancak debi ve itki 2B çözümle %1, duvar basıncı ortalama %2 ve en çok oda basıncının %1'i içinde uyuşursa çizilir; bu bantlar HRMA'nın kendi ölçütüdür.
+- **Gösterilmeyen.** İki çözümün duvar ısı akısı; doğrulanamadı.
+- **Jet ve demet.** Tek nozulun ya da yan yana nozulların 3B jeti. Şok hücresi bir şoktan ötekine olan uzaklıktır. Akış oturmadıysa sayı verilmez; Uzun koşu 3 ile 4 kat sürer.
+- **Oda içi akış.** Sıvı motorda ve tek portlu hibritte enjektörden boğaza karışım; karışma verimi iki sınır olarak verilir. Sıvı püskürtme çözülmez.
+- **Yanma görünümü (ön çalışma).** Hibrit motorun portunda ve yayımlanmış bir deney odasında ayrıntılı kimyalı akış; o odada duvar ısısı ölçülenin 1,4 ile 1,9 katı arasında çıktı. Motor sonucu bunu kullanmaz.
+
+### 3B gerilme ve titreşim
+
+- **Parçalar.** Soğutma kanalı cidarı, enjektör plakası, oksitleyici kubbesi, cıvatalı flanş ve gimbal kulağı; gereken yerde cıvata ön yükü ve temasla, kapalı form değerinin yanında.
+- **Örnek motorlarda ne gösteriyor.** Soğutmalı bakır astar her ateşlemede akma sınırını aşar, çünkü sıcak astar ile soğuk ceket farklı genleşir; kapalı formda bu yoktur. Basıncı ceket tek başına taşır. Gimbal kulağının pimi eğilir ve yatak basıncı iç kenarda artar; oranı kart hesaptan yazar.
+- **Doğal frekanslar.** Eğilme, eksenel ve burulma kipleri iki ağ arasındaki bantla ve "doğrulanmamış" etiketiyle. İnce gövdenin kabuk kipleri yayımlanmaz.
+- **Soğutmalı astarın ateşleme ömrü.** Basınç hükmünden ayrıdır; bandın alt ucu NASA odalarında bulunan payı taşır.
+
+### Kararlılık ve ateşleme
+
+- **Yanma kararlılığı.** Oda kipleri büyüme bandıyla, bölme ve rezonatör ölçüsüyle verilir. Kararlı ya da kararsız hükmü verilmez.
+- **Ateşleme, kapatma, kısma, yeniden ateşleme.** Girdiğiniz vana süreleri ve yanma gecikmesiyle zamana göre basınç ve itki. Derin kısma ve yeniden ateşlemeyi sınayacak yayımlanmış veri yoktur.
+
+### Katı, hibrit ve sıvı motorlar
+
+- **Katı.** Web yanma süresinin yanında etki süresi; NASA-CR-158815'in on iki 70 lb BATES ateşlemesi doğrulama veritabanında (toplam 226 kayıt). Arka kapağı segman (DIN 472) ya da cıvata tutar; bütün sınırları tutan hafifi seçilir. Boğaz çapı ve genişleme oranı girdi olabilir; o zaman oda basıncı çözülür.
+- **Potasyum nitrat–şeker yakıtlar.** Gaz ve damla nozul çözümünden iki fazlı kayıp, bant olarak. KDX-002 motorunun Isp farkını yalnız +%11,2'den +%7,3'e indirdiği için Isp'den düşülmez.
+- **Hibrit.** Kapak cıvatası, su koçu ve ateşleyici, girdileri verilince hesaplanır (cıvata sayısı, hat eti, vana süresi, ateşleme penceresi). Port düzeni seçilip motora uygulanabilir: tek port, daire halkası, vagon tekeri, çift D ya da yıldız. Yeni bölümler: portlar arasında kalan yakıtın dayanımı, imalat planı ve maliyeti, N₂O tankının denge varsayılmadan boşalma denetimi.
+- **Sıvı.** Film, ablatif ve ışınımla soğutmada gaz yüzü sıcaklığı çözülür; atılan yakıt payı girilince dışarı atmalı soğutma kanal boyunca çözülür; tap-off çevriminde enjektör debisi kapanır. Yeni çevrimler: elektrikli pompa ve açık genleştirici; oda sayısı birden sekize kadar. Turbopompa, miller ve besleme hatları kendi kartında boyutlanır; kart tutmayan her denetimi listeler.
+
+### Rapor, dil ve formüller
+
+- **Türkçe PDF rapor.** Üç örnek motorun raporunda çevrilmemiş cümle yok. Sonlu eleman metinleri ekranda ve raporda aynı tablodan gelir. Teknik resimde ve Excel dosyasında İngilizce cümleler vardır.
+- **Rapor grafiklerini** sunucu, motorun kendi sonucundan çizer.
+- **Formüller sayfası.** 3.0.7'de 146 formülün 37'si sayfada yanlış yazılmıştı (hesaplar doğruydu), düzeltildi; yeni hesapların 24 formülü eklendi. Sayı üreten her formül programla karşılaştırılır.
+
+### Değişen yayımlanmış sayılar
+
+- **Güvenlik mesafeleri.** Patlamanın yanında parça ve moloz da sayılır (ABD Savunma Bakanlığı patlayıcı güvenliği standardı). Eski mesafeler çok kısaydı: onları kullanmayın, yeniden hesaplayın. 12 kg APCP’li katı motor: en yakın yerleşik bina 30 → 168 m.
+- **HTPB hibritler: gerileme hızı.** Eski çift atıf verdiği kaynağın çifti değildi: yayımlanmış 46 HTPB/N₂O ateşlemesinde ortalama hatası −%48, yeni çiftinki +%6. Yakıt bloğu kısalır ve genişler. N₂O/HTPB, 3 kN, 30 bar, 8 s: tane boyu 1125 → 747 mm, dış çap 81,1 → 88,2 mm.
+- **Sıvı oksijenli HTPB ve ABS: gerileme hızı.** LOX/HTPB, N₂O çiftini, ABS ise HTPB’nin çiftini kullanıyordu; artık ikisinin de yayımlanmış kendi bağıntısı var. LOX/HTPB, 1 kN, 20 bar, 10 s: tane boyu 1421 → 823 mm, dış çap 47,8 → 54,8 mm. N₂O/ABS, 1 kN, 20 bar, 10 s: tane boyu 593 → 443 mm, dış çap 56,2 → 58,9 mm.
+- **Hibritte emniyet hedefi ve oda cidarı.** Emniyet katsayısı girmezseniz hedef 2,5’tir, katı ve sıvı motorla aynı; önceden malzeme kaydından gelirdi (çoğu metalde 4). HRMA’nın 1,5 payı ile hedef artık çarpılmaz, büyük olan geçer. HRMA’nın seçtiği cidar en az 2,0 mm’dir; ön flanşın kaynağı isterse kalınlaşır. Örnek hibrit: cidar 3,24 → 2,16 mm. N₂O/HTPB, 3 kN, 30 bar, 8 s: cidar 4,30 → 2,00 mm.
+- **Hibrit enjektörü ve ön kapak.** N₂O akışı delikte boğulduğu yerde sınırlanır. Plaka gerçek delik deseninden, çalışma ve başlatma yüküyle; ön kapak ve cıvataları besleme basıncıyla boyutlanır. Örnek hibrit: delik 8 → 9, plaka 3 → 30 mm, bombeli kapak 2,71 → 3,05 mm.
+- **Hibrit ve katı motor: nozul gövdesi.** Et ve emniyet katsayısı artık çizilen ve tartılan gövdeninkidir; önceden hibritte boğaz kuralının istediği, katıda varsayılan et yazılırdı. Çizilen gövdenin emniyeti: örnek hibrit 4,41, örnek katı motor 3,43. Örnek hibrit: et 1,73 → 7,50 mm. Örnek katı motor: et 3,00 → 7,50 mm.
+- **Hibrit yanma süresi ve oda hacmi.** Manşet, sıvı oksitleyicinin beslediği süredir; gaz kuyruğu yanında yazılır, toplam değişmez. Oda hacmi bütün portları sayar; önceden birini sayıyordu. Örnek hibrit: manşet 10,41 → 9,97 s. N₂O/HTPB, 3 kN, 30 bar, 8 s, 4 port: ulaşılan L* 2,25 → 4,99 m.
+- **Hibrit ve katı motorun kuru kütlesi.** Çizilen bütün parçaların toplamıdır: flanşlar, cıvatalar, nozul gövdesi, yalıtım ve hibritte oksitleyici tankının kabuğu da girer. Önceden yalnız ana parçalar sayılıyordu. Katı motorun OpenRocket dosyası artık bu kütleyi de taşır; yalnız yakıtı taşıyordu, roket fazla hafif uçuyordu. Örnek hibrit: kuru kütle 7,5 → 44,0 kg. Örnek katı motor: kuru kütle 3,42 → 6,63 kg.
+- **Uçuş.** Gövde, motorun çizilen en geniş parçasından dar olamaz; araç kütlesi verilmezse 6-DOF uçuş varsayılan araç yerine motorun hesaplanan kütlesini kullanır. Örnek hibrit: en geniş yer 110 → 218 mm. Örnek hibrit projesi: tepe 8,42 → 3,99 km. N₂O/HTPB, 3 kN, 30 bar, 8 s, yalnız motor: tepe 16,32 → 4,54 km.
+- **BATES motorları: itki ve süre.** İstediğiniz değerler %1 içinde tutulur; önceki bant %10 idi. KNDX, 1,5 kN, 2,5 s: ortalama itki 1387 → 1491 N, yanma süresi 2,67 → 2,51 s.
+- **Alüminyumlu katı motorlar: Isp.** İrtifa tablosu manşet Isp’nin nozul verimini kullanır. 25,4 mm’den küçük boğazda iki fazlı kayıp çözülür; önceden sıfır sayılıyordu. APCP, 5 kN, 3 s: tablo, deniz seviyesi 245,6 → 237,2 s. APCP, 900 N, 2 s: Isp 244,9 → 234,7 s.
+- **Katı motorlar: ön kapak ve akustik kipler.** Bombeli kapak çizilen ve tartılan kapaktır, en az 2,0 mm’dir; kipler eş silindirden değil, çizilen yalıtımlı boşluktan bulunur. Örnek katı motor: kapak 9,44 → 2,00 mm, boyuna kip 660 → 482 Hz, enine kip 7916 → 4658 Hz.
+- **RP-1 soğutma kanalları.** Kanalı boş bırakırsanız HRMA genişliği, derinliği ve sayıyı cidar sıcaklığı ve dayanım sınırlarına göre seçer; tutan yoksa en yakın kanalı ve eksiğini yazar. LOX/RP-1, 10 kN, 50 bar: kanal genişliği 3,0 → 1,0 mm, kanal sayısı 30 → 54, gaz yüzü 757 → 611 K. Örnek sıvı motor: gaz yüzü 612 → 568 K.
+- **Metan ve hidrojen: cidar ve boğaz.** Sıcak cidar motorun kendi gaz özellikleriyle çözülür (metanda varsayılıyordu) ve kanalı HRMA buna göre seçer. Hüküm temkinli bir soğutucu bağıntısıyla verilir: gerçek cidar daha soğuk olabilir, aralık yazılır. Metanlı motor artık cidar sınırını tutmayabilir. Metanın boğaz akış katsayısının kaynağı yoktu; artık öteki çiftlerin değerini kullanır. LOX/metan, 50 kN, 50 bar, gaz jeneratörü: gaz yüzü 800 → 953 K, boğaz 93,9 → 92,0 mm. LOX/hidrojen, 60 kN, 50 bar, genleşmeli: gaz yüzü 1206 → 768 K.
+- **Metan ve hidrojen: yakıt delikleri.** Yakıt soğutma ceketinden gaz olarak çıkar ve delikler bu gaza göre boyutlanır; önceden tanktaki sıvıya göreydi. LOX/metan, 50 kN, 50 bar, gaz jeneratörü: toplam delik alanı 183 → 649 mm². LOX/hidrojen, 60 kN, 50 bar, genleşmeli: toplam delik alanı 278 → 851 mm².
+- **Soğutmalı astar: basınç payı.** Astar her kanalın üstündeki basınca eğilmesiyle birlikte sınanır; HRMA’nın boyutlandırdığı dış kabuk bu sınava yetecek kalınlıktadır. Örnek sıvı motor: astar emniyeti 3,48 → 2,64, toplam cidar 5,3 → 5,8 mm.
+- **Film, ışınım, ablatif ve dışarı atmalı soğutma (sıvı).** Gaz yüzü sıcaklığı varsayılmaz, çözülür; manşetteki itki ve Isp aynı kalır. Yüksek basınçta yalnız filmle soğutulan oda “eriyor” hükmü alabilir ve imalat dosyası vermez. Pompa, hat ve verim tablosu film debisini de sayar. Dışarı atmalı soğutmanın değerleri, atılan yakıt payını girene kadar boş kalır; önceden varsayılan bir debiye dayanıyordu. LOX/RP-1, 10 kN, 50 bar, film %8: gaz yüzü 900 → 3283 K, verim tablosunda Isp 298,1 → 290,5 s. LOX/RP-1, 10 kN, 50 bar, ışınım: gaz yüzü 1800 → 2747 K.
+- **Ablatif astarlı sıvı motor: kabuk ve kütle.** Metal kabuk astarın dışında çizilir, tartılır ve boyutlanır (iki astar da boyutlandıysa arkasındaki sıcaklıkla); astar motor kütlesine girer. Önceden oda ve nozul gaz çapında tartılıyordu. LOX/RP-1, 5 kN, 15 bar, ablatif: kabuk 4,0 → 2,0 mm, motor kütlesi 9,6 → 29,6 kg. LOX/RP-1, 10 kN, 50 bar, ablatif: motor kütlesi 18,9 → 99,1 kg.
+- **Sıvı motorun kütlesi ve pompa devri.** Turbopompa, hatlar, vanalar ve gimbal yayımlanmış motorlardan, cidar ve baş taraf çizildiği gibi tartılır. Turbopompalı motorun toplamı yayımlanmış 14 motorla ayarlanır (32,5 kN’da başlar, 62,7 kN’da tamdır) ve aralığıyla verilir. Oksitleyici pompasının devri uçmuş pompaların emme yüküyle seçilir. Örnek sıvı motor: motor kütlesi 62,6 → 65,7 kg, oksitleyici pompası 14 238 → 28 416 rpm. LOX/RP-1, 200 kN, 100 bar, kademeli yanma: motor kütlesi 525,0 → 272,7 kg.
+- **Sıvı besleme hatları ve su koçu.** Paralel iki hattın her biri debinin yarısını taşır. Vana sıvının hızını değil açıklığını kapatır; yavaş vananın basınç artışı çok daha büyüktür ve HRMA daha uzun kapanma süresi önerir. Örnek sıvı motor, 200 ms’lik vana: oksitleyici hızı 11,69 → 5,84 m/s, basınç artışı 1,7 → 40,2 bar, önerilen süre 8 → 184 ms.
+- **Sıvı itici tankları.** Başlıklar varsayılan olarak elipsoidaldir; sıvı oksijen, hidrojen ve metan tankları helyumla basılır. Örnek sıvı motor: oksitleyici tank boyu 1183 → 1262 mm, tankların toplamı 35,3 → 34,0 kg.
+- **Sıvı enjektör plakası ve ön kapak.** İkisi de artık çizilen parçadır (plaka, malzemesi seçilmişse); kapak kendi sıcaklığı ve basıncıyla boyutlanır. Örnek sıvı motor: kapak 10,7 → 2,5 mm. Örnek sıvı motor, paslanmaz çelik: et 20 → 40 mm.
+- **Yapısal FEA ve 2B nozul akışı.** FEA ağı çizilen nozul gövdesini, soğutmalı cidarın dış kabuğunu ve ablatif astarın dışındaki kabuğu taşır. 2B akışta sınırlar ikinci mertebedendir ve basınç duvardan okunur. Örnek hibrit: en küçük emniyet 3,31 → 2,16. Örnek sıvı motor: çıkışta duvar basıncı 0,778 → 0,824 bar.
+- **Yapısal güvenlik sekmesi.** Sekmenin kendi basınç payı ile sizin emniyet katsayınız artık çarpılmaz, büyük olan geçer. 70 bar, Ø104 mm, 6061-T6, cidar 6 mm: çember emniyeti 2,85 → 4,27.
+
+### Bilinen sınırlamalar
+
+- Yeni HTPB/N₂O gerileme çiftinin asıl makalesi okunmadı; sayılar Rezaei ve ark. makalesindeki bir şekilden alındı.
+- Akış çözümlerinden doğrulanmış duvar ısı akısı yok; motor sonucunda tepkimeli akış yok; yayımlanan itki eğrisinde ateşleme geçişi yok.
+- 3B gerilme sayılan parçaları kapsar, motorun tamamını değil; titreşim deneyiyle karşılaştırma yapılmadı.
+- Yeni bir yakıt partisinin hibrit gerileme hızı katalogdan %20–30 sapabilir; elinizde ölçüm varsa kendi katsayınızı girin.
+
 ## 3.0.7 — English
 *Released 2026-11-20.*
 

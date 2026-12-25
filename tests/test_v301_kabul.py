@@ -32,16 +32,19 @@ Toleranslar (her karşılaştırmada beyanlı):
 
 from __future__ import annotations
 
+import copy
 import json
 import math
 import os
 import pathlib
+import re
 import subprocess
 import sys
 
 import pytest
 
 from tests.support import kabul
+from tests.test_v301_fizik2_olcu import ana_parca_capi_mm
 
 MOTORLAR = kabul.MOTORLAR
 
@@ -687,14 +690,40 @@ def test_k3_rapor_pdf_ayni_sayi(client, mt):
     assert not kotu, f'{mt}: rapor PDF ⟷ yanıt farklı:\n  ' + '\n  '.join(kotu)
 
 
+def _tam_motorun_en_genis_katisi_mm(mt, s, v):
+    """Uçuş aracının adını verdiği parça gerçek katı olarak kurulur; motor
+    ekseninden en uzak noktasının iki katı döner (OCC, kutu değil köşe ve
+    kenar taraması: yandan giren borunun ucu kutunun köşesinde değildir)."""
+    from hrma.export.assembly_full import build_full_assembly
+    from hrma.export.assembly_model import build_models
+    from hrma.export.assembly_solids import build_part_solid
+    parca = re.search(r'\(part ([^;]+);', v['engine_od_unit_source']).group(1)
+    motor = s['motor'] if mt == 'hybrid' else s
+    plan, _montaj = build_full_assembly(copy.deepcopy(motor), mt)
+    kati = build_part_solid(build_models(plan)[parca])
+    kati = kati[0] if isinstance(kati, (list, tuple)) else kati
+    en = 0.0
+    for kenar in kati.edges():
+        for i in range(721):
+            p = kenar.position_at(i / 720.0)
+            en = max(en, math.hypot(p.Y, p.Z))
+    return 2.0 * en
+
+
 @pytest.mark.parametrize('mt', MOTORLAR)
 def test_k3_cad_olculeri_yanitla_ayni(client, mt):
     """STEP (OCC) ve STL sınır kutusu ⟷ yanıttaki boy ve dış çap (CAD:
     bağıl 1e-6). Eksen x = motor ekseni, x=0 kamara baş ucu (STEP
     çizimi); kapak x<0'da çizilir. Kıyaslanan: lüle arka ucu (max x) ⟷
     yayımlanan kapaksız toplam boy; kapaklı toplam boy (max x − min x) ⟷
-    yayımlanan kapaklı boy (yoksa: yayımlanmıyor = bulgu); en büyük çap ⟷
-    uçuş aracının gövde çapı (aracın sardığı zarf)."""
+    yayımlanan kapaklı boy (yoksa: yayımlanmıyor = bulgu).
+
+    ÇAP (3.1.0, 59e7fca9d SAYI): iki ayrı ölçü vardır, iki ayrı adla. Bu
+    paketin STEP ve STL'i ana parçalardır (kasa, nozul, yakıt; flanş, uç
+    halkası ve manifold yok): çapı yanıtın kasa ve nozul alanlarındandır.
+    Uçan aracın sardığı çap TAM motorunkidir: en geniş parça OCC ile tek
+    başına kurulur, kutusu ölçülür. Hibritte ekrandaki "Motor Zarf Çapı"
+    satırı da ikincisidir."""
     # STEP üretimi build123d ister. Ana CI `pytest` işi build123d'yi BİLEREK
     # kurmaz (numpy<2 pini); bu düğüm orada devredilmiş atlama olur ve
     # build123d KURULU `step-export` işinde (tests.yml) sıfır atlama
@@ -736,10 +765,16 @@ def test_k3_cad_olculeri_yanitla_ayni(client, mt):
         S('kapaklı toplam boy [mm]', 'STEP montaj max x − min x', kutu[1][0] - kutu[0][0],
           'CAD_KONTUR_BOY'),
         S('kapaklı toplam boy [mm]', 'STL montaj max x − min x', skutu[1][0] - skutu[0][0], 'CAD'),
-        S('en büyük çap [mm]', 'uçuş_aracı.engine_od_m×1000', (v.get('engine_od_m') or 0) * 1000),
-        S('en büyük çap [mm]', 'STEP montaj en büyük çap', cap_step, 'CAD_KONTUR_CAP'),
-        S('en büyük çap [mm]', 'STL montaj en büyük çap', cap_stl, 'CAD'),
+        S('ana parçaların en büyük çapı [mm]', 'yanıt: kasa ⟷ çizilen nozul', ana_parca_capi_mm(mt, s)),
+        S('ana parçaların en büyük çapı [mm]', 'STEP montaj en büyük çap', cap_step, 'CAD_KONTUR_CAP'),
+        S('ana parçaların en büyük çapı [mm]', 'STL montaj en büyük çap', cap_stl, 'CAD'),
+        S('motorun en geniş çapı [mm]', 'uçuş_aracı.engine_od_m×1000', (v.get('engine_od_m') or 0) * 1000),
+        S('motorun en geniş çapı [mm]', 'tam motorun en geniş katısı (OCC kutusu)',
+          _tam_motorun_en_genis_katisi_mm(mt, s, v), 'CAD'),
     ]
+    if mt == 'hybrid':
+        satirlar.append(S('motorun en geniş çapı [mm]', 'motor.key_dimensions (Motor Zarf Çapı)',
+                          s['motor']['design_summary']['key_dimensions'].get('motor_envelope_diameter_mm'), 'CAD'))
     _kanit_yaz(mt, 'k3_cad', satirlar)
     kotu = kabul.k3_karsilastir(satirlar)
     assert not kotu, f'{mt}: CAD ⟷ yanıt ölçüleri farklı:\n  ' + '\n  '.join(kotu)

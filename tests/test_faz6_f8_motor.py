@@ -678,6 +678,14 @@ def test_t03_dry_mass_is_published_component_by_component():
     # test_t03_kutle_liner_girdilerine_TEPKI_veriyor).
     parts = ('case_kg', 'closure_kg', 'nozzle_kg', 'insulation_kg',
              'liner_kg', 'igniter_misc_kg')
+    # 3.1.0 (B29): çizilen motorda flanş, tutucu, cıvata, somun, pul ve kaynak
+    # kendi kalemindedir; kestirimde (montaj çizilemezse) kalem yoktur.
+    # Bu motorun nozul çıkışı tutucudan geçmez: birleşim çizilemez, 0 değil
+    # BOŞTUR ve uyarılır; toplam yine kalemlerin toplamıdır (alt sınır).
+    assert breakdown['source'] == 'drawn_assembly'
+    assert breakdown['joint_kg'] is None
+    assert 'does not pass through' in breakdown['joint_missing_reason']
+    assert 'LOWER BOUND' in breakdown['basis']
     for key in parts:
         assert breakdown[key] >= 0.0, key
     assert sum(breakdown[k] for k in parts) == pytest.approx(
@@ -686,7 +694,8 @@ def test_t03_dry_mass_is_published_component_by_component():
     assert breakdown['total_kg'] == pytest.approx(masses['dry_mass_kg'],
                                                   rel=1e-12)
     assert breakdown['case_kg'] > 0.0
-    assert 'Avionics are NOT part of the motor' in breakdown['basis']
+    # 3.1.0 (B29): kapsam artık parça parça sayılır; aviyonik parça değildir.
+    assert not [p for p in breakdown['parts'] if 'avionic' in p['name']]
 
 
 def test_t03_kutle_liner_girdilerine_TEPKI_veriyor():
@@ -743,7 +752,9 @@ def test_t03_kuru_kutle_100g_TABANINA_carpmiyor():
     # (100 g eşiğinin ÜSTÜ — taban değil, gerçek kütle). Düğümün iddiası
     # (100 g tabanı yok) ince astarla (0,5 mm) ölçülür.
     e = SolidRocketEngine(grain_type='bates', propellant_type='apcp',
-                          chamber_diameter=10.0, grain_length=10.0,
+                          # 3.1.0 SAYI 14 (halka kesiti): 10 mm blokta kütle
+                          # 0,100136 kg oldu, gerçek kütledir; blok 5 mm.
+                          chamber_diameter=10.0, grain_length=5.0,
                           core_diameter=3.0, chamber_pressure=40.0,
                           overrides={'liner_thickness': 0.5})
     dokum = e._dry_mass_breakdown()

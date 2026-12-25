@@ -1,0 +1,587 @@
+{
+ "files": {
+  "genel.webp": {
+   "bytes": 385578,
+   "sha256": "4624a1abb8a2cfb2deb7c5b5564fd0c1c9ae75f2b947788b07ae157e3e04705b"
+  },
+  "k/0_0.webp": {
+   "bytes": 2164,
+   "sha256": "c991708f7a142ff113dcf896c03bb78abb3c7dc2bbb19789cf8be5f6f6433c30"
+  },
+  "k/0_1.webp": {
+   "bytes": 1108,
+   "sha256": "6127627510aa9227e9ae36ab79f17fb5797e2d0c37002be3f88792156b903340"
+  },
+  "k/0_2.webp": {
+   "bytes": 1510,
+   "sha256": "7caa9b487b068893065147fee743792b9c9c816cfa5124f1e7061db8e660a20e"
+  },
+  "k/0_3.webp": {
+   "bytes": 1160,
+   "sha256": "7e555b5f8f16cbda0481e43a48240ad5c2051376b48ac25b0fc6f1966dd5f74e"
+  },
+  "k/0_4.webp": {
+   "bytes": 712,
+   "sha256": "0163cfbe46401554137cfffd2754cfbf57554f8f432e89b5ce527741d260014a"
+  },
+  "k/10_0.webp": {
+   "bytes": 1972,
+   "sha256": "6ee586d76b15c6c19c443aa938eb86623f3e3c71bb31f7bfadf69e567f30cbb5"
+  },
+  "k/10_1.webp": {
+   "bytes": 73800,
+   "sha256": "e05fac6a13a36bb9ccb9a95064dd37677daced756a26333283faeef25e890497"
+  },
+  "k/10_2.webp": {
+   "bytes": 23956,
+   "sha256": "9e9c7a1c39cb73725025bd99691fe5d793b73cb447342a9df2575285c49e7873"
+  },
+  "k/10_3.webp": {
+   "bytes": 20608,
+   "sha256": "e3c8dceca0bad12a7fe9c346ea06eb3059c2b11656db8bb3401f40672a92c51f"
+  },
+  "k/10_4.webp": {
+   "bytes": 9286,
+   "sha256": "9067ed3673589d3075900b3fece57a45fd24a6c168146efe5bd05a0da2ff65e2"
+  },
+  "k/11_0.webp": {
+   "bytes": 2184,
+   "sha256": "3104c5c35a70b2c89f9ea8c6cf8d60ca464c272f92b82e61b1611737faafbaa4"
+  },
+  "k/11_1.webp": {
+   "bytes": 1614,
+   "sha256": "8f15b355d193c38bd773dad2f334846203081bd7c5b456c7811211ff918b7342"
+  },
+  "k/11_2.webp": {
+   "bytes": 898,
+   "sha256": "2524d093d1afe656cda3d5dca663c746f6a2c4a58c5a9583ff0794addb5f3bac"
+  },
+  "k/11_3.webp": {
+   "bytes": 7280,
+   "sha256": "4eeae6a779aa80ffe4ac14e7a2975d9242cf5447fa9c99976b1b275b46c30dda"
+  },
+  "k/11_4.webp": {
+   "bytes": 7542,
+   "sha256": "eac0ba72a890487ed4f15e4c524bca36a4b491b1bb39fe70de9ad219486db7fd"
+  },
+  "k/1_0.webp": {
+   "bytes": 2922,
+   "sha256": "334945c3f4f9e54a629dd0874c820cc1b811fcef56b231f1da7cfe6e365fb632"
+  },
+  "k/1_1.webp": {
+   "bytes": 18780,
+   "sha256": "1c7301292d5da36c4b60609eb7fdc9b93bf0cc39bbe90d374244ee7aa0c80828"
+  },
+  "k/1_3.webp": {
+   "bytes": 996,
+   "sha256": "cc199149fcb18ae2da610406e6e020719472eae40660f2a49a99d82f4cad27b4"
+  },
+  "k/1_4.webp": {
+   "bytes": 658,
+   "sha256": "f4e0e34399ecbf17327bcffe1f7ceb7372bf895f905d0e4ad5d977976fb31063"
+  },
+  "k/2_0.webp": {
+   "bytes": 1052,
+   "sha256": "cf03ef773a050f0a144be68ce015dbb3e9a95f7fe5455d3b4708a34d4d3e0690"
+  },
+  "k/2_1.webp": {
+   "bytes": 155470,
+   "sha256": "02c78b4ecb1ad399b94b15b5c2e62b27108b3b849ac737494daf344bba54a76e"
+  },
+  "k/2_2.webp": {
+   "bytes": 70606,
+   "sha256": "2abb4c95384f3491363b1f7c6e6420a3da766e24be87b4798ab0c3e73af9b716"
+  },
+  "k/2_3.webp": {
+   "bytes": 754,
+   "sha256": "49e98add830d29c082f3113c86cbf1f4fe1e3e80afafdd7d97b76a50fa080b5f"
+  },
+  "k/2_4.webp": {
+   "bytes": 416,
+   "sha256": "6bd30c2ec78d9ba30c163346b79687c89023e74f4806a937203398650012f8ad"
+  },
+  "k/3_0.webp": {
+   "bytes": 972,
+   "sha256": "c4c6afa4ad4946dca25eca5e91a825614c811ed1591ae0316a3f610790b107f7"
+  },
+  "k/3_1.webp": {
+   "bytes": 173480,
+   "sha256": "8dde77217a071dbf6c3e53917da95810b6297cccad2dea999629fc2d04a99c3a"
+  },
+  "k/3_2.webp": {
+   "bytes": 74658,
+   "sha256": "4d9e227c807f0282a4079d862d0cead66a58e0694daa2fca6b331b57eb38b8a1"
+  },
+  "k/3_3.webp": {
+   "bytes": 43386,
+   "sha256": "517ef982c423865b3057a34bf5ba5bb1bc8d00046fae29437e4b4131f18db0aa"
+  },
+  "k/3_4.webp": {
+   "bytes": 30134,
+   "sha256": "86dd47d16f3f2556a2e9f88894ba6b5a38801a9360e4423f7e5d24a122a383ce"
+  },
+  "k/4_0.webp": {
+   "bytes": 872,
+   "sha256": "1369108a87c1e517992438ac9bf14cf2892fce79e6adb91ca87a13a6e735dfda"
+  },
+  "k/4_1.webp": {
+   "bytes": 2042,
+   "sha256": "cd336c5e3ee7992ee5fc1b2b1386979775143b09be9d5b2d27da9b06e8a1bc3d"
+  },
+  "k/4_2.webp": {
+   "bytes": 2956,
+   "sha256": "3a8902c86608c9cbb233999b34511b9a395840a1effaf45743eedf46894fac13"
+  },
+  "k/4_3.webp": {
+   "bytes": 138402,
+   "sha256": "005dc99ffab23680b33bf94ee9cafd8b632e95f5b66200ae3dfbf8813f302085"
+  },
+  "k/4_4.webp": {
+   "bytes": 12788,
+   "sha256": "e7bc56306927dfa131b0c4964f75d7c20d1da673307565f205de8c1e340bd916"
+  },
+  "k/5_0.webp": {
+   "bytes": 2346,
+   "sha256": "79d5eeb1bff49268aa2c1ca6794575995d2a1ceaad955bf1b375cb6966d901fb"
+  },
+  "k/5_1.webp": {
+   "bytes": 85822,
+   "sha256": "52572bd6955d72c01d1eed8bd88c30fbb648aabacdeab31f9282a1c72d1a805d"
+  },
+  "k/5_2.webp": {
+   "bytes": 22306,
+   "sha256": "406ebfe3330356d28b684ff79e11340de82842d9c0c2afb00cce47f480531423"
+  },
+  "k/5_3.webp": {
+   "bytes": 658,
+   "sha256": "04cdf69eb00564fc881110ed60131f73e4dc5aee17cb17ae6be38066528b79f4"
+  },
+  "k/5_4.webp": {
+   "bytes": 666,
+   "sha256": "4d0586be6573b87b902b10e17e0a96ea0a17e3b318b75bdb893f0aee7c05d8eb"
+  },
+  "k/6_0.webp": {
+   "bytes": 34330,
+   "sha256": "64d543671b01c996353f3c3f206c80f23eaff45f07ce5ff2157cdb880e6a56a8"
+  },
+  "k/6_1.webp": {
+   "bytes": 286300,
+   "sha256": "efdb8fed458019f23f3ccdc8ed8af39d761f2d1079b6c58eeef79482dc64d8df"
+  },
+  "k/6_2.webp": {
+   "bytes": 26130,
+   "sha256": "2316a692af380a62d04876e84316d79d964ff5ea7ec798442f2f952f9e791929"
+  },
+  "k/6_3.webp": {
+   "bytes": 33106,
+   "sha256": "b16074a711931e212b2fd7c0226e27b7e1f5f36571d7c6f00436e55897cd1618"
+  },
+  "k/6_4.webp": {
+   "bytes": 6534,
+   "sha256": "4a2b76f5febfb8eafee529d21dca096b2a6ed904bf4b82fdff81fdc5423614ca"
+  },
+  "k/7_0.webp": {
+   "bytes": 13002,
+   "sha256": "5aef4ab3791b18d50ebf3d31ae87c10e849057ced0d8e24d34d09710fbdc8ef3"
+  },
+  "k/7_1.webp": {
+   "bytes": 194528,
+   "sha256": "0682dcc0c1367ee7654c175ee5bcf7f022e22f8d70051382e59163531326505d"
+  },
+  "k/7_2.webp": {
+   "bytes": 97906,
+   "sha256": "8a5b7558f120f6dec4cec0ddaa16383bc3d84e6f44dc14ac59e2dbf906bc61a8"
+  },
+  "k/7_3.webp": {
+   "bytes": 23632,
+   "sha256": "badc3be42227aaf5cb6ac660afdbf531f3ed0f595ba84e1b6108c192af57f8a0"
+  },
+  "k/7_4.webp": {
+   "bytes": 1308,
+   "sha256": "3d9c5bb43af7e7d204f899efe62d6eb9f91d88901c00ea1a154582654cc6f2f5"
+  },
+  "k/8_0.webp": {
+   "bytes": 14820,
+   "sha256": "059a09baec5bab056077118c57bccef6c99b7b3a85156a2eaac954174fbb2dd7"
+  },
+  "k/8_1.webp": {
+   "bytes": 71002,
+   "sha256": "17c0a21097538e15a957b70f62e4baf33978f577dee328f984728c4f2d1c25b0"
+  },
+  "k/8_2.webp": {
+   "bytes": 213298,
+   "sha256": "a46e51fd7bcd4052fac2eac5f83ec7fa99de6345285d868928864b5bd850cf44"
+  },
+  "k/8_3.webp": {
+   "bytes": 936,
+   "sha256": "0bf9661036bd3304cd0b81b455a2babc88dca54581b171cd3c16fe49c1a6c738"
+  },
+  "k/8_4.webp": {
+   "bytes": 656,
+   "sha256": "205366d4db4616dacf9b40378a81afc9ab3a2096832b5b4430c85f00e6e49071"
+  },
+  "k/9_0.webp": {
+   "bytes": 2022,
+   "sha256": "646361688859a26d5761c87d8c1ef1e1149223692ff45af54023a3b30fe87b96"
+  },
+  "k/9_1.webp": {
+   "bytes": 98762,
+   "sha256": "b38e80c5d855786aa61d29aa925e4eb6fa09ecbc0f854a17da95af634f1aedfa"
+  },
+  "k/9_2.webp": {
+   "bytes": 149780,
+   "sha256": "746bcc8aaf37c368e72a62a1a6beaa046265faf28c0bb65f397ebcc328f195e2"
+  },
+  "k/9_3.webp": {
+   "bytes": 28476,
+   "sha256": "4dd5d419fd02eaa544a73d9c7ef51df66f7e57d0427dd61464f00fd8d2c92726"
+  },
+  "k/9_4.webp": {
+   "bytes": 2720,
+   "sha256": "791561f3e7c215c67b915bbe32bf37a551bb51431312e3b4aca28f4bccac4291"
+  }
+ },
+ "format": "HGECE1",
+ "generator": {
+  "libwebp": "1.4.0",
+  "pillow": "10.4.0",
+  "script": "tools/harita_gece_uret.py"
+ },
+ "grid": {
+  "columns": 12,
+  "origin": "top-left (-180, +90); column east, row south",
+  "pad_px": 8,
+  "rows": 6,
+  "tile_deg": 30,
+  "tile_px": 1125
+ },
+ "overview": {
+  "file": "genel.webp",
+  "height": 2250,
+  "reduction": "3x3 box mean",
+  "width": 4500
+ },
+ "provenance": {
+  "credit": "NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA GSFC",
+  "credit_page": "https://science.nasa.gov/earth/earth-observatory/night-light-maps-open-up-new-applications-90008/",
+  "data_year": 2016,
+  "downloaded": "2026-12-22",
+  "file": "BlackMarble_2016_3km_gray_geo.tif",
+  "license": "NASA imagery: generally not subject to copyright in the United States; acknowledge NASA as the source; no NASA endorsement may be implied",
+  "license_page": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+  "license_read": "2026-12-23",
+  "page": "https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps",
+  "product": "Earth at Night / Black Marble 2016, grayscale, 3 km",
+  "sha256": "3c1bc09978fa6a7f2c65453460fbd290b66441389f1135c111d699816b59b926",
+  "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144897/BlackMarble_2016_3km_gray_geo.tif",
+  "value_note": "display-stretched gray level 0-255, not a radiance unit"
+ },
+ "skipped_dark_tiles": {
+  "threshold": 12,
+  "tiles": [
+   [
+    1,
+    2,
+    10
+   ],
+   [
+    0,
+    5,
+    8
+   ],
+   [
+    1,
+    5,
+    8
+   ],
+   [
+    2,
+    5,
+    8
+   ],
+   [
+    3,
+    5,
+    6
+   ],
+   [
+    4,
+    5,
+    6
+   ],
+   [
+    5,
+    5,
+    8
+   ],
+   [
+    6,
+    5,
+    8
+   ],
+   [
+    7,
+    5,
+    10
+   ],
+   [
+    8,
+    5,
+    8
+   ],
+   [
+    9,
+    5,
+    9
+   ],
+   [
+    10,
+    5,
+    8
+   ],
+   [
+    11,
+    5,
+    12
+   ]
+  ]
+ },
+ "tiles": [
+  [
+   0,
+   0
+  ],
+  [
+   1,
+   0
+  ],
+  [
+   2,
+   0
+  ],
+  [
+   3,
+   0
+  ],
+  [
+   4,
+   0
+  ],
+  [
+   5,
+   0
+  ],
+  [
+   6,
+   0
+  ],
+  [
+   7,
+   0
+  ],
+  [
+   8,
+   0
+  ],
+  [
+   9,
+   0
+  ],
+  [
+   10,
+   0
+  ],
+  [
+   11,
+   0
+  ],
+  [
+   0,
+   1
+  ],
+  [
+   1,
+   1
+  ],
+  [
+   2,
+   1
+  ],
+  [
+   3,
+   1
+  ],
+  [
+   4,
+   1
+  ],
+  [
+   5,
+   1
+  ],
+  [
+   6,
+   1
+  ],
+  [
+   7,
+   1
+  ],
+  [
+   8,
+   1
+  ],
+  [
+   9,
+   1
+  ],
+  [
+   10,
+   1
+  ],
+  [
+   11,
+   1
+  ],
+  [
+   0,
+   2
+  ],
+  [
+   2,
+   2
+  ],
+  [
+   3,
+   2
+  ],
+  [
+   4,
+   2
+  ],
+  [
+   5,
+   2
+  ],
+  [
+   6,
+   2
+  ],
+  [
+   7,
+   2
+  ],
+  [
+   8,
+   2
+  ],
+  [
+   9,
+   2
+  ],
+  [
+   10,
+   2
+  ],
+  [
+   11,
+   2
+  ],
+  [
+   0,
+   3
+  ],
+  [
+   1,
+   3
+  ],
+  [
+   2,
+   3
+  ],
+  [
+   3,
+   3
+  ],
+  [
+   4,
+   3
+  ],
+  [
+   5,
+   3
+  ],
+  [
+   6,
+   3
+  ],
+  [
+   7,
+   3
+  ],
+  [
+   8,
+   3
+  ],
+  [
+   9,
+   3
+  ],
+  [
+   10,
+   3
+  ],
+  [
+   11,
+   3
+  ],
+  [
+   0,
+   4
+  ],
+  [
+   1,
+   4
+  ],
+  [
+   2,
+   4
+  ],
+  [
+   3,
+   4
+  ],
+  [
+   4,
+   4
+  ],
+  [
+   5,
+   4
+  ],
+  [
+   6,
+   4
+  ],
+  [
+   7,
+   4
+  ],
+  [
+   8,
+   4
+  ],
+  [
+   9,
+   4
+  ],
+  [
+   10,
+   4
+  ],
+  [
+   11,
+   4
+  ]
+ ]
+}

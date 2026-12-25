@@ -186,19 +186,45 @@ class TestFallbackRenderer:
         assert png is not None and png[:4] == PNG_MAGIC
 
 
-class TestDrawingGeneratorGuard:
-    def test_render_or_raise_raises_when_unavailable(self, monkeypatch):
-        """Teknik çizim yolu: render yoksa RuntimeError → sayfa notu."""
-        from hrma.export import drawing_generator as dg
-        monkeypatch.setattr(cr.pio, 'to_image', _hang_forever)
+class TestRestart:
+    """Asılan çizici arka planda yeniden başlar (karar 22 Ara 22:13)."""
+
+    @staticmethod
+    def _bekle(kosul, sure=5.0):
+        t0 = time.time()
+        while time.time() - t0 < sure:
+            if kosul():
+                return True
+            time.sleep(0.02)
+        return False
+
+    def test_recovers_after_a_hang(self, monkeypatch):
+        cagri = {'n': 0}
+
+        def _once_asili(*args, **kwargs):
+            cagri['n'] += 1
+            if cagri['n'] == 1:
+                time.sleep(3600)
+            return PNG_MAGIC + b'kaleido'
+
+        monkeypatch.setattr(cr.pio, 'to_image', _once_asili)
         monkeypatch.setattr(cr, 'KALEIDO_TIMEOUT_FIRST_S', 0.3)
         monkeypatch.setattr(cr, 'KALEIDO_TIMEOUT_S', 0.3)
         monkeypatch.setattr(cr, '_kill_stuck_kaleido', lambda: None)
+        monkeypatch.setattr(cr, 'RESTART_DELAYS_S', (0.05,))
+        assert cr.figure_png(_line_fig(), 640, 400)[:4] == PNG_MAGIC
+        assert self._bekle(lambda: not cr.kaleido_marked_broken())
+        assert cr.figure_png(_line_fig(), 640, 400) == PNG_MAGIC + b'kaleido'
 
-        fig = go.Figure(layout=dict(shapes=[dict(type='rect', x0=0, x1=1,
-                                                 y0=0, y1=1)]))
-        with pytest.raises(RuntimeError):
-            dg._render_or_raise(fig, width=640, height=400)
+    def test_dead_renderer_stays_marked_and_never_blocks(self, monkeypatch):
+        monkeypatch.setattr(cr.pio, 'to_image', _hang_forever)
+        monkeypatch.setattr(cr, 'KALEIDO_TIMEOUT_FIRST_S', 0.1)
+        monkeypatch.setattr(cr, 'KALEIDO_TIMEOUT_S', 0.1)
+        monkeypatch.setattr(cr, '_kill_stuck_kaleido', lambda: None)
+        monkeypatch.setattr(cr, 'RESTART_DELAYS_S', (0.01, 0.01))
+        cr.figure_png(_line_fig(), 640, 400)
+        assert self._bekle(lambda: not cr._state['restarting'])
+        assert cr.kaleido_marked_broken()
 
 
 class TestPdfPipelineIntegration:

@@ -115,9 +115,15 @@ class TestP9B202KapakAnalizden:
         sonuc = _sessiz(motor.calculate_performance)
         kap = _front_cap_design(sonuc, wall_mm=2.4, bore_radius_mm=50.0)
         assert kap['from_analysis'] is True, kap['source']
+        # Karar K5 (3.1.0): çizilen kapak çözücünün seçtiği kapaktır; elle
+        # hesap UG-32(d): t = P·D/(2·S − 0,2·P).
+        ec = sonuc['structural_analysis']['end_cap_analysis']
+        P = motor.P_c * 0.1
+        S = ec['yield_strength_used_MPa'] / ec['design_safety_factor_target']
+        D = motor._case_inner_diameter() * 1000.0
+        assert kap['type'] == ec['closure_type'] == 'dished'
         assert kap['thickness_mm'] == pytest.approx(
-            sonuc['structural_analysis']['end_cap_analysis'][
-                'flat_head_thickness'])
+            P * D / (2 * S - 0.2 * P), rel=1e-9)
         assert kap['thickness_mm'] != pytest.approx(8.0)
         kapi = _front_cap_design(sonuc, wall_mm=2.4, bore_radius_mm=50.0,
                                  require_analysis=True)

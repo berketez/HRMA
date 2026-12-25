@@ -655,6 +655,36 @@ def hem_mass_flow(cd, area_m2, fluid_state):
     return float(cd * area_m2 * hem_flux_solution(fluid_state)['G'])
 
 
+#: Doymuş sıvı N2O'nun izobarik genleşme katsayısı [1/K] (CoolProp, Lemmon &
+#: Span 2006). Yalnız CoolProp yokken kullanılır.
+_N2O_BETA_TABLE = np.array([
+    (230, 3.323e-3), (240, 3.693e-3), (250, 4.185e-3), (260, 4.867e-3),
+    (265, 5.319e-3), (270, 5.881e-3), (275, 6.603e-3), (280, 7.565e-3),
+    (285, 8.916e-3), (290, 1.096e-2), (293, 1.280e-2), (296, 1.547e-2),
+    (299, 1.973e-2), (302, 2.758e-2), (304, 3.789e-2), (306, 6.102e-2)])
+
+
+def _n2o_inlet_state(T1, p1, p_v, rho_l1):
+    """Basınçlandırılmış sıvı girişin (h1, s1)'i, T1'DE.
+
+    Eskiden sıvı sıkıştırılamaz sayılıyordu (h1 = h_l + v·Δp, s1 = s_l(T1)):
+    izotermal basınçlamada dh = v(1 - βT)dp, ds = -βv dp'dir ve N2O'da βT
+    2-4'tür, yani o hâl T1'den 0,7-1,8 K SICAK bir sıvıdır ve HEM akısını %2-8
+    düşük verir (V310/besleme-kanal N5). CoolProp varsa hâl denkleminin
+    kendisi, yoksa doymadaki β ile birinci mertebe (HEM'de fark <= %1,6).
+    """
+    dp = max(p1 - p_v, 0.0)
+    if dp <= 1e-5 * p_v:
+        return _SAT.h_l(T1), _n2o_s_l(T1)
+    if _SAT.use_coolprop:
+        h, s = (float(_tank_blowdown.PropsSI(a, 'T', T1, 'P', p1, 'N2O'))
+                for a in 'HS')
+        return h, s
+    b = float(np.interp(T1, _N2O_BETA_TABLE[:, 0], _N2O_BETA_TABLE[:, 1]))
+    return (_SAT.h_l(T1) + (1.0 - b * T1) * dp / rho_l1,
+            _n2o_s_l(T1) - b * dp / rho_l1)
+
+
 def hem_flux_solution(fluid_state):
     """HEM kütle akısı çözümünün TAM hâli (boğulma teşhisi dâhil).
 
@@ -673,8 +703,7 @@ def hem_flux_solution(fluid_state):
         return {'G': float(np.sqrt(2.0 * rho_l1 * max(p1 - p2, 0.0))),
                 'choked': False, 'throat_pressure_pa': float(p2),
                 'quality_at_throat': 0.0, 'flashing': False}
-    h1 = _SAT.h_l(T1) + max(p1 - p_v, 0.0) / rho_l1
-    s1 = _n2o_s_l(T1)
+    h1, s1 = _n2o_inlet_state(T1, p1, p_v, rho_l1)
 
     def _G_at(pt_pa):
         Tt = _n2o_tsat_from_p(pt_pa)
@@ -688,9 +717,21 @@ def hem_flux_solution(fluid_state):
     cozumler = [_G_at(pt) for pt in pts]
     G_vals = [g for g, _ in cozumler]
     i_max = int(np.argmax(G_vals))
-    return {'G': float(G_vals[i_max]), 'choked': bool(i_max > 0),
-            'throat_pressure_pa': float(pts[i_max]),
-            'quality_at_throat': float(cozumler[i_max][1]), 'flashing': True}
+    p_t, (g_t, x_t) = float(pts[i_max]), cozumler[i_max]
+    if 0 < i_max < len(pts) - 1:
+        # Tepe BASINCI ızgara düğümüne bırakılmaz: ``nhne_mass_flow`` SPI
+        # payını bu basınçta okur ve pay ona birinci mertebeden bağlıdır
+        # (60 düğüm: çap +%0,27; ızgara p2 ile kaydığı için debi de arka
+        # basınca bağlı görünüyordu). G'nin kendisi tepede düzdür.
+        from scipy.optimize import minimize_scalar
+        p_t = float(minimize_scalar(
+            lambda p: -_G_at(p)[0], method='bounded',
+            bounds=(pts[i_max - 1], pts[i_max + 1]),
+            options={'xatol': 10.0}).x)
+        g_t, x_t = _G_at(p_t)
+    return {'G': float(g_t), 'choked': bool(i_max > 0),
+            'throat_pressure_pa': p_t,
+            'quality_at_throat': float(x_t), 'flashing': True}
 
 
 def _hem_exit_quality(T1_K, p2_pa):
@@ -755,8 +796,19 @@ def nhne_mass_flow(cd, area_m2, p1_bar, p2_bar, pv_bar, T1_K, rho_l=None):
 
     hem = hem_flux_solution({'T1_K': T1_K, 'p1_pa': p1, 'p2_pa': p2})
     m_hem = float(cd * area_m2 * hem['G'])
-    kappa = float(np.sqrt(max(p1 - p2, 0.0) / max(pv - p2, 1e-9)))
-    m_nhne = (kappa * m_spi + m_hem) / (1.0 + kappa)
+    # Boğulmuş akışta arka basınç debiyi etkilemez: SPI payı ve kappa da
+    # HEM'in çözüldüğü istasyonda (boğulma basıncı) değerlendirilir. Eskiden
+    # gerçek p2 kullanılıyor, debi boğulmadan sonra da artıyordu; Waxman ve
+    # ark. (NTRS 20190001326) Şekil 13 platosuna göre +%10..+%32.
+    p_ist = hem['throat_pressure_pa'] if hem['choked'] else p2
+    m_spi_ist = spi_mass_flow(cd, area_m2, rho_l, p1 - p_ist)
+    # Basınçlandırılmış girişte boğulma, buharlaşmanın başladığı basınçtadır:
+    # oraya kadar akış saf sıvıdır ve HEM'in entalpiden gelen akısı o sıvının
+    # KESİN akısıdır. SPI orada doyma yoğunluğuyla ~%1 düşük kalır; sıvı payı
+    # aynı istasyondaki kesin sıvı akısının altına inmez (HEM <= NHNE).
+    m_spi_ist = max(m_spi_ist, m_hem)
+    kappa = float(np.sqrt(max(p1 - p_ist, 0.0) / max(pv - p_ist, 1e-9)))
+    m_nhne = (kappa * m_spi_ist + m_hem) / (1.0 + kappa)
     return {'mdot_kg_s': float(m_nhne), 'kappa': kappa,
             'mdot_spi_kg_s': float(m_spi), 'mdot_hem_kg_s': float(m_hem),
             'quality_out': _hem_exit_quality(T1_K, p2),
@@ -1115,6 +1167,14 @@ def liquid_vapor_pressure(fluid, T_K=None):
     """
     key = str(fluid or '').lower()
     ref = PV_LIQUID_REF.get(key)
+    if ref is None:
+        # Pompa ve hat zincirinin kaydı (N₂O₄, MMH, UDMH, metan, hidrojen):
+        # aynı akışkanın iki yerde iki buhar basıncı olmaz.
+        from hrma.analysis.water_hammer import FLUID_PROPERTIES
+        kayit = FLUID_PROPERTIES.get(key) or {}
+        if kayit.get('vapor_pressure_Pa') is not None:
+            ref = (kayit['vapor_pressure_Pa'] / 1e5,
+                   float(kayit.get('vapor_pressure_ref_K') or 298.15))
     if ref is None:
         return PV_GENERIC, ('generic assumption (fluid not identified by the '
                             'caller; no vapour-pressure table applied)')
@@ -1575,7 +1635,7 @@ def band_warning_decimals(d, d_lo, d_hi):
     return k
 
 
-def _manifold(mdot, rho, v_orifice, a_orifice_m2):
+def _manifold(mdot, rho, v_orifice, a_orifice_m2, rho_orifice=None):
     """Manifold boyutlandırma: hedef hız oranından çap, sonra GERÇEKLENEN oran.
 
     v2.6.26 KUSUR DÜZELTMESİ — TOTOLOJİ. Eski sürüm hızı
@@ -1607,6 +1667,9 @@ def _manifold(mdot, rho, v_orifice, a_orifice_m2):
 
     Her iki oran bekçi sınırlarıyla artık gerçekten KARŞILAŞTIRILIR ve sonuç
     ``*_within_limit`` bayraklarıyla yayımlanır.
+
+    ``rho_orifice``: gaz deliğinde yoğunluk manifolddakinden küçüktür; delik
+    hızı bu yoğunlukla geri hesaplanır. Verilmezse ikisi aynıdır (sıvı).
     """
     v_man_target = MANIFOLD_V_RATIO_TARGET * v_orifice
     a_man = mdot / max(rho * v_man_target, 1e-12)
@@ -1616,7 +1679,7 @@ def _manifold(mdot, rho, v_orifice, a_orifice_m2):
     a_man_real = np.pi * d_man ** 2 / 4.0
     v_man_real = mdot / max(rho * a_man_real, 1e-12)
     a_orifice = max(float(a_orifice_m2), 1e-12)
-    v_orifice_real = mdot / max(rho * a_orifice, 1e-12)
+    v_orifice_real = mdot / max((rho_orifice or rho) * a_orifice, 1e-12)
     v_ratio = float(v_man_real / max(v_orifice_real, 1e-9))
     area_ratio = float(a_man_real / a_orifice)
     tautological = bool(abs(v_ratio - MANIFOLD_V_RATIO_TARGET) < 1e-9)
@@ -1659,7 +1722,8 @@ def _solve_circuit(circuit, mdot, rho, pc_bar, dp_ratio, p_feed_bar, fluid,
                    T_K, inlet, l_over_d, constraints, warnings,
                    assumptions, cd_override=None, cd_basis_override=None,
                    n_fixed=None, orifice_length_m=None,
-                   l_over_d_supplied=False, cd_override_from_user=False):
+                   l_over_d_supplied=False, cd_override_from_user=False,
+                   gas=None):
     """Tek devre (ox/fuel) akış + delik planı + manifold + flip çözümü.
 
     ``circuit`` ∈ {'ox', 'fuel'} — dil-nötr devre kimliği. Uyarı kodu bundan
@@ -1668,6 +1732,11 @@ def _solve_circuit(circuit, mdot, rho, pc_bar, dp_ratio, p_feed_bar, fluid,
     ``orifice_length_m``: orifis uzunluğu = enjektör plakası kalınlığı [m].
     Verilirse L/D geometriden çözülür (bkz. gövdedeki sabit-nokta notu);
     verilmezse ``l_over_d`` argümanı beyan edilen varsayım olarak kullanılır.
+
+    ``gas``: ceketten çıkan yakıtın hâli (``jacket_gas_clean``). Verilirse
+    alan sıvı yoğunluğundan değil ``real_gas_orifice_flow`` akısından çözülür
+    (G = ρ·v, sabit entropi, boğulma dâhil); hız deliğin çıkışındaki yoğunlukla
+    süreklilikten gelir. Kavitasyon ve damla sıvıya aittir, hesaplanmaz.
     """
     name = _CIRCUIT_LABEL[circuit]
     spec_p_feed_given = p_feed_bar is not None
@@ -1753,6 +1822,22 @@ def _solve_circuit(circuit, mdot, rho, pc_bar, dp_ratio, p_feed_bar, fluid,
             f"dP <= 0 in the {name} circuit (P1={p1_bar:.1f} bar, "
             f"Pc={pc_bar:.1f} bar): feed pressure must exceed chamber pressure")
     dp_pa = dp_bar * PA_PER_BAR
+    gaz = None
+    if gas is not None:
+        gaz = real_gas_orifice_flow(gas['fluid'], p1_bar * PA_PER_BAR,
+                                    gas['enthalpy_J_kg'],
+                                    pc_bar * PA_PER_BAR)
+        rho = gaz['exit_density_kg_m3']
+        # Gaz deliğinde üst sınırlar gaz enjektörününküdür (sayı 5000, çap
+        # 8 mm): alan sıvınınkinin 3-5 katıdır, 120 delik yetmez.
+        constraints = dict(
+            constraints,
+            n_max=max(int(constraints.get('n_max',
+                                          DEFAULT_CONSTRAINTS['n_max'])),
+                      GAS_ELEMENT_N_MAX),
+            d_max_mm=max(float(constraints.get(
+                'd_max_mm', DEFAULT_CONSTRAINTS['d_max_mm'])),
+                GAS_POST_D_PREF_MM[1]))
 
     # v3.0.1 (kulvar T) — NHNE ALAN DENETİMİ. Dyer (AIAA 2007-5702) karışım
     # parametresi κ = √((P₁−P₂)/(P_v−P₂)) YALNIZ P₂ < P_v iken tanımlıdır.
@@ -1771,6 +1856,10 @@ def _solve_circuit(circuit, mdot, rho, pc_bar, dp_ratio, p_feed_bar, fluid,
                                    T_K, rho)
             g_unit = probe['mdot_kg_s']   # kg/s, birim alan başına (Cd dahil)
             model = 'NHNE' if nhne_alani else 'SPI'
+        elif gaz is not None:
+            g_unit = cd_value * gaz['mass_flux_kg_m2_s']
+            model = ('compressible-choked' if gaz['choked']
+                     else 'compressible-unchoked')
         else:
             g_unit = spi_mass_flow(cd_value, 1.0, rho, dp_pa)
             model = 'SPI'
@@ -1897,6 +1986,11 @@ def _solve_circuit(circuit, mdot, rho, pc_bar, dp_ratio, p_feed_bar, fluid,
                 'kappa = sqrt((P_1-P_2)/(P_v-P_2)) is undefined; the flow is '
                 'single-phase incompressible (SPI) with the inlet liquid '
                 'density (Dyer et al., AIAA 2007-5702)')
+
+    if gaz is not None:
+        return _gas_circuit_record(
+            circuit, mdot, pc_bar, dp_bar, v_inj, cd, cd_basis, l_over_d,
+            l_over_d_basis, inlet, n, d, a_total, flow_model, gas, gaz)
 
     # Nurick kavitasyon sayısı: K_c = (P₁ − P_v)/(P₁ − P₂)
     if is_n2o:
@@ -2401,6 +2495,10 @@ def design_injector(spec):
     fluid_f = str(spec.get('fluid_fuel') or 'generic').lower()
     if fluid_f == 'n2o':
         fluid_f = 'generic'
+    # Ceketten gaz çıkan yakıt (yalnız sıvı motor; modül sonu).
+    yakit_gazi = (jacket_gas_clean(spec['fuel_gas'])
+                  if motor_type == 'liquid' and spec.get('fuel_gas')
+                  else None)
 
     # Swirl tiplerinde efektif Cd Giffen–Muraszew'den gelir (orifis Cd yerine)
     swirl_geom = None
@@ -2512,7 +2610,7 @@ def design_injector(spec):
                                            and user_cd_echo['applied']),
                 n_fixed=spec.get('n_orifices_fuel'),
                 orifice_length_m=orifice_length,
-            l_over_d_supplied=('l_over_d' in spec))
+            l_over_d_supplied=('l_over_d' in spec), gas=yakit_gazi)
     except ValueError:
         raise
     except Exception as exc:  # fiziksel imkânsızlık / sayısal çöküş
@@ -2556,8 +2654,8 @@ def design_injector(spec):
     mu_f = spec.get('mu_fuel')
     if mu_f is None:
         mu_f = MU_GENERIC
-    if fuel is not None and (spec.get('sigma_fuel') is None
-                             or spec.get('mu_fuel') is None):
+    if fuel is not None and yakit_gazi is None and (
+            spec.get('sigma_fuel') is None or spec.get('mu_fuel') is None):
         # Yakıt akışkanı spec'te tanımlı değil (fluid_fuel alanı yok) → jenerik
         # hidrokarbon değerleri kullanılır ve AÇIKÇA varsayım olarak bildirilir.
         assumptions.append(_w(
@@ -2663,7 +2761,18 @@ def design_injector(spec):
             d_f_m = fuel['orifice_d_mm'] * 1e-3
             v_f = fuel['velocity_m_s']
             rho_f_l = fuel['_rho']
-            smd_fuel_um = smd_impinging(d_f_m, v_f, rho_f_l, sigma_f) * 1e6
+            # Üçlünün yakıt damlası ikili/benzer jet bağıntısından değil,
+            # üçlü enjektörün kendi ölçümünden (NACA TN 4098 s. 8). Tek
+            # değerdir; 1,35-1,60 mm yakıt deliği dışında We bağıntısı kalır.
+            from hrma.analysis.liquid_spray import smd_triplet
+            uclu = smd_triplet(d_f_m)
+            if uclu['status'] == 'evaluated':
+                smd_fuel_um = uclu['D32'] * 1e6
+                correlation = ('impinging-We13 (oxidizer); NACA-TN-4098 '
+                               'triplet drop size (fuel)')
+            else:
+                smd_fuel_um = smd_impinging(d_f_m, v_f, rho_f_l,
+                                            sigma_f) * 1e6
             # O-F-O: dış = oksitleyici (2 jet), orta = yakıt
             tmr = (2.0 * mdot_ox * v_ox * np.sin(np.radians(half))) \
                 / max(mdot_fuel * v_f, 1e-12)
@@ -2883,6 +2992,17 @@ def design_injector(spec):
             assumptions.append(_w(
                 'warn.injector.swirl_liquid_circuit', 'info'))
 
+    damla_neden = None
+    if yakit_gazi is not None:
+        # Gaz yakıtta sıvı damla yoktur; pintle'ın tek SMD'si yakıt jetinden
+        # hesaplandığı için o da yayımlanmaz.
+        smd_fuel_um = None
+        damla_neden = GAS_FUEL_NO_DROPLET_BASIS
+        if inj_type == 'pintle':
+            smd_ox, correlation = None, 'not_modelled'
+        if momentum is not None:
+            momentum['gas_fuel_note'] = GAS_FUEL_MOMENTUM_NOTE
+
     # ------------------------------------------------------------------
     # Kararlılık
     # ------------------------------------------------------------------
@@ -2953,6 +3073,7 @@ def design_injector(spec):
             'correlation': correlation,
             'spray_cone_half_angle_deg': (float(spray_half)
                                           if spray_half is not None else None),
+            **({'smd_fuel_basis': damla_neden} if damla_neden else {}),
         },
         'momentum': momentum,
         'pintle_geometry': pintle_geometry,
@@ -4737,3 +4858,706 @@ def resolve_liquid_pintle_geometry(a_radial_m2, a_annulus_m2, pin=None,
                                       'value)'),
     }
     return sonuc
+
+
+# ---------------------------------------------------------------------------
+# CAD-CVH9 / H9-a (3.0.8, 19 Kas 2026) — ENJEKTÖR PLAKASI YAPISI TEK MODÜLDE
+# ---------------------------------------------------------------------------
+# Aşağıdaki blok ``hrma/utils/injector_design.py``den (v2.6.26 plaka bloğu)
+# metni ve davranışı aynı kalarak taşındı (B1 §5.2: kanonik modül bu dosya;
+# CAD v2 enjektör kafası yalnız bu modülden beslenir). utils aynı nesneleri
+# yeniden ihraç eder. Blok BİLEREK modül sonundadır: üstteki satırlarda
+# ``formal/registry.json`` Lean çapası var (``_plan_orifices``).
+# ---------------------------------------------------------------------------
+# Enjektör plakası yapısal değerlendirmesi (v2.6.26)
+# ---------------------------------------------------------------------------
+# Kullanıcının seçtiği enjektör plakası malzemesi (injector_material) bu
+# fonksiyona bağlanır; eskiden alan arayüzde vardı ama hiçbir hesaba
+# ulaşmıyordu.
+#
+#   Eğilme  : Roark's Formulas for Stress and Strain, Tablo 11.2, durum 10b —
+#             dairesel plaka, düzgün yayılı yük, kenar ANKASTRE. Kenardaki
+#             radyal gerilme yönetir:
+#                 sigma_max = 0.75 * q * a^2 / t^2
+#             (a = plaka yarıçapı [m], t = kalınlık [m], q = basınç farkı [Pa])
+#             Ankastre kabulü enjektör plakasında doğru taraftadır: plaka
+#             cıvatalı flanşla sıkıştırılır, serbest mesnetli değildir.
+#
+#   Delikler: ASME BPVC Bölüm I, PG-52 — ligament verimi. Delikli plakada
+#             taşıyan kesit zayıflar, gerilme ligament verimine BÖLÜNÜR:
+#                 eta = (p - d) / p
+#             Delik düzeni girdi olarak gelmediğinden p, plakaya eşit dağılmış
+#             kare düzen kabulüyle p = sqrt(A_plaka / n) alınır. Bu bir
+#             KABULDÜR ve raporda 'ligament_basis' ile açıkça beyan edilir.
+#
+# Eğilme gerilmesi malzemeden BAĞIMSIZDIR (yalnız geometri ve yüke bağlıdır);
+# malzemeye bağlı olan emniyet katsayısı ve gereken kalınlıktır. İkisini
+# karıştırmak bu modelde kolay bir hata olurdu.
+#
+# Eksik/geçersiz girdide sayı UYDURULMAZ: rapor 'not_analyzed' döner ve
+# nedenini yazar.
+
+# Kullanıcı hedef emniyet katsayısı vermediğinde kullanılan değer. Basınçlı
+# kap kabuğu değil, cıvatalı bir kapak plakası olduğu için 2.0 alınır;
+# kullanıcı safety_factor girdiğinde onun değeri geçerlidir.
+INJECTOR_PLATE_DEFAULT_SF = 2.0
+# Ligament verimi bunun altına inerse eğilme modeli fiziksel anlamını yitirir
+# (plaka fiilen bir elek hâline gelir).
+INJECTOR_PLATE_MIN_LIGAMENT = 0.15
+
+
+class InjectorPlateInputError(ValueError):
+    """Plaka raporunun istemci girdisi hatası — uç katmanı 422'ye çevirir.
+
+    ``hrma.utils.input_guard.InputError`` ile aynı sözleşmede (alan adı
+    mesajın içinde tırnaklı geçer) ama bu modülün P4 kulvarının dosyasına
+    yazma hakkı olmadığı için yerel olarak tanımlanır.
+    """
+
+
+def _plate_required_sf(value, motor_target=None):
+    """Hedef emniyet katsayısı sözleşmesi: verilmediyse varsayılan, verildiyse > 0.
+
+    V307/ONARIM-İTKİ-B (M7-ITKI-9): ``motor_target`` motorun KENDİ yapısal
+    boyutlandırma hedefidir (kamara/kapak/lüle/cıvata aynı hedefle
+    boyutlanır). Kullanıcı plaka için ayrı bir hedef vermediyse plaka O
+    hedefle denetlenir (kaynak ``motor_design_target``); modülün 2,0
+    varsayılanı yalnız motorun hedefi de yayımlanmamışsa kullanılır.
+    ÖLÇÜLDÜ (hibrit örnek, plaka SS316 3 mm): motorun bütün istasyonları
+    4,0 hedefle boyutlanıyordu, plaka 2,0 varsayılanıyla denetleniyordu
+    (``required_safety_factor_source: default``).
+
+    ÖH Z5S / P10-A (P10B1-25) — ÖLÇÜLDÜ (28 Ağustos 2026): bu değer
+    istemciden geliyor (``app.py`` ``data.get('safety_factor')``) ve HİÇ
+    denetlenmiyordu:
+
+        safety_factor = -1  -> status 'analyzed',
+                               required_safety_factor -1.0,
+                               required_thickness_mm NaN (JSON'da null),
+                               warnings []
+        safety_factor =  0  -> ``_plate_num(0) or 2.0`` yüzünden SESSİZCE
+                               2,0'a dönüyordu (kullanıcı 0 yazdığını
+                               unutuyor, raporda 2,0 görüyordu)
+
+    Negatif SF karekökün içini negatif yapar; sonuç NaN'dır ve "analiz
+    edildi" damgasıyla yayımlanır. Artık sayı uydurulmaz ve sessizce
+    düzeltilmez: alan ADIYLA reddedilir. Dönüş ``(sf, kaynak)``.
+    """
+    if value is None or (isinstance(value, str) and not value.strip()):
+        if motor_target is not None:
+            mt = _plate_num(motor_target)
+            if mt is None or mt <= 0:
+                raise InjectorPlateInputError(
+                    f"'safety_factor': the motor design safety-factor target "
+                    f"{motor_target!r} is not a positive finite number")
+            return mt, 'motor_design_target'
+        return INJECTOR_PLATE_DEFAULT_SF, 'default'
+    if isinstance(value, bool):
+        raise InjectorPlateInputError(
+            "'safety_factor' must be a number (got bool)")
+    try:
+        sf = float(value)
+    except (TypeError, ValueError):
+        raise InjectorPlateInputError(
+            f"'safety_factor' must be a number (got {value!r})")
+    if sf != sf or sf in (float('inf'), float('-inf')):
+        raise InjectorPlateInputError(
+            f"'safety_factor' must be a finite number (got {value!r})")
+    if sf <= 0:
+        raise InjectorPlateInputError(
+            f"'safety_factor' must be greater than zero; got {sf:g}. A "
+            f"non-positive target safety factor has no meaning for the "
+            f"injector plate: the required thickness "
+            f"t = sqrt(0.75*q*a^2*SF/(sigma_y*eta)) is not defined for it.")
+    return sf, 'user'
+
+
+def _plate_num(value):
+    """Sayıya zorlar; çevrilemezse None döner (string girdide çökme yasağı)."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return None
+    if v != v or v in (float('inf'), float('-inf')):
+        return None
+    return v
+
+
+def injector_plate_structural(delta_P_bar, plate_diameter_m, material_props,
+                              material_name=None, plate_thickness_m=None,
+                              n_holes=0, hole_diameter_m=0.0,
+                              required_sf=None, motor_target_sf=None):
+    """Enjektör plakasının eğilme gerilmesi, emniyet katsayısı ve kütlesi.
+
+    Dönen sözlük ya {'status': 'not_analyzed', 'reason': ...} biçimindedir ya
+    da eğilme sonuçlarını taşır. 'not_analyzed' durumunda 'safety_factor'
+    anahtarı BULUNMAZ — okuyan taraf eksikliği sıfır sanmasın diye.
+
+    ``required_sf`` geçersizse (bool / sayı değil / sonsuz / <= 0)
+    :class:`InjectorPlateInputError` yükselir: geçersiz bir hedefle
+    "analiz edildi" damgalı NaN yayımlamak yerine istek reddedilir.
+    """
+    # İSTEMCİ GİRDİSİ ÖNCE DENETLENİR (P10B1-25): geometri/malzeme eksik
+    # olsa bile geçersiz bir SF sessizce geçmemeli.
+    hedef_sf, sf_kaynagi = _plate_required_sf(required_sf, motor_target_sf)
+
+    q_bar = _plate_num(delta_P_bar)
+    d_plate = _plate_num(plate_diameter_m)
+    t_plate = _plate_num(plate_thickness_m)
+    n = int(_plate_num(n_holes) or 0)
+    d_hole = _plate_num(hole_diameter_m) or 0.0
+
+    ad = material_name or (material_props or {}).get('name') or 'unknown'
+
+    if not q_bar or q_bar <= 0:
+        return {'status': 'not_analyzed',
+                'reason': 'injector pressure drop is not available',
+                'material': ad}
+    if not d_plate or d_plate <= 0:
+        return {'status': 'not_analyzed',
+                'reason': 'plate diameter (chamber diameter) is not available',
+                'material': ad}
+
+    sigma_y = _plate_num((material_props or {}).get('yield_strength'))
+    if not sigma_y or sigma_y <= 0:
+        return {'status': 'not_analyzed',
+                'reason': f"material '{ad}' has no yield strength record",
+                'material': ad}
+
+    a = d_plate / 2.0                      # plaka yarıçapı [m]
+    q = q_bar * 1e5                        # [bar] -> [Pa]
+    area_plate = np.pi * a ** 2            # [m^2]
+
+    # --- ASME PG-52 ligament verimi ---------------------------------------
+    eta = 1.0
+    ligament_basis = 'solid plate (no hole data)'
+    if n > 0 and d_hole > 0:
+        pitch = float(np.sqrt(area_plate / n))     # kare düzen kabulü
+        eta = (pitch - d_hole) / pitch if pitch > 0 else -1.0
+        ligament_basis = ('ASME PG-52, equivalent square pitch '
+                          f'p = sqrt(A/n) = {pitch * 1000:.2f} mm')
+        if eta <= INJECTOR_PLATE_MIN_LIGAMENT:
+            return {
+                'status': 'not_analyzed',
+                'reason': (f'ligament efficiency {eta:.2f} is below the '
+                           f'{INJECTOR_PLATE_MIN_LIGAMENT:.2f} limit: '
+                           f'{n} holes of {d_hole * 1000:.2f} mm consume the '
+                           f'plate, the bending model no longer applies'),
+                'material': ad,
+                'ligament_efficiency': round(eta, 4),
+                'ligament_basis': ligament_basis,
+            }
+
+    # --- Roark 11.2 / 10b --------------------------------------------------
+    # SF hedefini tutan kalınlık: sigma_y/SF = 0.75*q*a^2/(t^2*eta)
+    t_required = float(np.sqrt(0.75 * q * a ** 2 * hedef_sf / (sigma_y * eta)))
+
+    rapor = {
+        'status': 'analyzed',
+        'material': ad,
+        'model': 'Roark Table 11.2 case 10b (clamped circular plate)',
+        'delta_P_bar': round(q_bar, 4),
+        'plate_diameter_mm': round(d_plate * 1000, 3),
+        'yield_strength_MPa': round(sigma_y / 1e6, 1),
+        'ligament_efficiency': round(eta, 4),
+        'ligament_basis': ligament_basis,
+        # ÖH D35 / OH-ON-01 — DENETLENEN PLAKANIN DELİK PLANI YANITTA DURUR.
+        # ÖLÇÜLDÜ (``a1/once.json`` H1): rapor ``ligament_basis`` dizesinin
+        # içinde adım (p) veriyordu ama delik SAYISINI ve ÇAPINI hiç
+        # yayımlamıyordu; dolayısıyla "hangi plaka denetlendi" sorusu
+        # yanıttan makine-okur biçimde cevaplanamıyordu ve denetlenen plaka
+        # ile çizilen plakanın ayrıştığı üç sürüm boyunca görülmedi.
+        'n_holes': n,
+        'hole_diameter_mm': round(d_hole * 1000, 4) if d_hole else 0.0,
+        'required_safety_factor': round(hedef_sf, 3),
+        # Künye: hedef SF kullanıcıdan mı geldi yoksa modülün belgeli
+        # varsayılanı mı — rapor "kimin sayısı" sorusunu cevaplar.
+        'required_safety_factor_source': sf_kaynagi,
+        'required_thickness_mm': round(t_required * 1000, 3),
+        'warnings': [],
+    }
+
+    if t_plate and t_plate > 0:
+        sigma = 0.75 * q * a ** 2 / (t_plate ** 2 * eta)
+        sf = sigma_y / sigma
+        rapor['plate_thickness_mm'] = round(t_plate * 1000, 3)
+        rapor['bending_stress_MPa'] = round(sigma / 1e6, 3)
+        rapor['safety_factor'] = round(sf, 3)
+        yogunluk = _plate_num((material_props or {}).get('density'))
+        if yogunluk:
+            delik_alani = n * np.pi * (d_hole / 2.0) ** 2 if (n and d_hole) else 0.0
+            hacim = max(area_plate - delik_alani, 0.0) * t_plate
+            rapor['plate_mass_kg'] = round(yogunluk * hacim, 4)
+        if sf < hedef_sf:
+            rapor['warnings'].append(
+                f'Injector plate safety factor {sf:.2f} is below the target '
+                f'{hedef_sf:.2f}: {t_required * 1000:.2f} mm required, '
+                f'{t_plate * 1000:.2f} mm given ({ad}).')
+    else:
+        # Kalınlık verilmemiş: boyutlandırma modu. Emniyet katsayısı
+        # RAPORLANMAZ — hangi kalınlığa ait olduğu belirsiz olurdu.
+        rapor['status'] = 'sized'
+        rapor['warnings'].append(
+            'Plate thickness was not supplied; the reported thickness is the '
+            'minimum that meets the target safety factor.')
+
+    return rapor
+
+
+# ---------------------------------------------------------------------------
+# CAD-CVH9 / K1 (3.0.8, 19 Kas 2026) — PLAKA BOYUTLANDIRMA SIRASI, TEK YER
+# ---------------------------------------------------------------------------
+# Kart CV-H9 kalem 3'ün sırası: boyutlandırma → bir üst standart levha → o
+# kalınlıkta doğrulama SF'si. Ana model kararı K1 (19 Kas): yardımcı yalnız
+# VAR OLAN tek tanımlı işlevlerden kurulur (``injector_plate_structural``,
+# ``LiquidRocketEngine._next_standard_plate_m``); ikinci formül ya da kopya
+# sabit yoktur. Bu sürümde hiçbir yanıta BAĞLANMAZ (yayım bit-aynı); bağlama
+# H1-b sonrası H9-b2 paketindedir (RAPOR "H9-b2 + H1-b bağlama planı").
+
+#: İkinci yük durumunun (çalıştırma/kapatma) tanı künyesi. B1 §3.1: kamara boşken
+#: manifold dolu ise plaka P_man − P_amb görür (sürekli rejimde ΔP_enj).
+#: Hangi durumun hükmü yöneteceği ÖNEMLİ karardır (H9-b2 paketi); bu kayıt
+#: hükme GİRMEZ.
+INJECTOR_PLATE_STARTUP_LOAD_BASIS = (
+    'start/shutdown load case: manifold at its feed pressure while the '
+    'chamber is at ambient pressure, so the face plate carries manifold '
+    'pressure minus ambient pressure instead of the steady-state injector '
+    'pressure drop (B1 design note 3.1). Same clamped-plate model and the '
+    'same chosen thickness; diagnostic only, it does not change the plate '
+    'verdict.')
+
+
+def _next_standard_plate_m(t_m):
+    """Bir üst standart levha — TEK tanım ``LiquidRocketEngine``de.
+
+    Gecikmeli ithal: ``liquid_rocket_engine`` bu modülü modül düzeyinde
+    ithal eder (aynı desen ``LIQUID_HYPERGOLIC_PAIRS`` için kullanılıyor).
+    """
+    from hrma.engines.liquid_rocket_engine import LiquidRocketEngine
+    return LiquidRocketEngine._next_standard_plate_m(t_m)
+
+
+def size_injector_plate(delta_P_bar, plate_diameter_m, material_props,
+                        material_name=None, n_holes=0, hole_diameter_m=0.0,
+                        required_sf=None, manifold_pressure_bar=None,
+                        ambient_pressure_bar=None):
+    """Plakayı boyutlandırır, bir üst standart levhaya çıkarır, doğrular.
+
+    Sıra (kart CV-H9 kalem 3):
+
+    1. **Boyutlandırma:** ``injector_plate_structural`` kalınlıksız çağrılır
+       (``status: 'sized'``, ``required_thickness_mm``). Bu adım uçtaki
+       ``_sivi_enjektor_plaka_raporu`` ile AYNI çağrıdır; aynı girdide aynı
+       sözlüğü verir (``tests/test_cv_h9.py`` bit-aynılık bekçisi).
+    2. **Standart levha:** ``_next_standard_plate_m`` (kamara cidarı ve kapak
+       ile aynı tablo, ``STANDARD_WALL_THICKNESS_MM``). Yayımlanan gereken
+       kalınlık mikrometreye yuvarlıdır; o yuvarlama yüzünden seçilen levhada
+       SF hedefin altında kalırsa (doğrulamanın kendi uyarısı) bir sonraki
+       standart levhaya geçilir
+       (``np.nextafter`` ile kesin büyük; sabit pay yok). Tablonun üstünde
+       gereksinim olduğu gibi kullanılır ve ``plate_thickness_is_standard``
+       False olur.
+    3. **Doğrulama:** aynı işlev seçilen kalınlıkla çağrılır (SF, gerilme,
+       kütle). Dönen sözlük bu doğrulama raporudur; boyutlandırma raporu
+       ``sizing`` altında durur.
+    4. **İkinci yük durumu (tanı):** ``manifold_pressure_bar`` ve
+       ``ambient_pressure_bar`` verilirse aynı kalınlıkta q = P_man − P_amb
+       ile aynı işlev çağrılır ve ``startup_load_case`` altında yayımlanır;
+       hükme ve ``warnings``e girmez. Verilmezse ``not_evaluated`` + neden.
+
+    Boyutlandırma ``sized`` dönmezse (``not_analyzed``) o rapor aynen döner;
+    sayı üretilmez. ``required_sf`` geçersizse ``InjectorPlateInputError``.
+    """
+    boyut = injector_plate_structural(
+        delta_P_bar, plate_diameter_m, material_props,
+        material_name=material_name, plate_thickness_m=None,
+        n_holes=n_holes, hole_diameter_m=hole_diameter_m,
+        required_sf=required_sf)
+    if boyut.get('status') != 'sized':
+        return boyut
+
+    def _dogrula(t_m, q_bar=delta_P_bar):
+        return injector_plate_structural(
+            q_bar, plate_diameter_m, material_props,
+            material_name=material_name, plate_thickness_m=t_m,
+            n_holes=n_holes, hole_diameter_m=hole_diameter_m,
+            required_sf=required_sf)
+
+    t_m, standart = _next_standard_plate_m(
+        boyut['required_thickness_mm'] / 1000.0)
+    rapor = _dogrula(t_m)
+    adim = 0
+    # Doğrulama raporunun 'analyzed' kipindeki TEK uyarısı işlevin kendi
+    # "SF hedefin altında" hükmüdür (yuvarlanmamış karşılaştırma); döngü o
+    # hükme bakar, yuvarlanmış iki sayıyı yeniden karşılaştırmaz.
+    while standart and rapor.get('warnings'):
+        # Yalnız µm yuvarlamasının sınır durumunda girilir (bkz. docstring).
+        t_m, standart = _next_standard_plate_m(np.nextafter(t_m, np.inf))
+        rapor = _dogrula(t_m)
+        adim += 1
+    rapor['sizing'] = boyut
+    rapor['plate_thickness_is_standard'] = bool(standart)
+    rapor['plate_thickness_source'] = (
+        'next standard plate at or above the required thickness'
+        if standart else
+        'required thickness (above the standard plate table)')
+    rapor['plate_thickness_basis'] = (
+        'sized to the target safety factor (required_thickness_mm of the '
+        'clamped-plate check), then raised to the next standard plate of the '
+        'same table the chamber wall and closure use; the safety factor, '
+        'stress and mass above are verified at that thickness'
+        + (f' (stepped {adim} standard plate(s) further: the published '
+           'required thickness is rounded to the micrometre)' if adim else '')
+        if standart else
+        'the required thickness is above the largest standard plate, so it '
+        'is used as-is; the safety factor above is verified at it')
+
+    p_man = _plate_num(manifold_pressure_bar)
+    p_amb = _plate_num(ambient_pressure_bar)
+    if p_man is None or p_amb is None:
+        rapor['startup_load_case'] = {
+            'status': 'not_evaluated',
+            'reason': ('manifold pressure and ambient pressure were not both '
+                       'supplied'),
+            'basis': INJECTOR_PLATE_STARTUP_LOAD_BASIS,
+            'governs_verdict': False}
+        return rapor
+    ikinci = _dogrula(t_m, q_bar=p_man - p_amb)
+    ikinci['manifold_pressure_bar'] = p_man
+    ikinci['ambient_pressure_bar'] = p_amb
+    ikinci['basis'] = INJECTOR_PLATE_STARTUP_LOAD_BASIS
+    ikinci['governs_verdict'] = False
+    rapor['startup_load_case'] = ikinci
+    return rapor
+
+
+# ---------------------------------------------------------------------------
+# v3.1.0 Y8 — ceketten GAZ olarak çıkan yakıtın delikleri (LH2, metan).
+# Blok bilerek modül sonundadır: üstteki satırlar formal/registry.json
+# çapalarıdır (``_plan_orifices``); ``functools`` da bu yüzden burada.
+# ---------------------------------------------------------------------------
+import functools  # noqa: E402
+
+#: Gaz yakıt yolunun tanıdığı akışkanlar (CoolProp adı).
+JACKET_GAS_FLUIDS = ('ParaHydrogen', 'Hydrogen', 'Methane')
+
+REAL_GAS_ORIFICE_BASIS = (
+    'real-gas isentropic orifice flux: from the inlet pressure and enthalpy '
+    'the fuel expands at constant entropy (CoolProp Helmholtz equations of '
+    'state; hydrogen Leachman et al. 2009, methane Setzmann & Wagner 1991); '
+    'G(p) = rho*sqrt(2*(h0 - h)) and the flow is choked where G is largest '
+    'above the chamber pressure. A = mdot/(Cd*G). The velocity is mdot/(rho*A) '
+    'with the density at the hole exit. Cd is the value of the liquid circuit '
+    '(sharp-edged orifice table or user input); no compressibility correction '
+    'is applied to it')
+IDEAL_GAS_CHECK_BASIS = (
+    'independent check: ideal-gas isentropic orifice relation (Anderson, '
+    'Modern Compressible Flow, Ch. 3) with the zero-pressure heat capacity at '
+    'the inlet temperature; not used for the area')
+GAS_FUEL_NO_DROPLET_BASIS = (
+    'not computed: the cooling jacket heats the fuel before the injector; as '
+    'a gas it has no liquid droplets, and the surface tension of a heated '
+    'liquid is not modelled')
+GAS_FUEL_MOMENTUM_NOTE = (
+    'the fuel momentum uses the gas velocity at the hole exit. The acceptance '
+    'band was measured with two liquid jets (Rupe, JPL PR 20-195); for a gas '
+    'fuel jet it is guidance only')
+
+
+def jacket_gas_clean(raw):
+    """``spec['fuel_gas']`` kapısı: ``{'fluid', 'enthalpy_J_kg'}``."""
+    if not isinstance(raw, dict):
+        raise ValueError("fuel_gas must be an object with 'fluid' and "
+                         "'enthalpy_J_kg'")
+    akiskan, h = raw.get('fluid'), raw.get('enthalpy_J_kg')
+    if akiskan not in JACKET_GAS_FLUIDS:
+        raise ValueError('fuel_gas.fluid must be one of '
+                         + ', '.join(JACKET_GAS_FLUIDS))
+    if isinstance(h, bool) or not isinstance(h, (int, float)) \
+            or not np.isfinite(h):
+        raise ValueError('fuel_gas.enthalpy_J_kg must be a finite number '
+                         '(J/kg, CoolProp reference state)')
+    return {'fluid': akiskan, 'enthalpy_J_kg': float(h)}
+
+
+def real_gas_orifice_flow(fluid, p0_pa, h0_J_kg, p_back_pa):
+    """Gerçek gazın birim alandan geçen en büyük izentropik akısı (Cd'siz).
+
+    Giriş ``(P0, h0)``dan sabit entropiyle açılır: ``G(p) = ρ(p,s0)·
+    √(2(h0 − h(p,s0)))``. ``p`` oda basıncına inmeden G tepe yapıyorsa delik
+    boğulmuştur ve akı arka basınçtan bağımsızdır. Yöntem γ varsaymaz; iki
+    fazlı bölgeye girilirse CoolProp'un denge hâli kullanılır (küçük akı,
+    büyük alan). İdeal gaz bağıntısı (``compressible_orifice_flow``) ayrı yol
+    olarak yanında verilir.
+    """
+    import CoolProp.CoolProp as CP
+    p0, h0, pb = float(p0_pa), float(h0_J_kg), float(p_back_pa)
+    if not (p0 > pb > 0.0):
+        raise ValueError('the gas orifice needs inlet pressure > chamber '
+                         'pressure > 0')
+    hal = CP.AbstractState('HEOS', fluid)
+    hal.update(CP.HmassP_INPUTS, h0, p0)
+    s0, t0, rho0 = hal.smass(), hal.T(), hal.rhomass()
+    cp0, r_gaz = hal.cp0mass(), hal.gas_constant() / hal.molar_mass()
+
+    def izentrop(p):
+        try:
+            hal.update(CP.PSmass_INPUTS, p, s0)
+            if np.isfinite(hal.rhomass()) and np.isfinite(hal.hmass()):
+                return
+        except ValueError:
+            pass
+        # CoolProp'un (P, s) çözücüsü kritik basıncın hemen altında dar bir
+        # aralıkta düşüyor (metan, 45,71-45,73 bar): sıcaklık (P, T) ile aranır.
+        from scipy.optimize import brentq
+
+        def fark(t):
+            hal.update(CP.PT_INPUTS, p, t)
+            return hal.smass() - s0
+        hal.update(CP.PT_INPUTS, p, brentq(fark, 0.5 * t0, t0, xtol=1e-9))
+
+    def aki(p):
+        izentrop(p)
+        v = np.sqrt(max(2.0 * (h0 - hal.hmass()), 0.0))
+        return hal.rhomass() * v, v, hal.rhomass(), hal.T()
+
+    izgara = np.linspace(p0, pb, 41)[1:]
+    degerler = [aki(float(p))[0] for p in izgara]
+    k = int(np.argmax(degerler))
+    p_cikis = pb
+    if k < len(izgara) - 1:
+        # Tepe iki komşu ızgara noktasının arasında: altın oran araması.
+        alt, ust = float(izgara[k + 1]), float(izgara[k - 1] if k else p0)
+        oran = (np.sqrt(5.0) - 1.0) / 2.0
+        a, b = ust - oran * (ust - alt), alt + oran * (ust - alt)
+        ga, gb = aki(a)[0], aki(b)[0]
+        while ust - alt > 1e-7 * p0:
+            if ga >= gb:
+                ust, b, gb = b, a, ga
+                a = ust - oran * (ust - alt)
+                ga = aki(a)[0]
+            else:
+                alt, a, ga = a, b, gb
+                b = alt + oran * (ust - alt)
+                gb = aki(b)[0]
+        p_cikis = 0.5 * (alt + ust)
+    G, v, rho, t = aki(p_cikis)
+    gama = cp0 / (cp0 - r_gaz)
+    ideal = compressible_orifice_flow(1.0, 1.0, p0, t0, gama, r_gaz, pb)
+    return {
+        'mass_flux_kg_m2_s': float(G), 'choked': bool(p_cikis > pb),
+        'exit_pressure_bar': float(p_cikis / PA_PER_BAR),
+        'exit_temperature_K': float(t), 'exit_density_kg_m3': float(rho),
+        'isentropic_velocity_m_s': float(v),
+        'temperature_K': float(t0), 'density_kg_m3': float(rho0),
+        'pressure_bar': float(p0 / PA_PER_BAR),
+        'compressibility_factor': float(p0 / (rho0 * r_gaz * t0)),
+        'ideal_gas_check': {
+            'mass_flux_kg_m2_s': float(ideal['mass_flux']),
+            'deviation_rel': float(ideal['mass_flux'] / G - 1.0),
+            'choked': bool(ideal['choked']), 'gamma': float(gama),
+            'basis': IDEAL_GAS_CHECK_BASIS}}
+
+
+def _gas_circuit_record(circuit, mdot, pc_bar, dp_bar, v_inj, cd, cd_basis,
+                        l_over_d, l_over_d_basis, inlet, n, d, a_total,
+                        flow_model, gas, gaz):
+    """Gaz devresinin yayım sözlüğü (``_solve_circuit`` ile aynı anahtarlar;
+    sıvıya ait olanlar ``None`` ve nedeni yanında)."""
+    yok = ('not applicable: the fuel passes the hole as a gas, so there is no '
+           'cavitation or hydraulic flip')
+    kayit = {
+        'mdot_kg_s': float(mdot),
+        'delta_p_bar': float(dp_bar),
+        'dp_pc_ratio': float(dp_bar / pc_bar),
+        'velocity_m_s': float(v_inj),
+        'cd': float(cd), 'cd_basis': cd_basis,
+        'l_over_d': float(l_over_d), 'l_over_d_basis': l_over_d_basis,
+        'orifice_inlet': str(inlet),
+        'vapor_pressure_bar': None, 'vapor_pressure_basis': yok,
+        'n_orifices': int(n),
+        'orifice_d_mm': float(d * 1e3),
+        'total_area_mm2': float(a_total * 1e6),
+        'flow_model': flow_model,
+        'nhne': None,
+        'cavitation_number': None,
+        'hydraulic_flip_risk': False,
+        'hydraulic_flip_risk_basis': yok,
+        'cd_regime': 'not applicable: gas flow (' + str(cd_basis) + ')',
+        'hydraulic_flip_sensitive_band': None,
+        'orifice_plugging_check': orifice_plugging_check(d * 1e3),
+        'manifold': _manifold(mdot, gaz['density_kg_m3'], v_inj, a_total,
+                              rho_orifice=gaz['exit_density_kg_m3']),
+        'gas_state': dict(gaz, fluid=gas['fluid'],
+                          enthalpy_J_kg=gas['enthalpy_J_kg'],
+                          basis=REAL_GAS_ORIFICE_BASIS),
+        '_rho': float(gaz['exit_density_kg_m3']),
+    }
+    return kayit
+
+
+# --- delik planı ve yüze sığma ---------------------------------------------
+#: Her elemanda bir yakıt ve bir oksitleyici geçidi olan tipler: iki devre
+#: aynı sayıda bölünür (fazla delik eşsiz kalır, çizilen plaka debiyi vermez).
+GAS_PAIRED_TYPES = ('impinging_doublet', 'coax_swirl')
+#: Sığmayan planda denenen sayılar, ilk sayının katı (HRMA arama ayarı): önce
+#: az sayıda büyük yakıt deliği (gaz postu üst sınırı 8 mm), sonra çok sayıda
+#: küçük delik.
+GAS_PLAN_COUNT_STEPS = (0.8, 0.6, 0.45, 0.33, 0.25, 1.3, 1.7)
+#: Eş dairelerin düzlemde en sık dizilişi (altıgen): π/(2√3).
+RING_PACKING_LIMIT = float(np.pi / (2.0 * np.sqrt(3.0)))
+GAS_PAIR_COUNT_SOURCE = (
+    'HRMA: equal pair count in both circuits so that the pattern with the gas '
+    'fuel holes fits the injector face')
+GAS_PLAN_BASIS = (
+    'gas fuel holes: smallest count that keeps the holes of both circuits at '
+    'or below the largest hole of the drilling band. The pattern is then '
+    'checked on the injector face with the ring layout and the minimum '
+    'ligament of the drawn plate; coaxial elements are checked by their face '
+    'openings only (the swirl chamber behind the face is not). If it does not '
+    'fit, fewer and larger, then more and smaller elements are tried at the '
+    'same flow area')
+
+
+def _ring_packing_capacity(pitch, radius):
+    """``radius`` yarıçaplı yüze ``pitch`` çaplı kaç daire halka halka sığar."""
+    toplam, r = 0, radius - pitch / 2.0
+    while r > -1e-12:
+        toplam += (1 if r < pitch / 2.0 else
+                   int(np.floor(np.pi / np.arcsin(pitch / (2.0 * r)) + 1e-9)))
+        r -= pitch
+    return toplam
+
+
+@functools.lru_cache(maxsize=512)
+def _gas_pattern_fits(tip, n_o, d_o, n_f, d_f, bore, aralik, jet, aci):
+    """Desen yüze sığıyor mu? Uzunluklar mm; döner ``(sığar, bağ verimi)``.
+
+    Çizilen plakanın yerleşim kuralı (``part_injector_plate.element_layout``)
+    aynen kullanılır; yakıt galerisi ve ateşleyici ağzı burada sayılmaz.
+    """
+    if tip == 'coax_swirl':
+        cidar = max(GAS_POST_WALL_MIN_MM, GAS_POST_WALL_T_OVER_D * d_o)
+        dis = float(np.hypot(d_o + 2.0 * cidar, d_f))
+        adim = dis / (1.0 - INJECTOR_PLATE_MIN_LIGAMENT)
+        return _ring_packing_capacity(adim, bore / 2.0) >= n_o, None
+    from hrma.analysis.part_injector_plate import (LAYOUT_MAX_ORIFICES,
+                                                   element_layout)
+    if n_o + n_f > LAYOUT_MAX_ORIFICES:
+        return False, None
+    if tip in ('impinging_doublet', 'like_impinging'):
+        s = jet * float(np.sin(np.radians(aci)))
+        if tip == 'impinging_doublet':
+            uye = [[('oxidizer', -s, -aci, d_o), ('fuel', s, aci, d_f)]]
+            sayi = [min(n_o, n_f)]
+        else:
+            uye = [[('oxidizer', -s, -aci, d_o), ('oxidizer', s, aci, d_o)],
+                   [('fuel', -s, -aci, d_f), ('fuel', s, aci, d_f)]]
+            sayi = [max(1, n_o // 2), max(1, n_f // 2)]
+    else:
+        aralik = ELEMENT_SPACING_D * max(d_o, d_f)
+        uye = [[('oxidizer', 0.0, 0.0, d_o)], [('fuel', 0.0, 0.0, d_f)]]
+        sayi = [n_o, n_f]
+    y = element_layout(uye, sayi, aralik, bore / 2.0, 0.0)
+    verim = None if y is None else float(y['efficiency'])
+    return verim is not None and verim > INJECTOR_PLATE_MIN_LIGAMENT, verim
+
+
+def _gas_plan_fit(detail, bore_mm):
+    """``_gas_pattern_fits``i tasarımın kendi sayılarıyla çağırır."""
+    o, f = detail['ox_circuit'], detail['fuel_circuit']
+    imp = (detail.get('pattern') or {}).get('impingement') or {}
+    return _gas_pattern_fits(
+        detail['injector_type'], o['n_orifices'], o['orifice_d_mm'],
+        f['n_orifices'], f['orifice_d_mm'], float(bore_mm),
+        float(imp.get('element_spacing_mm') or 0.0),
+        float(imp.get('free_jet_length_mm') or 0.0),
+        float(imp.get('half_angle_deg') or 0.0))
+
+
+def design_gas_fuel_injector(spec, designer):
+    """Gaz yakıtlı sıvı devre: delik sayısını çap bandına ve yüze oturtur.
+
+    ``designer``: ``design_injector`` ya da ``design_like_doublet``. Akış alanı
+    sayıya bağlı değildir (Cd aynı kalır); yalnız sayı ve çap değişir.
+    Kullanıcının verdiği eleman sayısı değiştirilmez. Sonuç ``hole_plan_fit``
+    bloğunda: ``fits`` False ise bu düzen yüze sığmıyor demektir. Deliklerin
+    toplam alanı yüzün alabileceğinden büyükse tasarım adıyla reddedilir.
+    """
+    s = {k: v for k, v in spec.items() if k != 'face_diameter_mm'}
+    bore = spec.get('face_diameter_mm')
+    tip = s.get('injector_type')
+    det = designer(s)
+    if not isinstance(det, dict) or det.get('status') != 'success':
+        return det
+    sabit = (s.get('n_orifices_fuel') is not None
+             or (s.get('impingement') or {}).get('pairs') is not None)
+    cift = tip in GAS_PAIRED_TYPES
+    d_ust, d_alt = det['orifice_band']['d_max_mm'], det['orifice_band'][
+        'd_min_mm']
+    a_o, a_f = (det[k]['total_area_mm2'] for k in ('ox_circuit',
+                                                   'fuel_circuit'))
+
+    def en_az(alan, cap):
+        return max(1, int(np.ceil(4.0 * alan / (np.pi * cap ** 2) - 1e-9)))
+
+    def coz(n_o, n_f):
+        if tip != 'like_impinging':
+            return designer(dict(s, n_orifices_ox=n_o, n_orifices_fuel=n_f))
+        # Benzer çiftte sayı çift olarak verilir; iki devre aynı sayıyı alır.
+        y = designer(dict(s, impingement=dict(s.get('impingement') or {},
+                                              pairs=max(1, n_f // 2))))
+        y['element_plan'].update(
+            requested_pairs=None, pair_count_source=GAS_PAIR_COUNT_SOURCE,
+            fuel_pair_count_source=GAS_PAIR_COUNT_SOURCE)
+        return y
+    if cift and not sabit:
+        n = max(en_az(a_o, d_ust), en_az(a_f, d_ust))
+        det = coz(n, n)
+    if bore is None or tip == 'pintle':
+        return det              # yüz bilinmiyor / pintle deliği yüzde değil
+    yuz = np.pi / 4.0 * float(bore) ** 2 * RING_PACKING_LIMIT \
+        * (1.0 - INJECTOR_PLATE_MIN_LIGAMENT) ** 2
+    if a_o + a_f > yuz:
+        raise ElementPlanInputError(
+            'The injector holes do not fit the injector face',
+            [_eleman_kaydi(
+                'injector_pressure_drop', 'holes_exceed_injector_face',
+                f'the propellants need {a_o + a_f:.0f} mm^2 of holes (fuel '
+                f'{a_f:.0f} mm^2 because it arrives as a gas, oxidizer '
+                f'{a_o:.0f} mm^2); a {float(bore):.0f} mm face can hold at '
+                f'most {yuz:.0f} mm^2. Raise the injector pressure drop or '
+                'the chamber diameter.')])
+    n_o, n_f = (det[k]['n_orifices'] for k in ('ox_circuit', 'fuel_circuit'))
+    sigar, verim = _gas_plan_fit(det, bore)
+    kayit = {'fits': sigar, 'ligament_efficiency': verim,
+             'face_diameter_mm': float(bore),
+             'count_source': ('user input' if sabit else 'sized by HRMA'),
+             'first_plan': {'ox': n_o, 'fuel': n_f},
+             'basis': GAS_PLAN_BASIS}
+    if not sigar and not sabit:
+        esit = cift or tip == 'like_impinging'
+        # Benzer çift planı (``design_like_doublet``) en çok 60 çift tanır.
+        n_ust = (DEFAULT_CONSTRAINTS['n_max'] if tip == 'like_impinging'
+                 else GAS_ELEMENT_N_MAX)
+        if esit:
+            n_f = 2 * int(np.ceil(max(n_o, n_f) / 2.0))
+        for kat in ((1.0,) if not cift else ()) + GAS_PLAN_COUNT_STEPS:
+            m_f = max(2, 2 * int(round(n_f * kat / 2.0)))
+            m_o = m_f if esit else n_o
+            d_o, d_f = (float(np.sqrt(4.0 * a / (np.pi * m)))
+                        for a, m in ((a_o, m_o), (a_f, m_f)))
+            if (d_o > d_ust * (1 + 1e-9) and m_o < n_o) \
+                    or d_f > GAS_POST_D_PREF_MM[1] \
+                    or min(d_o, d_f) < d_alt or m_f > n_ust:
+                continue
+            aday = coz(m_o, m_f)
+            tamam, v = _gas_plan_fit(aday, bore)
+            if tamam:
+                det = aday
+                kayit.update(fits=True, ligament_efficiency=v)
+                break
+    det['hole_plan_fit'] = kayit
+    return det

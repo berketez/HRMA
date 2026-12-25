@@ -46,6 +46,8 @@ KOK = pathlib.Path(__file__).resolve().parents[1]
 if str(KOK) not in sys.path:
     sys.path.insert(0, str(KOK))
 
+from tests.fea.tek_et_araci import tek_etli_yol  # noqa: E402
+
 VIZ_JS = KOK / 'hrma/static/js/motor_viz3d.js'
 I18N_COMMON_JS = KOK / 'hrma/static/js/i18n_common.js'
 NODE = shutil.which('node')
@@ -55,6 +57,16 @@ def _sessiz(fn, *a, **kw):
     with contextlib.redirect_stdout(io.StringIO()):
         with contextlib.redirect_stderr(io.StringIO()):
             return fn(*a, **kw)
+
+
+@pytest.fixture(scope='module', autouse=True)
+def _tek_etli_yol():
+    """``_coz`` ağı motorun tek cidarıyla ve dik ötelemeyle kurar; kontur da
+    o yolun konturu olmalı (3.1.0'da nozulda çizilen gövde ağlanır, yedek yol
+    planın gövdesi çizilemediğinde sürer). Çizilen gövdede kısıtlı ucun
+    dışlanması: tests/fea/test_t20_cizilen_govde.py."""
+    with tek_etli_yol():
+        yield
 
 
 @pytest.fixture(scope='module')
@@ -522,7 +534,7 @@ class TestP11B105OdaEtiketiCOZUCUDEN:
              "chamberLengthMm:97.96,chamberLengthKaynakli:true}")
         t = self._kos('console.log(JSON.stringify('
                       'dimensionLabelTexts(%s)))' % v)
-        assert 'ODA' in t['total']
+        assert 'Oda' in t['total']
         assert '98 mm' in t['total'], t['total']
         assert '78 mm' not in t['total'], (
             'etiket hâlâ yakıt çekirdeği yedeğini (0,8·Lch) yazıyor')
@@ -534,19 +546,26 @@ class TestP11B105OdaEtiketiCOZUCUDEN:
              "chamberLengthMm:97.96,chamberLengthKaynakli:false}")
         t = self._kos('console.log(JSON.stringify('
                       'dimensionLabelTexts(%s)))' % v)
-        assert 'ODA' not in t['total'], t['total']
+        assert 'Oda' not in t['total'], t['total']
         assert '78' not in t['total'] and '98' not in t['total'], t['total']
         assert t['total'].startswith('L 300 mm')
 
     def test_kati_hibrit_YAKIT_etiketi_DEGISMEDI(self):
-        """Onarım yalnız sıvı dalını çevirir; katı/hibrit aynen kalır."""
+        """Onarım yalnız sıvı dalını çevirir; katı/hibrit aynen kalır.
+
+        Etiketin sözcüğü ürünün sözlüğünden okunur (24 Ara 2026: 'Yakıt' →
+        'Yakıt bloğu', terim tekliği); sınanan, yakıt bloğunun adı ve boyudur.
+        """
+        ad = self._sozluk('tr')['viz3d.label.grain']
+        assert ad.startswith('Yakıt'), ad
         for tip in ('solid', 'hybrid'):
             v = ("{motorType:'%s',chamberInnerMm:50,chamberOuterMm:60,"
                  "throatMm:20,exitMm:40,totalMm:300,grainMm:1511.6,"
                  "chamberLengthMm:1575.5,chamberLengthKaynakli:true}" % tip)
             t = self._kos('console.log(JSON.stringify('
                           'dimensionLabelTexts(%s)))' % v)
-            assert 'YAKIT 1512 mm' in t['total'], (tip, t['total'])
+            assert t['total'] == 'L 300 mm  •  %s 1512 mm' % ad, (
+                tip, t['total'])
 
     def test_Lg_yedegi_sivi_dalinda_KULLANILMIYOR(self):
         """dims() kaynağı: 0,8·Lch yedeği sıvı ODA etiketine ulaşamaz."""

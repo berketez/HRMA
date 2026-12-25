@@ -396,7 +396,7 @@ def test_gt02_ince_cidar_metni_yapilan_isi_anlatir():
         'TR metni hâlâ "kullanın" diye öğüt veriyor: %s' % tr)
     for dil, metin in (('EN', en), ('TR', tr)):
         assert 'Lam' in metin, '%s metninde Lamé adı yok: %s' % (dil, metin)
-    assert 'WAS computed' in en or 'was computed' in en, (
+    assert 'was computed' in en or 'was computed' in en, (
         'EN metni yapılan işi beyan etmiyor: %s' % en)
     assert 'HESAPLANDI' in tr or 'hesaplandı' in tr, (
         'TR metni yapılan işi beyan etmiyor: %s' % tr)

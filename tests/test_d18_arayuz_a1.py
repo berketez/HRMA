@@ -769,7 +769,7 @@ function ekrandanTur(sf) {
     motor_karsilastirma: null, convergence: null, flags: null });
   const parcalar = String(el.innerHTML).split('<span data-badge="');
   for (let i = 1; i < parcalar.length; i++) {
-    if (parcalar[i].indexOf('SAFETY FACTOR') !== -1) {
+    if (parcalar[i].indexOf('Min safety factor') !== -1) {
       return parcalar[i].slice(0, parcalar[i].indexOf('"'));
     }
   }

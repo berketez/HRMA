@@ -503,10 +503,10 @@
             // Anahtarlar SABİT adla çağrılır (kullanılmayan anahtar denetimi
             // tests/test_i18n_common.py dinamik birleştirmeyi görmez).
             const BANT_ADI = {
-                LOW: T('panel.safety.accBand.LOW', 'LOW'),
-                MEDIUM: T('panel.safety.accBand.MEDIUM', 'MEDIUM'),
-                HIGH: T('panel.safety.accBand.HIGH', 'HIGH'),
-                CRITICAL: T('panel.safety.accBand.CRITICAL', 'CRITICAL'),
+                LOW: T('panel.safety.accBand.LOW', 'Low'),
+                MEDIUM: T('panel.safety.accBand.MEDIUM', 'Medium'),
+                HIGH: T('panel.safety.accBand.HIGH', 'High'),
+                CRITICAL: T('panel.safety.accBand.CRITICAL', 'Critical'),
             };
             const KABUL_CUMLESI = {
                 LOW: T('panel.safety.acc.LOW', String(acc.LOW)),
@@ -563,11 +563,11 @@
     // `withheld` imiyle döner; satır nedenini adıyla söyler, sayı basılmaz.
     const LAYER_WITHHELD_TEXT = {
         cooling_circuit_not_solved: ['panel.safety.layerWithheld.cooling_circuit_not_solved',
-            'closeout (outer shell) of the two-layer regenerative wall — NOT evaluated: the regenerative cooling circuit of this design is not solved and the closeout is sized from that circuit, so the motor does not publish this layer. No burst pressure, burst margin or vessel verdict is computed for it, and the drawn wall (liner + channels + closeout) is not evaluated as a solid wall in its place.'],
+            'closeout (outer shell) of the two-layer regenerative wall — not evaluated: the regenerative cooling circuit of this design is not solved and the closeout is sized from that circuit, so the motor does not publish this layer. No burst pressure, burst margin or vessel verdict is computed for it, and the drawn wall (liner + channels + closeout) is not evaluated as a solid wall in its place.'],
         closeout_verdict_withheld: ['panel.safety.layerWithheld.closeout_verdict_withheld',
-            'closeout (outer shell) of the two-layer regenerative wall — NOT evaluated: the motor withheld its closeout verdict (see the motor\'s structural result). No burst pressure, burst margin or vessel verdict is computed for it, and the drawn wall is not evaluated as a solid wall in its place.'],
+            'closeout (outer shell) of the two-layer regenerative wall — not evaluated: the motor withheld its closeout verdict (see the motor\'s structural result). No burst pressure, burst margin or vessel verdict is computed for it, and the drawn wall is not evaluated as a solid wall in its place.'],
         closeout_not_evaluated: ['panel.safety.layerWithheld.closeout_not_evaluated',
-            'closeout (outer shell) of the two-layer regenerative wall — NOT evaluated: the motor did not size or evaluate the closeout. No burst pressure, burst margin or vessel verdict is computed for it, and the drawn wall is not evaluated as a solid wall in its place.'],
+            'closeout (outer shell) of the two-layer regenerative wall — not evaluated: the motor did not size or evaluate the closeout. No burst pressure, burst margin or vessel verdict is computed for it, and the drawn wall is not evaluated as a solid wall in its place.'],
     };
     function evaluatedLayerRow(rows, el, pc) {
         if (!el || typeof el !== 'object' || !el.role) return;
@@ -626,9 +626,9 @@
     // AYNEN basılır (uydurma çeviri yok). Anahtarlar literal.
     function vesselClassWord(v) {
         switch (String(v)) {
-        case 'LOW_PRESSURE': return T('panel.safety.vesselClassWord.LOW_PRESSURE', 'LOW PRESSURE');
-        case 'MEDIUM_PRESSURE': return T('panel.safety.vesselClassWord.MEDIUM_PRESSURE', 'MEDIUM PRESSURE');
-        case 'HIGH_PRESSURE': return T('panel.safety.vesselClassWord.HIGH_PRESSURE', 'HIGH PRESSURE');
+        case 'LOW_PRESSURE': return T('panel.safety.vesselClassWord.LOW_PRESSURE', 'Low pressure');
+        case 'MEDIUM_PRESSURE': return T('panel.safety.vesselClassWord.MEDIUM_PRESSURE', 'Medium pressure');
+        case 'HIGH_PRESSURE': return T('panel.safety.vesselClassWord.HIGH_PRESSURE', 'High pressure');
         default: return String(v).replace(/_/g, ' ');
         }
     }
@@ -653,10 +653,10 @@
     }
     function vesselStatusWord(v) {
         switch (String(v)) {
-        case 'PASS': return T('panel.safety.vesselStatus.PASS', 'PASS');
-        case 'MARGINAL': return T('panel.safety.vesselStatus.MARGINAL', 'MARGINAL');
-        case 'FAIL': return T('panel.safety.vesselStatus.FAIL', 'FAIL');
-        case 'NOT_EVALUATED': return T('panel.safety.vesselStatus.NOT_EVALUATED', 'NOT EVALUATED');
+        case 'PASS': return T('panel.safety.vesselStatus.PASS', 'Pass');
+        case 'MARGINAL': return T('panel.safety.vesselStatus.MARGINAL', 'Marginal');
+        case 'FAIL': return T('panel.safety.vesselStatus.FAIL', 'Fail');
+        case 'NOT_EVALUATED': return T('panel.safety.vesselStatus.NOT_EVALUATED', 'Not evaluated');
         default: return String(v);
         }
     }
@@ -1149,12 +1149,35 @@
         }
     }
 
-    // {distance_m, k_factor} çifti (quantity-distance tablosu)
-    function addQdRow(rows, path, o) {
-        if (!o || !isNum(o.distance_m)) return;
-        rows.push([machineLabel(path),
-            monoCell(U.fmt(o.distance_m, 1) + ' m'
-                + (isNum(o.k_factor) ? ' · k = ' + U.fmt(o.k_factor, 3) : ''))]);
+    // Güvenlik mesafesi satırı: mesafe, onu belirleyen kural, yalnız patlamanın
+    // verdiği mesafe ve K [m/kg^(1/3)], altında kaynak cümlesi. Metinler sunucu
+    // cümleleriyle aynı sözlükte (i18n_charts.js, anahtar = İngilizce cümle).
+    function qdRuleText(rule) {
+        switch (rule) {
+        case 'fragment': return serverSentence('set by fragments and debris');
+        case 'blast': return serverSentence('set by blast');
+        case 'minimum': return serverSentence("set by HRMA's own minimum");
+        default: return String(rule || '');
+        }
+    }
+    function qdSmall(text) {
+        return '<div style="font-size:0.72rem; line-height:1.4;">' + esc(text) + '</div>';
+    }
+    function addQdRow(rows, path, label, o) {
+        if (!o) return;
+        let cell = '—';
+        if (isNum(o.distance_m)) {
+            cell = monoCell('<strong>' + U.fmt(o.distance_m, 1) + ' m</strong>')
+                + ' <span data-safety-qd-rule="' + esc(String(o.governed_by)) + '">'
+                + esc(qdRuleText(o.governed_by)) + '</span>';
+            if (isNum(o.blast_distance_m) && isNum(o.k_factor)) {
+                cell += qdSmall(serverSentence('blast alone: {d} m (K = {k})')
+                    .replace('{d}', U.fmt(o.blast_distance_m, 1))
+                    .replace('{k}', U.fmt(o.k_factor, 2)));
+            }
+        }
+        rows.push([fieldLabelUser(path, label),
+                   cell + (o.basis ? qdSmall(serverSentence(o.basis)) : '')]);
     }
 
     // Bölüm başlığı = blokun yanıttaki MAKİNE YOLU (çeviri gerektirmez;
@@ -1365,7 +1388,7 @@
             + ' color:var(--hd-orange, #ff8c33); margin:6px 0;">'
             + esc(T('panel.safety.wallPairUnphysical',
                 'Thermal axis not evaluated: the wall temperature pair was '
-                + 'NOT sent, because the heat module marks its own '
+                + 'not sent, because the heat module marks its own '
                 + 'equilibrium wall temperature as unphysical '
                 + '(heat_transfer_analysis.gas_side_analysis.'
                 + 'wall_temperature_unphysical = true). This is not a '
@@ -1473,10 +1496,54 @@
             + blockSection('thermal_safety', rows);
     }
 
+    // ==================================================================
+    // 3.1.0 — GÜVENLİK MESAFELERİ (DESR 6055.09, HD 1.1 gibi).
+    // Uç her komşu için mesafeyi, yöneten kuralı (parça / patlama / HRMA
+    // tabanı), yalnız patlamanın verdiği mesafeyi ve kaynak cümlesini
+    // yayımlar (hrma/analysis/quantity_distance.py); panel yalnız basar.
+    // Patlayıcı hükmü geri çekildiyse bölüm kaybolmaz: neden boş olduğu yazar.
+    // ==================================================================
+    const QD_SITES = [
+        ['inhabited_building', 'Inhabited building'],
+        ['public_traffic_route', 'Public road'],
+        ['personnel_facility', 'Remote operator'],
+        ['explosives_facility', 'Explosives facility, no barricade'],
+        ['ammunition_storage', 'Between above-ground magazines, no barricade'],
+    ];
+    function safetyDistancesBlock(b) {
+        if (!b || typeof b !== 'object') return '';
+        const title = U.sectionTitle(esc(serverSentence('Safety distances (DESR 6055.09, sized as for HD 1.1)')));
+        const qd = b.qd_requirements;
+        if (!qd || typeof qd !== 'object') {
+            if (!b.explosive_not_modelled && !b.explosive_verdict_withheld_because) return '';
+            return '<div data-safety-qd="withheld">' + title
+                + '<p style="font-size:0.74rem; margin:2px 0 6px;">'
+                + esc(serverSentence('No safety distance is given: HRMA has no sourced explosive weight for this motor. The reason is under "Explosive verdict basis" above.'))
+                + '</p></div>';
+        }
+        const rows = [];
+        if (b.explosive_classification) {
+            rows.push([fieldLabelUser('explosive_classification',
+                serverSentence('Hazard division')),
+                esc(serverSentence(b.explosive_classification))]);
+        }
+        if (isNum(b.qd_explosive_weight_kg)) {
+            rows.push([fieldLabelUser('qd_explosive_weight_kg',
+                serverSentence('Explosive weight used')),
+                monoCell(U.fmt(b.qd_explosive_weight_kg, 2) + ' kg')
+                + '<div data-safety-field="qd_explosive_weight_basis">'
+                + qdSmall(serverSentence(b.qd_explosive_weight_basis || '')) + '</div>']);
+        }
+        QD_SITES.forEach(function (site) {
+            addQdRow(rows, 'qd_requirements.' + site[0],
+                     serverSentence(site[1]), qd[site[0]]);
+        });
+        return '<div data-safety-qd="table">' + title + U.kvTable(rows) + '</div>';
+    }
+
     function explosiveHazardsBlock(b) {
         if (!b) return '';
         const rows = [];
-        addRow(rows, 'explosive_classification', b.explosive_classification);
         addRow(rows, 'explosive_class', b.explosive_class);
         // ÖH D36 dil2 a2: dayanak cümlesi sunucu cümlesidir, serverText'ten
         // geçer (TR karşılığı varsa Türkçe, yoksa aynen).
@@ -1549,17 +1616,6 @@
         addRow(rows, 'unrestrained_motor.required_restraint_force_n',
                loose.required_restraint_force_n, 0, 'N');
         addRow(rows, 'unrestrained_motor.note', loose.note);
-        const qd = b.qd_requirements || {};
-        addQdRow(rows, 'qd_requirements.inhabited_building',
-                 qd.inhabited_building);
-        addQdRow(rows, 'qd_requirements.public_traffic_route',
-                 qd.public_traffic_route);
-        addQdRow(rows, 'qd_requirements.personnel_facility',
-                 qd.personnel_facility);
-        addQdRow(rows, 'qd_requirements.ammunition_storage',
-                 qd.ammunition_storage);
-        addQdRow(rows, 'qd_requirements.explosives_facility',
-                 qd.explosives_facility);
         addListRow(rows, 'storage_requirements', b.storage_requirements);
         addListRow(rows, 'transport_requirements', b.transport_requirements);
         return blockSection('explosive_hazards', rows);
@@ -1792,7 +1848,7 @@
         rows.push([machineLabel('explosive_not_modelled'),
             '<span data-safety-not-modelled="' + esc(kod) + '">'
             + U.badge(esc(T('panel.safety.explosiveNotEvaluated',
-                            'EXPLOSIVE VERDICT: NOT EVALUATED')), 'dim')
+                            'Explosive verdict: not evaluated')), 'dim')
             + ' <span style="font-size:0.72rem; line-height:1.4;">'
             + esc(T(metin[0], metin[1])) + '</span></span>']);
     }
@@ -1921,19 +1977,19 @@
     const RISK_WORDS = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
     // Kabul sözcükleri: safety_analysis._risk_band çıktıları (+ geri çekme).
     const ACCEPTABILITY_KEYS = {
-        ACCEPTABLE: ['panel.safety.accWord.ACCEPTABLE', 'ACCEPTABLE'],
+        ACCEPTABLE: ['panel.safety.accWord.ACCEPTABLE', 'Acceptable'],
         ACCEPTABLE_WITH_CONTROLS: ['panel.safety.accWord.ACCEPTABLE_WITH_CONTROLS',
-                                   'ACCEPTABLE WITH CONTROLS'],
+                                   'Acceptable with controls'],
         REQUIRES_MITIGATION: ['panel.safety.accWord.REQUIRES_MITIGATION',
-                              'REQUIRES MITIGATION'],
-        UNACCEPTABLE: ['panel.safety.accWord.UNACCEPTABLE', 'UNACCEPTABLE'],
+                              'Requires mitigation'],
+        UNACCEPTABLE: ['panel.safety.accWord.UNACCEPTABLE', 'Unacceptable'],
     };
 
     // Hüküm sözcüğü kullanıcı dilinde; tanınmayan sözcük AYNEN kalır.
     function riskWord(level) {
         const t = String(level == null ? '' : level).toUpperCase();
         if (t === NOT_EVALUATED_WORD) {
-            return T('app.state.notEvaluated', 'NOT EVALUATED');
+            return T('app.state.notEvaluated', 'Not evaluated');
         }
         if (RISK_WORDS.indexOf(t) !== -1) return T('panel.safety.accBand.' + t, t);
         return String(level);
@@ -1943,7 +1999,7 @@
         const t = String(acc == null ? '' : acc);
         if (t === NOT_EVALUATED_WORD) {
             return T('panel.safety.accWord.NOT_EVALUATED',
-                     'ACCEPTABILITY: NOT EVALUATED');
+                     'Acceptability: not evaluated');
         }
         const k = ACCEPTABILITY_KEYS[t];
         return k ? T(k[0], k[1]) : t.replace(/_/g, ' ');
@@ -2005,12 +2061,12 @@
         post_chamber: ['app.zones.post', 'Post-combustion chamber'],
     };
     const ZONE_VERDICT_KEYS = {
-        PROTECTED_DURING_BURN: ['app.zones.vProtected', 'PROTECTED DURING BURN'],
-        NOT_PROTECTED: ['app.zones.vNotProtected', 'NOT PROTECTED'],
-        LINER_REQUIRED: ['app.zones.vLinerRequired', 'LINER REQUIRED'],
-        BARE_WALL_CRITICAL: ['app.zones.vBareCritical', 'BARE WALL: CRITICAL'],
-        BARE_WALL_WITHIN_LIMIT: ['app.zones.vBareOk', 'BARE WALL WITHIN LIMIT'],
-        NOT_PRESENT: ['app.zones.vAbsent', 'NOT PRESENT'],
+        PROTECTED_DURING_BURN: ['app.zones.vProtected', 'Protected during burn'],
+        NOT_PROTECTED: ['app.zones.vNotProtected', 'Not protected'],
+        LINER_REQUIRED: ['app.zones.vLinerRequired', 'Liner required'],
+        BARE_WALL_CRITICAL: ['app.zones.vBareCritical', 'Bare wall: critical'],
+        BARE_WALL_WITHIN_LIMIT: ['app.zones.vBareOk', 'Bare wall within limit'],
+        NOT_PRESENT: ['app.zones.vAbsent', 'Not present'],
     };
 
     function motorZoneThermalNote(th) {
@@ -2102,8 +2158,8 @@
             // değerlendirildiğini rozetin İÇİNDE söyler. Yeşil yalnız
             // bütün motor eksenleri değerlendirilip LOW çıktığında yanar.
             const etiket = risk.facility_hazard
-                ? T('panel.safety.motorDesignRisk', 'MOTOR DESIGN RISK')
-                : T('panel.safety.overallRisk', 'OVERALL RISK');
+                ? T('panel.safety.motorDesignRisk', 'Motor design risk')
+                : T('panel.safety.overallRisk', 'Overall risk');
             badges += '<span data-safety-motor-risk="'
                 + esc(String(risk.risk_level)) + '">'
                 + U.badge(etiket + ': ' + riskWord(risk.risk_level)
@@ -2134,8 +2190,8 @@
             // kötüsüdür (alt sınır): etiket bunu söyler, renk nötrdür.
             badges += U.badge((kismi
                     ? T('panel.safety.scoreBadgePartial',
-                        'SCORE OF EVALUATED AXES')
-                    : T('panel.safety.scoreBadge', 'SCORE')) + ': '
+                        'Score of evaluated axes')
+                    : T('panel.safety.scoreBadge', 'Score')) + ': '
                 + U.num(risk.overall_risk_score, 2) + ' / 5',
                 kismi ? 'dim' : bandKind(scoreBand(risk.overall_risk_score)))
                 + (risk.overall_risk_score_is_partial ? partialChip : '');
@@ -2146,14 +2202,14 @@
         const fh = risk.facility_hazard;
         if (fh && fh.risk_level) {
             badges += U.badge(T('panel.safety.facilityHazard',
-                'FACILITY / SITING HAZARD') + ': ' + riskWord(fh.risk_level),
+                'Facility / siting hazard') + ': ' + riskWord(fh.risk_level),
                 verdictKind(fh.risk_level),
                 U.tf('panel.safety.overallScoreTip',
                      { value: U.num(fh.score, 2) },
                      'Worst evaluated axis score {value} / 5'));
             if (fh.requirement) {
                 badges += U.badge(T('panel.safety.facilityRequirement',
-                    'SAFETY DISTANCE / FACILITY MEASURES REQUIRED — a '
+                    'Safety distance / facility measures required — a '
                     + 'facility requirement of the propellant inventory, not '
                     + 'a motor design defect'), 'warn');
             }
@@ -2236,6 +2292,7 @@
 
         // ---- Patlayıcı ve toksik hükmün künyesi (ÖH D36 dil2 a2) ----
         html += explosiveBasisBlock(s.explosive_hazards);
+        html += safetyDistancesBlock(s.explosive_hazards);
         html += toxicBasisBlock(data.toxic_basis);
 
         // ---- Ucun yayımladığı ve eskiden HİÇ inmeyen dokuz blok ----

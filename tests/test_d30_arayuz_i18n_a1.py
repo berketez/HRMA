@@ -376,7 +376,7 @@ def test_p11b114_borc_notu_2_5_kat_TR_metinde():
     borc_tr = tr[sabit['HEAT_LEGEND_DEBT_NOTE']]
     assert 'gas_side_analysis' in borc_tr, borc_tr
     assert '2,5' in borc_tr, borc_tr
-    assert 'TASARIM' in borc_tr, borc_tr
+    assert 'tasarım yükleri' in borc_tr, borc_tr
 
 
 # ===========================================================================

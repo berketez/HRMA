@@ -337,10 +337,10 @@ class TestYapisalPanelHukumleri:
 
     def test_p11b4_02_hukum_geri_cekildiyse_ISSUED_basilmaz(self):
         r = self._render(_yapisal_yuk())
-        assert 'VERDICT ISSUED' not in r['text'], (
+        assert 'verdict issued' not in r['text'].lower(), (
             'STRUCTURE: NOT_EVALUATED ile yan yana "VERDICT ISSUED" '
             'basılıyor — ekran kendi kendisiyle çelişiyor')
-        assert 'VERDICT WITHHELD' in r['text']
+        assert 'verdict withheld' in r['text'].lower()
 
     def test_p11b4_02_gerekce_ekranda(self):
         # V307/DİL-EKRAN-2 (ÖK-22 kararı, 18 Kas): gerekçe artık makine kodu
@@ -356,7 +356,7 @@ class TestYapisalPanelHukumleri:
     def test_p11b4_02_hukum_verildiginde_ISSUED_geri_gelir(self):
         """Ölçüt gevşetilmedi: gerçek hüküm hâlâ ISSUED basılır."""
         r = self._render(_yapisal_yuk(status='SAFE'))
-        assert 'VERDICT ISSUED' in r['text']
+        assert 'verdict issued' in r['text'].lower()
 
     def test_p11b4_07_ayni_olgu_ayni_renk(self):
         r = self._render(_yapisal_yuk())
@@ -365,8 +365,9 @@ class TestYapisalPanelHukumleri:
             r'color:(var\(--hd-[a-z]+)[^;]*;[^<]*"[^>]*>\s*'
             # V307/DİL-EKRAN (NK3-H-4): rozet ham kod yerine hüküm sözcüğünü
             # basar ('NOT_EVALUATED' → 'NOT EVALUATED'); ölçülen aynı olgu.
-            r'(STRUCTURE|RISK): NOT EVALUATED', html)
-        renkler = {ad: renk for renk, ad in rozetler}
+            # 3.1.0: rozetler cümle yazımında ('Structure: Not evaluated').
+            r'(STRUCTURE|RISK): NOT EVALUATED', html, re.I)
+        renkler = {ad.upper(): renk for renk, ad in rozetler}
         assert set(renkler) == {'STRUCTURE', 'RISK'}, (
             'iki rozet de basılmalı: %r' % (rozetler,))
         assert renkler['STRUCTURE'] == renkler['RISK'], (
@@ -378,7 +379,7 @@ class TestYapisalPanelHukumleri:
         """Ölçüt gevşetilmedi."""
         r = self._render(_yapisal_yuk(status='HIGH'))
         assert re.search(r'color:var\(--hd-red[^;]*;[^<]*"[^>]*>\s*RISK: HIGH',
-                         r['html']), 'gerçek yüksek risk kırmızı kalmalı'
+                         r['html'], re.I), 'gerçek yüksek risk kırmızı kalmalı'
 
 
 class TestP11B408KayanNoktaEsigi:

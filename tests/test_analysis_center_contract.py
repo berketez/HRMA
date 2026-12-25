@@ -895,7 +895,7 @@ class TestRunCardAndHistory:
                          registerTenant=True, verdict=False,
                          select=['nozzle_flow', 'cfd'], runs=1)
         strip = out['nodes']['ac_history']['html']
-        assert 'NO VERDICT DECLARED' in strip, (
+        assert 'No verdict declared' in strip, (
             'beyansız koşuma hüküm rozeti uydurulmuş')
         assert 'ac.verdict.undeclared' in strip, 'rozet sözlük anahtarına bağlı değil'
 
@@ -909,7 +909,7 @@ class TestRunCardAndHistory:
         assert entry['errorText'] == 'grid too coarse'
         assert 'grid too coarse' in out['nodes']['ac_view']['html'], (
             'hata görüntüleyicide görünmüyor — kullanıcı boş ekran görür')
-        assert 'RUN FAILED' in out['nodes']['ac_history']['html']
+        assert 'Run failed' in out['nodes']['ac_history']['html']
 
 
 # ---------------------------------------------------------------------------
