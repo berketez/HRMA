@@ -32,6 +32,7 @@ Hiçbir yolda çözülemeyen alan **uydurulmaz**: değer ``None`` kalır ve
 
 import numpy as np
 
+from hrma.export.nozzle_body import is_drawn
 from hrma.utils.input_guard import (
     finite_number, finite_positive, first_finite_positive)
 
@@ -796,6 +797,10 @@ def solid_results_to_motor_geometry(results):
             out[anahtar] = blok
     if unresolved:
         out['geometry_unresolved'] = unresolved
+    # 3.1.0 (T27): nozulun eti çizilen gövdeninki. Yayımlanmadıysa anahtar
+    # yazılmaz ve CAD kendi adlı kuralına (en az 3 mm) düşer.
+    if is_drawn(r.get('nozzle_geometry')) is not None:
+        out['nozzle_geometry'] = dict(r['nozzle_geometry'])
     _carry_nozzle_contour(out, r)
     # Katıda üç kaynak da aynı çözümden gelir; ilk gerçek değer kullanılır.
     _put_nozzle_lengths(
@@ -997,6 +1002,22 @@ def liquid_results_to_motor_geometry(results):
             'cooling_channels_source': (
                 'cooling_system.cooling_channels of /calculate_liquid '
                 '(copied for the CAD export)')}
+    # V310/T23 — ABLATİF ASTAR. Kabuk astarın dışındadır; CAD astarı ısıl
+    # koruma bloğundan boyutlandırır (``part_ablative``). Bu gövde bloğu
+    # taşımadığı için indirilen STEP, DXF ve teknik resim kabuğu gaz çapında
+    # çiziyordu (ekrandaki motor bütün yanıttan kurulur, doğruydu). Yalnız
+    # ablatifte yazılır (öteki yollar bit-aynı).
+    if r.get('cooling_type') == 'ablative':
+        for ad in ('cooling_type', 'gamma', 'nozzle_geometry',
+                   'nozzle_material', 'nozzle_material_basis',
+                   'chamber_material'):
+            if r.get(ad) is not None:
+                out[ad] = r[ad]
+        isil = r.get('thermal_protection')
+        if isinstance(isil, dict):
+            out['thermal_protection'] = {
+                k: isil[k] for k in ('passive_thermal_protection',
+                                     'wall_temperature_history') if k in isil}
     # V307/ONARIM-İTKİ-A (M7-ITKI-10): Isp TASARIM ORTAMININ Isp'sidir
     # (``thrust`` da o ortamın itkisidir). ÖLÇÜLDÜ (mühendis turu L7, sıvı
     # örnek ε 61 vakum): dışa aktarım yalnız ``isp_sea_level``e bakıyordu;

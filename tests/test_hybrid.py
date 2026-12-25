@@ -106,13 +106,21 @@ def test_f133_is_a_true_fixed_point():
     assert abs(L_next - engine.L_grain) / engine.L_grain < GRAIN_LENGTH_FIXED_POINT_TOL
 
 
-def test_f133_single_pass_would_be_inconsistent():
+@pytest.mark.parametrize('pair, floor', [
+    ({}, 5e-3),
+    ({'regression_a': 3.68e-5, 'regression_n': 0.555}, 1e-2)])
+def test_f133_single_pass_would_be_inconsistent(pair, floor):
     """Eski tek-geçiş şeması gerçekten tutarsızdı (düzeltmenin gerekçesi).
 
     Eski akış burada elle kurulur: L0 (yalnız G_ox) -> r -> L1, r GÜNCELLENMEZ.
-    Sonuç O/F=2'de kapanışı ~%1.8 kaçırır; sabit-nokta ise kaçırmaz.
+    Sonuç O/F=2'de kapanışı kaçırır; sabit-nokta ise kaçırmaz.
+
+    3.1.0 — EŞİK TÜRETİLDİ. Kaçırma payı n² ile ölçeklenir (yakıt akısı hıza
+    bir kez n ile, boy düzeltmesi ikinci kez n ile girer): n = 0,555'te %1,87,
+    yeni HTPB çiftinde (n = 0,347) %0,65; oran 0,35, (0,347/0,555)² = 0,39.
+    Eski %1 eşiği eski çifte aittir ve onunla sınanmaya devam eder.
     """
-    engine = _build(of_ratio=2.0, flux_mode='total')
+    engine = _build(of_ratio=2.0, flux_mode='total', **pair)
     k = engine.rho_f * engine.port_count * np.pi * engine.D_port_initial
 
     r_ox_only = engine.a * engine.G_ox_design ** engine.n
@@ -123,7 +131,7 @@ def test_f133_single_pass_would_be_inconsistent():
     # Eski şemada saklanan r, saklanan L ile tutarsız
     r_consistent = _regression_at(engine, L_single_pass)['r_dot']
     old_error = abs(r_single_pass - r_consistent) / r_consistent
-    assert old_error > 1e-2, "eski şemanın tutarsızlığı ölçülebilir olmalı"
+    assert old_error > floor, "eski şemanın tutarsızlığı ölçülebilir olmalı"
 
     # Yeni şema aynı vakada tutarlı ve grain'i UZATIYOR (eski hâli kısa
     # boyutlandırıyordu -> yakıt debisi düşük kalıyordu)

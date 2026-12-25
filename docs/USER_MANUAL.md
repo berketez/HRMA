@@ -8,7 +8,7 @@ model, an Analysis Deck of engineering panels, and working CAD /
 drawing / report exports.
 
 This Markdown manual was last revised for HRMA **v2.6.26** and has not been
-updated for 3.0.0. The 3.0.0 changes are listed in
+updated for the 3.x releases. Their changes are listed in
 [`CHANGELOG.md`](../CHANGELOG.md) and described in the v3.0 sections of the
 PDF user guides (`docs/user_guide/HRMA-User-Guide-EN.pdf`,
 `docs/user_guide/HRMA-Kullanma-Kilavuzu-TR.pdf`).
@@ -55,7 +55,7 @@ changes as follows.
   material, for example, silently fell back and you never learned about it.
 
 
-> **Scope notice.** HRMA is a preliminary-design and educational tool built
+> **Scope notice.** HRMA is a preliminary-design and analysis tool built
 > on closed-form and 1D engineering correlations. It is not a
 > flight-qualification tool. See "Scope and Limitations" at the end of this
 > manual and [VALIDATION_STATUS.md](VALIDATION_STATUS.md) for what has been
@@ -100,7 +100,7 @@ Python and all libraries are bundled; no separate installation is needed.
 
 1. Download `HRMA-Setup-2.6.26-macOS.dmg` from the
    [latest release](https://github.com/berketez/HRMA/releases/latest)
-   (Apple Silicon, macOS 11 or newer).
+   (Apple Silicon, macOS 12 or newer).
 2. Open the DMG and drag `HRMA` into `Applications`.
 3. On first launch, right-click the app and choose "Open" (Gatekeeper
    requires this once for unsigned apps).
@@ -399,7 +399,7 @@ more) that appears after a successful calculation. Every panel:
 - renders tables, stat cards, and Plotly charts, with ok / warning / error
   badges.
 
-The 13 panels (introduced through v2.4.6, current in v2.6.26):
+The panels (introduced through v2.4.6, current in v2.6.26):
 
 | Panel | Endpoint | Motor types | What it computes |
 |---|---|---|---|

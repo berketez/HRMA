@@ -173,7 +173,7 @@
         var title = el('div',
             'font-size:15px;font-weight:700;letter-spacing:0.4px;margin-bottom:14px;' +
             'color:var(--hd-cyan, #00e5ff);',
-            escapeHtml(T('shell.releaseNotes.title', 'RELEASE NOTES')));
+            escapeHtml(T('shell.releaseNotes.title', 'Release notes')));
         title.setAttribute('data-i18n', 'shell.releaseNotes.title');
         box.appendChild(title);
 

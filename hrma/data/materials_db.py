@@ -480,7 +480,10 @@ MATERIALS: Dict[str, Dict] = {
             'structure (NASA SP-8093 ablative class). No tensile ultimate '
             'value is carried in this repository; do not infer one.'),
         'elastic_modulus': 12e9,
-        'density': 1400,
+        # NASA SP-8124 (1977) s. 14: standart silika/fenolik ~1,73 g/cm³;
+        # Tablo II, s. 17: 1,73 ve 1,76 (kauçuk katkılı reçine 1,45). Eski
+        # 1400'ün kaynağı yoktu.
+        'density': 1730,
         'poisson_ratio': 0.25,
         'fatigue_limit': 20e6,          # Pa (yaklaşık)
         'safety_factor': 4.0,
@@ -492,7 +495,10 @@ MATERIALS: Dict[str, Dict] = {
         },
         # --- termal (heat_transfer_analysis.py tablosundan taşındı) ---
         'thermal_conductivity': 0.5,    # W/m/K (charlaşmış fenolik)
-        'specific_heat': 1500,
+        # SP-8124 Tablo II (s. 17): 0,27 Btu/lb·°F (200 °F). Yoğunlukla
+        # birlikte düzeldi: yalnız yoğunluk artsaydı ısı yayınımı tablonun
+        # altına iner, iletim payı gereğinden ince çıkardı.
+        'specific_heat': 1130,
         'melting_point': 3800,
         'emissivity': 0.9,
         'allowable_temperature': 3300,
@@ -1224,9 +1230,9 @@ def temperature_limits(rec: Dict) -> Dict:
             'melting_K': 'melting_point',
         },
         'ladder': list(TEMPERATURE_LIMIT_LADDER),
-        'basis': ('materials_db.temperature_limits(rec) — tek fonksiyon '
+        'basis': ('materials_db.temperature_limits(rec) — single function '
                   '(F-01/M2): allowable_K = min(allowable_temperature, '
-                  'max_service_temp) (en sıkı izin sınırı, P8B2-03); '
+                  'max_service_temp) (strictest allowable limit, P8B2-03); '
                   'service_K = max_service_temp; clamp_K = '
                   'max_service_temperature; melting_K = melting_point'),
     }

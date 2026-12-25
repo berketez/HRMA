@@ -514,7 +514,13 @@ def test_n_channels_varsayilani_adli_sabit():
 
 
 #: Ürün kodunda RegenCooling kuran her dosya (ölçüldü: 3 çağrı).
-URUN_CAGRILARI = {'hrma/app.py': 1, 'hrma/engines/liquid_rocket_engine.py': 2}
+URUN_CAGRILARI = {'hrma/app.py': 1, 'hrma/engines/liquid_rocket_engine.py': 2,
+                  # 3.1.0: yayımlanan marşı kendi girdisiyle (march_inputs, **mi)
+                  # yeniden koşan üç tüketici
+                  'hrma/fea3d/cases_channel_wall.py': 2,
+                  'hrma/analysis/liquid_channel_cht.py': 1,
+                  'hrma/analysis/liner_life.py': 1}
+MARS_TUKETICILERI = tuple(URUN_CAGRILARI)[2:]
 
 
 def test_her_urun_cagrisi_n_channels_veriyor():
@@ -525,7 +531,12 @@ def test_her_urun_cagrisi_n_channels_veriyor():
         assert len(cagrilar) == beklenen, (yol, len(cagrilar))
         for c in cagrilar:
             anahtarlar = {k.arg for k in c.keywords}
-            if None in anahtarlar:          # RegenCooling(**kwargs) — uç
+            # Sayıyı ADIYLA veren çağrı, yanında ek ** alsa da kuralı tutar
+            # (kanal aramasının ağ seçimi: ``**self._march_station_override()``).
+            if None in anahtarlar and 'n_channels' not in anahtarlar:
+                if yol in MARS_TUKETICILERI:
+                    assert 'march_inputs' in _oku(*yol.split('/'))
+                    continue
                 assert yol == 'hrma/app.py'
                 kaynak = _oku(*yol.split('/'))
                 assert "kwargs['n_channels'] = int(n_channels)" in kaynak
@@ -789,6 +800,7 @@ class TestYogunlukYakitiIzler:
 # =========================================================================
 # 6 — basınç beslemede turbopompa alanları adıyla beyan
 # =========================================================================
+from tests.support.kimlik import kimliksiz  # noqa: E402
 from tests.test_v3_taban_a_turbinsiz import (  # noqa: E402
     BEYAN_ANAHTARLARI, EK_EPS5, _duz)
 
@@ -849,9 +861,9 @@ def test_gonderilmezse_beyan_yok(tp_yanitlari):
 
 def test_beyan_dogru_yayimlanan_sayi_degismez(tp_yanitlari):
     """Beyanın iddiası ('hiçbir sonucu değiştirmedi') ölçülür."""
-    a = dict(_duz({k: v for k, v in tp_yanitlari['ile'].items()
+    a = dict(_duz({k: v for k, v in kimliksiz(tp_yanitlari['ile']).items()
                    if k not in BEYAN_ANAHTARLARI}))
-    b = dict(_duz({k: v for k, v in tp_yanitlari['olmadan'].items()
+    b = dict(_duz({k: v for k, v in kimliksiz(tp_yanitlari['olmadan']).items()
                    if k not in BEYAN_ANAHTARLARI}))
     farkli = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
     assert farkli == [], farkli[:10]

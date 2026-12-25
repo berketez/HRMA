@@ -569,7 +569,7 @@ class TestOHD3203BuyuklukZarfi:
             'Bond sayısı için EKSİK GİRDİNİN adı ekranda yok')
         assert zarf['basis'][:40] in metin, 'beyanın dayanağı ekranda yok'
         # Bant yokken sayı UYDURULMADI.
-        assert 'NOT DECLARED' in metin or 'BEYAN EDİLMEDİ' in metin
+        assert 'Not declared' in metin or 'Beyan edilmedi' in metin
 
     @node_gerekli
     def test_yayimlanmayan_sayi_sifir_diye_basilmaz(self, slosh_yuku):
@@ -704,7 +704,7 @@ class TestOHFT07CFDUyesininKendiPayi:
         out = _kos(cfdUyeleri={'ayrik': {'cfd_tau_w':
                                          _json_uyumlu(ayrik_uye)}})
         metin = _metin(out['cfdHtml']['ayrik'])
-        assert 'SEPARATED' in metin or 'AYRILDI' in metin.upper()
+        assert 'Separated at z = ' in metin or 'yrıldı' in metin
         # Pay CÜMLESİ yalnız YAPIŞIK koşuda kurulur; ayrık koşuda hüküm
         # konumdur. (Alanın ADI `margin_basis` metninde de geçiyor — o
         # ucun kendi gerekçesidir, satırın değeri değil; bu yüzden ölçüt

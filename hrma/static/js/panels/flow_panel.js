@@ -43,7 +43,7 @@
     function regimeInfo(type) {
         const found = REGIME_INFO[type];
         if (found) return { label: T(found.key, found.label), kind: found.kind };
-        return { label: String(type || T('common.unknown', 'UNKNOWN')).toUpperCase(), kind: 'dim' };
+        return { label: String(type || T('common.unknown', 'Unknown')).toUpperCase(), kind: 'dim' };
     }
 
     // V301/PANEL-SAYI (KILAVUZ P4) — ekrandaki sayı dile göre ayraçla basılır
@@ -162,28 +162,28 @@
         const itki = ilkSayi(m, yollar.thrust);
         if (itki !== undefined) {
             kartlar.push(U.statCard(tip === 'solid'
-                ? T('panel.nzl.delThrustPeak', 'THRUST AT THIS Pc (MOTOR, PEAK)')
-                : (anaOda ? T('panel.nzl.delThrustMain', 'THRUST (MOTOR, MAIN CHAMBER)')
-                          : T('panel.nzl.delThrust', 'THRUST (MOTOR)')),
+                ? T('panel.nzl.delThrustPeak', 'Thrust at this Pc (motor, peak)')
+                : (anaOda ? T('panel.nzl.delThrustMain', 'Thrust (motor, main chamber)')
+                          : T('panel.nzl.delThrust', 'Thrust (motor)')),
                 fmtL(itki, 0), 'N', 'info', yollar.thrust[0]));
         }
         const md = ilkSayi(m, yollar.mdot);
         if (md !== undefined) {
             kartlar.push(U.statCard(anaOda
-                ? T('panel.nzl.delThroatMassFlow', 'THROAT MASS FLOW (MOTOR)')
-                : T('panel.nzl.delMassFlow', 'MASS FLOW (MOTOR)'),
+                ? T('panel.nzl.delThroatMassFlow', 'Throat mass flow (motor)')
+                : T('panel.nzl.delMassFlow', 'Mass flow (motor)'),
                 fmtL(md, 3), 'kg/s', 'info', yollar.mdot[0]));
         }
         const cs = ilkSayi(m, yollar.cstar);
         if (cs !== undefined) {
-            kartlar.push(U.statCard(T('panel.nzl.delCstar', 'C* DELIVERED (MOTOR)'),
+            kartlar.push(U.statCard(T('panel.nzl.delCstar', 'C* delivered (motor)'),
                 fmtL(cs, tip === 'liquid' ? 1 : 0), 'm/s', 'info', yollar.cstar[0]));
         }
         const cf = ilkSayi(m, yollar.cf);
         if (cf !== undefined) {
             kartlar.push(U.statCard(tip === 'solid'
-                ? T('panel.nzl.delCfPc', 'C_F AT THIS Pc (MOTOR)')
-                : T('panel.nzl.delCf', 'C_F (MOTOR)'),
+                ? T('panel.nzl.delCfPc', 'C_F at this Pc (motor)')
+                : T('panel.nzl.delCf', 'C_F (motor)'),
                 fmtL(cf, 3), '', 'info', yollar.cf[0]));
         }
         if (!kartlar.length) return '';
@@ -393,7 +393,7 @@
         const band = kin.loss_band_pct || [null, null];
         const lo = fmtL(band[0], 2), hi = fmtL(band[1], 2);
         const fidelityBadge = U.badge(
-            T('panel.nzl.kineticsBadge', 'KINETICS') + ': '
+            T('panel.nzl.kineticsBadge', 'Kinetics') + ': '
             + String(kin.fidelity_used || '?').toUpperCase(),
             kin.fidelity_used === 'high_fidelity' ? 'ok' : 'info',
             kin.model_note || '');
@@ -414,15 +414,15 @@
             + `<div style="margin:4px 0 8px;">${fidelityBadge}</div>`
             + ispWithheldNote
             + '<div style="display:flex; gap:10px; flex-wrap:wrap;">'
-            + U.statCard(T('panel.nzl.cardKineticLoss', 'KINETIC LOSS'),
+            + U.statCard(T('panel.nzl.cardKineticLoss', 'Kinetic loss'),
                 fmtL(kin.kinetic_loss_pct, 2), '%',
                 kin.kinetic_loss_pct > 3 ? 'warn' : 'ok',
                 T('panel.nzl.cardKineticLossTip', 'Isp loss vs shifting equilibrium'))
-            + U.statCard(T('panel.nzl.cardLossBand', 'LOSS BAND'), lo + ' – ' + hi, '%', 'dim',
+            + U.statCard(T('panel.nzl.cardLossBand', 'Loss band'), lo + ' – ' + hi, '%', 'dim',
                 T('panel.nzl.cardLossBandTip', 'Honest uncertainty band on the kinetic loss'))
-            + U.statCard(T('panel.nzl.cardIspFrozen', 'ISP FROZEN'), fmtL(kin.isp_frozen, 1), 's', 'dim', '')
-            + U.statCard(T('panel.nzl.cardIspPredicted', 'ISP PREDICTED'), fmtL(kin.isp_predicted, 1), 's', 'info', '')
-            + U.statCard(T('panel.nzl.cardIspShifting', 'ISP SHIFTING'), fmtL(kin.isp_shifting, 1), 's', 'dim', '')
+            + U.statCard(T('panel.nzl.cardIspFrozen', 'Isp frozen'), fmtL(kin.isp_frozen, 1), 's', 'dim', '')
+            + U.statCard(T('panel.nzl.cardIspPredicted', 'Isp predicted'), fmtL(kin.isp_predicted, 1), 's', 'info', '')
+            + U.statCard(T('panel.nzl.cardIspShifting', 'Isp shifting'), fmtL(kin.isp_shifting, 1), 's', 'dim', '')
             + '</div>'
             /* ÖH D26 / OH-B3-02 — KİNETİK TANI BLOĞU (8 alan) ekrana
                iner. ÖLÇÜLDÜ (a2/once.json: flow_kinetic_diagnostics = 0):
@@ -654,8 +654,8 @@
         if (cc && cc.residual_rel !== null && cc.residual_rel !== undefined) {
             const ok = cc.agrees === true;
             satir.push(U.badge(
-                (ok ? T('panel.nzl.xcheckOk', 'THRUST CROSS-CHECK OK')
-                    : T('panel.nzl.xcheckFail', 'THRUST NOT CROSS-CHECKED'))
+                (ok ? T('panel.nzl.xcheckOk', 'Thrust cross-check OK')
+                    : T('panel.nzl.xcheckFail', 'Thrust not cross-checked'))
                 + ' · ' + fmtL(cc.residual_rel * 100, 2) + ' % / '
                 + fmtL(cc.tolerance_rel * 100, 0) + ' %',
                 ok ? 'ok' : 'warn', cc.basis || ''));
@@ -670,7 +670,7 @@
             ? st.T_wall_used_K[0] : null;
         if (twSrc) {
             satir.push(U.badge(
-                T('panel.nzl.wallTUsed', 'WALL T USED') + ' · '
+                T('panel.nzl.wallTUsed', 'Wall T used') + ' · '
                 + (twUsed === null ? '—' : fmtL(twUsed, 0) + ' K') + ' · '
                 + U.esc(String(twSrc)),
                 'dim', T('panel.nzl.wallTUsedTip',
@@ -858,8 +858,8 @@
                 regime.separation_criterion || '')}
                <span style="font-family:var(--hd-mono); font-size:0.72rem;
                      color:var(--hd-ink-dim, #7d97a5); margin-left:10px;">
-                 ${data.fidelity === 'fast' ? T('nzl.fidelityFast', 'FAST SCREENING')
-                                             : T('nzl.fidelityEng', 'ENGINEERING')} ·
+                 ${data.fidelity === 'fast' ? T('nzl.fidelityFast', 'Fast screening')
+                                             : T('nzl.fidelityEng', 'Engineering')} ·
                  ${U.esc(flow.model || '')}</span></div>`
             + `<div style="font-size:0.82rem; color:var(--hd-ink, #cfe8f2); margin:6px 0;">
                 ${rejimCumlesiHtml(regime)}</div>`
@@ -879,15 +879,15 @@
                adıyla durur; motorun teslim ettiği dört sayı (itki, ṁ, c*,
                C_F) yanında, motor sonucundan AYNEN (tek kaynak). */
             + '<div style="display:flex; gap:10px; flex-wrap:wrap;">'
-            + U.statCard(T('panel.nzl.cf1d', 'CF (1D, LOSS-FREE)'), fmtL(perf.CF, 3), '',
+            + U.statCard(T('panel.nzl.cf1d', 'CF (1D, loss-free)'), fmtL(perf.CF, 3), '',
                 'info', T('panel.nzl.cfTip', 'Thrust coefficient F/(Pc·At)'))
-            + U.statCard(T('panel.nzl.cfIdeal', 'CF IDEAL'), fmtL(perf.CF_ideal, 3), '',
+            + U.statCard(T('panel.nzl.cfIdeal', 'CF ideal'), fmtL(perf.CF_ideal, 3), '',
                 'dim', 'Sutton & Biblarz 9th ed. Eq. 3-30')
-            + U.statCard(T('panel.nzl.cfEffective', 'CF EFFECTIVE'), fmtL(losses.CF_effective, 3), '',
+            + U.statCard(T('panel.nzl.cfEffective', 'CF effective'), fmtL(losses.CF_effective, 3), '',
                 frictionKind(losses), T('panel.nzl.cfEffectiveTip',
                          'After divergence + friction losses (approximate)')
                 + ' ' + frictionOriginText(losses))
-            + U.statCard(T('panel.nzl.thrustIdeal', 'IDEAL THRUST (1D, LOSS-FREE)'),
+            + U.statCard(T('panel.nzl.thrustIdeal', 'Ideal thrust (1D, loss-free)'),
                 fmtL(perf.thrust_N, 0), 'N', 'info',
                 thrustDefinitionText(perf, losses))
             // ÖH D22 / P4B2-12 — lambda'yı ÜRETEN açı da bu künyeye iner.
@@ -896,7 +896,7 @@
             // okuyucu momentum itkisinde %2,18 sapıyordu. Yeni i18n
             // ANAHTARI AÇILMADI (anahtar dosyaları arayuz kulvarında):
             // sayı ve künyesi mevcut kartın açıklamasına ekleniyor.
-            + U.statCard(T('panel.nzl.thrust1dLosses', '1D THRUST, DIVERGENCE + FRICTION'),
+            + U.statCard(T('panel.nzl.thrust1dLosses', '1D thrust, divergence + friction'),
                 fmtL(losses.thrust_effective_N, 0), 'N', 'dim',
                 (losses.note || '')
                 + ' Divergence factor evaluated at '
@@ -904,12 +904,12 @@
                 + ' deg ('
                 + (losses.divergence_factor_angle_basis || '')
                 + ').')
-            + U.statCard(T('panel.nzl.massFlowIdeal', 'IDEAL MASS FLOW (η_c* = 1, C_D = 1)'),
+            + U.statCard(T('panel.nzl.massFlowIdeal', 'Ideal mass flow (η_c* = 1, C_D = 1)'),
                 fmtL(perf.mass_flow_kg_s, 3), 'kg/s', 'dim', '')
-            + U.statCard(T('panel.nzl.cstarIdeal', 'IDEAL C* (CALORICALLY PERFECT GAS)'),
+            + U.statCard(T('panel.nzl.cstarIdeal', 'Ideal C* (calorically perfect gas)'),
                 fmtL(perf.c_star_m_s, 0), 'm/s', 'dim',
                 T('panel.nzl.cstarTip', 'Analytic characteristic velocity (Sutton Eq. 3-32)'))
-            + U.statCard(T('panel.nzl.exitMach', 'EXIT MACH'), fmtL(perf.exit && perf.exit.mach, 2), '',
+            + U.statCard(T('panel.nzl.exitMach', 'Exit Mach'), fmtL(perf.exit && perf.exit.mach, 2), '',
                 'dim', '')
             + '</div>'
             + teslimBlogu(flow)

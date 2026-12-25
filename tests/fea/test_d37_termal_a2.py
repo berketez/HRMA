@@ -34,9 +34,11 @@ import shutil
 import subprocess
 import types
 
+import numpy as np
 import pytest
 
 from tests.support.kanit import kanit_gerekli
+from tests.support.sayi_kahinleri import eski_htpb_cifti
 
 KOK = pathlib.Path(__file__).resolve().parents[2]
 # Yol parçalarla; okuma YALNIZ çağrı yerinde kanit_gerekli(...) ile (a1 notu).
@@ -319,10 +321,67 @@ def hibrit_fea(client, motorlar):
     return r.get_json()['fea']
 
 
+def _bir_boyutlu_tepe(motor, wp, s, egrilik, n=60, adim=600, nz=400):
+    """Bağımsız yol: her istasyonda yüze dik 1B iletim, iç yüzde taşınım, dış
+    yüz yalıtık; örtük Euler, hücre merkezli sonlu hacim. Dönüş: iç yüzün en
+    yüksek sıcaklığı (K).
+
+    ``egrilik=False``: yalnız çevresel genişleme (alan r + x·cosθ). Boğaz
+    yuvarlağının ısıyı toplaması yok sayılır → alt sınır.
+    ``egrilik=True``: alan ayrıca 1 − κ·x ile daralır (κ gaz konturunun
+    boylamasına eğriliği); eksenel iletim yok sayılır → üst sınır."""
+    P = np.asarray(motor['nozzle_contour']['points'], dtype=float)
+    z = np.linspace(P[0, 0], P[-1, 0], nz)
+    r = np.interp(z, P[:, 0], P[:, 1])
+    egim = np.gradient(r, z)
+    pencere = np.ones(nz // 50) / (nz // 50)
+    ikinci = np.convolve(np.gradient(np.convolve(egim, pencere, 'same'), z),
+                         pencere, 'same')
+    cos = np.cos(np.arctan(egim))
+    x = (s['wall_thickness_m'] * cos)[:, None] * np.linspace(0, 1, n + 1) ** 1.6
+    alan = r[:, None] + x * cos[:, None]
+    if egrilik:
+        alan = alan * np.clip(1.0 - (ikinci * cos ** 3)[:, None] * x, 0.1, None)
+    h, T_aw = (np.interp(z * 1000.0, wp['x_mm'], wp[a])
+               for a in ('h_g', 'T_recovery'))
+    k = s['thermal_conductivity_W_mK']
+    orta = 0.5 * (x[:, 1:] + x[:, :-1])
+    C = (s['density_kg_m3'] * s['specific_heat_J_kgK'] * adim / s['burn_time_s']
+         * 0.5 * (alan[:, 1:] + alan[:, :-1]) * (x[:, 1:] - x[:, :-1]))
+    G = k * alan[:, 1:-1] / (orta[:, 1:] - orta[:, :-1])
+    U = 1.0 / (1.0 / h + orta[:, 0] / k)
+    kosegen = C.copy()
+    kosegen[:, 1:] += G
+    kosegen[:, :-1] += G
+    kosegen[:, 0] += alan[:, 0] * U
+    A = np.zeros((nz, n, n))
+    i = np.arange(n)
+    A[:, i, i] = kosegen
+    A[:, i[1:], i[:-1]] = A[:, i[:-1], i[1:]] = -G
+    ters = np.linalg.inv(A)
+    T = np.full((nz, n), s['ambient_temperature_K'])
+    for _ in range(adim):
+        q = C * T
+        q[:, 0] += alan[:, 0] * U * T_aw
+        T = np.einsum('zij,zj->zi', ters, q)
+    return float((T_aw - U * (T_aw - T[:, 0]) / h).max())
+
+
+def iki_sinir_arasinda(tepe, motor, wp, s):
+    """Yayımlanan tepe, iki bağımsız 1B sınırın arasında (payı yok)."""
+    alt, ust = (_bir_boyutlu_tepe(motor, wp, s, e) for e in (False, True))
+    assert alt < tepe < ust, (alt, tepe, ust)
+    # sınırlar anlamlı ölçüde dar: ısınmanın %10'u
+    assert ust - alt < 0.10 * (tepe - s['ambient_temperature_K'])
+
+
 @app_yamasi
 class TestFeaThermalUc:
 
-    def test_spatial_convergence_ve_yayimlanan_mesh(self, hibrit_fea):
+    def test_spatial_convergence_ve_yayimlanan_mesh(self, hibrit_fea,
+                                                    motorlar):
+        wall_profile = _kanit_json(
+            kanit_gerekli(ONCE / 'wall_profile_panel.json'))['wall_profile']
         f = hibrit_fea
         sc = f['spatial_convergence']
         assert sc['checked'] is True and sc['verdict'] == 'converged'
@@ -330,9 +389,19 @@ class TestFeaThermalUc:
             (16, 4), (32, 8), (64, 16)]
         assert f['mesh']['n_axial'] == 64 and f['limits']['n_axial'] == 16
         assert len(f['fields']['temperature_final_K']) == f['mesh']['n_nodes']
-        # Ölçüldü (sonra/ozet.json): 64×16 → 1787,7209 K, p 1,995, GCI %0,0195
-        assert f['scalars']['peak_wall_T_K'] == pytest.approx(1787.7209, abs=5e-3)
-        assert sc['gci_fine_pct'] < 1.0 and 1.7 <= sc['observed_order_p'] <= 2.3
+        # 24 Ara 2026: ağın cidarı artık motorun nozulu (7,83 mm; eskiden hazne
+        # cidarı), tepe 1787,72 → 1642,05 K. Beklenti eski çıktıya değil
+        # iki bağımsız 1B sınıra bağlı.
+        iki_sinir_arasinda(f['scalars']['peak_wall_T_K'], motorlar['hibrit'],
+                           wall_profile, f['scalars'])
+        # Merdiven 1648,23 → 1641,79 → 1642,05 K: salınımlı yakınsama.
+        # Belirsizlik elle: 1,25 x yarı genişlik (Stern ve ark. 2001).
+        dT = [l['delta_T_peak_K'] for l in sc['levels']]
+        assert (dT[0] - dT[1]) * (dT[1] - dT[2]) < 0
+        assert sc['gci_status'] == 'oscillatory' and sc['gci_fine_pct'] is None
+        assert sc['oscillation_uncertainty_pct'] == pytest.approx(
+            125.0 * (max(dT) - min(dT)) / 2.0 / dT[-1], rel=1e-9)
+        assert sc['oscillation_uncertainty_pct'] < sc['gci_tolerance_pct']
         assert f['limits']['spatial_levels'] == 3
         assert f['limits']['finest_level_elems'] == 16 * 4 * 16
 
@@ -397,21 +466,34 @@ class TestFeaThermalUc:
             'chamber_pressure', 'nozzle_contour.points'}
         izantropik_yukte(f)
         g = _q(extract_structural_inputs, motorlar['hibrit'])
-        m = _q(build_wall_mesh, g['contour'], g['thickness_m'],
+        # 3.1.0 (G6/H6): ağ, hazne silindiri + çizilen nozul gövdesi (nokta
+        # başına et, radyal öteleme)
+        et = g['thickness_profile_m']
+        m = _q(build_wall_mesh, g['contour'],
+               g['thickness_m'] if et is None else et,
                n_axial=int(f['mesh']['n_axial']),
                n_radial=int(f['mesh']['n_radial']),
-               offset_mode=g.get('offset_mode', 'normal'))
+               offset_mode=g.get('offset_mode') or 'normal')
 
-        def _kotumser(yuk):
-            return min(_q(solve_pressure, m, g['material'], yuk,
-                          axial_fix=k).min_safety_factor
-                       for k in ('z_min', 'z_max'))
+        def _kotumser(ag, girdi, yuk, kipler=('z_min', 'z_max')):
+            return min(_q(solve_pressure, ag, girdi['material'], yuk,
+                          axial_fix=k).min_safety_factor for k in kipler)
 
-        # (a) eski yükte zincir bit-aynı (kayıtlı ÖNCE kâhini)
-        assert _kotumser(g['inner_pressure_pa']) == once['min_sf']
+        # (a) eski yükte zincir bit-aynı (kayıtlı ÖNCE kâhini): motorun tek
+        # cidarının nozulda sürdüğü yedek yol, eski geometri
+        from tests.fea.tek_et_araci import tek_etli_yol
+        with tek_etli_yol():
+            g0 = _q(extract_structural_inputs, motorlar['hibrit'])
+        m0 = _q(build_wall_mesh, g0['contour'], g0['thickness_m'],
+                n_axial=int(f['mesh']['n_axial']),
+                n_radial=int(f['mesh']['n_radial']), offset_mode='normal')
+        assert _kotumser(m0, g0, g0['inner_pressure_pa']) == once['min_sf']
         # (b) uç sayısı ürünün yük modelinin doğrudan çözümüne bit-aynı
+        # (yayımlanan mesnet: ön gövde)
+        kip = f['meta']['kisit_duyarliligi']['yayimlanan_kip']
+        assert kip == 'on_govde'
         assert f['scalars']['min_safety_factor'] == _kotumser(
-            g['pressure_load'])
+            m, g, g['pressure_load'], (kip,))
         assert f['scalars']['min_safety_factor'] != once['min_sf'], (
             'uç sayısı eski yükün sayısı — yük modeli uygulanmıyor')
 
@@ -467,14 +549,19 @@ class TestPanel:
         b = out['bodies'][0]
         assert b['via'] == 'flat' and b['missing'] == []
         m = motorlar['hibrit']
-        t_mm = m['structural_analysis']['chamber_analysis']['wall_thickness_used_mm']
-        assert b['body']['wall_thickness'] == pytest.approx(t_mm / 1000.0)
+        # 3.1.0 (G6): ısıl ağ nozulun çizilen cidarını taşır; panelin (JS)
+        # gönderdiği et köprünün (Python) aynı motordan kurduğu etle aynıdır.
+        from hrma.fea.bridge import extract_structural_inputs
+        t_m = _q(extract_structural_inputs, m)['nozzle_wall'][
+            'thermal_wall_m']
+        assert b['body']['wall_thickness'] == pytest.approx(t_m, rel=1e-6)
         for k in ('gamma', 'molecular_weight', 'c_star'):
             assert b['body'][k] == pytest.approx(m[k])
 
     def test_kalinlik_yoksa_gonderilmez(self, tmp_path, motorlar):
         m = json.loads(json.dumps(motorlar['hibrit']))
         del m['structural_analysis']['chamber_analysis']['wall_thickness_used_mm']
+        del m['nozzle_geometry']['wall_thickness']      # 3.1.0: ilk aday
         out = self._kos(tmp_path, {'buildBody': [m]})
         assert 'wall_thickness' not in out['bodies'][0]['body']
 
@@ -505,10 +592,10 @@ class TestPanel:
         fea = _kanit_json(kanit_gerekli(SONRA / 'fea_thermal_varsayilan.json'))['fea']
         out = self._kos(tmp_path, {'fea': fea})
         html = out['els']['fea_t_badges']['html']
-        assert 'MESH CONVERGED' in html and 'GCI' in html
+        assert 'Mesh converged' in html and 'GCI' in html
         assert 'published level 64×16' in html
-        assert 'TWO THERMAL PATHS' in html
-        assert 'MESH CONVERGENCE NOT CHECKED' not in html
+        assert 'Two thermal paths' in html
+        assert 'Mesh convergence not checked' not in html
         kunye = out['els']['fea_t_basis_text']['html']
         assert 'Spatial ladder' in kunye and 'Two thermal paths' in kunye
         assert 'Motor fields read by the FEA bridge' in kunye
@@ -522,7 +609,7 @@ class TestPanel:
         assert fea['spatial_convergence']['reason_code'] == 'observed_order_below_min'
         out = self._kos(tmp_path, {'fea': fea})
         html = out['els']['fea_t_badges']['html']
-        assert 'MESH NOT CONVERGED' in html
+        assert 'Mesh not converged' in html
         assert 'observed order p = 0.450 &lt; 1.0' in html
         assert 'p_dusuk' not in html and 'gözlenen' not in html
         assert not re.search('[çğıİöşüÇĞÖŞÜ]', html), 'EN rozette Türkçe harf'
@@ -531,7 +618,7 @@ class TestPanel:
         sc = fea['spatial_convergence']
         assert sc['richardson_reliable'] is False
         ext = f"{sc['richardson_extrapolated_peak_K']:.2f}"
-        assert 'Richardson extrapolation NOT shown' in kunye
+        assert 'Richardson extrapolation not shown' in kunye
         assert f'Richardson extrapolation {ext}' not in kunye
         # iç kod künyede de yok (çözücünün insan metni kodu taşımaz)
         assert 'p_dusuk' not in kunye
@@ -546,7 +633,7 @@ class TestPanel:
         # V306/ONARIM-SIVI: DİL-KATI 2. tur D7 (5e61b6cd2, ana model kararı)
         # TR ekranda FEA terimini 'MESH' → 'AĞ' yaptı; ham 'MESH' TR rozette
         # artık OLMAMALI (yalnız yerelde koşar: kanıt kapısı CI'da atlar).
-        assert 'AĞ YAKINSAMADI' in html
+        assert 'Ağ yakınsamadı' in html
         assert 'MESH' not in html
         assert 'gözlenen mertebe p = 0,450 &lt; 1,0' in html
         assert 'p_dusuk' not in html and 'observed order' not in html
@@ -554,7 +641,7 @@ class TestPanel:
         tepe = fea['spatial_convergence']['levels'][0]['peak_wall_T_K']
         assert f'{tepe:.2f}'.replace('.', ',') + ' K' in kunye
         assert f'{tepe:.2f} K' not in kunye
-        assert 'Richardson dışdeğeri GÖSTERİLMEDİ' in kunye
+        assert 'Richardson dışdeğeri gösterilmedi' in kunye
 
     def test_rozet_en_dilinde_sozlukten(self, tmp_path):
         """Ş4 — EN sözlük yüklüyken metin anahtardan gelir (yedek metinle
@@ -574,7 +661,7 @@ class TestPanel:
         assert sc['gci_status'] == 'monotonic_divergent'
         assert sc['richardson_reliable'] is None
         html = self._kos(tmp_path, {'fea': fea})['els']['fea_t_badges']['html']
-        assert 'MESH NOT CONVERGED — monotonic divergence' in html
+        assert 'Mesh not converged — monotonic divergence' in html
         html_tr = self._kos(tmp_path, {'fea': fea}, dil='tr')['els'][
             'fea_t_badges']['html']
         assert 'monoton ıraksama' in html_tr
@@ -586,7 +673,7 @@ class TestPanel:
         fea = _kanit_json(kanit_gerekli(SONRA / 't7_fea_thermal.json'))['fea']
         assert 'reason_code' not in fea['spatial_convergence']
         html = self._kos(tmp_path, {'fea': fea})['els']['fea_t_badges']['html']
-        assert 'MESH NOT CONVERGED' in html
+        assert 'Mesh not converged' in html
         assert 'reason not declared in machine form' in html
         assert 'p_dusuk' not in html and 'gözlenen' not in html
 
@@ -598,12 +685,12 @@ class TestPanel:
         out = self._kos(tmp_path, {'fea': fea})
         html = out['els']['fea_t_badges']['html']
         assert 'single 2× refinement' in html and 'no GCI' in html
-        assert 'MESH CONVERGED (3-level' not in html
+        assert 'Mesh converged (3-level' not in html
         fea2 = json.loads(json.dumps(fea))
         fea2['meta']['cozucu'].pop('uzamsal_yakinsama', None)
         fea2['meta'].pop('mesh_politikasi', None)
         html2 = self._kos(tmp_path, {'fea': fea2})['els']['fea_t_badges']['html']
-        assert 'NOT DECLARED' in html2
+        assert 'Mesh convergence not declared' in html2
 
     # --- Denetçi 3. tur Ş3 (Z9, Z16): köprü → panel zinciri DAVRANIŞLA -----
     def _kopru_panel_yuku(self, monkeypatch, tepeler):
@@ -685,18 +772,21 @@ class TestPanel:
         politika = fea['meta']['mesh_politikasi']['beyan']
         ilk = beyan.split('.')[0]
         assert len(ilk) > 20 and ilk not in politika
-        assert 'hüküm kodu: not_converged' in politika
+        assert 'verdict code: not_converged' in politika
         # Denetçi 4. tur Ş4 (V16): çözücü beyan YAYIMLADIĞINDA politika
         # beyanı o tek yere GÖNDERİR. Koşul tersine dönerse künyede "çözücü
         # uzamsal beyan yayımlamadı" diye YANLIŞ cümle çıkar ve yukarıdaki
         # tekrar/hüküm kodu denetimleri yeşil kalır. Gerçek FEA'da da aynı
         # (ölçüldü: sart5/olcum_sonra.json 'kopru' — hibrit, converged).
-        assert 'çözücünün uzamsal beyanındadır' in politika, politika
-        assert 'yayımlamadı' not in politika, politika
+        assert 'in the spatial declaration of the solver' in politika, politika
+        assert 'published no spatial' not in politika, politika
         for dil in ('en', 'tr'):
             kunye = self._kos(tmp_path, {'fea': fea}, dil=dil)['els'][
                 'fea_t_basis_text']['html']
-            assert kunye.count(ilk) == 1, (dil, kunye.count(ilk))
+            # 3.1.0: uç İngilizce yayımlar, Türkçesi ekran sözlüğündedir.
+            cumle = ilk if dil == 'en' else 'Uzamsal yakınsama sağlanmadı: '
+            assert kunye.count(cumle) == 1, (dil, kunye.count(cumle))
+            assert dil == 'en' or 'NOT ACHIEVED' not in kunye
 
     def test_gci_toleransi_rozeti_kopruden_en_tr(self, tmp_path, monkeypatch):
         """Z9: GCI > tolerans yolu. p = 2 ama farklar büyük (ΔT 1000 → 1120
@@ -759,6 +849,7 @@ def test_i18n_anahtarlari_capa_icinde_en_ve_tr():
     assert len(bloklar) == 2
     for blok in bloklar:
         for k in ('feaT.badgeMeshConverged', 'feaT.badgeMeshNotConvergedGci',
+                  'feaT.badgeMeshConvergedOsc',
                   'feaT.badgeMeshLegacy', 'feaT.badgeReconciliation',
                   'feaT.ladderLine', 'feaT.reconLine', 'feaT.consumedPaths',
                   # denetçi Ş4/Ş7 (3. tur)
@@ -769,7 +860,7 @@ def test_i18n_anahtarlari_capa_icinde_en_ve_tr():
             assert f"'{k}'" in blok, k
     # EN = TR: iki çapada aynı anahtar kümesi
     kume = [set(re.findall(r"'(feaT\.[\w.]+)'\s*:", b)) for b in bloklar]
-    assert kume[0] == kume[1] and len(kume[0]) == 16
+    assert kume[0] == kume[1] and len(kume[0]) == 17
 
 
 def test_neden_kodu_tablosu_kopruyle_ayni():
@@ -819,6 +910,10 @@ motor_yamasi = pytest.mark.skipif(
 #: aynı sayı). Künye ve merdiven sayıları ε'dan bağımsız (ölçüldü, aşağıda);
 #: ε'a bağlı tek çapa radyatif ısı-yutucunun sınıra süresidir.
 SIVI_AYRILMAYAN_EPS = 20
+#: ss_304 çıplak cidarın izin sıcaklığına (1073 K) ulaşma süresi, ölçüldü
+#: 23 Ara 2026 (h(T_w) Bartz sigma'sıyla): sabit katsayılı iki sınırın
+#: arasında (sigma 300 K'de 0,04948 s, 1073 K'de 0,06294 s).
+SIVI_CIPLAK_STEEL_304_SINIRA_SURE_S = 0.060411
 SIVI_ABLATIF_STEEL_304 = {
     'fuel_type': 'rp1', 'oxidizer_type': 'lox', 'thrust': 10000,
     'chamber_pressure': 100, 'mixture_ratio': 2.5,
@@ -1046,14 +1141,19 @@ class TestIsiYutucuIzinBasamagi:
         notu); sınıra süre 0,067225 → 0,065226 s (−%2,97; rel 1e-3 AYNEN,
         eski çapa yeni gövdede kırmızı). Kâhin iki yönlü: eski kod
         38a98719f + ε 20 → 0,0652256 s; yeni kod b9cf2a27f + ε 20 →
-        0,0652256 s (bit-aynı); eski kod + ε 50 → 0,0672249 s (eski çapa)."""
+        0,0652256 s (bit-aynı); eski kod + ε 50 → 0,0672249 s (eski çapa).
+
+        3.1.0 (23 Ara): katsayı artık cidarın O ANDAKİ sıcaklığıyla alınır
+        (Bartz sigma'sı); 3.0.7 onu kaynaksız 1200 K hedefte alıyordu.
+        0,065226 → 0,060411 s. Sınır ve malzeme basamağı değişmedi."""
         wth = sivi_steel_304_ablatif['thermal_protection'][
             'passive_thermal_protection']['wall_temperature_history']
         assert wth['status'] == 'modelled'
         assert wth['wall_material'] == 'ss_304'
         assert wth['max_service_temp_K'] == 1073.0
         assert wth['melting_point_K'] == 1673.0
-        assert wth['time_to_limit_s'] == pytest.approx(0.065226, rel=1e-3)
+        assert wth['time_to_limit_s'] == pytest.approx(
+            SIVI_CIPLAK_STEEL_304_SINIRA_SURE_S, rel=1e-3)
         assert wth['time_to_limit_s'] < wth['time_to_melting_s']
 
 
@@ -1203,7 +1303,10 @@ SIVI_STEEL_304_MERDIVEN_K = {'allowable_K': 1073.0, 'service_K': 1143.0,
 #: 0,0763276 s; yeni kod b9cf2a27f + ε 20 → 0,0763276 s (bit-aynı); eski kod
 #: + ε 50 → 0,0786659 s (eski çapa). Fark yalnız gövdeden; sınır yine İZİN
 #: 1073 K.
-SIVI_RADYATIF_STEEL_304_SINIRA_SURE_S = 0.076328
+#: 3.1.0 (23 Ara): 0,076328 → 0,060411 s. Çıplak cidarın ısınması soğutma
+#: tipinden bağımsızdır; 3.0.7 iki tipte iki ayrı hedef sıcaklıkla (1200 ve
+#: 1800 K) iki ayrı süre veriyordu.
+SIVI_RADYATIF_STEEL_304_SINIRA_SURE_S = 0.060411
 
 
 @pytest.fixture(scope='module')
@@ -1313,8 +1416,13 @@ KORUMA_SS_304_PENCERE_SINIRA_SURE_S = 12.0406
 @pytest.fixture(scope='module')
 def hibrit_steel_304_pencere(client):
     r = _q(client.post, '/calculate',
+           # E8 (23 Ara), SAYI 1 (karar K1): yeni HTPB çiftiyle port ve oda
+           # büyür, iç cidar 1059 K'de kalır ve pencereye (1073–1143 K)
+           # girmez. Konu izin ⟷ servis eşiğidir; ölçümün geometrisi eski
+           # çift açık girdi olarak verilerek korunur.
            json=dict(HIBRIT_A2_GOVDE, chamber_material='steel_304',
-                     burn_time=HIBRIT_PENCERE_YANMA_S), headers=H)
+                     burn_time=HIBRIT_PENCERE_YANMA_S, **eski_htpb_cifti()),
+           headers=H)
     assert r.status_code == 200, r.get_data(as_text=True)[:300]
     g = r.get_json()
     assert 'option_not_recognised' not in json.dumps(g)
@@ -1444,9 +1552,16 @@ class TestTermalPanelTekEsik:
 # (exceeds_* = False) üretmez; aşım (True) her durumda kalır.
 # ---------------------------------------------------------------------------
 GAZ_ALANLARI = ('gamma', 'molecular_weight', 'c_star')
-#: Tepe İZİN ALTINDA kalan gerçek vaka: a2 hibrit gövdesi, yanma 0,5 s
-#: (sart7/olcum 'fea' hib05 ⟷ hib05_mh0; tepe ≈ 783 / 780 K < 811 K).
-KAPI_YANMA_S = 0.5
+#: Tepe İZİN ALTINDA kalan gerçek vaka: a2 hibrit gövdesi, kısa yanma.
+#: 3.0.x'te 0,5 s idi (tepe ≈ 783 / 780 K < 811 K; cucrzr'de 651 K).
+#: 3.1.0 (T20, 24 Ara): 0,5 s'de tepe 1267 K, izin 773 K. Isı doğru, vaka
+#: değişti: ısıl ağ artık motorun çizdiği nozul cidarını taşır (boğaz basınç
+#: kuralı, 1,264 mm bakır; eskiden hazne cidarı 5 mm). Aynı gün T27 çizilen
+#: gövdenin etini tek kaynak yaptı (7,5 mm): 0,5 s'de tepe 1008 K, hâlâ izin
+#: üstünde; yanma 0,15 s'de kaldı (tepe 575 K). Isı 0,15 s'de dış yüze varmaz
+#: (Fo = 0,3), bu yüzden elle toplu ısınma yerine 1B iletim çözülür
+#: (``test_tepe_bagimsiz_iletim``).
+KAPI_YANMA_S = 0.15
 #: v3.0.5 (28 Eki, V305/B) — KAPI VAKASININ MALZEMESİ. Kapı bekçileri
 #: kamara ve lüle malzemesi AYNI hibritle koşar (iki alan da arayüz
 #: seçeneği; kamara ve lüle listelerinin ortak tek elemanı 'cucrzr'). İki
@@ -1642,6 +1757,15 @@ class TestOlumluHukumKapisiUc:
         assert f['meta']['girdiler']['h_profili']['makulluk_kapisi'][
             'durum'] == 'gecti'
 
+    def test_tepe_bagimsiz_iletim(self, client, kapi_motoru, tmp_path):
+        """Yüz sıcaklığı iki bağımsız 1B sınırın arasında."""
+        wp, f = _zincir(client, kapi_motoru, _panel_govdesi(kapi_motoru, tmp_path))
+        sc = f['scalars']
+        # cidar motorun çizdiği nozulun eti, hazne cidarı (5 mm) değil
+        assert sc['wall_thickness_m'] * 1000.0 == pytest.approx(
+            kapi_motoru['nozzle_geometry']['wall_thickness'], rel=1e-9)
+        iki_sinir_arasinda(sc['peak_wall_T_K'], kapi_motoru, wp, sc)
+
     def test_zaman_yakinsamadi_olumlu_hukum_yok_ve_panel_etiketi(
             self, client, kapi_motoru, tmp_path):
         from hrma.fea.bridge import VERDICT_WITHHELD_NUMERICAL
@@ -1655,7 +1779,7 @@ class TestOlumluHukumKapisiUc:
         sonuc = TestPanel()._kos(tmp_path, {'fea': f, 'error': None}, dil='tr')
         rozet = sonuc['els']['fea_t_badges']['html']
         assert 'sayısal yakınsama sağlanmadı' in rozet
-        assert 'GÜVENLİK HÜKMÜ YOK' in rozet
+        assert 'Güvenlik hükmü yok' in rozet
         assert 'İÇİNDE' not in rozet           # 'İZİN SINIRI … İÇİNDE' yok
 
     def test_jenerik_gaz_olumlu_hukum_yok(self, client, kapi_motoru, tmp_path):
@@ -1799,7 +1923,7 @@ class TestGazKunyesiYokUc:
         self._kapali(f)
         sonuc = TestPanel()._kos(tmp_path, {'fea': f, 'error': None}, dil='tr')
         rozet = sonuc['els']['fea_t_badges']['html']
-        assert 'GÜVENLİK HÜKMÜ YOK' in rozet
+        assert 'Güvenlik hükmü yok' in rozet
         assert 'h(z) profili gaz özelliklerini beyan etmiyor' in rozet
         assert 'İÇİNDE' not in rozet
 
@@ -2103,3 +2227,29 @@ class TestIsiAkisiGrafigiTekEsik:
             if sinirlar not in ([], [izin]):
                 hatali[malz] = (sinirlar, izin)
         assert hatali == {}
+
+
+def test_ciplak_cidar_suresi_sogutma_tipinden_bagimsiz(
+        sivi_steel_304_ablatif, sivi_steel_304_radyatif):
+    """Aynı motorun aynı çelik cidarı korumasız kalırsa aynı sürede ısınır.
+
+    Astarın (2050 K) ya da ışınım dengesinin (~3000 K) yüzey sıcaklığı bu
+    süreye girmez; girerse katsayı düşük, süre uzun (güvensiz yönde) çıkar.
+    Süre, katsayının cidar başlangıç ve izin sıcaklığında SABİT tutulduğu iki
+    ayrı çözümün arasında kalmalıdır."""
+    from hrma.analysis.thermal_protection import ThermalProtectionAnalyzer
+    a, r = (g['thermal_protection']['passive_thermal_protection'][
+        'wall_temperature_history'] for g in (sivi_steel_304_ablatif,
+                                              sivi_steel_304_radyatif))
+    assert a['time_to_limit_s'] == pytest.approx(r['time_to_limit_s'], rel=1e-9)
+    t_c, h0 = a['T_recovery_K'], a['h_initial_wall_W_m2K']
+
+    def sure(T_w):
+        oran = ((0.5 * a['T_initial_K'] / t_c + 0.5)
+                / (0.5 * T_w / t_c + 0.5)) ** 0.68
+        return ThermalProtectionAnalyzer().heat_sink_transient(
+            h_gas_W_m2K=h0 * oran, T_recovery_K=t_c, burn_time_s=1.0,
+            wall_thickness_m=a['wall_thickness_m'],
+            wall_material='ss_304')['time_to_limit_s']
+    assert sure(a['T_initial_K']) < a['time_to_limit_s'] \
+        < sure(a['max_service_temp_K'])

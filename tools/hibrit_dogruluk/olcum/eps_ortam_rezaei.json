@@ -1,0 +1,1028 @@
+{
+ "hyb-rezaei2018-htpb-n2o-t26": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1494.1971160919363,
+   "chamber_pressure": 2968139.5988268466,
+   "isp": 217.45152771321304,
+   "port_diameter_final": 0.04238872662337147,
+   "regression_rate": 0.00041133101562878204,
+   "thrust": 258.2549907310109,
+   "thrust_mean": 258.2549907310109,
+   "total_impulse": 1691.5701892881211
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": -1.3079844060808241,
+    "measured_si": 1514.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1494.1971160919363,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": 3.7811048540855445,
+    "measured_si": 2860000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 2968139.5988268466,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": 6.281294092479495,
+    "measured_si": 204.6,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 217.45152771321304,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -10.193375797941819,
+    "measured_si": 0.047200000000000006,
+    "predicted_si": 0.04238872662337147,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -47.197558969347625,
+    "measured_si": 0.0007790000000000001,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.00041133101562878204,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t43": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1542.5215451029983,
+   "chamber_pressure": 2986733.7470310237,
+   "isp": 226.20970277215943,
+   "port_diameter_final": 0.03353381984695422,
+   "regression_rate": 0.0005642895522080801,
+   "thrust": 261.881872897968,
+   "thrust_mean": 261.881872897968,
+   "total_impulse": 1678.6628052759747
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": 0.49000293830607744,
+    "measured_si": 1535.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1542.5215451029983,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": 5.687676823461561,
+    "measured_si": 2826000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 2986733.7470310237,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": 5.5574907942881095,
+    "measured_si": 214.3,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 226.20970277215943,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -11.050875737521968,
+    "measured_si": 0.037700000000000004,
+    "predicted_si": 0.03353381984695422,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -36.66783925835241,
+    "measured_si": 0.0008910000000000001,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.0005642895522080801,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t44": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1459.1464723231009,
+   "chamber_pressure": 3032039.8715429525,
+   "isp": 211.9780537871662,
+   "port_diameter_final": 0.033551506297409724,
+   "regression_rate": 0.0005752831075152456,
+   "thrust": 263.3513104657767,
+   "thrust_mean": 263.3513104657767,
+   "total_impulse": 1751.286214597415
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": -4.129666733041994,
+    "measured_si": 1522.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1459.1464723231009,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": 0.6653343805761118,
+    "measured_si": 3012000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 3032039.8715429525,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": 2.1088891074981744,
+    "measured_si": 207.6,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 211.9780537871662,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -15.699732921081086,
+    "measured_si": 0.039799999999999995,
+    "predicted_si": 0.033551506297409724,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -44.89625406942091,
+    "measured_si": 0.001044,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.0005752831075152456,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t47": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1474.384350358493,
+   "chamber_pressure": 3153218.6516806874,
+   "isp": 215.66930171198283,
+   "port_diameter_final": 0.04105215904720523,
+   "regression_rate": 0.000417293177197256,
+   "thrust": 275.7669731996572,
+   "thrust_mean": 275.7669731996572,
+   "total_impulse": 413.65045979948576
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": -2.9371724582953873,
+    "measured_si": 1519.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1474.384350358493,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": 1.8481476641048915,
+    "measured_si": 3096000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 3153218.6516806874,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": -3.417240612636447,
+    "measured_si": 223.3,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 215.66930171198283,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -3.178870171685778,
+    "measured_si": 0.0424,
+    "predicted_si": 0.04105215904720523,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -52.687848390333784,
+    "measured_si": 0.000882,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.000417293177197256,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t48": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1469.861949657707,
+   "chamber_pressure": 2881828.4310795795,
+   "isp": 212.46963318777674,
+   "port_diameter_final": 0.04314030588182746,
+   "regression_rate": 0.00037495603565670086,
+   "thrust": 249.05542059265082,
+   "thrust_mean": 249.05542059265082,
+   "total_impulse": 378.56423930082923
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": 3.220642532142352,
+    "measured_si": 1424.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1469.861949657707,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": 8.789295246492243,
+    "measured_si": 2649000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 2881828.4310795795,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": 7.03759858326284,
+    "measured_si": 198.5,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 212.46963318777674,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -2.837148914803018,
+    "measured_si": 0.0444,
+    "predicted_si": 0.04314030588182746,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -51.618576044296674,
+    "measured_si": 0.0007750000000000001,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.00037495603565670086,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t49": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1443.6668191415213,
+   "chamber_pressure": 2975434.48728054,
+   "isp": 208.93086783028818,
+   "port_diameter_final": 0.045438514836843684,
+   "regression_rate": 0.00036042412927587107,
+   "thrust": 257.45007373446816,
+   "thrust_mean": 257.45007373446816,
+   "total_impulse": 370.7281061776341
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": -3.3690214764711333,
+    "measured_si": 1494.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1443.6668191415213,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": 1.516017989783015,
+    "measured_si": 2931000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 2975434.48728054,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": 2.7192073895222086,
+    "measured_si": 203.4,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 208.93086783028818,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -2.7012530260306664,
+    "measured_si": 0.046700000000000005,
+    "predicted_si": 0.045438514836843684,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -55.503193916559134,
+    "measured_si": 0.0008100000000000001,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.00036042412927587107,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t50": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1452.8927129968824,
+   "chamber_pressure": 2565963.117908774,
+   "isp": 206.16978426658582,
+   "port_diameter_final": 0.0476731358392316,
+   "regression_rate": 0.0003140497637458747,
+   "thrust": 217.70395008978355,
+   "thrust_mean": 217.70395008978355,
+   "total_impulse": 337.4411226391645
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": -5.349008925284532,
+    "measured_si": 1535.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1452.8927129968824,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": -0.15707712417222008,
+    "measured_si": 2570000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 2565963.117908774,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": 4.178769209997886,
+    "measured_si": 197.9,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 206.16978426658582,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -2.3091478704270427,
+    "measured_si": 0.048799999999999996,
+    "predicted_si": 0.0476731358392316,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -51.90662117214783,
+    "measured_si": 0.000653,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.0003140497637458747,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t51": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1436.753942803343,
+   "chamber_pressure": 2918403.380747306,
+   "isp": 207.2745785598771,
+   "port_diameter_final": 0.04965800097074325,
+   "regression_rate": 0.0003223231460852192,
+   "thrust": 251.71816006316018,
+   "thrust_mean": 251.71816006316018,
+   "total_impulse": 334.7851528840031
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": -4.471147419990486,
+    "measured_si": 1504.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1436.753942803343,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": 0.3922731595220557,
+    "measured_si": 2907000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 2918403.380747306,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": 4.5784957416130805,
+    "measured_si": 198.2,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 207.2745785598771,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -2.0552249097766304,
+    "measured_si": 0.0507,
+    "predicted_si": 0.04965800097074325,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -56.442818096592006,
+    "measured_si": 0.00074,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.0003223231460852192,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t52": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1494.197253649743,
+   "chamber_pressure": 2933121.5668326844,
+   "isp": 217.05149358241383,
+   "port_diameter_final": 0.03316699020095677,
+   "regression_rate": 0.0005706467489587447,
+   "thrust": 254.7383213663682,
+   "thrust_mean": 254.7383213663682,
+   "total_impulse": 1688.9150706590212
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": -2.8480329226434944,
+    "measured_si": 1538.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1494.197253649743,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": 2.1637606002328265,
+    "measured_si": 2871000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 2933121.5668326844,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": 6.397790971771483,
+    "measured_si": 204.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 217.05149358241383,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -14.737814393427314,
+    "measured_si": 0.0389,
+    "predicted_si": 0.03316699020095677,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -43.275671077659574,
+    "measured_si": 0.001006,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.0005706467489587447,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t54": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": false,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1430.7686778045033,
+   "chamber_pressure": 2185868.793245412,
+   "isp": 196.79035458911034,
+   "port_diameter_final": 0.03241735232983543,
+   "regression_rate": 0.0004915449017321566,
+   "thrust": 179.75997427422521,
+   "thrust_mean": 179.75997427422521,
+   "total_impulse": 1191.8086294381133
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": -1.3943020120948766,
+    "measured_si": 1451.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1430.7686778045033,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": 4.787573981083986,
+    "measured_si": 2086000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 2185868.793245412,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": 7.59450770317678,
+    "measured_si": 182.9,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 196.79035458911034,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -15.579811641053551,
+    "measured_si": 0.0384,
+    "predicted_si": 0.03241735232983543,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -47.70798917743014,
+    "measured_si": 0.00094,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.0004915449017321566,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t55": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1464.025172724194,
+   "chamber_pressure": 2344544.8998120544,
+   "isp": 205.013515580527,
+   "port_diameter_final": 0.04208902474615169,
+   "regression_rate": 0.00035612222455954983,
+   "thrust": 196.29906491262452,
+   "thrust_mean": 196.29906491262452,
+   "total_impulse": 1016.829156247395
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": 4.3496202939553745,
+    "measured_si": 1403.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1464.025172724194,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": 10.905624399813355,
+    "measured_si": 2114000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 2344544.8998120544,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": 11.239020933546936,
+    "measured_si": 184.3,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 205.013515580527,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -7.901477579536789,
+    "measured_si": 0.045700000000000005,
+    "predicted_si": 0.04208902474615169,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -49.84194020288031,
+    "measured_si": 0.00071,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.00035612222455954983,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t58": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1552.76132730383,
+   "chamber_pressure": 2969934.4259022297,
+   "isp": 227.9828100703749,
+   "port_diameter_final": 0.033366418504763996,
+   "regression_rate": 0.0005675469563951799,
+   "thrust": 260.71876744349214,
+   "thrust_mean": 260.71876744349214,
+   "total_impulse": 1692.064800708264
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": 1.8872262010387177,
+    "measured_si": 1524.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1552.76132730383,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": 7.256570093977238,
+    "measured_si": 2769000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 2969934.4259022297,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": 8.614964302227206,
+    "measured_si": 209.9,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 227.9828100703749,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -11.494911127946969,
+    "measured_si": 0.037700000000000004,
+    "predicted_si": 0.033366418504763996,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -36.86908160231592,
+    "measured_si": 0.0008990000000000001,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.0005675469563951799,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t59": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1433.8985910489405,
+   "chamber_pressure": 2331243.80213979,
+   "isp": 199.81415580575734,
+   "port_diameter_final": 0.043479724314643545,
+   "regression_rate": 0.0003469959271995791,
+   "thrust": 194.23435237341673,
+   "thrust_mean": 194.23435237341673,
+   "total_impulse": 1281.9467256645503
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": -6.158469172189759,
+    "measured_si": 1528.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1433.8985910489405,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": -0.6713335262126204,
+    "measured_si": 2347000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 2331243.80213979,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": -0.2425582597317392,
+    "measured_si": 200.3,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 199.81415580575734,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -9.417241011159284,
+    "measured_si": 0.048,
+    "predicted_si": 0.043479724314643545,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -49.928437633538366,
+    "measured_si": 0.0006929999999999999,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.0003469959271995791,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t63": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1496.1284098126666,
+   "chamber_pressure": 2710182.215846701,
+   "isp": 215.39521356776055,
+   "port_diameter_final": 0.04266109789929019,
+   "regression_rate": 0.00038686471382327924,
+   "thrust": 233.27856927318322,
+   "thrust_mean": 233.27856927318322,
+   "total_impulse": 1555.968057052132
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": -2.085837054144854,
+    "measured_si": 1528.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1496.1284098126666,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": 5.701334471400197,
+    "measured_si": 2564000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 2710182.215846701,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": 3.804922201330385,
+    "measured_si": 207.5,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 215.39521356776055,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -9.99768375677174,
+    "measured_si": 0.0474,
+    "predicted_si": 0.04266109789929019,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -47.65024170185666,
+    "measured_si": 0.000739,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.00038686471382327924,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t65": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1420.823995365862,
+   "chamber_pressure": 2131169.4893370196,
+   "isp": 197.11191208487799,
+   "port_diameter_final": 0.03209939721526051,
+   "regression_rate": 0.0004885348860912194,
+   "thrust": 176.77509272515962,
+   "thrust_mean": 176.77509272515962,
+   "total_impulse": 1157.8768573497955
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": -3.803385554105488,
+    "measured_si": 1477.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1420.823995365862,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": 4.725773431794564,
+    "measured_si": 2035000.0000000002,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 2131169.4893370196,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": 9.142808463387594,
+    "measured_si": 180.6,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 197.11191208487799,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -15.970164357956785,
+    "measured_si": 0.038200000000000005,
+    "predicted_si": 0.03209939721526051,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -48.73715780784686,
+    "measured_si": 0.000953,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.0004885348860912194,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t67": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1480.9571920836902,
+   "chamber_pressure": 2473278.3320913226,
+   "isp": 209.89813556136048,
+   "port_diameter_final": 0.03233134480496504,
+   "regression_rate": 0.0005298949712347899,
+   "thrust": 209.5775794852705,
+   "thrust_mean": 209.5775794852705,
+   "total_impulse": 1370.637369833669
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": -0.40637578455345075,
+    "measured_si": 1487.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1480.9571920836902,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": 0.8677949466281661,
+    "measured_si": 2452000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 2473278.3320913226,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": 3.9099680996834043,
+    "measured_si": 202.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 209.89813556136048,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -14.46734178580678,
+    "measured_si": 0.0378,
+    "predicted_si": 0.03233134480496504,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -44.10390598789136,
+    "measured_si": 0.000948,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.0005298949712347899,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t68": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": false,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1407.4739743258374,
+   "chamber_pressure": 2059397.9215517656,
+   "isp": 194.25943473498938,
+   "port_diameter_final": 0.042202865539781614,
+   "regression_rate": 0.0003330985090627691,
+   "thrust": 169.9474584399408,
+   "thrust_mean": 169.9474584399408,
+   "total_impulse": 1123.3527002880087
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": -5.2206077895059,
+    "measured_si": 1485.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1407.4739743258374,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": 3.227965992569706,
+    "measured_si": 1995000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 2059397.9215517656,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": 12.744883769581758,
+    "measured_si": 172.3,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 194.25943473498938,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -11.151862021512391,
+    "measured_si": 0.0475,
+    "predicted_si": 0.042202865539781614,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -54.49473919907526,
+    "measured_si": 0.000732,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.0003330985090627691,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-rezaei2018-htpb-n2o-t69": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": false,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1407.4771856535142,
+   "chamber_pressure": 2084486.2255280302,
+   "isp": 194.87074201038448,
+   "port_diameter_final": 0.05095088668498168,
+   "regression_rate": 0.00026633710792841746,
+   "thrust": 172.5584979373271,
+   "thrust_mean": 172.5584979373271,
+   "total_impulse": 1118.1790666338798
+  },
+  "scores": {
+   "c_star": {
+    "coverage_k": null,
+    "error_pct": -3.729330666654296,
+    "measured_si": 1462.0,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 1407.4771856535142,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "coverage_k": null,
+    "error_pct": 4.906201586715158,
+    "measured_si": 1987000.0,
+    "measurement_u_pct": 0.13999999999999999,
+    "predicted_si": 2084486.2255280302,
+    "status": "scored"
+   },
+   "isp": {
+    "coverage_k": null,
+    "error_pct": 16.758982630547912,
+    "measured_si": 166.9,
+    "measurement_u_pct": 0.8099999999999999,
+    "predicted_si": 194.87074201038448,
+    "status": "scored"
+   },
+   "port_diameter_final": {
+    "error_pct": -8.030890460321869,
+    "measured_si": 0.0554,
+    "predicted_si": 0.05095088668498168,
+    "status": "scored"
+   },
+   "regression_rate": {
+    "coverage_k": null,
+    "error_pct": -56.55185841298247,
+    "measured_si": 0.000613,
+    "measurement_u_pct": 0.33,
+    "predicted_si": 0.00026633710792841746,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ }
+}

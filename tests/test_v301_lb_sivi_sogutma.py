@@ -114,7 +114,12 @@ class TestSV05Cidar:
     def test_cozum_yoksa_hukum_not_evaluated(self, yanit):
         # V301/L-KABUK: 'varsayilan' (alan boş) artık 1 mm astarla çözülüyor;
         # çözümsüz rejeneratif vaka 8 mm astar (ince cidar zarfı dışı).
-        for ad in ('cidar8', 'ablatif', 'film_tip10'):
+        # 3.1.0: film tipi artık çözülüyor (NASA SP-125 Eş. 4-34), aşağıda.
+        film = yanit['film_tip10']['cooling_system']
+        assert film['wall_temperature_solved_K'] > 0
+        assert film['wall_temperature_solved_source']
+        assert film['wall_temperature_limit_status'] != 'NOT_EVALUATED'
+        for ad in ('cidar8', 'ablatif'):
             cs = yanit[ad]['cooling_system']
             assert cs['wall_temperature_solved_K'] is None, ad
             assert cs['wall_temperature_limit_status'] == 'NOT_EVALUATED', ad

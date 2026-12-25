@@ -631,6 +631,23 @@
         const el = document.getElementById('ad_f_thermal_' + alan);
         return !!(el && el.dataset && el.dataset.dirty === '1');
     }
+    /* V310/T19 — GAZ ÖZELLİKLERİ. Sıvı motor boğaz katsayısını kurduğu c_p,
+       μ ve Pr'yi yayımlar (cooling_system.gas_property_set); üçü formda kutu
+       değildir, gövdeye form dışı bağlam olarak girer ve bu kart motorla aynı
+       katsayıyı görür. Yokken uç üçünü γ'dan kuruyordu (RP-1'de h_g %17 fazla).
+       Kullanıcı gazı ya da basıncı elle değiştirdiyse küme o gaza ait değildir:
+       gönderilmez, uç γ ve M'den türetir. */
+    function gazOzellikleri(r) {
+        const mt = (window.AnalysisDock && typeof window.AnalysisDock.getMotorType === 'function')
+            ? window.AnalysisDock.getMotorType() : null;
+        if (mt !== 'liquid' || ['chamber_pressure', 'chamber_temperature',
+            'gamma', 'molecular_weight'].some(kutuKirli)) return {};
+        const g = yolOku(U.motorDict(r), 'cooling_system.gas_property_set');
+        const uclu = g && g.applied === true ? [g.cp_J_kgK, g.mu_Pa_s, g.Pr] : [];
+        return (uclu.length === 3 && uclu.every(function (v) {
+            return typeof v === 'number' && Number.isFinite(v) && v > 0;
+        })) ? { gas_cp: uclu[0], gas_viscosity: uclu[1], prandtl: uclu[2] } : {};
+    }
     function nozulGeometrisi(r) {
         const m = U.motorDict(r);
         const out = {};
@@ -828,7 +845,7 @@
             }
             // V306/TERMAL-KONTUR: ıslak alanla AYNI geometri (tek kaynak):
             // motorun konturu, yoksa genleşme oranı + lüle tipi.
-            const geo = nozulGeometrisi(results);
+            const geo = Object.assign(nozulGeometrisi(results), gazOzellikleri(results));
             Object.keys(geo).forEach(function (k) {
                 if (payload[k] == null) payload[k] = geo[k];
             });
@@ -972,7 +989,7 @@
             + (superseded
                 ? `<p data-thermal-axial-bare="1" style="font-size:0.78rem; color:var(--hd-orange, #ff8c33); margin:0 0 8px;">${
                    T('panel.thermal.axialBareNote',
-                     'This profile is the steady equilibrium of the BARE wall (no liner or '
+                     'This profile is the steady equilibrium of the bare wall (no liner or '
                      + 'insulation, no burn transient); the wall verdict is the protected-wall '
                      + 'block above.')}</p>`
                 : '');
@@ -992,7 +1009,7 @@
 
         btn.addEventListener('click', async function () {
             btn.disabled = true;
-            status.textContent = T('panel.thermal.computingAxial', 'COMPUTING AXIAL PROFILE…');
+            status.textContent = T('panel.thermal.computingAxial', 'Computing axial profile…');
             U.purgePlots(charts);   // eski grafiklerin resize dinleyicileri sızmasın
             charts.innerHTML = '';
             try {
@@ -1050,7 +1067,7 @@
     function protectionBadges(ps) {
         if (ps.kind === 'supplied') {
             const b = ps.block;
-            return U.badge(T('panel.thermal.badgeSuppliedWall', 'WALL VERDICT: SUPPLIED WALL')
+            return U.badge(T('panel.thermal.badgeSuppliedWall', 'Wall verdict: supplied wall')
                 + ': ' + numL(b.wall_temperature_hot_K, 1) + ' / '
                 + numL(b.wall_temperature_cold_K, 1) + ' K', 'info',
                 T('panel.thermal.suppliedWallTip',
@@ -1070,7 +1087,7 @@
         }
         if (ps.kind === 'liner_not_sized') {
             return U.badge(T('panel.thermal.badgeLinerNotSized',
-                'LINER NOT SIZED — bare-wall verdict stands'), 'err',
+                'Liner not sized — bare-wall verdict stands'), 'err',
                 String(ps.block.reason || ''));
         }
         return '';
@@ -1119,7 +1136,7 @@
         // ---- Rozetler ----
         let badges = protectionBadges(ps);
         if (safe.risk_level) {
-            badges += U.badge(T('panel.thermal.badgeRisk', 'THERMAL RISK') + ': ' + safe.risk_level,
+            badges += U.badge(T('panel.thermal.badgeRisk', 'Thermal risk') + ': ' + safe.risk_level,
                               riskKind(safe.risk_level),
                               typeof safe.risk_level_basis === 'string' ? safe.risk_level_basis : '');
         }
@@ -1142,25 +1159,25 @@
         // basar (ham değer büyük harfle basılmıyordu: "NATURAL"); bütçe geri
         // çekildiyse ipucu nedenini söyler.
         const butceGeri = SOGUTMA_BUTCESI_GERI[cool.required_cooling_area_withheld_code];
-        badges += U.badge(T('panel.thermal.badgeCooling', 'COOLING') + ': '
+        badges += U.badge(T('panel.thermal.badgeCooling', 'Cooling') + ': '
             + (dpp.cooling_type ? sogutmaAdi(String(dpp.cooling_type)) : '—'), 'info',
             butceGeri ? T(butceGeri[0], butceGeri[1])
                 : U.tf('panel.thermal.coolingEffTip', { value: numL(cool.cooling_efficiency, 2) },
                        'Cooling efficiency {value}'));
         if (htc.correlation) {
-            badges += U.badge(T('panel.thermal.badgeModel', 'MODEL: BARTZ'), 'info', htc.correlation);
+            badges += U.badge(T('panel.thermal.badgeModel', 'Model: Bartz'), 'info', htc.correlation);
         }
         if (gsa.wall_temperature_unphysical && superseded) {
             // Çıplak cidar sınırı fiziksel değil, ama hüküm korunan cidarda:
             // kırmızı "soğutma yetersiz" rozeti hükmü çelişkili gösterirdi.
             badges += U.badge(T('panel.thermal.badgeBareBound',
-                'BARE-WALL BOUND UNPHYSICAL — superseded by the protected-wall verdict'), 'info',
+                'Bare-wall bound unphysical — superseded by the protected-wall verdict'), 'info',
                 T('panel.thermal.unphysicalTip',
                   'Predicted steady-state wall temperature exceeds physical limits; '
                   + 'the wall would fail before reaching it. Improve cooling.'));
         } else if (gsa.wall_temperature_unphysical) {
             badges += U.badge(T('panel.thermal.badgeUnphysical',
-                'WALL T UNPHYSICAL — cooling insufficient'), 'err',
+                'Wall T unphysical — cooling insufficient'), 'err',
                 T('panel.thermal.unphysicalTip',
                   'Predicted steady-state wall temperature exceeds physical limits; '
                   + 'the wall would fail before reaching it. Improve cooling.'));
@@ -1724,7 +1741,7 @@
         localResult: modelsizSogutmaSonucu,
         // V307/GÜVERTE-ISIL (kalem 1): + motorun astar istasyonu girdileri.
         contextFromResults: function (r) {
-            return Object.assign(nozulGeometrisi(r), astarIstasyonu(r));
+            return Object.assign(nozulGeometrisi(r), gazOzellikleri(r), astarIstasyonu(r));
         },
         render: render,
     });

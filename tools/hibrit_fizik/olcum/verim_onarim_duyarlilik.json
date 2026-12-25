@@ -1,0 +1,82 @@
+{
+ "temel": {
+  "A0 sabit": {
+   "en düşük kapsama": 0.29,
+   "nerede": "rezaei2018",
+   "kampanya geçen": 6,
+   "ortalama yarı genişlik": 0.188
+  },
+  "A1 karışma": {
+   "en düşük kapsama": 0.793,
+   "nerede": "rezaei2018",
+   "kampanya geçen": 6,
+   "ortalama yarı genişlik": 0.167
+  },
+  "A9 karışma+G_ox": {
+   "en düşük kapsama": 0.828,
+   "nerede": "rezaei2018",
+   "kampanya geçen": 7,
+   "ortalama yarı genişlik": 0.166
+  }
+ },
+ "sürtünme x0,5": {
+  "A0 sabit": {
+   "en düşük kapsama": 0.29,
+   "nerede": "rezaei2018",
+   "kampanya geçen": 6,
+   "ortalama yarı genişlik": 0.188
+  },
+  "A1 karışma": {
+   "en düşük kapsama": 0.862,
+   "nerede": "rezaei2018",
+   "kampanya geçen": 7,
+   "ortalama yarı genişlik": 0.193
+  },
+  "A9 karışma+G_ox": {
+   "en düşük kapsama": 0.862,
+   "nerede": "rezaei2018",
+   "kampanya geçen": 7,
+   "ortalama yarı genişlik": 0.189
+  }
+ },
+ "sürtünme x2": {
+  "A0 sabit": {
+   "en düşük kapsama": 0.29,
+   "nerede": "rezaei2018",
+   "kampanya geçen": 6,
+   "ortalama yarı genişlik": 0.188
+  },
+  "A1 karışma": {
+   "en düşük kapsama": 0.69,
+   "nerede": "rezaei2018",
+   "kampanya geçen": 6,
+   "ortalama yarı genişlik": 0.146
+  },
+  "A9 karışma+G_ox": {
+   "en düşük kapsama": 0.69,
+   "nerede": "rezaei2018",
+   "kampanya geçen": 6,
+   "ortalama yarı genişlik": 0.146
+  }
+ },
+ "ağ 80 x 480": {
+  "A0 sabit": {
+   "en düşük kapsama": 0.29,
+   "nerede": "rezaei2018",
+   "kampanya geçen": 6,
+   "ortalama yarı genişlik": 0.188
+  },
+  "A1 karışma": {
+   "en düşük kapsama": 0.828,
+   "nerede": "rezaei2018",
+   "kampanya geçen": 7,
+   "ortalama yarı genişlik": 0.17
+  },
+  "A9 karışma+G_ox": {
+   "en düşük kapsama": 0.862,
+   "nerede": "rezaei2018",
+   "kampanya geçen": 7,
+   "ortalama yarı genişlik": 0.169
+  }
+ }
+}

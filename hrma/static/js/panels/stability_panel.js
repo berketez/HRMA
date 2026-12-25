@@ -508,7 +508,7 @@
         return new Error(TF('panel.stab.missingInputs',
             { fields: fields.map(fieldLabel).join(', ') },
             'These inputs have no value and none of them has a default: '
-            + '{fields}. The request was NOT sent — the calculation needs a '
+            + '{fields}. The request was not sent — the calculation needs a '
             + 'value for each of them.'));
     }
 
@@ -584,8 +584,8 @@
             // görünen değer ile gönderilen değeri ayrıştırır. Gönderilmez.
             throw new Error(T('panel.stab.feedConflict',
                 'Both a direct τ_f and feed-line group fields were '
-                + 'entered. The calculation takes ONE of the two routes; the '
-                + 'request was NOT sent so that no entered value is silently '
+                + 'entered. The calculation takes one of the two routes; the '
+                + 'request was not sent so that no entered value is silently '
                 + 'dropped. Clear one of them.'));
         }
         if (isNum(v.tau_f_s)) {
@@ -638,29 +638,29 @@
 
     const VERDICT_KIND = { stable: 'ok', marginal: 'warn', unstable: 'err' };
     const HUKUM_KELIMESI = {
-        stable: ['panel.stab.verdictWord.stable', 'STABLE'],
-        marginal: ['panel.stab.verdictWord.marginal', 'MARGINAL'],
-        unstable: ['panel.stab.verdictWord.unstable', 'UNSTABLE'],
+        stable: ['panel.stab.verdictWord.stable', 'Stable'],
+        marginal: ['panel.stab.verdictWord.marginal', 'Marginal'],
+        unstable: ['panel.stab.verdictWord.unstable', 'Unstable'],
     };
     const HUKUM_ROZETI = {
         'stable|feed-coupled chug (modeled mechanism only)':
             ['panel.stab.verdictBadge.stableChug',
-             'STABLE — feed-coupled chug (modeled mechanism only)'],
+             'Stable — feed-coupled chug (modeled mechanism only)'],
         'marginal|feed-coupled chug (modeled mechanism only)':
             ['panel.stab.verdictBadge.marginalChug',
-             'MARGINAL — feed-coupled chug (modeled mechanism only)'],
+             'Marginal — feed-coupled chug (modeled mechanism only)'],
         'unstable|feed-coupled chug (modeled mechanism only)':
             ['panel.stab.verdictBadge.unstableChug',
-             'UNSTABLE — feed-coupled chug (modeled mechanism only)'],
+             'Unstable — feed-coupled chug (modeled mechanism only)'],
         'stable|feed-coupled chug (modeled mechanism only), inertance-free feed line':
             ['panel.stab.verdictBadge.stableChugNoInertance',
-             'STABLE — feed-coupled chug (modeled mechanism only), inertance-free feed line'],
+             'Stable — feed-coupled chug (modeled mechanism only), inertance-free feed line'],
         'marginal|feed-coupled chug (modeled mechanism only), inertance-free feed line':
             ['panel.stab.verdictBadge.marginalChugNoInertance',
-             'MARGINAL — feed-coupled chug (modeled mechanism only), inertance-free feed line'],
+             'Marginal — feed-coupled chug (modeled mechanism only), inertance-free feed line'],
         'unstable|feed-coupled chug (modeled mechanism only), inertance-free feed line':
             ['panel.stab.verdictBadge.unstableChugNoInertance',
-             'UNSTABLE — feed-coupled chug (modeled mechanism only), inertance-free feed line'],
+             'Unstable — feed-coupled chug (modeled mechanism only), inertance-free feed line'],
     };
     const KAPSAM_CUMLESI = {
         'feed-coupled chug (modeled mechanism only)':
@@ -1612,14 +1612,14 @@
         let html = '<div data-stab-badges="1">';
         html += badge(TF('panel.stab.badgeNozzle',
             { alpha: sig(noz.damping_1_s) },
-            'NOZZLE DAMPING alpha_N = {alpha} 1/s'), 'info',
+            'Nozzle damping alpha_N = {alpha} 1/s'), 'info',
             SRV(noz.basis || ''));
         html += badge(TF('panel.stab.badgeTotalLoss',
             { v: sig(bud.total_loss_1_s) },
-            'TOTAL MODELLED LOSS {v} 1/s'), 'info', SRV(bud.bias_basis || ''));
+            'Total modelled loss {v} 1/s'), 'info', SRV(bud.bias_basis || ''));
         // Bu yolda hüküm YOK — rozeti de yoktur; eşik dili aşağıda beyanlı.
         html += badge(T('panel.stab.badgeNoVerdict',
-            'NO STABILITY VERDICT ON THIS PATH — damping/threshold only'),
+            'No stability verdict on this path — damping/threshold only'),
             'dim', SRV(bud.bias_basis || ''));
         html += '</div>';
 
@@ -1828,9 +1828,9 @@
     }
 
     function tauTri(v) {
-        if (v === true) return T('panel.stab.tauYes', 'YES');
-        if (v === false) return T('panel.stab.tauNo', 'NO');
-        return T('panel.stab.tauNull', 'NOT MEASURED');
+        if (v === true) return T('panel.stab.tauYes', 'Yes');
+        if (v === false) return T('panel.stab.tauNo', 'No');
+        return T('panel.stab.tauNull', 'Not measured');
     }
 
     function tauRatioText(r) {
@@ -1942,12 +1942,12 @@
         if (!chk || typeof chk !== 'object') return { html: '', tip: '' };
         if (chk.status === 'NOT_APPLIED') {
             return { tip: '', html: badge(T('panel.stab.badgeScaleNotApplied',
-                'TWO-SCALE CHECK NOT APPLIED — tau differs from the nominal '
+                'Two-scale check not applied — tau differs from the nominal '
                 + 'atomisation scale of the main result'), 'info') };
         }
         if (chk.status !== 'modelled') {
             return { tip: '', html: badge(T('panel.stab.badgeScaleNotEvaluated',
-                'TWO-SCALE CHECK NOT EVALUATED — the chug loop rejected one '
+                'Two-scale check not evaluated — the chug loop rejected one '
                 + 'of the atomisation scales'), 'warn') };
         }
         if (chk.verdicts_agree === true) {
@@ -1957,7 +1957,7 @@
             return { tip: '', html: badge(TF('panel.stab.badgeScaleAgree',
                 { verdict: kelime ? T(kelime[0], kelime[1])
                     : String(chk.published_verdict || '').toUpperCase() },
-                'BOTH ATOMISATION SCALES GIVE {verdict}'), 'info') };
+                'Both atomisation scales give {verdict}'), 'info') };
         }
         const w = (Array.isArray(data.warnings) ? data.warnings : [])
             .filter(function (x) {
@@ -1998,17 +1998,17 @@
         html += olcekRozet.html;
         if (a.unconditionally_stable === true) {
             html += badge(T('panel.stab.badgeUnconditional',
-                'NO NEUTRAL POINT AT THIS J (gain 1/(2J) <= 1)'), 'info',
+                'No neutral point at this J (gain 1/(2J) <= 1)'), 'info',
                 SRV(a.verdict_basis || ''));
         }
         html += badge(a.inertance_included
             ? TF('panel.stab.badgeInertance', { tf: sig(a.tau_f_s) },
-                 'FEED INERTANCE INCLUDED (tau_f = {tf} s)')
-            : T('panel.stab.badgeNoInertance', 'INERTANCE-FREE FEED LINE'),
+                 'Feed inertance included (tau_f = {tf} s)')
+            : T('panel.stab.badgeNoInertance', 'Inertance-free feed line'),
             'info', SRV(a.inertance_basis || ''));
         if (a.root_dominance_note) {
             html += badge(T('panel.stab.badgeDominance',
-                'TRACKED ROOT NOT DOMINANT — growth rate withheld'), 'warn',
+                'Tracked root not dominant — growth rate withheld'), 'warn',
                 SRV(a.root_dominance_note));
         }
         html += '</div>';
@@ -2145,9 +2145,9 @@
                          + 'band): J_op = {jop}, left arm = {left}, right arm = '
                          + '{right}, relative difference = {rel}.');
                 html += badge(sim.symmetric
-                    ? T('panel.stab.locusSymmetric', 'LOCUS WINDOW SYMMETRIC')
+                    ? T('panel.stab.locusSymmetric', 'Locus window symmetric')
                     : T('panel.stab.locusAsymmetric',
-                        'LOCUS WINDOW NOT CENTRED ON THE OPERATING POINT'),
+                        'Locus window not centred on the operating point'),
                     sim.symmetric ? 'info' : 'warn', simetriMetni);
             }
             const kunyeHtml = !locusBasis ? ''

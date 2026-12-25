@@ -306,7 +306,7 @@ def test_k1_baslik_degerlendirilen_cidarin_kimini_soyler(vakalar):
     html = v['panel']['vessel']['html']
     assert 'data-vessel-wall-basis="motor"' in html
     mm = _motor_cidari_mm('hybrid', v['motor'])
-    assert "EVALUATED WALL — the motor's wall." in v['panel']['vessel']['gorunur']
+    assert "EVALUATED WALL — the motor's wall.".lower() in v['panel']['vessel']['gorunur'].lower()
     assert ("The motor's wall is %.2f mm (HRMA sized it in the motor result)."
             % mm) in v['panel']['vessel']['gorunur']
     # Kullanıcı cidarı boşaltıp otomatik boyutlandırma isterse başlık
@@ -318,7 +318,7 @@ def test_k1_baslik_degerlendirilen_cidarin_kimini_soyler(vakalar):
     ren = _node('hybrid', v['motor'], ['vessel'], data={'vessel': oto})
     gor = _gorunur(ren['vessel']['html'])
     assert 'data-vessel-wall-basis="proposed"' in ren['vessel']['html']
-    assert "PROPOSED WALL — this tab sized it" in gor
+    assert "PROPOSED WALL — this tab sized it".lower() in gor.lower()
     assert "it is not the motor's wall" in gor
     assert 'Predicted burst pressure — proposed wall' in gor
     assert 'Proposed wall (this tab)' in gor
@@ -338,15 +338,18 @@ def test_k2_kati_yuk_tabani_ve_motorun_gereken_cidari(vakalar):
     html = v['panel']['structural']['html']
     pc = dp['design_pressure'] / dp['design_pressure_factor']
     hedef = ca['design_safety_factor_target']
-    # Ön koşul: iki tanım gerçekten farklı (motor MEOP'ta, sekme 1,5 × MEOP).
-    assert dp['design_pressure_factor'] == 1.5
-    assert ca['minimum_thickness'] > blok['wall_thickness_hoop_required_mm']
+    # 3.1.0: sekmenin 1,5 payı ile hedef artık çarpılmaz, büyük olan geçer
+    # (fea41d680). Hedef 2,5 olduğundan iki ekran aynı yükte ve aynı cidarda.
+    f = dp['design_pressure_factor']
+    assert f == 1.0 and dp['design_pressure'] == pytest.approx(pc, rel=1e-12)
+    assert ca['minimum_thickness'] == pytest.approx(
+        blok['wall_thickness_hoop_required_mm'], rel=1e-6)
     # Tablo başı: sekmenin tabanı, motorun tabanı, manşetin hangisi olduğu.
     assert 'data-structural-load-basis="table"' in html
-    assert ('taken at the design pressure %.1f bar = 1.50 × chamber pressure '
-            '%.1f bar' % (dp['design_pressure'], pc)) in gor
+    assert ('taken at the design pressure %.1f bar = %.2f × chamber pressure '
+            '%.1f bar' % (dp['design_pressure'], f, pc)) in gor
     assert ('the design SF target %.2f is applied there, which is %.2f on the '
-            'chamber pressure' % (hedef, hedef * 1.5)) in gor
+            'chamber pressure' % (hedef, hedef * f)) in gor
     assert ('The motor result applies the same target %.2f at the chamber '
             'pressure %.1f bar (MEOP)' % (hedef, pc)) in gor
     assert "the motor result's own structural verdict" in gor
@@ -381,7 +384,7 @@ def test_k2_motorun_boyutlandirdigi_cidar_user_supplied_degil(vakalar, ad):
     # Bulgunun satırı (NK3-K-2): "wall_thickness_source: user_supplied".
     assert 'wall_thickness_source: user_supplied' not in gor
     assert 'data-structural-wall-source="sized_by_hrma"' in html
-    assert 'Evaluated wall' in gor and 'HRMA sized it in the motor result' in gor
+    assert 'Evaluated wall' in gor and 'HRMA sized it in the motor result'.lower() in gor.lower()
 
 
 #: NK3-K-2 (bulgu metni: "minimum_earned_safety_factor 1,67 · earned_scope_
@@ -438,8 +441,8 @@ def test_k3_ablatif_motor_sogutmasi_motordan_butce_yok(vakalar):
     html = v['panel']['thermal']['html']
     gor = v['panel']['thermal']['gorunur']
     assert 'data-thermal-cooling-budget="ablative_cooling_class"' in html
-    assert 'COOLING: Ablative Liner' in gor
-    assert 'NATURAL' not in gor
+    assert 'COOLING: Ablative Liner'.lower() in gor.lower()
+    assert 'cooling: natural' not in gor.lower()
     # Alan bütçesi hiçbir yerde m² olarak basılmaz.
     i = gor.find('Required cooling area')
     assert i >= 0 and 'm²' not in gor[i:i + 60]

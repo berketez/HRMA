@@ -239,8 +239,13 @@ class TestSiviCizimSFHedefinEkosuDegil:
         assert (astar['role'], kabuk['role']) == ('liner', 'closeout')
         assert astar['thickness_mm'] == pytest.approx(beklenen_mm, rel=0,
                                                       abs=0)
+        # SAYI/K13: hazne cidarındaki kabuk haznenin kendi kesitindedir
+        # (elle: t_max · r_iç / r_iç,max, imalat tabanı 2 mm).
+        r_ic = (motor['chamber_diameter_mm'] / 2.0 + astar['thickness_mm']
+                + blok['channel_depth_mm'])
         yigin = (astar['thickness_mm'] + blok['channel_depth_mm']
-                 + kabuk['thickness_mm'])
+                 + max(2.0, kabuk['thickness_mm'] * r_ic
+                       / kabuk['inner_radius_mm']))
         assert blok['wall_stack_thickness_mm'] == pytest.approx(
             yigin, rel=1e-12)
         beklenen_mm = blok['wall_stack_thickness_mm']

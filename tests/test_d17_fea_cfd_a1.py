@@ -151,9 +151,9 @@ class TestEK1_RedDallariCokmez:
                 '_red konumsal parametresi uyarı parametresiyle çakıştı — '
                 f'fail-closed yolun KENDİSİ çöküyor: {exc}')
         assert o['status'] == BR.BRIDGE_STATUS_NOT_MODELLED
-        assert o['missing'] == ['malzeme ısıl özellikleri (ρ, c_p, k)']
+        assert o['missing'] == ['thermal properties of the material (ρ, c_p, k)']
         assert o['warning']['code'] == BR.WARN_INPUTS_MISSING
-        assert 'ısıl özellik' in repr(o['warning'])
+        assert 'thermal properties' in repr(o['warning'])
         assert 'specific_heat_J_kgK' in o['reason']
 
     def test_red_konumsal_parametresi_uyari_adiyla_CAKISMIYOR(self, BR):
@@ -396,7 +396,7 @@ class TestD15CFD02_TabandaKirmiziCurutuldu:
             f"düşmüş olabilir: {o.get('reason')}")
         hiza = o['_basis']['h_profili']['bogaz_hizasi']
         assert hiza['durum'] == 'calistirilamadi'
-        assert 'boğaz imzası' in hiza['beyan']
+        assert 'throat signature' in hiza['beyan']
 
     def test_IC_istasyonda_kaymis_profil_HALA_REDDEDILIR(self, BR,
                                                          termal_kontur):
@@ -413,7 +413,7 @@ class TestD15CFD02_TabandaKirmiziCurutuldu:
         o = BR.extract_thermal_inputs(_motor(kontur, kaymis_h[i_bogaz]),
                                       axial_profile=kaymis)
         assert o['status'] == BR.BRIDGE_STATUS_NOT_MODELLED
-        assert 'boğaz hizası' in o['reason'] or 'hizalı değil' in o['reason']
+        assert 'throat not aligned' in o['reason'] or 'not aligned' in o['reason']
 
 
 # =====================================================================
@@ -447,11 +447,14 @@ class TestP8B411_IzgaraTavaniVakumDegildir:
 
     @pytest.fixture(scope='class')
     def hibrit_motor(self, client):
+        # E8 (23 Ara), SAYI 1 (karar K1): 120 mm oda, yeni HTPB/N2O çiftinin
+        # 40 s sonundaki 142,4 mm portunu almıyor (motor adıyla reddeder);
+        # oda 150 mm oldu, sınanan davranış aynı.
         r = client.post('/calculate', json={
             'motor_type': 'hybrid', 'thrust': 3000.0, 'burn_time': 40.0,
             'chamber_pressure': 20.0, 'of_ratio': 6.0, 'fuel_type': 'htpb',
             'oxidizer_type': 'n2o', 'initial_port_diameter': 0.05,
-            'chamber_diameter_input': 120.0, 'l_star': 1.0,
+            'chamber_diameter_input': 150.0, 'l_star': 1.0,
             'expansion_ratio': 4.0, 'total_impulse': 120000.0,
             'include_plots': False, 'generate_cad': False,
             'calculate_trajectory': False,

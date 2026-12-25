@@ -361,7 +361,16 @@ class TestP9B3_20_YapisalBeyan:
         assert 'a structural analysis IS present' not in eng
 
     def test_gercek_kati_sonucta_da_dogru(self, exporter, gercek_kati):
+        """3.1.0 (D10): gerçek katı sonuç kuru kütlesini yayımlar; dosya onu
+        taşır. Yayımlanmazsa neyin eksik olduğu yine adıyla yazılır."""
         md = dict(gercek_kati, motor_name='Z5S-KATI')
+        eng = exporter.export_motor_file(md)
+        kuru = md['design_summary']['masses']['dry_mass_kg']
+        assert 'WARNING: loaded mass EXCLUDES' not in eng
+        assert 'inert mass used: %.3f kg' % kuru in eng
+        md['design_summary'] = dict(md['design_summary'], masses={
+            k: v for k, v in md['design_summary']['masses'].items()
+            if k != 'dry_mass_kg'})
         eng = exporter.export_motor_file(md)
         assert 'no structural analysis in this export' not in eng
         assert 'a structural analysis IS present in this result' in eng

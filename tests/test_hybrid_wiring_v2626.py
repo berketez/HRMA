@@ -148,31 +148,50 @@ class TestNozzleWall:
         bağımsız) + yapısal gövde (gerilme kuralı, 1 mm imalat tabanı). Eski
         beklenti toplam çizilen eti (ek + gövde) SF ile orantılı sayıyordu;
         ÖLÇÜLDÜ (taban 700a67586, HYBRID_BASE): SF 2'de gövde kuralı
-        0,665 mm ister, taban 1 mm'yi verir (yöneten: asgari kalınlık); SF 4
-        ve 6'da gövde 1,3304 / 1,9956 mm (yöneten: gerilme, oran 1,5).
+        0,665 mm ister, taban 1 mm'yi verir (yöneten: asgari kalınlık).
+
+        3.1.0 (K6): hibritte 1,5 basınç çarpanı kalktı, SF 4'te kural 0,887 mm
+        ister ve taban yönetir. Gerilme SF 6 ve 9'da yönetir; gövde elle:
+        t = SCF · p · r_iç · SF / σ_akma (SCF 2, konik), oran 1,5.
         """
+        from hrma.data.materials_db import get_material
         low = calc(safety_factor=2.0)
-        mid = calc()                       # HYBRID_BASE: SF 4,0
-        high = calc(safety_factor=6.0)
+        mid = calc(safety_factor=6.0)
+        high = calc(safety_factor=9.0)
         sa = '.motor.structural_analysis.nozzle_analysis'
-        assert leaf(mid, sa + '.governing_condition') == 'stress'
-        assert leaf(high, sa + '.governing_condition') == 'stress'
+        # T27: eti kural belirler, meğer ki ön yüzdeki conta oluğu daha geniş
+        # bir halka istesin.
+        from hrma.analysis.part_nozzle_housing import seal_face_width_mm
+        for son in (low, mid, high):
+            kural_mm = leaf(son, sa + '.required_throat_thickness')
+            assert leaf(son, sa + '.governing_condition') == (
+                'stress' if kural_mm >= seal_face_width_mm()
+                else 'minimum_thickness')
         assert leaf(low, sa + '.governing_condition') == 'minimum_thickness'
-        assert 'HRMA choice' in leaf(low, sa + '.governing_condition_basis')
+        assert 'face-seal groove' in leaf(
+            low, sa + '.governing_condition_basis')
+        # T27: gövdenin eti montajın çizdiği parçanındır (0,5 mm adım, conta
+        # oluğu); SF ile orantılı olan, kuralın istediği "gereken en az et"tir.
         for path in NOZZLE_GEOMETRY_PATHS:
-            g_mid = leaf(mid, path + '.nozzle_construction.housing.thickness_mm')
-            g_high = leaf(high, path
-                          + '.nozzle_construction.housing.thickness_mm')
-            g_low = leaf(low, path + '.nozzle_construction.housing.thickness_mm')
+            kok = path + '.nozzle_construction.housing'
+            g_mid = leaf(mid, kok + '.required_thickness_mm')
+            g_high = leaf(high, kok + '.required_thickness_mm')
+            g_low = leaf(low, kok + '.required_thickness_mm')
+            for son, g in ((low, g_low), (mid, g_mid), (high, g_high)):
+                et = leaf(son, kok + '.thickness_mm')
+                assert et == leaf(son, path + '.wall_thickness')
+                assert et >= g and et % 0.5 == 0.0, (path, et, g)
+            govde = leaf(mid, path + '.nozzle_construction.housing')
+            elle = (2.0 * leaf(mid, '.motor.chamber_pressure') * 0.1
+                    * govde['inner_radius_mm'] * 6.0
+                    / (get_material(govde['material_key'])['yield_strength']
+                       / 1e6))
+            assert g_mid == pytest.approx(elle, rel=1e-6)
             assert g_high == pytest.approx(1.5 * g_mid, rel=1e-6), (
-                f'{path}: gerilme yönetirken SF 4->6 gövdeyi {g_mid:.4f} -> '
+                f'{path}: gerilme yönetirken SF 6->9 gövdeyi {g_mid:.4f} -> '
                 f'{g_high:.4f} mm yaptı, 1,5 kat bekleniyordu')
-            # Taban yönetirken kalınlık tabandır, SF ile ölçeklenmez.
-            assert g_low == pytest.approx(1.0, rel=1e-12), (path, g_low)
-            # Çizilen et = ek + gövde (ek SF'den bağımsız).
-            ek = leaf(low, path + '.nozzle_construction.insert.thickness_mm')
-            assert leaf(low, path + '.wall_thickness') == pytest.approx(
-                ek + g_low, rel=1e-12)
+            # SF 2 kuralı incedir; eti conta oluğu belirler.
+            assert g_low < leaf(low, kok + '.thickness_mm') - 0.5
 
     def test_wall_material_reaches_the_nozzle(self, calc):
         """Lüle malzemesi yoğunluk ve akma dayanımını gerçekten değiştirmeli."""

@@ -293,11 +293,20 @@ class TestP2B3_09GenislemeKelepcesi:
         # oranı (aynı Pc ve ortam, motordan bağımsız çağrı); CEA o oranda
         # lüleyi çözemezse motorun beyanlı yedeği: CEA oda γ_s'siyle tek-γ.
         from hrma.analysis.cea_karsilastirma import solid_cea_solution
-        lule = solid_cea_solution('apcp', e.P_c, pa)['nozzle']
+        # 3.1.0 SAYI 17 (242c3db1c, E6-3): 1 kPa'nın altında lüle P_e = 1
+        # kPa'ya genişletilir (vakumda sonlu en uygun oran YOKTUR); sınır
+        # adıyla yayımlanır. Üstünde bugünkü gibi P_e = P_ortam, sınır yok.
+        pe = max(pa, 0.01)
+        lule = solid_cea_solution('apcp', e.P_c, pe)['nozzle']
         beklenen = (lule['expansion_ratio'] if lule else
-                    optimum_genlesme_orani(e.gamma, e.P_c / pa))
+                    optimum_genlesme_orani(e.gamma, e.P_c / pe))
         assert float(_sessiz(e._estimate_expansion_ratio)) == pytest.approx(
             beklenen, rel=1e-6)
+        sinir = e._expansion_ratio_bound
+        assert (sinir is not None) is (pa < 0.01), sinir
+        if sinir is not None:
+            assert sinir['applied_value'] == pytest.approx(beklenen, rel=1e-6)
+            assert sinir['bound'] == 'design_pressure_floor', sinir
 
     def test_25km_artik_25_yazmiyor(self):
         e = _motor()

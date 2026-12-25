@@ -266,17 +266,17 @@
     //: etiket). Anahtar burada harfi harfine yazılır (ölü-çeviri bekçisi).
     const BD_ETIKET = {
         tank_saturation_band_clamped: ['adv.js.bdSatBandClamped',
-            'TANK STATE CLAMPED TO THE SATURATION BAND: {v}'],
-        vapor_model_valid: ['adv.js.bdVaporModelValid', 'VAPOR MODEL VALID: {v}'],
+            'Tank state clamped to the saturation band: {v}'],
+        vapor_model_valid: ['adv.js.bdVaporModelValid', 'Vapor model valid: {v}'],
         vapor_phase_integrated: ['adv.js.tpVaporIntegrated',
-            'VAPOR PHASE INTEGRATED: {v}'],
+            'Vapor phase integrated: {v}'],
         vapor_tail_off_leaves_model_envelope: ['adv.js.tpTailOffOutside',
-            'VAPOR TAIL-OFF OUTSIDE THE MODEL ENVELOPE: {v}'],
-        residual_oxidizer_kg: ['adv.js.tpResidualOx', 'OXIDIZER LEFT IN TANK {v} kg'],
+            'Vapor tail-off outside the model envelope: {v}'],
+        residual_oxidizer_kg: ['adv.js.tpResidualOx', 'Oxidizer left in tank {v} kg'],
         residual_impulse_at_cutoff_rate_Ns: ['adv.js.tpResidualImpulse',
-            'IMPULSE CUT OFF (at the cut-off rate) {v} N·s'],
+            'Impulse cut off (at the cut-off rate) {v} N·s'],
         residual_impulse_fraction_at_cutoff_rate: ['adv.js.tpResidualFraction',
-            'CUT-OFF IMPULSE FRACTION {v}'],
+            'Cut-off impulse fraction {v}'],
     };
     const BD_TANK_FAZI = {
         two_phase: ['adv.js.tpPhaseTwoPhase', 'two-phase'],
@@ -532,7 +532,7 @@
                     'What this shows:')}</strong>
                 <span data-i18n="blowdown.intro">${T('blowdown.intro',
                     'Self-pressurised N2O tank blowdown built from the solver values of '
-                    + 'THIS run: tank pressure falls during the burn, oxidizer flow and '
+                    + 'this run: tank pressure falls during the burn, oxidizer flow and '
                     + 'thrust fall with it. The headline design numbers remain the '
                     + 'regulated design point; this block is advisory. If the model '
                     + 'cannot run, no curve is drawn and the reason is stated.')}</span>
@@ -624,11 +624,11 @@
     function renderBadges(el, vm) {
         let html = '';
         if (vm.feed_mode) {
-            html += badge(T('blowdown.badgeFeedMode', 'FEED') + ': '
+            html += badge(T('blowdown.badgeFeedMode', 'Feed') + ': '
                 + esc(String(vm.feed_mode).toUpperCase()), 'info');
         }
         if (vm.end_event) {
-            html += badge(T('blowdown.badgeEnd', 'END') + ': '
+            html += badge(T('blowdown.badgeEnd', 'End') + ': '
                 + esc(endEventLabel(vm.end_event)),
                 endEventKind(vm.end_event));
         }
@@ -639,7 +639,7 @@
             // V306/DİL-HİBRİT: TR ekranda "SAMPLES 211" İngilizce kalıyordu
             // (ölçüldü, olcum/ekran_once_tr.json); rozet ve ipucu sözlükten.
             html += badge(TF('adv.js.bdSamples', { n: vm.sample_count },
-                             'SAMPLES {n}'),
+                             'Samples {n}'),
                 az ? 'warn' : 'info',
                 az ? TF('adv.js.bdSamplesFew', { n: vm.sample_count },
                         'The blowdown series has only {n} sample(s) — the '
@@ -651,12 +651,12 @@
         }
         if (vm.burn_duration_s !== null && vm.burn_duration_s !== undefined) {
             html += badge(TF('blowdown.badgeBurn',
-                { s: sayiEkran(vm.burn_duration_s, 2) }, 'BURN {s} s'), 'info');
+                { s: sayiEkran(vm.burn_duration_s, 2) }, 'Burn {s} s'), 'info');
         }
         if (vm.total_impulse_Ns !== null && vm.total_impulse_Ns !== undefined) {
             html += badge(TF('blowdown.badgeImpulse',
                 { v: sayiEkran(vm.total_impulse_Ns / 1000, 1) },
-                'IMPULSE {v} kN·s'), 'info');
+                'Impulse {v} kN·s'), 'info');
         }
         // ÖH D15 / P11B5-08 — ETİKET İLE SAYININ İŞARETİ BİRBİRİNİ YALANLIYOR.
         // ÖLÇÜLDÜ (once.json, gerçek /calculate hibrit, yalnız Pc değişiyor):
@@ -687,7 +687,7 @@
             } else {
                 html += badge(TF('blowdown.badgeDecay',
                     { pct: sayiEkran(100 * decay, 0) },
-                    'THRUST DECAY {pct}%'), 'info');
+                    'Thrust decay {pct}%'), 'info');
             }
         }
         if (vm.initial_pressure_bar !== null
@@ -724,12 +724,12 @@
         };
         if (vm.tank_phase_final) {
             teknik += sar('tank_phase_final', badge(TF('adv.js.tpTankPhaseFinal',
-                { phase: fazAdi(vm.tank_phase_final) }, 'TANK PHASE AT END: {phase}'),
+                { phase: fazAdi(vm.tank_phase_final) }, 'Tank phase at end: {phase}'),
                 vm.tank_phase_final === 'vapor' ? 'warn' : 'info'));
         }
         if (vm.vapor_onset_s !== null && vm.vapor_onset_s !== undefined) {
             teknik += sar('vapor_onset_s', badge(TF('adv.js.tpVaporOnset',
-                { s: sayiEkran(vm.vapor_onset_s, 2) }, 'VAPOR PHASE ONSET {s} s'),
+                { s: sayiEkran(vm.vapor_onset_s, 2) }, 'Vapor phase onset {s} s'),
                 'warn'));
         }
         // Seri: kaç örnek hangi fazda? (uydurma yok — sayım seriden gelir)
@@ -917,7 +917,7 @@
                     font-family:var(--hd-mono); font-size:0.85rem;
                     color:${MISSING_COLOR};">${esc(TF('blowdown.declCount',
                     { n: decls.length },
-                    '{n} physics items are NOT modelled in this hybrid result — read before trusting the design'))}</summary>
+                    '{n} physics items are not modelled in this hybrid result — read before trusting the design'))}</summary>
                 <ul style="margin:8px 0 0 18px; font-size:0.78rem;
                     color:var(--hd-ink-dim, #7d97a5);
                     font-family:var(--hd-mono);">${items}</ul>
@@ -1000,17 +1000,17 @@
         els.badges.innerHTML = '';
         if (vm.mode === 'not_modelled') {
             els.chip.innerHTML = chipHtml(
-                T('blowdown.chipNotModelled', 'NOT MODELLED — no curve is drawn'),
+                T('blowdown.chipNotModelled', 'Not modelled — no curve is drawn'),
                 vm.reason || '');
         } else if (vm.mode === 'invalid_block') {
             els.chip.innerHTML = chipHtml(
                 T('blowdown.chipInvalid',
-                  'DATA INCONSISTENT — the tank_blowdown block arrived with '
+                  'Data inconsistent — the tank_blowdown block arrived with '
                   + 'mismatched series; nothing is plotted'), '');
         } else if (vm.mode === 'no_block') {
             els.chip.innerHTML = chipHtml(
                 T('blowdown.chipNoData',
-                  'NO DATA — this result carries no tank_blowdown block '
+                  'No data — this result carries no tank_blowdown block '
                   + '(older save or older server); nothing is plotted'), '');
         } else {
             els.chip.innerHTML = '';

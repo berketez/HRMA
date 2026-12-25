@@ -105,8 +105,9 @@ class TestSTEP:
         from hrma.export.step_export import generate_step_assembly
         files = generate_step_assembly(_d32_panel_plakali(motor_results),
                                       str(tmp_path))
-        assert set(files) == {'chamber', 'nozzle', 'fuel_grain',
-                              'injector', 'assembly'}
+        # CV-8: planın öteki parçaları (oda astarları) ayrı dosyadır.
+        assert {'chamber', 'nozzle', 'fuel_grain',
+                'injector', 'assembly'} <= set(files)
         for k, p in files.items():
             head = open(p, 'r', errors='ignore').read(200)
             assert 'ISO-10303' in head, f'{k} geçerli STEP değil'

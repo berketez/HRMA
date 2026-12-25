@@ -74,7 +74,12 @@ ROOT = Path(__file__).resolve().parent.parent
 
 UC_GIRDI = dict(thrust=1000.0, burn_time=50.0, of_ratio=7.0,
                 chamber_pressure=30.0, fuel_type='htpb', oxidizer_type='n2o',
-                initial_port_diameter=0.005)
+                initial_port_diameter=0.005,
+                # 3.1.0 (karar K1) — gerileme çifti AÇIKÇA. Dosyanın konusu eğri
+                # örneklemesidir; vaka "yanma sıvı tükenişiyle biter" diye kuruldu.
+                # Yeni katalog çiftiyle (0,417·G^0,347) 5 mm'lik bu uç portta yakıt
+                # ağı önce biter (end_event 'web_exhausted'). Beklentiler DEĞİŞMEDİ.
+                regression_a=3.68e-5, regression_n=0.555)
 NORMAL_GIRDI = dict(thrust=1000.0, burn_time=3.0, of_ratio=7.0,
                     chamber_pressure=30.0, fuel_type='htpb',
                     oxidizer_type='n2o')

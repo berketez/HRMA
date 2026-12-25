@@ -33,7 +33,7 @@ Kaynaklar (tek kaynak, elle iki kez yazılmaz):
 
 Fail-closed: taslaktaki ``<!-- TASLAK ... -->`` yorumu ve ``@@TARIH@@`` dışında
 yer tutucu kalırsa, README'nin bilinen biçimi tutmazsa (bağlantı satırı sayısı
-4 değilse, sürüm satırı tek değilse), yeni sürüm eskisinden büyük değilse ya da
+4 değilse, sürüm satırı tek değilse), yeni sürüm günlüktekinden büyük değilse ya da
 hedef dosyalar zaten yeni sürümü taşıyorsa HİÇBİR dosya yazılmadan durur.
 README'de yeni sürümle değişmeyen eski sürüm anmaları (ör. "Current stable
 release" bloğu, "What's New" başlığı — yayından SONRA elle yazılır) satır
@@ -150,6 +150,12 @@ def uret(kok: pathlib.Path, surum: str, tarih: str, baslik: str,
     if len(m) != 1:
         raise UretimHatasi('hrma/__init__.py içinde tek __version__ satırı yok')
     eski = m[0]
+    # Kapanış zinciri sürüm adını notlardan ÖNCE yazar (örnekler, kılavuz ve
+    # README tablosu bu adı taşır). Paket bu adı zaten taşıyorsa önceki sürüm,
+    # günlüğün en üst kaydıdır; o da bu sürümse iş yapılmıştır, aşağıda durulur.
+    if eski == surum:
+        eski = json.loads((kok / 'hrma' / 'data' / 'changelog.json').read_text(
+            encoding='utf-8'))['versions'][0]['version']
     if surum_demeti(surum) <= surum_demeti(eski):
         raise UretimHatasi('yeni sürüm %s, bugünkü %s\'ten büyük değil' % (surum, eski))
     cikti: Dict[pathlib.Path, str] = {}
@@ -159,8 +165,10 @@ def uret(kok: pathlib.Path, surum: str, tarih: str, baslik: str,
     if not notu.startswith('<!--HRMA-LANG:en-->') or '<!--HRMA-LANG:tr-->' not in notu:
         raise UretimHatasi('sürüm notunda <!--HRMA-LANG:en/tr--> imleri yok')
     notu_yol = kok / 'packaging' / ('release_notes_v%s.md' % surum)
-    if notu_yol.exists():
-        raise UretimHatasi('%s zaten var' % notu_yol.relative_to(kok))
+    # Not hedef yolda taslak olarak duruyor olabilir (3.1.0'dan beri): verilen
+    # taslağın kendisiyse üstüne yazılır; başka bir metinse durulur.
+    if notu_yol.exists() and notu_yol.read_text(encoding='utf-8') != notu_taslak:
+        raise UretimHatasi('%s zaten var ve verilen taslaktan farklı' % notu_yol.relative_to(kok))
     cikti[notu_yol] = notu
     not_en, not_tr = notu.split('<!--HRMA-LANG:tr-->')
     not_en = not_en.replace('<!--HRMA-LANG:en-->', '').strip()
@@ -194,7 +202,7 @@ def uret(kok: pathlib.Path, surum: str, tarih: str, baslik: str,
     cikti[cj_yol] = json.dumps(cj, ensure_ascii=False, indent=2) + '\n'
 
     # 4. __version__
-    cikti[init] = init_metin.replace('__version__ = "%s"' % eski,
+    cikti[init] = init_metin.replace('__version__ = "%s"' % m[0],
                                      '__version__ = "%s"' % surum, 1)
 
     # 5. README — kapı 1/10'un aradığı bağlantılar + sürüm satırı

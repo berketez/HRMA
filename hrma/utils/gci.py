@@ -60,14 +60,14 @@ GCI_R_MIN = 1.3
 GCI_DURUMLARI = ('monotonic', 'monotonic_divergent', 'equal_differences',
                  'oscillatory', 'oscillatory_divergent', 'degenerate',
                  'unsolved')
-_SINIF_TR = {
-    'monotonic': 'monoton yakınsama',
-    'monotonic_divergent': 'monoton ıraksama',
-    'equal_differences': 'eşit fark (p = 0)',
-    'oscillatory': 'salınımlı yakınsama',
-    'oscillatory_divergent': 'salınımlı ıraksama',
-    'degenerate': 'dejenere',
-    'unsolved': 'p çözülemedi',
+_SINIF_EN = {
+    'monotonic': 'monotonic convergence',
+    'monotonic_divergent': 'monotonic divergence',
+    'equal_differences': 'equal differences (p = 0)',
+    'oscillatory': 'oscillatory convergence',
+    'oscillatory_divergent': 'oscillatory divergence',
+    'degenerate': 'degenerate',
+    'unsolved': 'p could not be solved',
 }
 
 #: Koşum hükümlerinden GCI'ya GİREBİLECEK olanlar (``ucu_gecerli``).
@@ -143,7 +143,7 @@ def gci(N, f, Fs=GCI_FS, dim=2):
                gci_valid=False)
 
     def _bitir(status, **ek):
-        out.update(status=status, sinif=_SINIF_TR[status], band_rel=band,
+        out.update(status=status, sinif=_SINIF_EN[status], band_rel=band,
                    **ek)
         return out
 
@@ -168,7 +168,7 @@ def gci(N, f, Fs=GCI_FS, dim=2):
     gci_fine = Fs * e_a / (r21 ** p - 1.0)
     gci_med = (Fs * abs((f2 - f3) / f2) / (r32 ** p - 1.0)
                if f2 != 0.0 else None)
-    out.update(status='monotonic', sinif=_SINIF_TR['monotonic'],
+    out.update(status='monotonic', sinif=_SINIF_EN['monotonic'],
                gci_valid=True, p=p, f_ext=f_ext, e_a21=e_a, e_ext21=e_ext,
                GCI_fine21=gci_fine, GCI_medium32=gci_med,
                asymptotic_ratio=((r21 ** p * gci_fine / gci_med)

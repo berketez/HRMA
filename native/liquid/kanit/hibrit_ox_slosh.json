@@ -1,0 +1,28 @@
+{
+ "propellant": "N₂O",
+ "cells": [
+  24,
+  120,
+  48
+ ],
+ "steps": 1552,
+ "drive_hz": 1.6743667971973608,
+ "rho_g": 157.9856245075091,
+ "sigma": 0.0020577273399028486,
+ "fill_level": 0.4511005338506966,
+ "f_cfd_hz": 1.6184380905072568,
+ "f1_hrma_hz": 2.076699842263337,
+ "f_two_phase_hz": 1.6743667971973608,
+ "f_single_phase_hz": 2.0766998467037485,
+ "error_vs_hrma": -0.22066826530724504,
+ "error_vs_two_phase": -0.03340290000000001,
+ "numerical_damping_ratio": 0.0185546875,
+ "wave_max_m": 0.03864178731479834,
+ "headspace_m": 0.07914923184125688,
+ "force_peak_N": 6.2337420647989426,
+ "force_peak_hrma_N": 8.812585599158378,
+ "force_free_peak_N": 2.335314334948867,
+ "force_free_peak_hrma_N": 2.322343561309722,
+ "cg_shift_max_m": 0.0024030989634722943,
+ "volume_drift": 2.041825289893207e-10
+}

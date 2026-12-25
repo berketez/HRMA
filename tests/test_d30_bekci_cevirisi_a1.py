@@ -35,8 +35,11 @@ if str(KOK) not in sys.path:                             # pragma: no cover
 
 d22 = importlib.import_module('tests.test_d22_bekci_cevirisi_a1')
 
-#: D25'te ÖLÇÜLEN sayı. ÖK-22: yalnız DÜŞER, yükselmez.
-D25_OLCUMU = 51
+#: Ölçülen üst sınır. ÖK-22: yalnız DÜŞER, yükselmez. D25'te 51'di; V310/E2
+#: (23 Ara 2026) 3.1.0'la gelen 41 kalemi adıyla ve ölçülmüş yardımcısıyla
+#: envantere yazdı (gerekçe d22'deki tavanın yanında); V310/G10 (24 Ara)
+#: kılavuzun 7 kalemini iddialı yaptı.
+OLCULEN_UST_SINIR = 85
 
 
 def _d22_agaci():
@@ -82,10 +85,10 @@ class TestOHD2912KumeOlcusu:
         assert d22.IDDIASIZ_DELEGESIZ_TAVANI == len(d22.DELEGESIZ_ENVANTERI)
 
     def test_mutlak_tavan_yukselmedi(self):
-        """ÖK-22 — D25 ölçümü bir üst sınırdır, yalnız düşürülebilir."""
-        assert d22.DELEGESIZ_MUTLAK_TAVAN <= D25_OLCUMU, (
+        """ÖK-22 — son ölçüm bir üst sınırdır, yalnız düşürülebilir."""
+        assert d22.DELEGESIZ_MUTLAK_TAVAN <= OLCULEN_UST_SINIR, (
             'mutlak tavan yükseltilmiş: %d > %d'
-            % (d22.DELEGESIZ_MUTLAK_TAVAN, D25_OLCUMU))
+            % (d22.DELEGESIZ_MUTLAK_TAVAN, OLCULEN_UST_SINIR))
         assert len(d22.DELEGESIZ_ENVANTERI) <= d22.DELEGESIZ_MUTLAK_TAVAN
 
     def test_envanter_olculen_kumeyle_birebir(self):

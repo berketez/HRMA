@@ -486,7 +486,7 @@
             throw new Error(TF('panel.cfd.missingInputs',
                 { fields: eksik.map(fieldLabel).join(', ') },
                 'These inputs have no value and none of them has a default: '
-                + '{fields}. The request was NOT sent — the calculation needs '
+                + '{fields}. The request was not sent — the calculation needs '
                 + 'a value for each of them.'));
         }
         // VİSKOZ KİP (opt-in): 'viscous_mode' boşsa gövdeye HİÇBİR viskoz
@@ -497,7 +497,7 @@
                 { field: fieldLabel('viscous_T_wall_K') },
                 'An isothermal wall needs its temperature: {field} is empty '
                 + 'and neither this panel nor the solver has a default for '
-                + 'it. The request was NOT sent.'));
+                + 'it. The request was not sent.'));
         }
         const body = {};
         REQUIRED_FIELDS.forEach(function (f) { body[f] = v[f]; });
@@ -528,6 +528,22 @@
     // ------------------------------------------------------------------
     // HÜKÜM ROZETİ (çerçeve kural 4)
     // ------------------------------------------------------------------
+    //: SUNUCUNUN GEÇERLİLİK KARARI (hrma/cfd_validity.py). Yakınsamış alan da
+    //: kullanılamaz olabilir (çıkışta geri akış, uygulanmayan ortam basıncı).
+    //: Karar panelde yeniden hesaplanmaz; neden metni sunucudan gelir ve
+    //: çağıran onu kaçırarak basar. Kaydı olmayan eski yanıtta null.
+    function diagnosticOnly(cfd) {
+        const k = cfd && cfd.result_validity;
+        if (!k || k.verdict === 'usable') return null;
+        const dil = window.I18N && window.I18N.lang === 'tr' ? 'tr' : 'en';
+        const why = (k.reasons || []).map(function (r) {
+            return (r.text || {})[dil] || r.fallback || r.code;
+        }).join(' ');
+        return { kind: 'warn', code: 'diagnostic_only',
+                 key: 'panel.cfd.verdictDiagnostic', params: { why: why },
+                 fallback: 'FOR DIAGNOSIS ONLY — {why}' };
+    }
+
     function verdictOf(data) {
         const cfd = data && data.cfd;
         if (!cfd || typeof cfd !== 'object') return null;   // hüküm beyan edilmez
@@ -558,6 +574,8 @@
                                    + 'SEPARATION IS PREDICTED over {frac}% of '
                                    + 'the divergent length' };
             }
+            const tani = diagnosticOnly(cfd);
+            if (tani) return tani;
             return { kind: 'ok', key: 'panel.cfd.verdictConverged',
                      params: { iters: txt(cfd.iterations) },
                      fallback: 'CONVERGED ({iters} iterations)' };
@@ -671,6 +689,23 @@
             && v.every(function (x) { return isNum(x); }) ? v : null;
     }
 
+    //: Sunucunun iki dilli notu ({text: {tr, en}, fallback}) → ekran dili.
+    function noteText(n) {
+        if (!n) return '';
+        const dil = window.I18N && window.I18N.lang === 'tr' ? 'tr' : 'en';
+        return (n.text && n.text[dil]) || n.fallback || '';
+    }
+
+    //: Alan hükmü (hrma/cfd_validity.py): `usable` değilse o alanın notu,
+    //: yoksa ''. Kayıt taşımayan yanıt için ucun K15 kararı geçerlidir.
+    function fieldRefusal(cfd, name) {
+        const alan = ((cfd.result_validity || {}).fields || {})[name];
+        if (alan && alan.verdict === 'usable') return '';
+        return ((alan && alan.notes) || []).map(noteText).join(' ')
+            || T('panel.cfd.noQw',
+                 'the response carries no wall heat flux array');
+    }
+
     function viscousModel(cfd) {
         const v = cfd.viscous;
         if (!v || typeof v !== 'object') return null;   // eski uç yanıtı
@@ -689,6 +724,11 @@
         const fr = v.friction || {};
         return {
             enabled: true,
+            //: cidar tabakası çözülmediyse sayı yoktur, neden vardır
+            withheld: noteText(v.wall_withheld),
+            //: K15: cidar ısısı `usable` olana dek çizilmez, nedeni yazar
+            heatRefusal: noteText(v.wall_withheld)
+                || fieldRefusal(cfd, 'wall_heat_flux'),
             turbulence: v.turbulence,
             wallThermal: v.wall_thermal,
             wallTempSource: v.T_wall_source,
@@ -772,6 +812,18 @@
         };
     }
 
+
+    // 3.1.0: ucun 'i' kolonu boğazın YANINDAKİ hücre dizisidir (yarıçapı ~%1
+    // büyük, Mach'ı ağa göre 0,9–1,1). Ekranda konturun en dar kesiti yazılır;
+    // o alanları taşımayan eski sonuçta kolon değeri kalır.
+    function bogazOku(t) {
+        if (!t || typeof t.minimum_radius_m !== 'number') return t || {};
+        return Object.assign({}, t, {
+            z_m: t.minimum_radius_z_m, radius_m: t.minimum_radius_m,
+            area_m2: Math.PI * t.minimum_radius_m * t.minimum_radius_m,
+            mach_section_avg: t.mach_at_minimum_radius });
+    }
+
     function viewModel(cfd) {
         const sep = cfd.separation || {};
         const wall = cfd.wall_pressure || {};
@@ -825,7 +877,7 @@
                 slope: cfd.slope_state || null,
             },
             budget: cfd.budget || {},
-            throat: cfd.throat || {},
+            throat: bogazOku(cfd.throat),
             grid: cfd.grid || {},
             inputs: cfd.inputs || {},
             inlet: cfd.inlet_conditioning || {},
@@ -1346,44 +1398,46 @@
         if (!v) return '';                     // eski uç: viskoz alanı yok
         if (!v.enabled) {
             return badge(T('panel.cfd.badgeInviscid',
-                'INVISCID (Euler) — no wall shear, no wall heat flux'),
+                'Inviscid (Euler) — no wall shear, no wall heat flux'),
                 'dim', SRV(v.basis));
         }
         let html = badge(TF('panel.cfd.badgeViscousMode',
             { turb: v.turbulence, wall: v.wallThermal },
-            'VISCOUS — turbulence {turb}, {wall} wall'), 'info',
-            SRV(v.basis));
+            'Viscous — turbulence {turb}, {wall} wall'), 'info',
+            v.withheld ? '' : SRV(v.basis));
         const b = v.badge;
-        if (b && b.code) {
+        if (v.withheld) {
+            html += badge(v.withheld, 'warn');
+        } else if (b && b.code) {
             const metin = (b.code === 'wall_resolved')
                 ? TF('panel.cfd.badgeYPlusResolved',
                     { y: fmtAuto(b.y_plus_max, 2) },
-                    'WALL RESOLVED — max y+ = {y}')
+                    'Wall resolved — max y+ = {y}')
                 : (b.code === 'buffer_layer')
                     ? TF('panel.cfd.badgeYPlusBuffer',
                         { y: fmtAuto(b.y_plus_max, 2) },
-                        'FIRST CELL IN THE BUFFER LAYER — max y+ = {y}')
+                        'First cell in the buffer layer — max y+ = {y}')
                     : (b.code === 'log_layer')
                         ? TF('panel.cfd.badgeYPlusLog',
                             { y: fmtAuto(b.y_plus_max, 2) },
-                            'FIRST CELL IN THE LOG LAYER — max y+ = {y}, '
-                            + 'no wall function: q_w reads LOW')
+                            'First cell in the log layer — max y+ = {y}, '
+                            + 'no wall function: q_w reads low')
                         : T('panel.cfd.badgeYPlusUnmeasured',
-                            'y+ NOT MEASURED');
+                            'y+ not measured');
             html += badge(metin, Y_PLUS_BADGE_KIND[b.code] || 'dim',
                           SRV(b.basis));
         }
         // DOĞRULAMA ÇİZGİSİ (parti 39/A3): duvar ısı akısı DOĞRULANMADI.
         // Bu rozet q_w/h_g gösterildiği her ekranda görünür ve künyesi ucun
         // validation_basis cümlesinin TA KENDİSİDİR.
-        if (v.thermal.available || v.wall.qw) {
+        if (!v.heatRefusal && (v.thermal.available || v.wall.qw)) {
             html += badge(T('panel.cfd.badgeHeatNotValidated',
-                'WALL HEAT FLUX NOT VALIDATED — read with the y+ badge'),
+                'Wall heat flux not validated — read with the y+ badge'),
                 'warn', SRV(v.validationBasis));
         }
-        if (!v.thermal.available && v.thermal.reason) {
+        if (!v.withheld && !v.thermal.available && v.thermal.reason) {
             html += badge(T('panel.cfd.badgeNoFilmCoeff',
-                'NO GAS-SIDE FILM COEFFICIENT — the bridge refused this run'),
+                'No gas-side film coefficient — the bridge refused this run'),
                 'dim', SRV(v.thermal.reason));
         }
         return html;
@@ -1394,11 +1448,11 @@
         if (vm.converged === true) {
             html += badge(TF('panel.cfd.badgeConverged',
                 { iters: txt(vm.iterations) },
-                'CONVERGED — {iters} iterations'), 'ok', SRV(vm.convergenceBasis));
+                'Converged — {iters} iterations'), 'ok', SRV(vm.convergenceBasis));
         } else if (vm.converged === false) {
             html += badge(TF('panel.cfd.badgeNotConverged',
                 { res: fmtExp(vm.residual.last), iters: txt(vm.iterations) },
-                'NOT CONVERGED — residual {res} after {iters} iterations'),
+                'Not converged — residual {res} after {iters} iterations'),
                 'warn', SRV(vm.convergenceBasis));
         } else if (vm.converged === null
                    && vm.convergenceStatus === 'not_evaluated') {
@@ -1412,7 +1466,8 @@
             // 'ok' idi. Artık hüküm yokluğu ADIYLA basılır; renk 'warn',
             // künyesi çözücünün kendi cümlesi (neden yargılanmadığını
             // sayıyla söyler). Sahte 'ok' buradan ÇIKMAZ.
-            html += badge(T('panel.cfd.critNoVerdict', 'no verdict published'),
+            html += badge(T('panel.cfd.badgeConvergenceNotJudged',
+                'Convergence not judged — no verdict published'),
                 'warn', SRV(vm.convergenceBasis));
         }
         // PLATO ROZETİ (OH-Z5-14): "bütçeyi büyüt" ile "bu vaka
@@ -1447,30 +1502,30 @@
         const hukumKesin = !!(sep && sep.judgment_confidence === 'firm');
         if (sep && sep.bridge_refused) {
             html += badge(T('panel.cfd.badgeSepRefused',
-                'NO SEPARATION JUDGEMENT — the bridge refused this solution'),
+                'No separation judgement — the bridge refused this solution'),
                 'dim', SRV(sep.not_applicable_reason || sep._basis || ''));
         } else if (sep && sep.applicable === false) {
             html += badge(T('panel.cfd.badgeSepNotApplicable',
-                'SEPARATION CRITERION NOT APPLICABLE'),
+                'Separation criterion not applicable'),
                 'dim', SRV(sep.not_applicable_reason || ''));
         } else if (sep && sep.separated === true) {
             html += badge(TF('panel.cfd.badgeSeparated',
                 { frac: fmt(100 * sep.separated_length_fraction, 1),
                   len: sigFig(sep.separated_length_m),
                   n: sep.stations_below_threshold },
-                'FLOW SEPARATION PREDICTED — {frac}% of the divergent length '
+                'Flow separation predicted — {frac}% of the divergent length '
                 + '({len} m, {n} stations below the threshold)'),
                 'warn', SRV(sep.criterion_basis || ''));
         } else if (sep && sep.separated === false) {
             html += badge(TF('panel.cfd.badgeAttached',
                 { margin: fmtAuto(sep.wall_pressure_margin_min, 2) },
-                'NO SEPARATION — the minimum wall pressure is {margin}x the '
+                'No separation — the minimum wall pressure is {margin}x the '
                 + 'threshold'), hukumKesin ? 'ok' : 'dim',
                 SRV(sep.criterion_basis || ''));
         }
         if (sep && sep.judgment_confidence === 'suspect') {
             html += badge(T('panel.cfd.badgeSepSuspect',
-                'SEPARATION JUDGEMENT SUSPECT — the field it was applied to '
+                'Separation judgement suspect — the field it was applied to '
                 + 'did not settle'), 'warn', SRV(sep.judgment_basis || ''));
         } else if (sep && sep.judgment_confidence === 'not_evaluated') {
             // 'suspect' ÖLÇÜLMÜŞ bir yakınsamama hükmüne ayrılmıştır
@@ -1482,7 +1537,7 @@
         }
         if (sep && sep.reattachment_suspected) {
             html += badge(T('panel.cfd.badgeReattach',
-                'REATTACHMENT SUSPECTED'), 'warn',
+                'Reattachment suspected'), 'warn',
                 SRV(sep.reattachment_basis || ''));
         }
         // BÜTÇE UYARISI (eski Mach eşikli 'INLET ADVISORY' rozetinin halefi).
@@ -1501,19 +1556,19 @@
                 metin = TF('panel.cfd.badgeBudgetAdvisoryBoth',
                     { cr: fmt(vm.inlet.contraction_ratio, 2),
                       budget: vm.inlet.max_iterations, need: yakin.iterations },
-                    'ITERATION BUDGET ADVISORY — measured runs near '
-                    + 'contraction ratio {cr} are slow AND the requested '
+                    'Iteration budget advisory — measured runs near '
+                    + 'contraction ratio {cr} are slow and the requested '
                     + 'budget ({budget}) is below the measured need ({need})');
             } else if (azMi) {
                 metin = TF('panel.cfd.badgeBudgetAdvisoryLow',
                     { budget: vm.inlet.max_iterations, need: yakin.iterations },
-                    'ITERATION BUDGET ADVISORY — the requested budget '
+                    'Iteration budget advisory — the requested budget '
                     + '({budget}) is below the measured need of the nearest '
                     + 'measured case ({need} iterations)');
             } else {
                 metin = TF('panel.cfd.badgeBudgetAdvisoryBand',
                     { cr: fmt(vm.inlet.contraction_ratio, 2) },
-                    'ITERATION BUDGET ADVISORY — measured runs near '
+                    'Iteration budget advisory — measured runs near '
                     + 'contraction ratio {cr} spend most of the budget');
             }
             html += badge(metin, 'warn', SRV(vm.inlet._basis || ''));
@@ -1523,7 +1578,7 @@
         // KABUL EŞİĞİ yok, panelin kendi eşiğini uydurması da yasak.
         html += badge(TF('panel.cfd.badgeMass',
             { v: fmtExp(vm.budget.mass_balance_rel) },
-            'MASS IMBALANCE {v} (relative)'), 'info', SRV(vm.budget._basis || ''));
+            'Mass imbalance {v} (relative)'), 'info', SRV(vm.budget._basis || ''));
         // ÖH D19 · P11B3-07 — VİSKOZ KOŞUNUN BÜTÇESİ ROZETTE.
         // ÖLÇÜLDÜ (P11 B3-repro-10/12, taban 60cd341): viskoz koşuda rozet
         // `energy_balance_rel` = 6,08e-04 basıyordu ve kullanıcı bunu bir
@@ -1540,12 +1595,12 @@
         if (viskozButce !== null) {
             html += badge(TF('panel.cfd.badgeViscousEnergy',
                 { v: fmtExp(viskozButce) },
-                'ENERGY IMBALANCE {v} (relative, VISCOUS budget: wall heat '
+                'Energy imbalance {v} (relative, viscous budget: wall heat '
                 + 'and boundary viscous fluxes included)'), 'info',
                 SRV(vm.budget._basis || ''));
             html += badge(TF('panel.cfd.badgeEnergyEulerForm',
                 { v: fmtExp(vm.budget.energy_balance_rel) },
-                'EULER-FORM ENERGY RESIDUAL {v} — NOT the budget of a '
+                'Euler-form energy residual {v} — not the budget of a '
                 + 'viscous run: it compares Euler surface fluxes only, so '
                 + 'the wall heat and the viscous boundary fluxes are '
                 + 'missing from it'), 'dim',
@@ -1553,28 +1608,28 @@
         } else {
             html += badge(TF('panel.cfd.badgeEnergy',
                 { v: fmtExp(vm.budget.energy_balance_rel) },
-                'ENERGY IMBALANCE {v} (relative)'), 'info',
+                'Energy imbalance {v} (relative)'), 'info',
                 SRV(vm.budget._basis || ''));
         }
         html += badge(TF('panel.cfd.badgeKernel', { backend: txt(vm.kernel) },
-            'KERNEL {backend}'), 'info', SRV(vm.kernelBasis));
+            'Kernel {backend}'), 'info', SRV(vm.kernelBasis));
         html += badge(TF('panel.cfd.badgeShock', { n: txt(vm.shockColumns) },
-            'SHOCK SENSOR — {n} flagged columns'), 'info', SRV(vm.shockBasis));
+            'Shock sensor — {n} flagged columns'), 'info', SRV(vm.shockBasis));
         if (isNum(vm.limiterIter)) {
             html += badge(TF('panel.cfd.badgeLimiter',
                 { iter: vm.limiterIter, n: vm.limiterCount },
-                'LIMITER FROZEN at iteration {iter} ({n}x)'), 'info',
+                'Limiter frozen at iteration {iter} ({n}x)'), 'info',
                 SRV(vm.convergenceBasis));
         } else {
             html += badge(T('panel.cfd.badgeLimiterNever',
-                'LIMITER NEVER FROZEN'), 'info', SRV(vm.convergenceBasis));
+                'Limiter never frozen'), 'info', SRV(vm.convergenceBasis));
         }
         html += badge(TF('panel.cfd.badgeRuntime',
             { s: fmt(vm.runtime, 1), solver: fmt(vm.solverRuntime, 1) },
-            'RUNTIME {s} s (solver {solver} s)'), 'dim', SRV(vm.runtimeBasis));
+            'Runtime {s} s (solver {solver} s)'), 'dim', SRV(vm.runtimeBasis));
         if (carpetFallback) {
             html += badge(T('panel.cfd.badgeCarpetFallback',
-                'CONTOUR TRACE UNAVAILABLE — cell point map drawn instead'),
+                'Contour trace unavailable — cell point map drawn instead'),
                 'dim', '');
         }
         return html;
@@ -1691,7 +1746,7 @@
             }));
         }
         html += note(T('panel.cfd.notVerdict',
-            'This advisory is NOT a verdict and it never blocks a run: it '
+            'This advisory is not a verdict and it never blocks a run: it '
             + 'states the pre-run expectation with the measurement behind it. '
             + 'The verdict is the solver\'s own convergence declaration above.'),
             'dim');
@@ -1707,7 +1762,7 @@
             + COLORS.dim + '; color:' + COLORS.dim + '; border-radius:6px;'
             + ' padding:2px 9px; font-family:var(--hd-mono, monospace);'
             + ' font-size:0.66rem; display:inline-block; margin:4px 4px 4px 0;">'
-            + esc(T('panel.cfd.chipNotModelled', 'NOT MODELLED')) + ' — '
+            + esc(T('panel.cfd.chipNotModelled', 'Not modelled')) + ' — '
             + esc(SRV(text)) + '</span>';
     }
 
@@ -1722,7 +1777,7 @@
             + ' style="margin-top:8px;">'
             + '<strong style="font-size:0.7rem;'
             + ' color:var(--hd-ink-dim, #7d97a5);">'
-            + esc(T('panel.cfd.declNotModelled', 'NOT MODELLED'))
+            + esc(T('panel.cfd.declNotModelled', 'Not modelled'))
             + ' — ' + esc(ad) + '</strong>' + listBlock(blok) + '</div>';
     }
 
@@ -1753,11 +1808,12 @@
             let deger;
             if (m.available === false) {
                 deger = T('panel.cfd.critUnavailable', 'not available') + ' — '
-                    + SRV(String(m.not_available_reason || ''));
+                    + (noteText({ text: m.not_available_text })
+                        || SRV(String(m.not_available_reason || '')));
             } else if (m.separated === true) {
                 deger = TF('panel.cfd.critSeparated',
                     { z: sig(m.separation_z_m) },
-                    'SEPARATED at z = {z} m');
+                    'Separated at z = {z} m');
             } else if (m.separated === false) {
                 //: ÖH D33-2 / arayuz-panel a1 · kalem OH-FT-07 (Fable
                 //: TOPLU fea-cfd-03) — ÜYENİN KENDİ PAYI EM TİREYE DÜŞMEZ.
@@ -1797,7 +1853,7 @@
                             : T('panel.cfd.critNoCriticalValue',
                                 'not published')),
                     }, 'attached ({name} = {value}; this member separates at '
-                       + '{critical}, NOT at 1)');
+                       + '{critical}, not at 1)');
                 } else {
                     deger = T('panel.cfd.critAttachedNoQuantity',
                         'attached — this member publishes no margin quantity, '
@@ -1860,7 +1916,7 @@
         const spread = sep.criteria_spread || {};
         if (spread.unanimous === false) {
             html += note(T('panel.cfd.critDisagree',
-                'The criteria DISAGREE. That is not an error: the three '
+                'The criteria disagree. That is not an error: the three '
                 + 'empirical members are calibrated on turbulent experiments '
                 + 'and the CFD member reads this run\'s own wall shear. The '
                 + 'spread is published rather than hidden and no member is '
@@ -1907,7 +1963,7 @@
             + ' color:var(--hd-ink-dim, #7d97a5);"'
             + ' data-i18n="panel.cfd.sepNotModelled">'
             + esc(T('panel.cfd.sepNotModelled',
-                    'NOT MODELLED BY THE SEPARATION JUDGEMENT ITSELF'))
+                    'Not modelled by the separation judgement itself'))
             + '</strong>' + listBlock(yok) + '</div>';
     }
 
@@ -1991,8 +2047,8 @@
        yalnız uyarı varken basılır. İki sayıdan biri yoksa kıyas cümlesi yok. */
     function exitRecNoteText(duvarBar, saBar, kismaUyarisi) {
         const parca = [T('panel.cfd.exitRecNote',
-            'Compare the 1-D exit pressure with the CFD SECTION AVERAGE: both '
-            + 'are cross-section values. The separation verdict uses the WALL '
+            'Compare the 1-D exit pressure with the CFD section average: both '
+            + 'are cross-section values. The separation verdict uses the wall '
             + 'pressure.')];
         if (isNum(duvarBar) && isNum(saBar)) {
             // Eşitlik ekranda GÖSTERİLEN metinle (fmt, 3 ondalık) sınanır;
@@ -2160,7 +2216,7 @@
             'Measured worst-case runtime of the viscous mode at this '
             + 'resolution') + kvTable(satirlar)
             + note(T('panel.cfd.viscousCostNote',
-                'This is the MEASURED wall clock of a run that never '
+                'This is the measured wall clock of a run that never '
                 + 'converges (it goes to the solver iteration ceiling), by '
                 + 'turbulence model and kernel backend. A converging run is '
                 + 'much shorter; no filling bar is drawn for either, because '
@@ -2168,41 +2224,10 @@
                 + 'from.'), 'dim');
     }
 
-    function viscousHtml(vm, qwId, hgId, tauId) {
-        const v = vm.viscous;
-        if (!v) return '';
-        let html = sectionTitle('panel.cfd.secViscous',
-            'Viscous wall outputs (opt-in viscous run)');
-        if (!v.enabled) {
-            html += notModelledChip(T('panel.cfd.inviscidChip',
-                'this run is inviscid (Euler): there is no wall shear, no '
-                + 'wall heat flux and no boundary layer to draw'));
-            html += viscousCostHtml(v);
-            html += basisText(v.basis);
-            return html;
-        }
-        html += kvTable([
-            [T('panel.cfd.rowTurbulence', 'Turbulence model'),
-             String(v.turbulence)],
-            [T('panel.cfd.rowWallThermal', 'Wall thermal condition (source)'),
-             String(v.wallThermal) + ' ('
-                + String(v.wallTempSource == null ? '—' : v.wallTempSource)
-                + ')'],
-            [T('panel.cfd.rowYPlus', 'y+ max / mean / min'),
-             fmtAuto(v.yPlus.achieved_max, 3) + ' / '
-                + fmtAuto(v.yPlus.achieved_mean, 3) + ' / '
-                + fmtAuto(v.yPlus.achieved_min, 3)],
-            [T('panel.cfd.rowYPlusTarget', 'y+ target / fraction within it'),
-             (isNum(v.yPlus.target) ? sig(v.yPlus.target)
-                : T('panel.cfd.noTarget', 'not requested'))
-                + ' / ' + fmtAuto(v.yPlus.fraction_within_target, 3)],
-            [T('panel.cfd.rowWallHeat', 'Integrated wall heat [W]'),
-             sig(v.wallHeatW)],
-        ]);
-        if (v.badge) html += basisText(v.badge.basis);
-        // DOĞRULAMA ÇİZGİSİ: q_w/h_g gösterilen her ekranda AYNEN basılır.
-        html += basisText(v.validationBasis);
-
+    //: q_w(z), h_g(z) ve iki kaynağın oranı; yalnız cidar ısısının hükmü
+    //: `usable` iken çağrılır (K15).
+    function wallHeatHtml(v, qwId, hgId) {
+        let html = '';
         // 1) q_w(z)
         if (v.wall.qw) {
             html += plotBox(qwId, 280);
@@ -2253,7 +2278,7 @@
                 };
                 satirlar.push([T('panel.cfd.rowHgRatioInverse',
                     'h_g(Bartz)/h_g(CFD) — the same ratio inverted: how many '
-                    + 'times LOWER the CFD film coefficient is '
+                    + 'times lower the CFD film coefficient is '
                     + '(min / mean / max / at throat)'),
                     ters(v.bartz.ratioMax) + ' / ' + ters(v.bartz.ratioMean)
                         + ' / ' + ters(v.bartz.ratioMin) + ' / '
@@ -2268,7 +2293,7 @@
                     && v.bartz.ratioThroat < 1) {
                 html += note(TF('panel.cfd.hgRatioInverseNote',
                     { k: fmtAuto(1 / v.bartz.ratioThroat, 3) },
-                    'At the throat the CFD film coefficient is {k}x LOWER '
+                    'At the throat the CFD film coefficient is {k}x lower '
                     + 'than the Bartz correlation. Read this against the '
                     + 'y+ badge and the calculation\'s own ratio basis printed '
                     + 'below, which names the deficit band it measured '
@@ -2291,6 +2316,52 @@
             //: (varsa) basılır: reddin gerekçesi listeyi geçersiz kılmaz.
             html += altNotModelledHtml('viscous.thermal_profile',
                                        v.thermal.notModelled);
+        }
+        return html;
+    }
+
+    function viscousHtml(vm, qwId, hgId, tauId) {
+        const v = vm.viscous;
+        if (!v) return '';
+        let html = sectionTitle('panel.cfd.secViscous',
+            'Viscous wall outputs (opt-in viscous run)');
+        if (!v.enabled) {
+            html += notModelledChip(T('panel.cfd.inviscidChip',
+                'this run is inviscid (Euler): there is no wall shear, no '
+                + 'wall heat flux and no boundary layer to draw'));
+            html += viscousCostHtml(v);
+            html += basisText(v.basis);
+            return html;
+        }
+        html += kvTable([
+            [T('panel.cfd.rowTurbulence', 'Turbulence model'),
+             String(v.turbulence)],
+            [T('panel.cfd.rowWallThermal', 'Wall thermal condition (source)'),
+             String(v.wallThermal) + ' ('
+                + String(v.wallTempSource == null ? '—' : v.wallTempSource)
+                + ')'],
+            [T('panel.cfd.rowYPlus', 'y+ max / mean / min'),
+             fmtAuto(v.yPlus.achieved_max, 3) + ' / '
+                + fmtAuto(v.yPlus.achieved_mean, 3) + ' / '
+                + fmtAuto(v.yPlus.achieved_min, 3)],
+            [T('panel.cfd.rowYPlusTarget', 'y+ target / fraction within it'),
+             (isNum(v.yPlus.target) ? sig(v.yPlus.target)
+                : T('panel.cfd.noTarget', 'not requested'))
+                + ' / ' + fmtAuto(v.yPlus.fraction_within_target, 3)],
+        ].concat(v.heatRefusal ? [] : [
+            [T('panel.cfd.rowWallHeat', 'Integrated wall heat [W]'),
+             sig(v.wallHeatW)]]));
+        if (v.badge && !v.withheld) html += basisText(v.badge.basis);
+        // DOĞRULAMA ÇİZGİSİ: q_w/h_g gösterilen her ekranda AYNEN basılır.
+        if (!v.heatRefusal) html += basisText(v.validationBasis);
+
+        // 0) Cidar gradyanından gelen sayı verilmiyorsa nedeni yazar.
+        if (v.withheld) html += note(v.withheld, 'warn');
+        // 1) q_w(z) ve 2) h_g: K15, hüküm `usable` değilse çizilmez.
+        if (v.heatRefusal) {
+            if (!v.withheld) html += note(v.heatRefusal, 'warn');
+        } else {
+            html += wallHeatHtml(v, qwId, hgId);
         }
         // 3) tau_w + c_f
         if (v.wall.tau) {
@@ -2319,9 +2390,9 @@
                 ['sutton_band',
                  (bant ? fmt(bant[0], 3) + ' – ' + fmt(bant[1], 3) : '—')
                     + ' — ' + (v.friction.withinBand
-                        ? T('panel.cfd.bandInside', 'this run falls INSIDE')
+                        ? T('panel.cfd.bandInside', 'this run falls inside')
                         : T('panel.cfd.bandOutside',
-                            'this run falls OUTSIDE (see the note)'))],
+                            'this run falls outside (see the note)'))],
                 [T('panel.cfd.rowNormalShare',
                    'Normal stress share of the axial force'),
                  fmtAuto(v.friction.normalShare, 4)],
@@ -2330,7 +2401,7 @@
             html += basisText(v.friction.policyBasis);
             html += altNotModelledHtml('viscous.friction',
                                        v.friction.notModelled);
-        } else if (v.friction.reason) {
+        } else if (v.friction.reason && !v.withheld) {
             html += notModelledChip(v.friction.reason);
         }
         // 5) IZGARA KALİTESİ — ucun "q_w'nun okunma şartı" dediği blok.
@@ -2340,8 +2411,8 @@
         html += boundaryFluxHtml(v);
         // 6) ÖLÇÜLEN SÜRE CÜZDANI — sahte ilerleme yok, ölçülen sayı var.
         html += viscousCostHtml(v);
-        html += basisText(v.wall.basis);
-        html += basisText(v.basis);
+        if (!v.withheld) html += basisText(v.wall.basis);
+        if (!v.heatRefusal) html += basisText(v.basis);
         return html;
     }
 
@@ -2351,12 +2422,12 @@
         html += '<div data-cfd-block="not-modelled">'
             + '<strong style="font-size:0.7rem; color:var(--hd-ink-dim, #7d97a5);"'
             + ' data-i18n="panel.cfd.declNotModelled">'
-            + esc(T('panel.cfd.declNotModelled', 'NOT MODELLED')) + '</strong>'
+            + esc(T('panel.cfd.declNotModelled', 'Not modelled')) + '</strong>'
             + listBlock(vm.notModelled) + '</div>';
         html += '<div data-cfd-block="assumptions" style="margin-top:8px;">'
             + '<strong style="font-size:0.7rem; color:var(--hd-ink-dim, #7d97a5);"'
             + ' data-i18n="panel.cfd.declAssumptions">'
-            + esc(T('panel.cfd.declAssumptions', 'ASSUMPTIONS')) + '</strong>'
+            + esc(T('panel.cfd.declAssumptions', 'Assumptions')) + '</strong>'
             + listBlock(vm.assumptions) + '</div>';
 
         const inp = vm.inputs || {};
@@ -2396,7 +2467,7 @@
             + '<strong style="font-size:0.7rem; color:var(--hd-ink-dim, #7d97a5);"'
             + ' data-i18n="panel.cfd.declInputs">'
             + esc(T('panel.cfd.declInputs',
-                    'INPUTS ECHOED BY THE CALCULATION')) + '</strong>'
+                    'Inputs echoed by the calculation')) + '</strong>'
             + kvTable(satirlar) + '</div>';
         if (inp.back_pressure_basis) html += basisText(inp.back_pressure_basis);
 
@@ -2407,7 +2478,7 @@
                 + '<strong style="font-size:0.7rem; color:var(--hd-ink-dim,'
                 + ' #7d97a5);" data-i18n="panel.cfd.declSuggest">'
                 + esc(T('panel.cfd.declSuggest',
-                        'WHERE THE PRE-FILLED VALUES CAME FROM')) + '</strong>'
+                        'Where the pre-filled values came from')) + '</strong>'
                 + kvTable(Object.keys(kaynak).map(function (f) {
                     const s = kaynak[f];
                     return [fieldLabel(f),
@@ -2715,7 +2786,7 @@
             html += note(TF('panel.cfd.metricUnavailable',
                 { label: T(m.labelKey, m.labelFallback), key: m.payloadKey },
                 'This response carries no "{key}" array, so "{label}" is '
-                + 'offered greyed out. It is NOT rebuilt from the other '
+                + 'offered greyed out. It is not rebuilt from the other '
                 + 'quantities: reconstructing it would be a different number '
                 + 'than the solver\'s own field.'), 'warn');
         });
@@ -2739,7 +2810,7 @@
             html += note(T('panel.cfd.colorSourceMissing',
                 'The shared colour table (motor_viz3d.js) is not loaded on '
                 + 'this page, so the map is drawn without an explicit colour '
-                + 'scale and its colours will NOT match the 3D section. No '
+                + 'scale and its colours will not match the 3D section. No '
                 + 'second copy of the table is kept here.'), 'warn');
         }
         return html;
@@ -2778,7 +2849,8 @@
         let metin = reason.key
             ? T(reason.key, reason.fallback || kod)
             : String(reason.fallback || kod);
-        if (VIZ3D_REASON_CODES.indexOf(kod) < 0) {
+        // 'diagnostic_only' sahnenin değil sunucunun kararıdır; metni hazır gelir.
+        if (kod !== 'diagnostic_only' && VIZ3D_REASON_CODES.indexOf(kod) < 0) {
             metin = TF('panel.cfd.viz3dUnknownCode', { code: kod || '?' },
                 'The 3D scene returned a refusal code this panel does not '
                 + 'know ({code}); its own text follows.') + ' ' + metin;
@@ -2878,7 +2950,7 @@
             + esc(hazir.ok
                 ? T('panel.cfd.viz3dIdle',
                     'The field is drawn in 2D above. Pressing the button sends '
-                    + 'the SAME response to the 3D section; nothing is '
+                    + 'the same response to the 3D section; nothing is '
                     + 'recomputed.')
                 : T(hazir.key, hazir.fallback))
             + '</p>';
@@ -2891,7 +2963,11 @@
     //: mantığı yazılmaz.
     function sendToViz3d(cfd, vm) {
         const V = window.MotorViz3D;
-        let res = V.setCfdField(cfd);
+        const tani = diagnosticOnly(cfd);
+        let res = tani
+            ? { ok: false, reason: { code: tani.code,
+                fallback: TF(tani.key, tani.params, tani.fallback) } }
+            : V.setCfdField(cfd);
         if (res && res.ok) {
             const istenen = activeMetric(vm);
             if (res.metric !== istenen) {
@@ -3148,9 +3224,11 @@
             // Viskoz çizimler: veri YOKSA kutu da yok, çizim de yok.
             const vv = vm.viscous;
             if (vv && vv.enabled) {
-                if (vv.wall.qw) drawFigure(qwId, wallHeatFigure(vm));
-                if ((vv.thermal.available && vv.thermal.hg)
-                        || (vv.bartz.available && vv.bartz.hg)) {
+                if (!vv.heatRefusal && vv.wall.qw) {
+                    drawFigure(qwId, wallHeatFigure(vm));
+                }
+                if (!vv.heatRefusal && ((vv.thermal.available && vv.thermal.hg)
+                        || (vv.bartz.available && vv.bartz.hg))) {
                     drawFigure(hgId, filmFigure(vm));
                 }
                 if (vv.wall.tau) drawFigure(tauId, shearFigure(vm));

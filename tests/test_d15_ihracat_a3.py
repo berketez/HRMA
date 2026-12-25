@@ -241,7 +241,8 @@ class TestB326CozucuBeyanlari:
         # sapma uyarısı belgede durur, ama ham kodla değil ekranın
         # sözlüğündeki cümlesiyle (ham anahtar belgeye basılmaz).
         duz = ' '.join(hibrit_pdf_metni.split())
-        assert 'regression coefficients are biased' in duz
+        # K1 (3.1.0): kayıtlı motor yanıtı eski kodu taşıyor, cümle bugünkü sözlükten.
+        assert 'built-in HTPB regression pair predicts a somewhat higher regression rate' in duz
         assert 'htpb_coeff_bias' not in duz
 
 
@@ -395,18 +396,20 @@ class TestB312KuruKutleUzlastirmasi:
         assert r.status_code == 200
         return ((r.get_json().get('openrocket') or {}).get('eng_file')) or ''
 
+    # 3.1.0 (B29): kütle dökümü çizilen bütün parçaları tartar; .eng ile CAD
+    # özetinin kuru kütlesi aynı sayıdır, uzlaştırılacak ikinci sayı kalmadı.
+    # Uzlaştırma yalnız montajı çizilemeyen motorda (kestirim) yazılır.
     def test_urun_yolu_uzlastirmayi_basiyor(self, calculate_eng):
-        assert 'two dry masses' in calculate_eng
+        assert 'two dry masses' not in calculate_eng
+        assert 'every drawn motor part' in calculate_eng
 
     def test_otoriter_lule_kutlesi_adiyla_yaziliyor(self, calculate_eng):
-        assert 'AUTHORITATIVE nozzle mass' in calculate_eng
-        assert 'APPROXIMATION in the .eng total' in calculate_eng
+        assert 'APPROXIMATION in the .eng total' not in calculate_eng
 
     def test_iki_kuru_kutlenin_farki_sayiyla_yaziliyor(self, calculate_eng):
         satir = [s for s in calculate_eng.splitlines()
-                 if 'difference =' in s]
-        assert satir, calculate_eng
-        assert '%' in satir[0]
+                 if 'inert mass used:' in s]
+        assert len(satir) == 1, calculate_eng
 
     def test_cad_design_eng_uretecine_gecirilliyor(self, istemci):
         """Kök sebep bekçisi: sıra bozulursa uzlaştırma yine None döner."""
@@ -417,7 +420,20 @@ class TestB312KuruKutleUzlastirmasi:
             'oxidizer_type': 'n2o'})
         j = r.get_json()
         motor = dict(j['motor'], cad_design=j['cad_design'])
-        assert OpenRocketExporter.dry_mass_reconciliation(motor) is not None
+        assert OpenRocketExporter.dry_mass_reconciliation(motor) is None
+        w = j['motor']['structural_analysis']['weight_analysis']
+        k = j['cad_design']['performance_summary']['mass_breakdown']
+        assert w['total_weight'] - w['oxidizer_tank_weight'] == \
+            pytest.approx(k['total_dry_mass'], rel=1e-12)
+        # Montaj yoksa (kestirim) iki sayı yine yan yana ve farkıyla yazılır.
+        w2 = {a: b for a, b in w.items() if a != 'drawn_assembly'}
+        w2['mass_source'] = 'main_parts_estimate'
+        k2 = dict(k, total_dry_mass=0.5 * k['total_dry_mass'])
+        eski = dict(motor, structural_analysis=dict(
+            j['motor']['structural_analysis'], weight_analysis=w2),
+            cad_design=dict(j['cad_design'], performance_summary=dict(
+                j['cad_design']['performance_summary'], mass_breakdown=k2)))
+        assert OpenRocketExporter.dry_mass_reconciliation(eski) is not None
         assert OpenRocketExporter.dry_mass_reconciliation(j['motor']) is None
 
 

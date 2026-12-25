@@ -68,6 +68,10 @@ GD_SENARYOLARI = {
     'liquid-varsayilan': ('liquid', 'default', {}),
     'liquid-sonraki': ('liquid', 'next', {}),
 }
+for _mt in ('hybrid', 'solid', 'liquid'):
+    # H9 (24 Ara): hiçbir alana dokunulmadan kaydedilen proje. Sayfanın kendi
+    # varsayılanı açılışta "kullanıcı girdisi" olmamalı.
+    GD_SENARYOLARI[_mt + '-dokunulmamis'] = (_mt, 'none', {})
 for _tip in HIBRIT_ENJEKTORLER:
     GD_SENARYOLARI['hybrid-enj-' + _tip] = ('hybrid', 'default', {'injector_type': _tip})
 
@@ -85,6 +89,7 @@ JS_DOLDUR = r"""
     el.dispatchEvent(new Event('change', {bubbles: true}));
   };
   const degisen = [];
+  if (args.kip === 'none') return degisen;
   // 1) seçiciler (yapıyı kurarlar): önce zorlananlar, sonra DOM sırası
   Object.keys(args.zorla || {}).forEach((id) => {
     const el = document.getElementById(id);
@@ -251,21 +256,6 @@ def _sayfa_ac(tarayici, sunucu, mt, proje=None):
     return sayfa
 
 
-def _normal(govde):
-    """Köken damgası kayıttan sonra 'project_file' olur (beyanlı, doğru):
-    gövde karşılaştırmasında 'user' ile eşlenir. Başka hiçbir şey değişmez."""
-    if isinstance(govde, dict):
-        out = {}
-        for k, v in govde.items():
-            if (k == 'source' or k.endswith('_source')) and v == 'project_file':
-                v = 'user'
-            out[k] = _normal(v)
-        return out
-    if isinstance(govde, list):
-        return [_normal(x) for x in govde]
-    return govde
-
-
 def gidis_donus(tarayici, sunucu, senaryo):
     """Bir senaryonun gidiş-dönüşü; kayıp/sapma listeleri döner."""
     mt, kip, zorla = GD_SENARYOLARI[senaryo]
@@ -297,7 +287,8 @@ def gidis_donus(tarayici, sunucu, senaryo):
                   for k in sorted(f0) if f0[k] != f1.get(k, '<yok>')
                   or f0[k] != f3.get(k, '<yok>')}
     fazla_alan = sorted(set(f3) - set(f0))
-    g0, g1 = _normal(govde_once or {}), _normal(govde_sonra or {})
+    # H9: köken damgası da saklanır; gövdeler hiçbir eşleme yapılmadan aynı.
+    g0, g1 = govde_once or {}, govde_sonra or {}
     govde_farki = {k: {'once': g0.get(k, '<yok>'), 'sonra': g1.get(k, '<yok>')}
                    for k in sorted(set(g0) | set(g1)) if g0.get(k, '<yok>') != g1.get(k, '<yok>')}
     diger = {k: {'once': alan_once.get(k), 'sonra': alan_sonra.get(k)}
@@ -326,9 +317,66 @@ def gidis_donus(tarayici, sunucu, senaryo):
 def test_proje_gidis_donus_alan_ve_govde_ayni(tarayici, sunucu, senaryo):
     s = gidis_donus(tarayici, sunucu, senaryo)
     assert all(s['govde_yakalandi']), ('Hesapla gövdesi yakalanamadı', s['govde_yakalandi'])
-    assert s['degisen_alan_sayisi'] >= 10, ('bekçi alanlara yazamadı', s['degisen_alan_sayisi'])
+    assert s['degisen_alan_sayisi'] >= 10 or senaryo.endswith('-dokunulmamis'), ('bekçi alanlara yazamadı', s['degisen_alan_sayisi'])
     assert not s['alan_kaybi'], ('S1 veri kaybı: kayıtlı alan yüklemede değişti',
                                  s['alan_kaybi'])
     assert not s['govde_farki'], ('S1: Hesapla gövdesi kayıttan önce ve yüklemeden '
                                   'sonra farklı', s['govde_farki'])
     assert not s['diger_farki'], s['diger_farki']
+
+
+JS_YAZ = r"""
+(a) => Object.entries(a).forEach(([id, v]) => {
+  const el = document.getElementById(id); el.value = v;
+  ['input', 'change'].forEach(o => el.dispatchEvent(new Event(o, {bubbles: true})));
+})
+"""
+BEYAN = ('plate_thickness', 'plate_thickness_source', 'pressure_drop',
+         'pressure_drop_source')
+
+
+def test_kullanicinin_plaka_ve_basinc_dusumu_beyani_projede_kalir(tarayici, sunucu):
+    """Beyan dört yoldan geçer: dil değişimi, kayıt ve açılış, sunucunun kendi
+    hesabı (Fırlatma Sahası), kökeni silinmiş (3.1.0 öncesi) dosya."""
+    from hrma.analysis import flight_vehicle as fv
+    ad = 'gd-beyan'
+    sayfa = _sayfa_ac(tarayici, sunucu, 'hybrid')
+    try:
+        sayfa.wait_for_timeout(800)
+        sayfa.evaluate(JS_YAZ, {'plate_thickness': '9', 'pressure_drop_percent': '35'})
+        once = sayfa.evaluate('() => JSON.parse(JSON.stringify(getFormData()))')
+        assert once['plate_thickness_source'] == once['pressure_drop_source'] == 'user'
+        # dil değişimi enjektör alanlarını yeniden basar
+        sayfa.evaluate("() => I18N.setLang(I18N.lang === 'tr' ? 'en' : 'tr')")
+        sayfa.wait_for_timeout(500)
+        dilden = sayfa.evaluate('() => JSON.parse(JSON.stringify(getFormData()))')
+        assert {k: dilden.get(k) for k in BEYAN} == {k: once[k] for k in BEYAN}
+        belge = sayfa.evaluate('(a) => HRMAProjectBar._buildPayload(a)', ad)
+        assert belge['inputs']['dynamic']['field_sources'] == {
+            'plate_thickness': 'user', 'pressure_drop_percent': 'user'}
+        assert sayfa.evaluate(JS_KAYDET, ad)['durum'] == 200
+        eski = json.loads(json.dumps(belge))
+        del eski['inputs']['dynamic']['field_sources']
+        r = sayfa.evaluate("""async (p) => (await fetch('/api/projects/save', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name: 'gd-eski', payload: p, overwrite: true})})).status""",
+                           dict(eski, name='gd-eski'))
+        assert r == 200
+    finally:
+        sayfa.close()
+    for proje, beklenen in ((ad, {k: once[k] for k in BEYAN}),
+                            ('gd-eski', dict({k: once[k] for k in BEYAN},
+                                             plate_thickness_source=None,
+                                             pressure_drop_source='project_file'))):
+        sayfa = _sayfa_ac(tarayici, sunucu, 'hybrid', proje)
+        try:
+            sayfa.wait_for_timeout(1500)
+            g = sayfa.evaluate('() => JSON.parse(JSON.stringify(getFormData()))')
+        finally:
+            sayfa.close()
+        assert {k: g.get(k) for k in BEYAN} == beklenen, proje
+    # sunucunun kendi hesabı sayfanın gövdesini yansıtır
+    y = fv.page_payload('hybrid', belge['inputs']['fields'], fv.project_field_sources(belge))
+    assert {k: y.get(k) for k in BEYAN} == {k: once[k] for k in BEYAN}
+    y = fv.page_payload('hybrid', eski['inputs']['fields'], fv.project_field_sources(eski))
+    assert 'plate_thickness_source' not in y and 'pressure_drop' not in y

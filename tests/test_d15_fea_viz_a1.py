@@ -414,7 +414,7 @@ class TestP8B2_02_ProfilKunyesi:
             'künyesiz profil dalında alan %s döndü — tip içeriğe göre '
             'değişemez, tüketici .get() çağırıyor' % type(kunye).__name__)
         # Beyan kaybolmadı: boş dalda da köprünün kendi cümlesi duruyor.
-        assert 'BİLİNMİYOR' in str(kunye.get('_basis', '')), (
+        assert 'UNKNOWN' in str(kunye.get('_basis', '')), (
             'boş künye dalında köprünün beyanı düştü: %r' % (kunye,))
 
     def test_dogrulanmamis_cozunurluk_reddedilir(self, bridge, termal_motor,
@@ -459,7 +459,7 @@ class TestP8B2_03_SicaklikSiniri:
         # Atlanan alan adıyla ve değeriyle BEYAN edilir (gizlenmez).
         assert len(alanlar['allowable_temperature_adaylari_K']) == 2
         assert alanlar['allowable_temperature_alani']
-        assert 'atlanan' in alanlar['allowable_temperature_kaynagi']
+        assert 'skipped' in alanlar['allowable_temperature_kaynagi']
 
     def test_uc_yayini_secim_beyanini_tasir(self, bridge, termal_motor,
                                             termal_profil):
@@ -485,8 +485,8 @@ class TestP8B2_03_SicaklikSiniri:
         assert alanlar['allowable_temperature_K'] is None
         assert alanlar['allowable_temperature_adaylari_K'] == {}
         # V307/DİL-SUNUCU: 'uydurulmaz' ifadesi kullanıcı metninde yasak; aynı
-        # hüküm tarafsız dille ('sınır varsayılmaz').
-        assert 'sınır varsayılmaz' in alanlar['allowable_temperature_kaynagi']
+        # hüküm tarafsız dille ('no limit is assumed').
+        assert 'no limit is assumed' in alanlar['allowable_temperature_kaynagi']
 
 
 # =====================================================================
@@ -519,18 +519,18 @@ class TestP8B2_05_DerateAkma:
         mat, beyan = _sessiz(bridge._extract_material,
                              self._sivi(900.0, 1200.0), 'liquid')
         assert mat.yield_strength == pytest.approx(900.0e6, rel=1e-12)
-        assert 'GEVŞEK' in beyan['akma_kaynagi']
+        assert 'LESS STRICT' in beyan['akma_kaynagi']
 
     def test_derate_yoksa_oda_degeri_ve_beyani(self, bridge):
         mat, beyan = _sessiz(bridge._extract_material,
                              self._sivi(1100.0, None), 'liquid')
         assert mat.yield_strength == pytest.approx(1100.0e6, rel=1e-12)
-        assert 'yayımlamadı' in beyan['akma_kaynagi']
+        assert 'published no value' in beyan['akma_kaynagi']
 
     def test_derating_artik_modellenmemis_sayilmaz(self, yapisal):
         """not_modelled listesi gerçeği söyler: derating modelleniyor."""
         nm = ' '.join(yapisal['meta']['not_modelled'])
-        assert 'DAYANIM DERATİNGİ' in nm or 'derate' in nm
+        assert 'STRENGTH DERATING' in nm or 'derate' in nm
 
 
 # =====================================================================
@@ -596,7 +596,7 @@ class TestP8B2_06_StarBeyani:
 
     def test_beyan_olcutu_yazili(self, bridge):
         o = self._kos(bridge, {'star_radius': 0.5})
-        assert 'KULLANDIĞI' in o['inputs']['geometri']['beyan_olcutu']
+        assert 'the value the motor USED' in o['inputs']['geometri']['beyan_olcutu']
 
 
 # =====================================================================
@@ -679,7 +679,7 @@ class TestP8B2_09_KisitDuyarliligi:
                 o['meta']['kisit_duyarliligi']['yayimlanan_kip']
 
     def test_not_modelled_mesnet_beyani(self, yapisal):
-        assert any('mesnet' in s or 'rijit-cisim' in s
+        assert any('support' in s or 'rigid-body' in s
                    for s in yapisal['meta']['not_modelled'])
 
 
@@ -782,7 +782,7 @@ class TestCapaB3_MeshlenemeyenSonda:
             assert h['sonda'] in ('eksenel', 'radyal', 'eksenel+radyal')
             assert h['n_axial'] > 0 and h['n_radial'] > 0
             assert h['hata']
-        assert 'İNCELTME ERKEN DURDU' in conv['beyan']
+        assert 'REFINEMENT STOPPED EARLY' in conv['beyan']
         # Yarım kanıtla "yakınsadı" ilan edilmez.
         assert conv['converged'] is False
         # ... ve elde GEÇERLİ bir çözüm vardır (boş yanıt üretilmedi).

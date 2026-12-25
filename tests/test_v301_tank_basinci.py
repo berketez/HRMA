@@ -36,6 +36,8 @@ import warnings
 
 import pytest
 
+from tests.support.kimlik import kimliksiz
+
 KOK = pathlib.Path(__file__).resolve().parents[1]
 ADV_HTML = KOK / 'hrma' / 'templates' / 'advanced.html'
 I18N_ADV = KOK / 'hrma' / 'static' / 'js' / 'i18n_advanced.js'
@@ -83,7 +85,7 @@ def _ok(anahtar, govde):
 
 def _md5(j):
     import hashlib
-    return hashlib.md5(json.dumps(j, sort_keys=True, default=str)
+    return hashlib.md5(json.dumps(kimliksiz(j), sort_keys=True, default=str)
                        .encode('utf-8')).hexdigest()
 
 
@@ -287,8 +289,12 @@ def test_nhne_p2_pv_altinda_kappa_dyer_tanimi():
     pv = n2o_vapor_pressure_bar(293.15)
     assert ox['flow_model'] == 'NHNE'
     assert 'domain' not in ox['nhne']
+    # V310: boğulmuş akışta kappa debinin çözüldüğü istasyondadır (boğulma
+    # basıncı); tanım aynı, basınç yayımlanan istasyon basıncıdır.
+    assert ox['nhne']['choked'] is True
+    p_ist = ox['nhne']['flow_station_pressure_bar']
     assert ox['nhne']['kappa'] == pytest.approx(
-        math.sqrt((60.0 - 20.0) / (pv - 20.0)), rel=1e-12)
+        math.sqrt((60.0 - p_ist) / (pv - p_ist)), rel=1e-9)
 
 
 def test_giris_yogunlugu_sikistirilmis_sivi_kahinle():

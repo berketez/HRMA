@@ -252,7 +252,8 @@ class TestUcRedMetniTR:
         """EN sözlük metni çağrı yerindeki yedekle aynı (iki kaynak kaymadı)."""
         yedek = red['en']['HATA_YEDEGI']
         for kod, cumle in yedek.items():
-            assert cumle in self._vaka(red, 'en', kod), kod
+            # T25: ekranda vurgu için büyük harf yok (sunucu "YOUR" yazar)
+            assert cumle.casefold() in self._vaka(red, 'en', kod).casefold(), kod
 
     def test_alan_adlari_ve_kod_aynen_TR_kipte(self, red):
         m = self._vaka(red, 'tr', 'incomplete_flow_input')

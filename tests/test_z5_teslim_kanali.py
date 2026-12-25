@@ -148,8 +148,8 @@ function say(dom) {
         kritik_sinif: (dom.match(/warning-item warning-critical/g) || []).length,
         amber_sinif: (dom.match(/warning-item warning-regular/g) || []).length,
         bilgi_sinif: (dom.match(/warning-item warning-info/g) || []).length,
-        kritik_rozet: (dom.match(/>CRITICAL</g) || []).length,
-        amber_rozet: (dom.match(/>WARNING</g) || []).length,
+        kritik_rozet: (dom.match(/>Critical</g) || []).length,
+        amber_rozet: (dom.match(/>Warning</g) || []).length,
     };
 }
 function uyarilar(res) {
@@ -219,9 +219,9 @@ const gorunur = pm.replace(/title="[^"]*"/g, '');
 OUT.hukum = {
     serit: pm.indexOf('structuralVerdictStrip') !== -1,
     status_gorunur: !!sf.status
-        && gorunur.indexOf('STRUCTURE: ' + sf.status) !== -1,
+        && gorunur.indexOf('Structure: ' + sf.status) !== -1,
     risk_gorunur: !!sf.risk_level
-        && gorunur.indexOf('RISK: ' + sf.risk_level) !== -1,
+        && gorunur.indexOf('Risk: ' + sf.risk_level) !== -1,
     oneri_ekranda: (sf.recommendations || []).filter(function (r) {
         return gorunur.indexOf(r.code) !== -1;
     }).length,
@@ -303,6 +303,24 @@ def sivi(client):
     r = client.post('/calculate_liquid', json=Z5_SIVI_INCE_CIDAR)
     assert r.status_code == 200, r.get_data(as_text=True)[:400]
     return r.get_json()
+
+
+@pytest.fixture(scope='module')
+def sivi_paket(client, sivi):
+    """İhraç edilebilen sıvı gövde + ince cidar koşumunun uyarı kayıtları.
+
+    ``Z5_SIVI_INCE_CIDAR`` paketi haklı olarak alamaz: film soğutmalı tek
+    cidarın hesaplanan sıcak yüzü Inconel 718'in erime noktasının (1533 K)
+    üstündedir ve imalat emniyet kapısı (``outside_model_validity``)
+    kapanır. Konu uyarının pakete TAŞINMASIDIR; gövde geçerli rejeneratif
+    örnektir (L-KABUK §7)."""
+    from tests.test_example_projects import calculate_payload, load_example_doc
+    alan = dict(load_example_doc('liquid')['inputs']['fields'],
+                chamber_material='cucrzr', chamber_wall_thickness=1.0,
+                mixture_ratio=2.0, chamber_pressure=50, feed_pressure=75)
+    r = client.post('/calculate_liquid', json=calculate_payload('liquid', alan))
+    assert r.status_code == 200, r.get_data(as_text=True)[:400]
+    return dict(r.get_json(), input_warnings=sivi['input_warnings'])
 
 
 @pytest.fixture(scope='module')
@@ -543,6 +561,13 @@ class TestA4GirdiUyarisiTasima:
                  if k not in ('input_warnings', 'warnings', 'design_warnings',
                               'validation')}
         gen = PDFReportGenerator()
+        # Parça denetimlerinin kayıtları da uyarıdır (24 Ara 2026): onlar
+        # dururken bölüm basılır, onlar da yoksa basılmaz.
+        parca = PDFReportGenerator.WARNING_DEEP_PATHS
+        if PDFReportGenerator._deep_warning_records(temiz):
+            assert gen._create_solver_warnings_section(temiz, temiz) != []
+        temiz = {k: v for k, v in temiz.items()
+                 if k not in {y.split('.')[0] for y in parca}}
         assert gen._create_solver_warnings_section(temiz, temiz) == []
         assert gen._create_solver_warnings_section(sivi, sivi) != []
 
@@ -552,11 +577,15 @@ class TestA4GirdiUyarisiTasima:
         satirlar = PDFReportGenerator._collect_solver_warnings(sivi, sivi)
         kodlar = [(s[0], s[2], s[3]) for s in satirlar]
         assert len(kodlar) == len(set(kodlar)), 'uyarı kayıtları çiftleniyor'
-        assert len(satirlar) == len(sivi['input_warnings'])
+        # Aynı cümleyi taşıyan iki parça kaydı (iki besleme hattı) bir satırdır.
+        ust, parca = (len(sivi['input_warnings']),
+                      len(PDFReportGenerator._deep_warning_records(sivi)))
+        assert ust < len(satirlar) <= ust + parca
 
-    def test_komple_paket_uyari_json_tasiyor(self, client, sivi):
+    def test_komple_paket_uyari_json_tasiyor(self, client, sivi_paket):
         """ZIP ihracı: paketi alan imalatçı uyarıyı dosyadan okuyabilmeli."""
-        r = client.post('/api/export-complete-zip', json={'motor_data': sivi})
+        r = client.post('/api/export-complete-zip', json={
+            'motor_data': sivi_paket, 'motor_type': 'liquid'})
         assert r.status_code == 200, r.get_data(as_text=True)[:300]
         zf = zipfile.ZipFile(BytesIO(r.data))
         assert 'warnings/solver_warnings.json' in zf.namelist(), (
@@ -573,12 +602,13 @@ class TestA4GirdiUyarisiTasima:
         man = zf.read('MANIFEST.txt').decode('utf-8')
         assert 'Solver warnings:' in man and 'CRITICAL' in man
 
-    def test_uyarisiz_yukte_uyari_dosyasi_konmaz(self, client, sivi):
+    def test_uyarisiz_yukte_uyari_dosyasi_konmaz(self, client, sivi_paket):
         """FAIL-CLOSED: uyarı yoksa boş dosya üretilmez."""
-        temiz = {k: v for k, v in sivi.items()
+        temiz = {k: v for k, v in sivi_paket.items()
                  if k not in ('input_warnings', 'warnings', 'design_warnings',
                               'validation')}
-        r = client.post('/api/export-complete-zip', json={'motor_data': temiz})
+        r = client.post('/api/export-complete-zip', json={
+            'motor_data': temiz, 'motor_type': 'liquid'})
         assert r.status_code == 200
         adlar = zipfile.ZipFile(BytesIO(r.data)).namelist()
         assert 'warnings/solver_warnings.json' not in adlar

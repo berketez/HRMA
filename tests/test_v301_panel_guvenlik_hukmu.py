@@ -93,9 +93,18 @@ def _ozet_hukmu(ad, r):
                 st == 'NOT_EVALUATED')
     cs = r['structural_analysis']['chamber_structure']
     # Sıvı kartı boyutlandırılmış cidarda "VERDICT WITHHELD" ya da "tasarım
-    # hedefi geri okunur" basar: hüküm sözcüğü yayımlanmaz.
-    assert (cs.get('verdict_withheld') is True
-            or cs.get('safety_factor_is_tautological') is True)
+    # hedefi geri okunur" basar: hüküm sözcüğü yayımlanmaz. Cidarı kullanıcı
+    # girdiyse (SAYI 34'ten beri örnek: 0,8 mm astar + 3,5 mm kabuk) motor her
+    # katmanın basınca dayanımını ayrı yazar, motorun bütünü için tek bir
+    # hüküm sözcüğü yine yoktur (K11: çevrim ömrü ayrı sorulur).
+    if cs.get('design_mode') == 'verify':
+        assert cs['safety_factor_is_tautological'] is False
+        assert {w['verdict_scope'] for w in cs['wall_layers']
+                if w.get('verdict_scope')} == {'pressure_strength'}
+        assert 'status' not in cs and 'verdict' not in cs
+    else:
+        assert (cs.get('verdict_withheld') is True
+                or cs.get('safety_factor_is_tautological') is True)
     return 'NOT_EVALUATED', True
 
 
