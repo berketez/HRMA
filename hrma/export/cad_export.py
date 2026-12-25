@@ -252,7 +252,9 @@ TANK_CAD_REQUIRED_DIMENSIONS = ('diameter', 'length', 'wall_thickness')
 #: Tank STL mesh'inin çevresel bölüntü sayısı (ÖH D15 / defter P9B2-16).
 #: Eskiden ``30`` çağrı yerinde gömülüydü; tek yerde tanımlanır ki mesh
 #: yoğunluğu ile bekçinin beklediği üçgen sayısı ayrışmasın.
-TANK_MESH_RESOLUTION = 30
+#: Çokgenin alan açığı 1 − (n/2π)·sin(2π/n): 30 kesitte %0,73, 60 kesitte
+#: %0,18. STL hacmi STEP'inkiyle %0,5 içinde kalsın diye 60 (25 Ara 2026).
+TANK_MESH_RESOLUTION = 60
 #: Sözleşmenin geri kalanı: malzeme adı, basınç sınıfı ve iç yapı bloğu.
 #:
 #: ÖH D21 / defter P9B2-27 — ``pressure_rating`` EKLENDİ. Kapı, üreticilerin
@@ -374,6 +376,21 @@ def tank_data_contract_problem(tank_data):
     if problems:
         return 'invalid_tank_data', problems
     return None
+
+
+def tank_stl_name(tank_name, ports, holes_cut):
+    """STL'nin ``solid`` satırı: tank adı + ağızların çizilip çizilmediği.
+
+    İstemciden gelen metin yazılmaz; ağız adı ve durumu sabit kodlardandır.
+    Çizilmeyen ağzın nedeni ``*_geometry.json`` dosyasının ``ports`` alanındadır.
+    """
+    durum = []
+    for p in (ports if isinstance(ports, (list, tuple)) else ()):
+        if isinstance(p, dict):
+            ad = 'inlet' if p.get('name') == 'inlet' else 'outlet'
+            cizili = holes_cut and p.get('drawn') is True
+            durum.append(f"{ad} {'drawn' if cizili else 'NOT drawn'}")
+    return f"{tank_name} ({', '.join(durum) or 'ports NOT drawn'})"
 
 
 class TankCADGenerator:
@@ -500,32 +517,60 @@ class TankCADGenerator:
         return self._create_zip_package(output_dir, exported_files)
     
     def _create_tank_solid(self, tank_config: Dict, name: str, doc, offset_x: float = 0) -> object:
-        """Create solid tank geometry in FreeCAD"""
-        
+        """Tank kabuğunu FreeCAD'de kurar — STEP/STL ile AYNI meridyen.
+
+        3.1.0 A1 (CV-9). Eski gövde D'yi DIŞ çap sayıp iki ucu açık bir boru
+        kesiyordu (iç silindir boy + 1 mm). Yarı kesit artık tek geometriden
+        (``cad_visualization.tank_shell_geometry_mm``) gelir: iç başlık tam
+        elips yayı (rasyonel Bezier) ya da daire, dış yüz onun paralel
+        eğrisi, düz ve kullanıcı profilinde çoklu çizgi. Eksen +Z,
+        ``offset_x`` kadar kaydırılmış.
+        """
+        from hrma.export.cad_visualization import (
+            tank_geometry_arguments, tank_shell_geometry_mm)
         dimensions = tank_config['dimensions']
-        diameter = dimensions['diameter']  # mm
-        length = dimensions['length']      # mm
         wall_thickness = dimensions['wall_thickness']  # mm
-        
-        # Create outer cylinder
-        outer_cylinder = Part.makeCylinder(
-            diameter/2, 
-            length, 
-            FreeCAD.Vector(offset_x, 0, 0),
-            FreeCAD.Vector(0, 0, 1)
-        )
-        
-        # Create inner cylinder (hollow)
-        inner_diameter = diameter - 2 * wall_thickness
-        inner_cylinder = Part.makeCylinder(
-            inner_diameter/2,
-            length + 1,  # Slightly longer for clean boolean
-            FreeCAD.Vector(offset_x, 0, -0.5),
-            FreeCAD.Vector(0, 0, 1)
-        )
-        
-        # Boolean difference to create hollow tank
-        tank_shell = outer_cylinder.cut(inner_cylinder)
+        geo = tank_shell_geometry_mm(name, **tank_geometry_arguments(dimensions))
+        m = geo.get('meridian')
+
+        def v(x, r):
+            return FreeCAD.Vector(offset_x + r, 0, x)
+
+        if m is not None and m.head_type in ('ellipsoidal_2_1',
+                                             'hemispherical'):
+            L, h, R, tb = (geo['inner_length_mm'], m.head_depth_m, m.radius_m,
+                           m.head_m)
+
+            def ic(x0, yon):       # çeyrek elips: tam, 2. derece rasyonel
+                b = Part.BezierCurve()
+                b.setPoles([v(x0, R), v(x0 + yon * h, R), v(x0 + yon * h, 0)])
+                b.setWeight(2, 2.0 ** -0.5)
+                return b.toShape()
+
+            def dis(x0, yon):      # paralel eğri: üstündeki noktalardan
+                b = Part.BSplineCurve()
+                b.interpolate([v(x0 + yon * d, r) for r, d in m._bas(48, tb)])
+                return b.toShape()
+
+            def cizgi(p, q):
+                return ([] if p.sub(q).Length < 1e-9
+                        else [Part.makeLine(p, q)])
+            rb, rg = R + tb, R + m.wall_m
+            kenarlar = (
+                [dis(h, -1.0)] + cizgi(v(h, rb), v(h, rg))
+                + cizgi(v(h, rg), v(L - h, rg))
+                + cizgi(v(L - h, rg), v(L - h, rb)) + [dis(L - h, 1.0)]
+                + cizgi(v(L + tb, 0), v(L, 0)) + [ic(L - h, 1.0)]
+                + cizgi(v(L - h, R), v(h, R)) + [ic(h, -1.0)]
+                + cizgi(v(0, 0), v(-tb, 0)))
+        else:
+            p = [v(x, r) for x, r in geo['profile_xr']]
+            kenarlar = [e for a, b in zip(p, p[1:] + p[:1])
+                        if a.sub(b).Length > 1e-9
+                        for e in [Part.makeLine(a, b)]]
+        yuz = Part.Face(Part.Wire(Part.__sortEdges__(kenarlar)))
+        tank_shell = yuz.revolve(FreeCAD.Vector(offset_x, 0, 0),
+                                 FreeCAD.Vector(0, 0, 1), 360)
         
         # Create FreeCAD object
         tank_obj = doc.addObject("Part::Feature", name)
@@ -747,6 +792,8 @@ class TankCADGenerator:
                 # çap/yükseklik alanları burada mm'ye çevrilir.
                 'internal_structures': normalize_internal_structures(
                     tank_config),
+                # Hangi ağız çizildi, çizilmeyen neden çizilmedi (STEP ve STL aynı).
+                'ports': tank_config.get('ports'),
                 'cad_instructions': self._generate_cad_instructions(tank_config),
                 'manufacturing_notes': self._generate_manufacturing_instructions(tank_config)
             }
@@ -804,6 +851,12 @@ class TankCADGenerator:
                     'wall_thickness':
                         tank_data['fuel_tank']['dimensions'].get('wall_thickness'),
                     'volume': tank_data['fuel_tank']['dimensions'].get('volume'),
+                    # 3.1.0 A1 (CV-9): başlık tipi, başlık eti, toplam boy
+                    # ve eksen ağızları tank kartından.
+                    **{k: tank_data['fuel_tank']['dimensions'].get(k)
+                       for k in ('head_type', 'head_thickness_mm',
+                                 'profile_rz_mm', 'overall_length_mm')},
+                    'ports': tank_data['fuel_tank'].get('ports'),
                     'analysed_head_type': (tank_data['fuel_tank'].get(
                         'pressure_vessel') or {}).get('head_type'),
                     # ÖH V31 CV-0: kapak hükmü etikete (tek kaynak).
@@ -817,6 +870,12 @@ class TankCADGenerator:
                         tank_data['oxidizer_tank']['dimensions'].get('wall_thickness'),
                     'volume':
                         tank_data['oxidizer_tank']['dimensions'].get('volume'),
+                    # 3.1.0 A1 (CV-9): başlık tipi, başlık eti, toplam boy
+                    # ve eksen ağızları tank kartından.
+                    **{k: tank_data['oxidizer_tank']['dimensions'].get(k)
+                       for k in ('head_type', 'head_thickness_mm',
+                                 'profile_rz_mm', 'overall_length_mm')},
+                    'ports': tank_data['oxidizer_tank'].get('ports'),
                     'analysed_head_type': (tank_data['oxidizer_tank'].get(
                         'pressure_vessel') or {}).get('head_type'),
                     'head_assessment': tank_head_assessment(
@@ -838,13 +897,53 @@ class TankCADGenerator:
         
         dimensions = tank_config['dimensions']
         from hrma.export.cad_visualization import (
-            TANK_FLAT_HEAD_DECLARATION, tank_head_assessment,
-            tank_head_declaration, tank_shell_geometry_mm)
+            tank_geometry_arguments, tank_head_assessment,
+            tank_head_declaration, tank_head_declaration_text,
+            tank_shell_geometry_mm)
         geo = tank_shell_geometry_mm(
-            'tank', dimensions['diameter'], dimensions['length'],
-            dimensions['wall_thickness'])
+            'tank', **tank_geometry_arguments(dimensions))
+        beyan = (tank_head_declaration_text(geo['head_type']) + '; '
+                 + tank_head_declaration(
+                     tank_head_assessment('tank', tank_config)))
+        if geo['head_type'] != 'flat' or geo.get('meridian') is not None:
+            # 3.1.0 A1 (CV-9): başlıklı tank — tek yarı kesit döndürülür.
+            m = geo['meridian']
+            adimlar = {
+                'step1_half_section': {
+                    'operation': 'Sketch the closed half section and revolve '
+                                 'it 360 deg about +X',
+                    'axis': '+X',
+                    'head_type': geo['head_type'],
+                    'inner_radius_mm': geo['inner_diameter_mm'] / 2.0,
+                    'barrel_length_mm': geo['cylinder_length_mm'],
+                    'inner_head_depth_mm': geo['head_depth_mm'],
+                    'barrel_wall_mm': geo['wall_mm'],
+                    'head_thickness_mm': geo['head_thickness_mm'],
+                    'inner_profile_xr_mm': [
+                        [geo['inner_length_mm'] - z, r]
+                        for r, z in m.inner_profile_rz(12)],
+                    'outer_profile_xr_mm': [
+                        [geo['inner_length_mm'] - z, r]
+                        for r, z in m.outer_profile_rz(12)],
+                    'note': 'the outer face of a formed head is the parallel '
+                            'curve of the inner face at the head thickness, '
+                            'not a second ellipse',
+                },
+                'step2_envelope': {
+                    'operation': 'Check the envelope',
+                    'overall_length_mm': geo['outer_length_mm'],
+                    'overall_diameter_mm': geo['outer_diameter_mm'],
+                },
+                'step3_boolean_cut': {
+                    'operation': 'None: the half section already carries the '
+                                 'cavity',
+                    'result': 'Hollow tank shell: ' + beyan,
+                },
+            }
+        else:
+            adimlar = None
 
-        return {
+        sonuc = {
             # ÖH V3 CAD A2 · H4: talimat, aynı paketteki STEP/STL'in çizdiği
             # kabuğun AYNISINI tarif eder (tek kaynak
             # ``cad_visualization.tank_shell_geometry_mm``). Eski talimat
@@ -868,10 +967,7 @@ class TankCADGenerator:
                 'operation': 'Boolean cut (outer - inner)',
                 # ÖH V31 CV-0: beyan + kapağın hesaplanan SF'si ve kapı
                 # hükmü (``cad_visualization.tank_head_declaration``).
-                'result': ('Hollow tank shell with flat heads: '
-                           + TANK_FLAT_HEAD_DECLARATION + '; '
-                           + tank_head_declaration(
-                               tank_head_assessment('tank', tank_config))),
+                'result': 'Hollow tank shell with flat heads: ' + beyan,
             },
             'step4_baffles': {
                 'operation': 'Create slosh baffles',
@@ -890,6 +986,11 @@ class TankCADGenerator:
                 'constraints': ['Concentric alignment', 'Vertical positioning']
             }
         }
+        if adimlar is not None:
+            sonuc = {**adimlar, **{k: v for k, v in sonuc.items()
+                                   if k.startswith(('step4', 'step5',
+                                                    'step6'))}}
+        return sonuc
     
     def _generate_simple_stl(self, tank_data: Dict, output_dir: str) -> List[str]:
         """Tank STL'leri — STEP ile AYNI kabuk, AYNI eksen (+X).
@@ -906,21 +1007,24 @@ class TankCADGenerator:
         (``cad_visualization.tank_shell_geometry_mm`` +
         ``tank_shell_mesh_mm``): boşluk Ø D x L, cidar t dışarı, düz uçlar,
         eksen +X. Kesit sayısı ``TANK_MESH_RESOLUTION``.
+
+        3.1.0 Y9: eksendeki ağızlar STEP'teki gibi delinir, boruları kabukla
+        tek parçadır. Dosyanın ``solid`` satırı ağızların hangisinin çizildiğini
+        söyler (:func:`tank_stl_name`).
         """
         from hrma.export.cad_visualization import (
-            tank_shell_geometry_mm, tank_shell_mesh_mm)
+            tank_drawn_ports, tank_shell_mesh_mm)
         written = []
-        for tank_name, tank_config in [('oxidizer_tank', tank_data['oxidizer_tank']),
-                                     ('fuel_tank', tank_data['fuel_tank'])]:
-
-            dimensions = tank_config['dimensions']
+        geometriler = self._tank_geometries(tank_data)
+        for tank_name in ('oxidizer_tank', 'fuel_tank'):
             stl_file = os.path.join(output_dir, f"{tank_name}.stl")
-            geometri = tank_shell_geometry_mm(
-                tank_name, dimensions['diameter'], dimensions['length'],
-                dimensions['wall_thickness'])
-            mesh = tank_shell_mesh_mm(geometri, TANK_MESH_RESOLUTION)
-            self._write_stl_file(stl_file, mesh.vertices.tolist(),
-                                 mesh.faces.tolist(), tank_name)
+            agizlar = tank_data[tank_name].get('ports')
+            mesh = tank_shell_mesh_mm(geometriler[tank_name],
+                                      TANK_MESH_RESOLUTION, agizlar)
+            self._write_stl_file(
+                stl_file, mesh.vertices.tolist(), mesh.faces.tolist(),
+                tank_stl_name(tank_name, agizlar, bool(tank_drawn_ports(
+                    geometriler[tank_name], agizlar))))
             written.append(stl_file)
         return written
 
@@ -1103,13 +1207,15 @@ class TankCADGenerator:
     
     @staticmethod
     def _tank_geometries(tank_data: Dict) -> Dict:
-        """İki tankın kabuk geometrisi — STEP/STL ile TEK kaynak (ÖH V3 CAD A2 · H4)."""
-        from hrma.export.cad_visualization import tank_shell_geometry_mm
+        """İki tankın kabuk geometrisi — STEP/STL ile TEK kaynak (ÖH V3 CAD A2 · H4).
+
+        3.1.0 A1 (CV-9): başlık tipi, başlık eti ve hacim de karttan okunur.
+        """
+        from hrma.export.cad_visualization import (
+            tank_geometry_arguments, tank_shell_geometry_mm)
         return {
             ad: tank_shell_geometry_mm(
-                ad, tank_data[ad]['dimensions']['diameter'],
-                tank_data[ad]['dimensions']['length'],
-                tank_data[ad]['dimensions']['wall_thickness'])
+                ad, **tank_geometry_arguments(tank_data[ad]['dimensions']))
             for ad in ('oxidizer_tank', 'fuel_tank')}
 
     def _create_front_view(self, tank_data: Dict) -> Dict:
@@ -1122,7 +1228,13 @@ class TankCADGenerator:
         geo = self._tank_geometries(tank_data)
         return {
             'view_type': 'front',
-            **{ad: {'outline': 'flat-ended cylinder',
+            **{ad: {'outline': {
+                        'flat': 'flat-ended cylinder',
+                        'ellipsoidal_2_1': 'cylinder with 2:1 ellipsoidal '
+                                           'heads',
+                        'hemispherical': 'cylinder with hemispherical heads',
+                        'profile': 'supplied tank geometry',
+                    }[g['head_type']],
                     'diameter': g['outer_diameter_mm'],
                     'height': g['outer_length_mm']}
                for ad, g in geo.items()},
@@ -1161,8 +1273,8 @@ class TankCADGenerator:
         ölçüsü "overall" diye yazılıyordu.
         """
         from hrma.export.cad_visualization import (
-            TANK_FLAT_HEAD_DECLARATION, tank_head_assessment,
-            tank_head_declaration)
+            tank_head_assessment, tank_head_declaration,
+            tank_head_declaration_text)
         geo = self._tank_geometries(tank_data)
         return {
             ad: {'overall_diameter': g['outer_diameter_mm'],
@@ -1170,8 +1282,12 @@ class TankCADGenerator:
                  'cavity_diameter': g['inner_diameter_mm'],
                  'cavity_length': g['inner_length_mm'],
                  'wall_thickness': g['wall_mm'],
+                 'head_type': g['head_type'],
+                 'head_thickness': g['head_thickness_mm'],
+                 'barrel_length': g.get('cylinder_length_mm',
+                                        g['inner_length_mm']),
                  # ÖH V31 CV-0: kapağın SF'si ve kapı hükmü.
-                 'heads': (TANK_FLAT_HEAD_DECLARATION + '; '
+                 'heads': (tank_head_declaration_text(g['head_type']) + '; '
                            + tank_head_declaration(
                                tank_head_assessment(ad, tank_data[ad])))}
             for ad, g in geo.items()}

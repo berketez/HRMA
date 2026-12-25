@@ -37,6 +37,7 @@ import pytest
 
 from hrma.constants import G_0, isa_pressure
 from hrma.engines import liquid_rocket_engine as lre
+from tests.support.kimlik import kimliksiz
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SABLON = ROOT / 'hrma' / 'templates' / 'liquid.html'
@@ -773,7 +774,7 @@ def test_proje_alanlarinda_deniz_seviyesi_secimi_eski_govdeyle_ayni(client):
     oynak = {'trace_id', 'solver_wall_time_s'}
 
     def soy(j):
-        k = {a: v for a, v in j.items() if a not in oynak}
+        k = {a: v for a, v in kimliksiz(j).items() if a not in oynak}
         k['design_ambient'] = dict(k['design_ambient'], source=None)
         return json.dumps(k, sort_keys=True, default=repr)
     assert soy(j2) == soy(j1)

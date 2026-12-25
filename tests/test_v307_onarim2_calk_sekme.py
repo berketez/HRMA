@@ -425,9 +425,10 @@ class TestTekTankFormu:
         kaynak = (JS / 'panels' / 'feed_panel.js').read_text(encoding='utf-8')
         en_not = _sozluk_degeri('panel.feed.slosh.modelNotu', 'en')
         en_zarf = _sozluk_degeri('panel.feed.slosh.zarfDayanagi', 'en')
-        assert en_zarf == sa.SLOSH_SIZE_ENVELOPE_BASIS
-        assert en_not.replace(' ', '') in inspect.getsource(sa.CylindricalTankSlosh).replace('"', '').replace(' ', '').replace('\n', '')
-        assert "const SLOSH_MODEL_NOTU_EN = '%s';" % en_not in kaynak
+        # T25: ekran cümlesi sunucununkiyle yalnız harf büyüklüğünde ayrılabilir
+        assert en_zarf.casefold() == sa.SLOSH_SIZE_ENVELOPE_BASIS.casefold()
+        assert en_not.replace(' ', '').casefold() in inspect.getsource(sa.CylindricalTankSlosh).replace('"', '').replace(' ', '').replace('\n', '').casefold()
+        assert ("const SLOSH_MODEL_NOTU_EN = '%s';" % en_not).casefold() in kaynak.casefold()
         o = _feed_node(tmp_path,
                        "window.I18N = {lang: 'tr', t: (k, f) => 'T[' + k + ']',"
                        " tf: (k, p, f) => k, serverText: (x) => x};\n"
@@ -437,13 +438,15 @@ class TestTekTankFormu:
                        "window.FeedPanel._renderSlosh({slosh: {model_note: %s, size_envelope: {basis: %s},"
                        " f1_hz: 1, fill_ratio: 1}}, kok);\n"
                        "process.stdout.write(JSON.stringify(kok.children.map((d) => d.innerHTML).join('')));\n"
-                       % (json.dumps(en_not), json.dumps(en_zarf)))
+                       # sunucunun kendi cümlesi beslenir (panel onu tanır)
+                       % (json.dumps(en_not),
+                          json.dumps(sa.SLOSH_SIZE_ENVELOPE_BASIS)))
         assert 'T[panel.feed.slosh.modelNotu]' in o and 'T[panel.feed.slosh.zarfDayanagi]' in o
         assert 'untranslated' not in o and 'panel.feed.proseUntranslated' not in o
 
     def test_h_bolu_R_adiyla_ayrilir(self):
         tr = _sozluk_degeri('panel.feed.cardFill', 'tr')
-        assert 'DOLULUK' not in tr and 'h/R' in tr
+        assert 'DOLULUK'.lower() not in tr.lower() and 'h/R' in tr
         assert 'Doluluk' not in _sozluk_degeri('panel.feed.axisFill', 'tr')
         assert 'FILL' not in _sozluk_degeri('panel.feed.cardFill', 'en')
 
@@ -474,10 +477,10 @@ class TestPerdeHedefi6dof:
             "r.push(C._altiDofHedefMetni('oksitleyici', 0.05));\n"
             "process.stdout.write(JSON.stringify(r));\n" % (str(PANEL), json.dumps(b)), tmp_path)
         yok, gerekmez, oks, yak, yeter = r
-        assert 'HRMA default' in yok and 'No 6-DOF run' in yok
+        assert 'HRMA default'.lower() in yok.lower() and 'No 6-DOF run' in yok
         assert 'no required damping' in gerekmez
         assert 'requires ζ_min = 0.03063' in oks and 'w/R 0.201, 10 ring' in oks
-        assert 'does NOT reach it' in oks
+        assert 'does not reach it' in oks
         assert 'no design for this tank' in yak
         assert 'not below that requirement' in yeter
         for anahtar in ('panel.calkanti.bHedef6dof', 'panel.calkanti.bHedef6dofOneri',

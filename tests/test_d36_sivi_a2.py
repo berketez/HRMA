@@ -598,9 +598,9 @@ class TestGuverteSeridi:
         assert out['play']['display'] == 'none', out
         assert out['slider']['display'] == 'none', out
         assert out['clock']['noTime'] == '1'
-        assert out['clock']['t'] == 'YANMA SÜRESİ VERİLMEDİ: ZAMAN EKSENİ ÇİZİLMEDİ'
+        assert out['clock']['t'] == 'Yanma süresi verilmedi: zaman ekseni çizilmedi'
         assert ' s / ' not in out['clock']['t']
-        assert out['status']['t'] == 'BEKLEMEDE', 'süresiz sahne "yanma bitti" demez'
+        assert out['status']['t'] == 'Beklemede', 'süresiz sahne "yanma bitti" demez'
 
     def test_sureliyse_serit_eskisi_gibi(self):
         out = _guverte('3.2')

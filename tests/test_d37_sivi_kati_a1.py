@@ -35,6 +35,8 @@ from html.parser import HTMLParser
 
 import pytest
 
+from tests.support.kimlik import kimliksiz
+
 KOK = pathlib.Path(__file__).resolve().parents[1]
 LIQ = KOK / 'hrma' / 'templates' / 'liquid.html'
 SOLID = KOK / 'hrma' / 'templates' / 'solid.html'
@@ -50,6 +52,23 @@ TURBIN_ALANLARI = ('turbopump_efficiency', 'generator_gas_temp',
                    'turbine_inlet_pressure', 'turbine_expansion_ratio')
 FORM_CEVRIM_SECENEKLERI = ('pressure_fed', 'gas_generator', 'staged_combustion',
              'full_flow_staged', 'expander', 'tap_off')
+#: 3.1.0'ın iki çevrimi. Alan listeleri burada elle yazılır: elektrikli pompada
+#: motor, evirici, pompa ve batarya; açık genleştiricide türbin yolu ve pompa
+#: çıkışları (motorun okuduğu adlarla kıyası aşağıdaki testtedir).
+ELEKTRIKLI_ALANLAR = (
+    'electric_motor_efficiency', 'electric_inverter_efficiency',
+    'electric_motor_power_density', 'electric_inverter_power_density',
+    'electric_pump_power_density', 'battery_specific_energy',
+    'battery_specific_power', 'battery_pack_factor', 'battery_segment_count',
+    'battery_jettison')
+SERI_TURBIN_ALANLARI = ('oxidizer_turbine_expansion_ratio',
+                        'oxidizer_turbine_efficiency')
+ACIK_GENLESTIRICI_ALANLARI = (
+    'bleed_turbine_arrangement', 'bleed_coolant_branch',
+    'bleed_turbine_inlet_temp', 'bleed_turbine_inlet_pressure',
+    'bleed_turbine_efficiency', 'oxidizer_pump_discharge_pressure',
+    'fuel_pump_discharge_pressure') + SERI_TURBIN_ALANLARI
+OZEL_ALANLAR = ELEKTRIKLI_ALANLAR + ACIK_GENLESTIRICI_ALANLARI
 
 
 # ---------------------------------------------------------------------------
@@ -81,6 +100,14 @@ def _blok(kaynak: str, bas: str) -> str:
 
 def _fn(kaynak: str, ad: str) -> str:
     return _blok(kaynak, 'function %s(' % ad)
+
+
+def _cevrim_tablolari(html: str) -> str:
+    """Çevrim alan tabloları + okuyan işlev (şablondaki gerçek tanımlar)."""
+    return '\n'.join([_blok(html, 'const LIQ_CYCLE_UNREAD_FIELDS'),
+                      _blok(html, 'const LIQ_CYCLE_ONLY_FIELDS'),
+                      _blok(html, 'const LIQ_SERIES_TURBINE_FIELDS'),
+                      _fn(html, 'liqCycleUnreadFields')])
 
 
 def _node(betik: str) -> dict:
@@ -195,34 +222,71 @@ class TestCevrimFormu:
     @node_gerekli
     def test_tablo_basinc_beslemede_dort_alan_digerlerinde_bos(self):
         html = _oku(LIQ)
-        betik = (_blok(html, 'const LIQ_CYCLE_UNREAD_FIELDS') + '\n'
-                 + _fn(html, 'liqCycleUnreadFields') + '\n'
+        betik = (_cevrim_tablolari(html) + '\n'
+                 + 'let duzen = "single_shaft";\n'
+                 + 'const document = { getElementById: id => id === '
+                 + '"bleed_turbine_arrangement" ? { value: duzen } : null };\n'
                  + 'const o = {};\n'
                  + 'for (const c of %s) o[c] = liqCycleUnreadFields(c);\n'
-                 % json.dumps(list(FORM_CEVRIM_SECENEKLERI) + ['bilinmeyen']))
+                 % json.dumps(list(FORM_CEVRIM_SECENEKLERI)
+                              + ['electric_pump', 'expander_bleed',
+                                 'bilinmeyen'])
+                 + 'duzen = "series"; '
+                 + 'o.seri = liqCycleUnreadFields("expander_bleed");\n')
         betik += 'process.stdout.write(JSON.stringify(o));\n'
         o = _node(betik)
-        assert sorted(o['pressure_fed']) == sorted(TURBIN_ALANLARI)
+        # 3.1.0 (9ac6a4572, cc9267de8) — BEKLENTİ DEĞİŞTİ: iki yeni çevrimin
+        # alanları öteki çevrimlerde gizlenir. Kural aynı: çevrimin
+        # okumadığı alan ne görünür ne gönderilir.
+        assert sorted(o['pressure_fed']) == sorted(
+            TURBIN_ALANLARI + OZEL_ALANLAR)
         # V301/L-D (L-A DEVİR 2) — BEKLENTİ DEĞİŞTİ: turbopompalı çevrimde
         # sunucu ``feed_pressure``ı okumuyor ve ``inputs_not_used`` ile
         # beyan ediyor (L-A SV-10, FEED_PRESSURE_UNUSED_REASON); form artık
         # alanı o beş çevrimde gizler ve göndermez. Tanınmayan çevrimde
-        # hiçbir alan gizlenmez.
+        # yalnız iki yeni çevrime özgü alanlar gizlenir.
         for c in FORM_CEVRIM_SECENEKLERI[1:]:
-            assert o[c] == ['feed_pressure'], c
-        assert o['bilinmeyen'] == []
+            assert sorted(o[c]) == sorted(('feed_pressure',) + OZEL_ALANLAR), c
+        assert sorted(o['bilinmeyen']) == sorted(OZEL_ALANLAR)
+        # Elektrikli pompada türbin yoktur, pompa verimi durur; açık
+        # genleştiricide türbin oranı ortaktır, gaz jeneratörü alanları yok.
+        assert sorted(o['electric_pump']) == sorted(
+            ('feed_pressure',) + TURBIN_ALANLARI[1:]
+            + ACIK_GENLESTIRICI_ALANLARI)
+        ortak = ('feed_pressure', 'generator_gas_temp',
+                 'turbine_inlet_pressure') + ELEKTRIKLI_ALANLAR
+        assert set(o['expander_bleed']) == set(ortak + SERI_TURBIN_ALANLARI)
+        assert set(o['seri']) == set(ortak)
+
+    def test_iki_yeni_cevrimin_alan_listesi_motorun_okuduklaridir(self):
+        """Liste iki yoldan: elle yazılan adlar ⟷ motorun kendi tabloları."""
+        from hrma.engines import liquid_rocket_engine as lre
+        assert set(ELEKTRIKLI_ALANLAR) == set(lre.ELECTRIC_DRIVE_FIELDS) | {
+            'battery_segment_count', 'battery_jettison'}
+        kaynak = _oku(KOK / 'hrma' / 'engines' / 'liquid_rocket_engine.py')
+        a = kaynak.index('self.expander_bleed_inputs = {}')
+        blok = kaynak[a:kaynak.index('self.preburner_mode', a)]
+        assert set(re.findall(
+            r"'((?:bleed|oxidizer_turbine|oxidizer_pump|fuel_pump)_\w+)'",
+            blok)) == set(ACIK_GENLESTIRICI_ALANLARI)
 
     @node_gerekli
-    @pytest.mark.parametrize('cevrim,gizli', [('pressure_fed', True),
-                                              ('gas_generator', False),
-                                              ('staged_combustion', False)])
+    @pytest.mark.parametrize('cevrim,gizli', [
+        ('pressure_fed', TURBIN_ALANLARI + OZEL_ALANLAR),
+        ('gas_generator', OZEL_ALANLAR),
+        ('staged_combustion', OZEL_ALANLAR),
+        # Düzen kutusu burada 'series' değil: seri türbinin iki alanı gizli.
+        ('electric_pump', TURBIN_ALANLARI[1:] + ACIK_GENLESTIRICI_ALANLARI),
+        ('expander_bleed', TURBIN_ALANLARI[1:3] + ELEKTRIKLI_ALANLAR
+         + SERI_TURBIN_ALANLARI)])
     def test_gizlenen_alan_govdeye_girmez_gorunen_girer(self, cevrim, gizli):
         """syncLiquidCycleFields (gerçek) → collectAllParameters (gerçek)."""
         html = _oku(LIQ)
         kod = '\n'.join([
-            _blok(html, 'const LIQ_CYCLE_UNREAD_FIELDS'),
+            _cevrim_tablolari(html),
             _blok(html, 'const LIQ_CYCLE_FIELDS_WATCHED'),
-            _fn(html, 'liqCycleUnreadFields'),
+            _blok(html, 'const LIQ_CYCLE_CHOICE_FIELDS'),
+            _fn(html, 'liqCycleExtraPayload'),
             _fn(html, 'liqOptNum'),
             # V3.0.5 T-ÇAPA-C1 (altyapı): V301/L-C (8ee59c845) toplayıcıya
             # enjektör tipinin kanon adı ve pintle/pintle-dışı alan yükünü
@@ -278,11 +342,12 @@ const gorunum = {};
 izlenen.forEach(id => { gorunum[id] = oge(id).closest('.form-group').style.display; });
 process.stdout.write(JSON.stringify({ anahtarlar: Object.keys(govde), gorunum: gorunum,
   not_anahtari: oge('feed_pressure_cycle_note').getAttribute('data-i18n') }));
-""" % {'cevrim': json.dumps(cevrim), 'izlenen': json.dumps(list(TURBIN_ALANLARI)),
+""" % {'cevrim': json.dumps(cevrim),
+            'izlenen': json.dumps(list(TURBIN_ALANLARI + OZEL_ALANLAR)),
             'kod': kod}
         o = _node(betik)
-        for alan in TURBIN_ALANLARI:
-            if gizli:
+        for alan in TURBIN_ALANLARI + OZEL_ALANLAR:
+            if alan in gizli:
                 assert alan not in o['anahtarlar'], alan
                 assert o['gorunum'][alan] == 'none', alan
             else:
@@ -328,9 +393,9 @@ process.stdout.write(JSON.stringify({ anahtarlar: Object.keys(govde), gorunum: g
         u2 = [w for w in y2.get('input_warnings', [])
               if w.get('code') != beyan_kodu]
         assert u1 == u2
-        a = _duz({k: v for k, v in y1.items()
+        a = _duz({k: v for k, v in kimliksiz(y1).items()
                   if k not in ('input_warnings', 'inputs_not_used')})
-        b = _duz({k: v for k, v in y2.items()
+        b = _duz({k: v for k, v in kimliksiz(y2).items()
                   if k not in ('input_warnings', 'inputs_not_used')})
         farkli = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
         assert farkli == [], farkli[:10]
@@ -368,9 +433,8 @@ process.stdout.write(JSON.stringify({ anahtarlar: Object.keys(govde), gorunum: g
                           r'syncLiquidCycleFields;[ \t]*$', html, flags=re.M)
         assert atama, 'şablon eşitleyiciyi window üstüne yayımlamıyor'
         kod = '\n'.join([
-            _blok(html, 'const LIQ_CYCLE_UNREAD_FIELDS'),
+            _cevrim_tablolari(html),
             _blok(html, 'const LIQ_CYCLE_FIELDS_WATCHED'),
-            _fn(html, 'liqCycleUnreadFields'),
             _fn(html, 'syncLiquidCycleFields'),
             atama.group(0).strip(),
             # V3.0.5 T-ÇAPA-C1 (altyapı): V301/L-C (8ee59c845) sıfırlamaya

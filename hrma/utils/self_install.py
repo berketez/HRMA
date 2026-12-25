@@ -21,8 +21,11 @@ kopyasından (App Translocation) çalışıyorken "manual" moda düşülür:
 eski davranış (kurulum dosyasını işletim sistemine açtırmak) korunur.
 
 Güvenlik: kurulacak dosya yolu İSTEMCİDEN ALINMAZ — update_checker'ın
-kendi indirdiği, boyutu ve (GitHub API digest verdiyse) SHA-256 özeti
-doğrulanmış dosya kullanılır. 2026-07-21 codex risk denetimi bulguları
+kendi indirdiği, boyutu ve SHA-256 özeti doğrulanmış dosya kullanılır (özet
+imzalı sürüm manifestinden, imzasız sürümde GitHub'dan gelir; bkz.
+hrma/utils/update_manifest.py). 3.1.0'dan beri yardımcı betik dosyayı açmadan
+hemen önce özeti YENİDEN ölçer: indirme ile kurulum arasında İndirilenler
+klasöründe değişen dosya kurulmaz ve açılmaz. 2026-07-21 codex risk denetimi bulguları
 uygulanmıştır (yazma probu, translocation bekçisi, disk alanı, detach
 retry, staging bütünlüğü, relaunch doğrulaması + geri yükleme).
 """
@@ -180,6 +183,7 @@ UPDATE_RESULTS = (UPDATE_RESULT_RUNNING, UPDATE_RESULT_OK,
 UPDATE_ERROR_ACTIONS = {
     "app_not_closed": "mac_opened",
     "mktemp_failed": "mac_opened",
+    "package_changed": "redownload",
     "mount_failed": "redownload",
     "no_app_in_dmg": "redownload",
     "copy_failed": "mac_opened",
@@ -206,6 +210,20 @@ HELPER_WINDOW_DONE_CLOSE_S = 3
 #: Pencerede gösterilen sürüm alanı için izinli biçim (betiğe ve dosyaya
 #: yalnız bu biçim yazılır; uymayan değer boş kalır, sürüm satırı gizlenir).
 _VERSION_SAFE_RE = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]{0,31}")
+
+
+#: SHA-256 özetinin betiğe gömülebilen tek biçimi (64 küçük onaltılık).
+_SHA256_SAFE_RE = re.compile(r"[0-9a-f]{64}")
+
+
+def safe_sha256(value):
+    """Beklenen özet: ``None`` → denetim yok (''); biçimsiz değer ``ValueError``
+    (sessizce "denetim yok" sayılsa korunan yol korunmasız çalışırdı)."""
+    if value is None or value == "":
+        return ""
+    if isinstance(value, str) and _SHA256_SAFE_RE.fullmatch(value):
+        return value
+    raise ValueError("expected sha256 is not 64 lower-case hex digits")
 
 
 def safe_version(value):
@@ -442,6 +460,9 @@ UPDATE_TEXTS = {
         "notify.fail": "Automatic update could not finish. The installer has "
                        "been opened - please install it manually.",
         "notify.fail.sub": "Update",
+        "notify.changed": "The installer file changed after it was "
+                          "downloaded; it was not opened. The previous "
+                          "version is still in place.",
         "notify.done": "HRMA has been updated and is opening now.",
         "notify.done.sub": "Update complete",
         "notify.wait": "HRMA is being updated; it opens by itself when the "
@@ -469,6 +490,9 @@ UPDATE_TEXTS = {
                                         "{exit_wait} seconds.",
         "window.reason.mktemp_failed": "A temporary folder for the installer "
                                        "image could not be created.",
+        "window.reason.package_changed": "The installer file changed after it "
+                                         "was downloaded, so it was not "
+                                         "opened.",
         "window.reason.mount_failed": "The installer image could not be "
                                       "opened.",
         "window.reason.no_app_in_dmg": "No HRMA application was found in the "
@@ -537,6 +561,8 @@ UPDATE_TEXTS = {
         "notify.fail": "Otomatik güncelleme tamamlanamadı. Kurulum dosyası "
                        "açıldı; lütfen elle kurun.",
         "notify.fail.sub": "Güncelleme",
+        "notify.changed": "Kurulum dosyası indirildikten sonra değişmiş; "
+                          "açılmadı. Önceki sürüm yerinde duruyor.",
         "notify.done": "HRMA güncellendi ve şimdi açılıyor.",
         "notify.done.sub": "Güncelleme tamamlandı",
         "notify.wait": "HRMA güncelleniyor; güncelleme bitince kendiliğinden "
@@ -564,6 +590,8 @@ UPDATE_TEXTS = {
                                         "kapanmadı.",
         "window.reason.mktemp_failed": "Kurulum görüntüsü için geçici klasör "
                                        "oluşturulamadı.",
+        "window.reason.package_changed": "Kurulum dosyası indirildikten sonra "
+                                         "değişmiş; bu yüzden açılmadı.",
         "window.reason.mount_failed": "Kurulum görüntüsü açılamadı.",
         "window.reason.no_app_in_dmg": "Kurulum görüntüsünde HRMA uygulaması "
                                        "bulunamadı.",
@@ -626,6 +654,7 @@ def helper_messages(lang):
                         ("notify.start.sub", "SUB_START"),
                         ("notify.fail", "MSG_FAIL"),
                         ("notify.fail.sub", "SUB_FAIL"),
+                        ("notify.changed", "MSG_CHANGED"),
                         ("notify.done", "MSG_DONE"),
                         ("notify.done.sub", "SUB_DONE")):
         if lang:
@@ -978,6 +1007,19 @@ fallback() {
     exit 1
 }
 
+# Kurulum dosyasi beklenen ozeti tasimiyor (V310, G-5): dosya ACILMAZ -
+# fallback'ten farki budur, orada kullaniciya elle kurmasi icin DMG acilir.
+# Yerinde duran onceki surum yeniden acilir.
+refuse_package() {
+    echo "REFUSED: $1 - the installer is not opened"
+    RESULT="failed"; ERR_CODE="package_changed"
+    write_status
+    notify "$MSG_CHANGED" "$SUB_FAIL"
+    PHASE="$PHASE_LAUNCH"; write_lock
+    open "$TARGET"
+    exit 1
+}
+
 detach_dmg() {
     # Spotlight/quicklookd mount'u kisa sure mesgul tutabilir - sabirli ol
     for _ in 1 2 3 4; do
@@ -991,14 +1033,50 @@ detach_dmg() {
 # Hedef paketten calisan surecler (yalniz bu kullanici, bu betik haric).
 # Gercek HRMA sureci: $TARGET/Contents/MacOS/HRMA -> hrma_baslat.sh ->
 # $TARGET/Contents/Resources/python/bin/python3.12 .../launcher.py (ayni PID).
+#
+# Olcut YURUTULEN DOSYADIR, komut satiri degil (V310; 20 Kas 2026 olayi:
+# argumaninda paket yolu gecen ilgisiz kabuk SIGTERM aldi). Iki asama:
+#   1) ps: aday = komut satirinda paket adi gecen ya da argv[0]'i mutlak
+#      olmayan surec (goreli yolla acilmis paket sureci kacmasin).
+#   2) lsof -d txt: ilk satir surecin gercek ikilisi. Paket ONEKI tutarsa
+#      secilir. 'ps -o comm=' argv[0]'i basar, gercek yolu DEGIL (olculdu).
+# Acilis zincirinin kabuk asamasi: ikili /bin/bash, ILK argumani paketin
+# Contents/MacOS altindaki betik. lsof yanit vermezse argv[0] onekine
+# dusulur; argumanlarda ARANMAZ. LC_ALL: Finder ortaminda LANG yoktur, ps ve
+# lsof ASCII disi yolu kacisli basar. /bin/pwd -P: diskteki gercek yazim
+# (harf buyuklugu, sembolik bag); lsof da onu verir.
+# Suzme awk'ta: bash 'read' borudan bayt bayt okur (yuklu makinede ~700
+# surecin satirlari saniyeler suruyordu). Yollar awk'a ENVIRON ile gecer
+# (-v ters bolu islerdi); LC_ALL=C: bayt karsilastirmasi.
 UID_SELF="$(id -u)"
 bundle_pids() {
-    ps -x -U "$UID_SELF" -o pid= -o command= 2>/dev/null | while read -r p c; do
-        [ "$p" = "$$" ] && continue
-        case "$c" in
-            *"$TARGET/Contents/"*) echo "$p" ;;
-        esac
-    done
+    local real list ids
+    real="$(cd "$TARGET" 2>/dev/null && /bin/pwd -P)"
+    [ -n "$real" ] || real="$TARGET"
+    list="$(LC_ALL=en_US.UTF-8 ps -x -U "$UID_SELF" -o pid= -o command= 2>/dev/null \
+        | LC_ALL=C SELF="$$" R="/${real##*/}/Contents/" T="/${TARGET##*/}/Contents/" awk '
+            { p = $1; c = $0; sub(/^ *[0-9]+ +/, "", c) }
+            p == ENVIRON["SELF"] { next }
+            index(c, ENVIRON["R"]) || index(c, ENVIRON["T"]) || c !~ /^\// { print p " " c }')"
+    [ -n "$list" ] || return 0
+    ids="$(printf '%s\n' "$list" | awk '{ printf "%s%s", s, $1; s = "," }')"
+    { LC_ALL=en_US.UTF-8 lsof -w -a -p "$ids" -d txt -Fpn 2>/dev/null; echo "--"; printf '%s\n' "$list"; } \
+        | LC_ALL=C R="$real/Contents/" T="$TARGET/Contents/" awk '
+            function pre(s, k) { return substr(s, 1, length(k)) == k }
+            function in_app(s, sub_dir) { return pre(s, ENVIRON["R"] sub_dir) || pre(s, ENVIRON["T"] sub_dir) }
+            !second && $0 == "--" { second = 1; next }
+            !second && /^p/ { p = substr($0, 2) }
+            !second && /^n/ && !(p in exe) { exe[p] = substr($0, 2) }
+            !second { next }
+            {
+                p = $1; c = $0; sub(/^[0-9]+ /, "", c)
+                x = (p in exe) ? exe[p] : c
+                if (in_app(x, "")) { print p; next }
+                if (x == "/bin/bash" || x == "/bin/sh") {
+                    sub(/^[^ ]+ /, "", c)
+                    if (in_app(c, "MacOS/")) print p
+                }
+            }'
 }
 
 # Hedef paketten calisan surecleri kapat: once kendiliginden kapanmalari
@@ -1056,14 +1134,14 @@ start_window
 # 1) Uygulamanin kapanmasini bekle (en cok EXIT_WAIT_S sn). PID yeniden kullanima
 #    karsi komut satiri da dogrulanir: bizim bundle degilse olmus sayilir.
 for _ in $(seq 1 "$EXIT_WAIT_S"); do
-    CMD="$(ps -p "$PID" -o command= 2>/dev/null)"
+    CMD="$(LC_ALL=en_US.UTF-8 ps -p "$PID" -o command= 2>/dev/null)"
     [ -z "$CMD" ] && break
     case "$CMD" in
         *"$TARGET"*) sleep 1 ;;
         *) break ;;
     esac
 done
-CMD="$(ps -p "$PID" -o command= 2>/dev/null)"
+CMD="$(LC_ALL=en_US.UTF-8 ps -p "$PID" -o command= 2>/dev/null)"
 case "$CMD" in
     *"$TARGET"*) fallback "application did not exit in time" app_not_closed ;;
 esac
@@ -1072,6 +1150,19 @@ sleep 1  # dosya tanitici birakma payi
 # 2) DMG'yi baglan (baglama noktasi kullanicinin gecici dizininde)
 notify "$MSG_START" "$SUB_START"
 set_step "mounting" "$PHASE_WAIT"
+# Ozet BAGLAMADAN hemen once olculur: indirme ile kurulum arasinda dosyayi
+# degistiren biri imza denetimini atlatamasin. Olculemezse de acilmaz.
+if [ -n "$EXPECTED_SHA256" ]; then
+    GOT_SHA256="$(/usr/bin/shasum -a 256 "$DMG" 2>/dev/null \
+        || /usr/bin/openssl dgst -sha256 -r "$DMG" 2>/dev/null)"
+    GOT_SHA256="${GOT_SHA256#\\}"      # adinda ters bolu olan dosyada shasum satiri '\' ile baslar
+    GOT_SHA256="${GOT_SHA256%% *}"
+    [ "$GOT_SHA256" = "$EXPECTED_SHA256" ] \
+        || refuse_package "sha256 is ${GOT_SHA256:-unreadable}, expected $EXPECTED_SHA256"
+    echo "package sha256 verified: $GOT_SHA256"
+else
+    echo "package sha256: no expected value given, not checked"
+fi
 TMPBASE="${TMPDIR:-/tmp}"; TMPBASE="${TMPBASE%/}"
 MNT_DIR="$(mktemp -d "$TMPBASE/hrma-update-XXXXXX")" || { MNT_DIR=""; fallback "mktemp failed" mktemp_failed; }
 MNT="$MNT_DIR"
@@ -1244,13 +1335,14 @@ def _bash_quote(value):
 
 
 def build_mac_helper(lang=None, from_version=None, to_version=None,
-                     **sure_ayari):
+                     expected_sha256=None, **sure_ayari):
     """Çalıştırılacak macOS yardımcı betiği (şablon + sabitler).
 
     Sabitler bu modülün TEK KAYNAK blokundan gömülür; betik ASCII'dir.
     ``from_version`` / ``to_version`` güncelleme penceresinde gösterilir;
     :func:`safe_version` biçimine uymayan değer boş yazılır (pencere sürüm
-    satırını gizler). ``sure_ayari`` yalnız testler içindir (ör.
+    satırını gizler). ``expected_sha256`` verilirse betik kurulum dosyasını
+    bağlamadan önce özetini ölçer; tutmazsa dosya açılmaz. ``sure_ayari`` yalnız testler içindir (ör.
     ``progress_interval_s=0.2``): bilinmeyen anahtar hata verir.
     """
     sureler = {"exit_wait_s": HELPER_EXIT_WAIT_S,
@@ -1275,6 +1367,7 @@ def build_mac_helper(lang=None, from_version=None, to_version=None,
         "WINDOW_NAME": UPDATE_WINDOW_MAC_NAME,
         "FROM_VERSION": safe_version(from_version),
         "TO_VERSION": safe_version(to_version),
+        "EXPECTED_SHA256": safe_sha256(expected_sha256),
         "EXIT_WAIT_S": sureler["exit_wait_s"],
         "PROGRESS_INTERVAL_S": sureler["progress_interval_s"],
         "CLOSE_WAIT_S": sureler["close_wait_s"],
@@ -1302,6 +1395,8 @@ def build_mac_helper(lang=None, from_version=None, to_version=None,
 # NSIS'in süreç kapatma filtresi (ExecutablePath $INSTDIR\*) onu görmez ve
 # kurucu updater dizinini silmez. Pencere başlatılamazsa (ör. grup ilkesi
 # betikleri yasaklamışsa) bu konsol penceresi eskisi gibi görünür kalır.
+# "goto hrma_status" (call DEĞİL): durum yazılır ve betik orada biter; kurucu
+# çalıştırılmayan tek yol budur (özet tutmadı, V310).
 # Satır sonu CRLF (build_win_helper): LF'li batch dosyasında 'call :etiket'
 # etiket aramasında şaşabilir.
 WIN_HELPER = """@echo off
@@ -1323,6 +1418,15 @@ echo   [1/4] Waiting for HRMA to close
 powershell -NoProfile -Command "Wait-Process -Id {pid} -Timeout {exit_wait} -ErrorAction SilentlyContinue" >nul 2>&1
 set "HRMA_STEP=installing"
 call :hrma_status
+if "{sha256}"=="" goto hrma_install
+certutil -hashfile "{setup}" SHA256 2>nul | findstr /i /x /c:"{sha256}" >nul
+if not errorlevel 1 goto hrma_install
+set "HRMA_RESULT=failed"
+set "HRMA_ERROR=package_changed"
+echo   The installer changed after it was downloaded - it was not started.
+start "" "{instdir}\\python\\pythonw.exe" "{instdir}\\app\\launcher.py"
+goto hrma_status
+:hrma_install
 echo   [2/4] Installing the new version
 "{setup}" /S /D={instdir}
 set "HRMA_STEP=checking_install"
@@ -1373,10 +1477,14 @@ def _win_updater_path(instdir, name):
 
 
 def build_win_helper(pid, setup_path, instdir, lang=None, from_version=None,
-                     to_version=None):
+                     to_version=None, expected_sha256=None):
     """Windows yardımcı betiği (CRLF, ASCII). Yollar ``plan_install``'ın
     ``_CMD_UNSAFE`` kapısından geçmiştir; dil ve sürüm yalnız izinli
-    biçimde gömülür (``normalize_ui_lang`` / :func:`safe_version`)."""
+    biçimde gömülür (``normalize_ui_lang`` / :func:`safe_version`).
+
+    ``expected_sha256`` verilirse kurucu çalıştırılmadan önce ``certutil``
+    ile özeti ölçülür; tutmazsa kurucu başlatılmaz, kurulu sürüm açılır.
+    ``certutil`` yoksa da başlatılmaz (fail-closed)."""
     metin = WIN_HELPER.format(
         pid=int(pid), setup=setup_path, instdir=instdir,
         exit_wait=int(HELPER_EXIT_WAIT_S),
@@ -1385,7 +1493,8 @@ def build_win_helper(pid, setup_path, instdir, lang=None, from_version=None,
         header=UPDATE_STATUS_HEADER,
         lang=normalize_ui_lang(lang) or "",
         from_version=safe_version(from_version),
-        to_version=safe_version(to_version))
+        to_version=safe_version(to_version),
+        sha256=safe_sha256(expected_sha256))
     return "\r\n".join(metin.split("\n"))
 
 
@@ -1418,12 +1527,14 @@ def _write_window(plan):
         return None
 
 
-def launch_helper(plan, installer_path, pid=None, versions=None):
+def launch_helper(plan, installer_path, pid=None, versions=None,
+                  expected_sha256=None):
     """Yardımcı betiği (ve güncelleme penceresi betiğini) yazar, betiği
     bağımsız süreç olarak başlatır.
 
     ``versions``: (kurulu sürüm, kurulacak sürüm) — pencerede gösterilir;
-    bilinmeyen/izinsiz biçimli değer gösterilmez.
+    bilinmeyen/izinsiz biçimli değer gösterilmez. ``expected_sha256``:
+    kurulum dosyasının beklenen özeti; betik dosyayı açmadan önce yeniden ölçer.
     Başarıda {"launched": True, "log": ...}; hata fırlatmaz, sorun varsa
     {"launched": False, "error": ...} döner (çağıran manuel moda düşer).
     """
@@ -1435,7 +1546,8 @@ def launch_helper(plan, installer_path, pid=None, versions=None):
         if plan["platform"] == "darwin":
             script = _write_helper(
                 plan, build_mac_helper(_ui_lang, from_version=eski,
-                                       to_version=yeni), ".sh")
+                                       to_version=yeni,
+                                       expected_sha256=expected_sha256), ".sh")
             # 5. argüman: güncelleme kilidi (açılış okur, betik her çıkışta
             # kaldırır — bkz. UPDATE_LOCK_* bloğu). Durum dosyası ve pencere
             # betiği betiğin yanındadır (argüman eklenmez).
@@ -1449,7 +1561,8 @@ def launch_helper(plan, installer_path, pid=None, versions=None):
             script = _write_helper(
                 plan, build_win_helper(pid, installer_path, plan["target"],
                                        lang=_ui_lang, from_version=eski,
-                                       to_version=yeni),
+                                       to_version=yeni,
+                                       expected_sha256=expected_sha256),
                 ".bat")
             # Görünür küçük bir konsol: sessiz kurulum 1-2 dk sürer, kullanıcı
             # "uygulama yok oldu" sanmasın. CREATE_NEW_CONSOLE süreci bizim

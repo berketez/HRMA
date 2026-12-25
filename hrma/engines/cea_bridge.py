@@ -35,11 +35,14 @@ from __future__ import annotations
 
 import atexit
 import functools
+import inspect
 import math
 import os
+import re
 import shutil
 import tempfile
 import threading
+import time
 from typing import Any, Dict, Optional, Tuple
 
 from hrma.constants import PSIA_PER_BAR
@@ -169,6 +172,76 @@ _CEA_STATE_LOCK = threading.RLock()
 _CEA_DATA_DIR: Optional[str] = None
 
 
+#: Sürece özel dizinin adı: ``hrma-cea-<pid>-<rastgele>``.
+CEA_DIR_PREFIX = 'hrma-cea-'
+_CEA_DIR_NAME = re.compile(re.escape(CEA_DIR_PREFIX) + r'\d+-[^/\\]+')
+#: Bundan uzun süredir dokunulmamış çalışma dizini sahipsiz sayılır. HRMA
+#: seçimi; kaynağı yok. Süreç denetimi yapılmaz: Windows'ta ``os.kill(pid, 0)``
+#: süreci SONLANDIRIR, PID de yeniden kullanılır.
+CEA_DIR_MAX_AGE_S = 7 * 86400.0
+#: Açık süreç kendi dizininin tarihini bu aralıkla yeniler.
+CEA_DIR_TOUCH_S = 86400.0
+#: ``CEA_Obj`` kurucusunun dizine kopyaladığı dosyalar. Biri eksikken yapılan
+#: Fortran koşusu süreci sonlandırabilir ("End of file").
+CEA_DATA_FILES = ('f.inp', 'f.out', 'temp.dat', 'thermo.lib', 'trans.lib')
+_cea_dir_touched = 0.0
+
+
+def sweep_stale_cea_dirs(now: Optional[float] = None) -> int:
+    """Öldürülen süreçlerden kalan CEA çalışma dizinlerini siler; kaç dizin.
+
+    ``atexit`` öldürülen süreçte çalışmaz ve dizin (~0,65 MB) kalır: bir
+    geliştirme makinesinde 1172 tane birikmişti (24 Ara 2026). YALNIZ sistemin
+    geçici dizinindeki, adı :data:`_CEA_DIR_NAME`e uyan, içindeki en yeni
+    dosyası :data:`CEA_DIR_MAX_AGE_S`den eski DİZİNLER silinir; sembolik bağ,
+    dosya ve bu sürecin dizini kalır. Hata hiçbir zaman hesabı düşürmez.
+    """
+    limit = (time.time() if now is None else float(now)) - CEA_DIR_MAX_AGE_S
+    own = os.path.basename(_CEA_DATA_DIR or '')
+    removed = 0
+    try:
+        with os.scandir(tempfile.gettempdir()) as entries:
+            stale = [e.path for e in entries
+                     if _CEA_DIR_NAME.fullmatch(e.name) and e.name != own
+                     and e.is_dir(follow_symlinks=False)]
+    except OSError:
+        return 0
+    for path in stale:
+        try:
+            newest = os.stat(path, follow_symlinks=False).st_mtime
+            with os.scandir(path) as files:
+                for f in files:
+                    newest = max(newest,
+                                 f.stat(follow_symlinks=False).st_mtime)
+            if newest < limit:
+                shutil.rmtree(path, ignore_errors=True)
+                removed += not os.path.exists(path)
+        except OSError:
+            continue
+    return removed
+
+
+def _cea_data_dir_usable() -> bool:
+    """Çalışma dizini ve beş dosyası yerinde mi? (Günde bir tarihini yeniler.)
+
+    İşletim sistemi geçici dizini kendisi de boşaltabilir; uzun süre açık
+    kalan uygulamada eksik dosyayla koşmak yerine dizin yeniden kurulur.
+    """
+    global _cea_dir_touched
+    if _CEA_DATA_DIR is None:
+        return True
+    if not all(os.path.exists(os.path.join(_CEA_DATA_DIR, name))
+               for name in CEA_DATA_FILES):
+        return False
+    if time.time() - _cea_dir_touched > CEA_DIR_TOUCH_S:
+        _cea_dir_touched = time.time()
+        try:
+            os.utime(_CEA_DATA_DIR)
+        except OSError:
+            pass
+    return True
+
+
 def _remove_cea_data_dir(path: str) -> None:
     """Süreç kapanırken kendi CEA çalışma dizinini sil (atexit kancası)."""
     shutil.rmtree(path, ignore_errors=True)
@@ -202,7 +275,8 @@ def ensure_isolated_cea_data_dir() -> Optional[str]:
             import rocketcea.cea_obj as _cea_module
         except Exception:
             return None
-        target = tempfile.mkdtemp(prefix='hrma-cea-%d-' % os.getpid())
+        target = tempfile.mkdtemp(
+            prefix='%s%d-' % (CEA_DIR_PREFIX, os.getpid()))
         # `cea_obj` modülü veri dizini global'inin KENDİ kopyasını taşır
         # (paketin __init__'indeki blok orada tekrarlanmıştır); asıl
         # kullanılan bu olduğu için önce o sabitlenir.
@@ -245,6 +319,9 @@ def ensure_isolated_cea_data_dir() -> Optional[str]:
         if effective != target:
             atexit.register(_remove_cea_data_dir, target)
         _CEA_DATA_DIR = effective
+        # Arka planda: yüzlerce dizini silmek ilk hesabı bekletmesin.
+        threading.Thread(target=sweep_stale_cea_dirs, daemon=True,
+                         name='hrma-cea-sweep').start()
         return _CEA_DATA_DIR
 
 
@@ -520,16 +597,96 @@ def _live_cea_obj(ox_card: str, fuel_card: str, fac_cr: Optional[float] = None):
     YALNIZ ``_CEA_STATE_LOCK`` altında çağrılır.
     """
     c = _cea_obj(ox_card, fuel_card, fac_cr)
-    if cea_record_alive(c):
+    if cea_record_alive(c) and _cea_data_dir_usable():
         return c
+    if _CEA_DATA_DIR is not None:
+        os.makedirs(_CEA_DATA_DIR, exist_ok=True)   # kurucu eksik dosyaları koyar
     _cea_obj.cache_clear()
     return _cea_obj(ox_card, fuel_card, fac_cr)
 
 
 # --------------------------------------------------------------------------
+# Aynı girdinin ikinci çözümü (3.1.0, T9)
+# --------------------------------------------------------------------------
+# RocketCEA'nın her okuma işlevi (``get_Chamber_MolWt_gamma``,
+# ``get_Throat_MolWt_gamma``, ``estimate_Ambient_Isp``,
+# ``get_SpeciesMoleFractions`` …) CEA'yı BAŞTAN koşar, girdi aynı olsa da.
+# ÖLÇÜLDÜ (24 Ara 2026, 25 kN LOX/RP-1 örneği, soğuk ``/calculate_liquid``):
+# 1789 Fortran koşusu, 1215 farklı girdi. Süre ise taşınım çözümünde: düz
+# koşu 0,6-0,7 ms, taşınımlı koşu 70 ms ve ONDAN SONRAKİ ilk koşu 62 ms (ikisi
+# de az önce yazılmış ``f.out`` / ``temp.dat`` dosyasını açar; virüs tarayıcısı
+# değişen dosyayı açılışta tarar). Taşınım çözümünden yalnız odanın donmuş
+# c_p'si okunur ve o, alan oranına bağlı değildir.
+# (Dökümü kapatmak yasak: ``READTR`` tür verisini ``temp.dat``a yalnız döküm
+# açıkken yazar; kapalıyken Fortran "End of file" ile SÜRECİ öldürür ya da
+# önceki iticinin verisini okur. Denendi, ölçüldü, geri alındı.)
+#
+# İki kural, sayılar bit düzeyinde aynı:
+#   1. ardışık iki koşunun girdisi aynıysa ikincisi koşmaz (sonuç Fortran
+#      COMMON bloklarında duruyor; okuma işlevleri onu değiştirmez),
+#   2. odanın c_p'si (kart, P_c, O/F, daralma) başına bir kez çözülür.
+# Anahtar girdinin kendisidir; yuvarlama eklenmez, sıcak başlangıç yoktur.
+
+class _SkipRepeatedRuns:
+    """``CEA_Obj.setupCards``ı blok süresince, son koşuyla aynı girdide atlar.
+
+    YALNIZ ``_CEA_STATE_LOCK`` altında kullanılır: atlama, son koşunun COMMON
+    bloklarının yerinde durduğuna dayanır. Blok bitince nesne eski hâline
+    döner (köprü dışındaki çağıranlar etkilenmez).
+    """
+
+    def __init__(self, cea_object):
+        self._obj = cea_object
+
+    def __enter__(self):
+        run, last = self._obj.setupCards, [None]
+        # Bir işlev ``frozen=0`` yazar, öteki yazmaz: aynı koşudur.
+        default = {name: p.default for name, p
+                   in inspect.signature(run).parameters.items()}
+
+        def setup_cards(*args, **kwargs):
+            key = (args, tuple(sorted(
+                (name, value) for name, value in kwargs.items()
+                if name not in default or default[name] != value)))
+            if key == last[0]:
+                return
+            last[0] = None          # yarıda kalan koşu "son koşu" sayılmaz
+            run(*args, **kwargs)
+            last[0] = key
+
+        self._obj.setupCards = setup_cards
+        return self._obj
+
+    def __exit__(self, *exc):
+        del self._obj.setupCards
+        return False
+
+
+@functools.lru_cache(maxsize=2048)
+def _chamber_cp_j_kg_k(fuel_card: str, ox_card: str, pc_bar: float,
+                       mr: float, fac_cr: Optional[float]) -> Optional[float]:
+    """Odanın DONMUŞ bileşim c_p'si [J/(kg·K)]; çözülemezse ``None``.
+
+    Donmuş c_p, statik tablonun değeridir (LOX/CH4 100 bar O/F 3,6: 2292 ⟷
+    2287,4 J/(kg·K), ``test_cea_bridge.py``). Denge c_p'si tepkime ısısını da
+    içerir (~7000 J/(kg·K)) ve ısıl tasarım için yanıltıcıdır. Oda, alan
+    oranından önce çözülür; ε burada yalnız RocketCEA'nın istediği bir
+    argümandır (1,0: boğaz).
+    """
+    with _CEA_STATE_LOCK:
+        c = _live_cea_obj(ox_card, fuel_card, fac_cr)
+        try:
+            cp_cal = c.get_Chamber_Transport(
+                Pc=pc_bar * BAR_TO_PSIA, MR=mr, eps=1.0, frozen=1)[0]
+            return float(cp_cal) * CAL_PER_G_K_TO_J_PER_KG_K
+        except Exception:
+            return None
+
+
+# --------------------------------------------------------------------------
 # Çekirdek CEA hesabı — önbellekli, primitif-tuple döndürür (cache-güvenli)
 # --------------------------------------------------------------------------
-@functools.lru_cache(maxsize=512)
+@functools.lru_cache(maxsize=2048)
 def _compute_rocketcea(
     fuel_card: str,
     ox_card: str,
@@ -543,7 +700,7 @@ def _compute_rocketcea(
 
     SI birimlerine dönüştürülmüş değerlerle bir sözlük döndürür. Bu fonksiyon
     lru_cache ile sarılıdır; dönen sözlük DEĞİŞTİRİLMEMELİDİR (public sarmalayıcı
-    kopya üretir).
+    kopya üretir). Odanın c_p'si burada YOKTUR: ``_chamber_cp_j_kg_k``.
     """
     # H5-1: py_cea (Fortran) çözüm durumunu COMMON bloklarında tutar; aynı
     # süreçteki iş parçacıkları bunu paylaşır ve eşzamanlı çağrıda birbirinin
@@ -575,7 +732,8 @@ def _compute_rocketcea_locked(
     while True:
         c = _live_cea_obj(ox_card, fuel_card, fac_cr)
         try:
-            return _solve_with_cea_obj(c, pc_bar, mr, eps, ambient_bar)
+            with _SkipRepeatedRuns(c):
+                return _solve_with_cea_obj(c, pc_bar, mr, eps, ambient_bar)
         except KeyError:
             if deneme >= CEA_STALE_RECORD_RETRIES or cea_record_alive(c):
                 raise
@@ -604,17 +762,6 @@ def _solve_with_cea_obj(
     _mw_throat, gamma_throat = c.get_Throat_MolWt_gamma(
         Pc=pc_psia, MR=mr, eps=eps_for_gas)
 
-    # Oda özgül ısısı — DONMUŞ (frozen) bileşim cp'si [cal/(g·K)] -> J/(kg·K).
-    # Doğrulandı: LOX/CH4 100 bar MR=3.6 -> 2292 J/kgK, statik tablo 2287.4 ile
-    # birebir (test_cea_bridge.py). Denge (equilibrium) cp'si reaksiyon ısısını
-    # da içerir (~7000 J/kgK) ve termal tasarım cp'si için yanıltıcıdır.
-    try:
-        cp_cal = c.get_Chamber_Transport(
-            Pc=pc_psia, MR=mr, eps=eps_for_gas, frozen=1)[0]
-        cp_chamber = float(cp_cal) * CAL_PER_G_K_TO_J_PER_KG_K
-    except Exception:
-        cp_chamber = None
-
     # Isp — alan oranı verilirse. get_Isp(eps) = o nozulun VAKUM Isp'i [s].
     # Deniz seviyesi/ortam Isp'i estimate_Ambient_Isp ile (aşırı genişleme
     # ayrılması CEA tarafından işaretlenir; biz sayıyı döndürürüz).
@@ -623,15 +770,6 @@ def _solve_with_cea_obj(
     isp_vac_frozen_s = None
     if eps:
         isp_vac_s = float(c.get_Isp(Pc=pc_psia, MR=mr, eps=eps))
-        # DONMUŞ (frozen, ODF) genişleme: kimyasal kinetik kaybının ALT
-        # sınırı. Gerçek lüle akışı her zaman donmuş ile kayan-denge (ODE)
-        # arasındadır (Bray 1959 ani-donma analizi; JANNAF/TDK pratiği).
-        # Çağıran taraf bu iki değerin arasını kinetik verimle harmanlar.
-        try:
-            isp_vac_frozen_s = float(c.get_Isp(
-                Pc=pc_psia, MR=mr, eps=eps, frozen=1, frozenAtThroat=0))
-        except Exception:
-            isp_vac_frozen_s = None
         # DÜZELTME (v2.6.2 fizik denetimi, bulgu F090): eskiden `if ambient_bar`
         # yazıyordu; 0.0 bar (VAKUM) falsy olduğu için sessizce deniz seviyesine
         # düşüyor ve "vakum Isp'si istedim" diyene 1.01325 bar cevabı dönüyordu
@@ -669,6 +807,19 @@ def _solve_with_cea_obj(
     except Exception:
         mole_fractions = None
 
+    # Donmuş koşu en sonda: yukarıdaki beş okumanın girdisi aynıdır ve ardışık
+    # kaldıkça tek CEA koşusunu paylaşır (``_SkipRepeatedRuns``).
+    if eps:
+        # DONMUŞ (frozen, ODF) genişleme: kimyasal kinetik kaybının ALT
+        # sınırı. Gerçek lüle akışı her zaman donmuş ile kayan-denge (ODE)
+        # arasındadır (Bray 1959 ani-donma analizi; JANNAF/TDK pratiği).
+        # Çağıran taraf bu iki değerin arasını kinetik verimle harmanlar.
+        try:
+            isp_vac_frozen_s = float(c.get_Isp(
+                Pc=pc_psia, MR=mr, eps=eps, frozen=1, frozenAtThroat=0))
+        except Exception:
+            isp_vac_frozen_s = None
+
     return {
         'c_star_m_s': c_star_m_s,
         'tc_k': tc_k,
@@ -678,9 +829,33 @@ def _solve_with_cea_obj(
         'isp_vac_s': isp_vac_s,
         'isp_vac_frozen_s': isp_vac_frozen_s,
         'isp_sl_s': isp_sl_s,
-        'cp_chamber': cp_chamber,
         'mole_fractions': mole_fractions,
     }
+
+
+@functools.lru_cache(maxsize=64)
+def frozen_chamber_transport(fuel: str, oxidizer: str, pc_bar: float,
+                             mr: float) -> Optional[Dict[str, float]]:
+    """Oda gazının DONMUŞ c_p, μ, Pr'si, üçü de CEA'dan | ``None`` (V310/T19).
+
+    ``{'cp_J_kgK', 'mu_Pa_s', 'Pr'}``. CEA yoksa ya da çift tanınmıyorsa
+    ``None``: çağıran hükmünü geri çeker, sayı uydurmaz.
+    """
+    fuel_card, ox_card = map_propellants(fuel, oxidizer)
+    if not (fuel_card and ox_card and is_rocketcea_available()):
+        return None
+    try:
+        ensure_custom_cards()
+        with _CEA_STATE_LOCK:
+            cp, mu, _k, pr = _live_cea_obj(
+                ox_card, fuel_card).get_Chamber_Transport(
+                    Pc=float(pc_bar) * BAR_TO_PSIA, MR=float(mr), eps=1.0,
+                    frozen=1)
+    except Exception:
+        return None
+    # cp cal/(g·K); μ milipoise (1 mP = 1e-4 Pa·s)
+    return {'cp_J_kgK': float(cp) * CAL_PER_G_K_TO_J_PER_KG_K,
+            'mu_Pa_s': float(mu) * 1.0e-4, 'Pr': float(pr)}
 
 
 # --------------------------------------------------------------------------
@@ -814,6 +989,7 @@ def get_combustion_properties(
     ambient_bar: Optional[float] = None,
     fallback: Optional[Dict[str, Any]] = None,
     contraction_ratio: Optional[float] = None,
+    chamber_cp: bool = True,
 ) -> Dict[str, Any]:
     """Basınca bağlı yanma özelliklerini (IDEAL CEA) döndür.
 
@@ -837,6 +1013,11 @@ def get_combustion_properties(
         liquid_rocket_engine tablosunu import ETMEZ). Anahtar takma adları:
         c_star_m_s|c_star, tc_k|T_c, gamma_chamber|gamma, mw_g_mol|mw,
         isp_vac_s|isp_vac, isp_sl_s|isp_sl, cp_chamber.
+    chamber_cp : bool, optional
+        ``False``: odanın c_p'si çözülmez ve ``cp_chamber`` anahtarı sonuçta
+        YOKTUR. O/F taraması gibi yalnız c* ve Isp okuyan çağıranlar
+        içindir; taşınım çözümü tek noktanın süresinin tamamına yakınıdır
+        (yukarıdaki ölçüm). Öteki sayılar bundan etkilenmez.
 
     Döndürür
     --------
@@ -875,6 +1056,9 @@ def get_combustion_properties(
 
             # cache-güvenli kopya + kaynak/validity ekle
             result = dict(core)
+            if chamber_cp:
+                result['cp_chamber'] = _chamber_cp_j_kg_k(
+                    fuel_card, ox_card, pc_key, mr_key, cr_key)
             if result.get('mole_fractions') is not None:
                 result['mole_fractions'] = dict(result['mole_fractions'])
             result['source'] = 'rocketcea'

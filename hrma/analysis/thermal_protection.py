@@ -52,7 +52,7 @@ verileridir; bu modülde kaynak atfı ve 'literature band' notuyla tutulur.
 """
 
 import math
-from typing import Dict, List, Optional, Sequence, Union
+from typing import Callable, Dict, List, Optional, Sequence, Union
 
 import numpy as np
 # ÖH D26 / OH-D25-14: ``np.trapz`` NumPy 2.0'da ad alanından
@@ -1077,13 +1077,21 @@ class ThermalProtectionAnalyzer:
                             T_initial_K: float = 300.0,
                             n_nodes: int = 51,
                             cfl_safety: float = 0.8,
-                            store_history: bool = False) -> Dict:
+                            store_history: bool = False,
+                            h_gas_factor: Optional[
+                                Callable[[float], float]] = None) -> Dict:
         """Soğutmasız metal cidar için 1D explicit FD transient çözümü.
 
         Denklem: rho*cp*dT/dt = k*d2T/dx2, x in [0, L]
           x=0 (sıcak iç yüzey): q = h_g*(T_recovery - T_w) taşınım SK
             (h_g Bartz'tan GİRDİ; bu modül Bartz hesaplamaz)
           x=L (dış yüzey): adyabatik.
+
+        ``h_gas_factor`` verilirse katsayı cidarın O ANDAKİ sıcaklığıyla
+        çarpılır: h(T_w) = h_gas·h_gas_factor(T_w) (Bartz sigma'sı T_w'ye
+        bağlıdır). Çarpan T_w ile azalan olmalıdır; kararlılık başlangıç
+        (en soğuk, en büyük h) değeriyle kurulur. Verilmezse h sabittir ve
+        sonuç eskisiyle bit aynıdır.
 
         Ayrıklaştırma: yarım-hücre sınır düğümleri (enerji korunumlu).
           Düğüm 0 : T0' = T0 + 2Fo(T1-T0) + 2Fo*Bi*(Tr-T0)
@@ -1164,6 +1172,9 @@ class ThermalProtectionAnalyzer:
         n = int(n_nodes)
         dx = L / (n - 1)
         Bi = h_gas_W_m2K * dx / k
+        Bi_ref = Bi
+        if h_gas_factor is not None:
+            Bi = Bi_ref * float(h_gas_factor(float(T_initial_K)))
 
         # CFL-güvenli zaman adımı (taşınımlı yüzey düğümü ölçütü baskın)
         dt_stable = dx * dx / (2.0 * alpha * (1.0 + Bi))
@@ -1210,14 +1221,19 @@ class ThermalProtectionAnalyzer:
         hist_t: List[float] = [0.0]
         hist_Tw: List[float] = [float(T[0])]
 
+        Bi_step = Bi
         for step in range(n_steps):
             q_in = h * (Tr - T[0])
+            if h_gas_factor is not None:
+                carpan = float(h_gas_factor(float(T[0])))
+                q_in *= carpan
+                Bi_step = Bi_ref * carpan
             absorbed += q_in * dt
 
             Tn = np.empty_like(T)
             Tn[1:-1] = T[1:-1] + Fo * (T[2:] - 2.0 * T[1:-1] + T[:-2])
             Tn[0] = T[0] + 2.0 * Fo * (T[1] - T[0]) \
-                + 2.0 * Fo * Bi * (Tr - T[0])
+                + 2.0 * Fo * Bi_step * (Tr - T[0])
             Tn[-1] = T[-1] + 2.0 * Fo * (T[-2] - T[-1])
 
             t_now = (step + 1) * dt

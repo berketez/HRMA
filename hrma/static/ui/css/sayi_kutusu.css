@@ -1,0 +1,7 @@
+/* Sayı kutusu: değer ekranın diliyle kabın üstünde yazılır (js/sayi_kutusu.js).
+   Yeni ekranlar gorsel.css üzerinden alır; Fırlatma Sahası gibi eski sayfa doğrudan bağlar. */
+.sayi-k{position:relative}
+.sayi-k[data-sy]:has(>input[data-sy]):not(:focus-within)::before{content:attr(data-sy);position:absolute;z-index:1;top:0;bottom:0;left:var(--syl);display:flex;align-items:center;pointer-events:none;white-space:pre;font:var(--syw) var(--sys)/1 var(--sya);font-variant-numeric:tabular-nums;color:var(--syc)}
+.sayi-k[data-sy]:not(:focus-within)>input[data-sy]{-webkit-text-fill-color:transparent!important}
+.sayi-k[data-sy]:has(>input:is(:disabled,[readonly]))::before{color:var(--kul)}
+.sayi-w{display:flex;min-width:0;width:100%}

@@ -225,22 +225,26 @@ class TestB4DogrulamaModuBaglandi:
         assert data['design_basis']['wall_thickness_source'] == 'user_supplied'
 
     def test_ince_cidar_artik_safe_gorunmuyor(self, client):
-        """Aynı motor: 1 mm cidar 40 bar altında kabul edilemez.
+        """Aynı motor: 0,5 mm cidar 40 bar altında kabul edilemez.
 
         Eski davranışta SF 4.8 ve 'SAFE' dönüyordu, çünkü değerlendirilen
-        cidar kullanıcının 1 mm'si değil modülün 5.887 mm'siydi.
+        cidar kullanıcının girdiği değil modülün 5.887 mm'siydi.
+        3.1.0 (K6): 1,5 tasarım payı ile kullanıcının katsayısı çarpılmaz,
+        büyüğü geçer. Elle: σ = p·r/t = 4 MPa · 50 mm / t; 4130 çeliğinin
+        akması 460 MPa. 1 mm'de 2,3 (hedef 2,0 tutar), 0,5 mm'de 1,15.
         """
-        ince = _structural(client, wall_thickness=0.001, safety_factor=2.0)
+        ince = _structural(client, wall_thickness=0.0005, safety_factor=2.0)
         kalin = _structural(client, wall_thickness=0.006, safety_factor=2.0)
-        sf_ince = ince['structural_analysis']['safety_analysis'][
-            'minimum_safety_factor']
-        sf_kalin = kalin['structural_analysis']['safety_analysis'][
-            'minimum_safety_factor']
-        assert sf_ince < sf_kalin, (
+        s_ince = ince['structural_analysis']['safety_analysis']
+        s_kalin = kalin['structural_analysis']['safety_analysis']
+        elle = 460.0 / (4.0 * 50.0 / 0.5)
+        assert s_ince['verdict_safety_factor'] == pytest.approx(elle, rel=0.02)
+        assert s_ince['minimum_safety_factor'] < 2.0
+        assert (s_ince['minimum_safety_factor']
+                < s_kalin['minimum_safety_factor']), (
             'Cidar kalınlığı emniyet katsayısını hiç etkilemiyor — argüman '
             'yine geçmiyor olabilir')
-        assert ince['structural_analysis']['safety_analysis']['status'] \
-            not in ONAY_HUKUMLERI
+        assert s_ince['status'] not in ONAY_HUKUMLERI
 
     def test_kullanicinin_sf_hedefi_geciyor(self, client):
         """'Safety Factor' alanı ölü değil: hedef modüle ulaşmalı."""

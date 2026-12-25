@@ -334,9 +334,11 @@ class TestBurkulmaHukmu:
         buck = body['structural_analysis']['buckling_analysis']
         if buck.get('axial_buckling_safety_factor') is not None:
             pytest.skip('bu koşumda burkulma emniyet katsayısı yayımlandı')
-        assert 'BUCKLING' in r['text'], 'burkulma rozeti ekranda yok'
+        # 3.1.0: rozet cümle yazımında ('Buckling: Not evaluated').
+        assert 'BUCKLING' in r['text'].upper(), 'burkulma rozeti ekranda yok'
         html = r['html']
-        i = html.find('BUCKLING')
+        i = html.upper().find('BUCKLING: ')
+        assert i > 0
         m = re.search(r'color:\s*(var\(--hd-[a-z-]+)', html[max(0, i - 500):i + 500])
         assert m, 'burkulma rozetinin rengi okunamadı'
         assert m.group(1) != YESIL, (

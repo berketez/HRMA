@@ -115,7 +115,7 @@ def test_kaynak_yazilir(motor):
     out = _sessiz(extract_thermal_inputs, motor, axial_profile=_profil(motor))
     assert out['material_key'] == 'graphite'
     assert out['thermal_material_source'] == \
-        'motorun lüle malzemesi (nozzle_material_analysis.material)'
+        'nozzle material of the motor (nozzle_material_analysis.material)'
 
 
 def _profil(motor):
@@ -133,7 +133,7 @@ def test_kamara_dahil_iki_malzemede_adli_ret(motor):
                   include_chamber=True)
     assert out['status'] != 'ok'
     metin = json.dumps(out, ensure_ascii=False, default=str)
-    assert 'iki malzemeli' in metin
+    assert 'two-material' in metin
 
 
 def test_lule_malzemesi_yoksa_kamara_malzemesi_kalir(motor):
@@ -155,7 +155,7 @@ def test_lule_malzemesi_yoksa_kamara_malzemesi_kalir(motor):
     out = _sessiz(extract_thermal_inputs, m, axial_profile=prof)
     assert out['status'] == 'ok', out.get('reason')
     assert out['material_key'] == 'ss_304'
-    assert out['thermal_material_source'].startswith('kamara malzemesi')
+    assert out['thermal_material_source'].startswith('chamber material')
     # Tek malzemeli ağın sözleşmesi iki yönde tek kaynakta: grafit lülenin
     # profili kamara malzemeli ağa verilirse adlı ret, malzeme ikamesi yok.
     red = _sessiz(extract_thermal_inputs, m, axial_profile=_profil(motor))
@@ -173,6 +173,6 @@ def test_rozet_anahtari_iki_dilde():
     # V301/CI-FİZİK (28 Eki): TR sözlüğün terimi 'nozul' (test_d36_dil2_a1:
     # sözlük 'lüle' demez); rozet metni sözlüğe çekilmişti, test eski
     # 'lüle' metnini arıyordu (main'de de kırmızıydı).
-    assert ('CİDAR MALZEMESİ: {nozzle} — motorun nozul malzemesi '
-            '(bu alan yalnız nozul cidarını kapsar)') in metin
+    assert ('Cidar malzemesi: {nozzle} — motorun nozul malzemesi (bu alan '
+            'yalnız nozul cidarını kapsar)') in metin
     assert 'motorun lüle malzemesi' not in metin

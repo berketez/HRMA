@@ -116,7 +116,10 @@ def test_apcp_arka_kapak_zarf_disi_ve_parcacik_beyani(apcp_yalitim):
     assert blok['thickness'] is None
     # Gerekçenin kanıtı yayımlanmaya devam eder: hız tavan üstünde.
     assert blok['recession_rate_mm_s'] > RECESSION_VALID_MAX_MM_S
-    assert blok['recession_rate_mm_s'] == pytest.approx(1.413, rel=0.05)
+    # 3.1.0: silika-fenolik yoğunluğu SP-8124'ten (1400 → 1730 kg/m³); aynı
+    # kütle kaybının gerilemesi yoğunlukla ters orantılıdır.
+    assert blok['recession_rate_mm_s'] == pytest.approx(
+        1.413 * 1400.0 / 1730.0, rel=0.05)
     note = blok['validity_note']
     assert note and 'MODEL OUT OF ENVELOPE' in note
     # Parçacık beyanı X_p TABLOSUNDAN gelir (yakıt adından değil).

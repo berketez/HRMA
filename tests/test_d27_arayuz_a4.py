@@ -109,7 +109,7 @@ class TestTransientAyrilmaFailClosed:
     def test_alan_yoksa_adiyla_reddedilir(self):
         js = oku('hrma/static/js/transient_panel.js')
         assert 'transient.badgeSeparationUnknown' in js
-        assert 'steps_floored NOT REPORTED' in js
+        assert 'steps_floored not reported' in js
 
 
 # ===========================================================================
@@ -257,10 +257,10 @@ class TestP11B511OrneklemSayisi:
                    '{az: kos(2), cok: kos(40), yok: kos(null)}));\n')
         out = node_kos(tmp_path, betik)
         # 1) Sayı HER koşumda ekrana çıkar.
-        assert 'SAMPLES 2' in out['az'], (
+        assert 'Samples 2' in out['az'], (
             'örneklem sayısı ekranda yazmıyor: 2 örneklemli düz doğru '
             '"sönüm eğrisi" diye satılır')
-        assert 'SAMPLES 40' in out['cok']
+        assert 'Samples 40' in out['cok']
         # 2) İki örneklemde rozet UYARI rengindedir, kırkta değil.
         assert 'var(--hd-orange' in out['az'], (
             'iki örneklemli dejenere seri NÖTR renkle "normal" diye '
@@ -276,7 +276,7 @@ class TestP11B511OrneklemSayisi:
         assert 'not a decay' not in out['cok'], (
             'çözülmüş seriye de "eğri değil" açıklaması iliştiriliyor')
         # 4) Alan yoksa rozet UYDURULMAZ.
-        assert 'SAMPLES' not in out['yok'], (
+        assert 'samples' not in out['yok'].lower(), (
             'sample_count yayımlanmamışken rozet uyduruluyor'
         )
 
@@ -414,7 +414,7 @@ class TestP11B515AstarHukmu:
     def test_limitsiz_rozet_gerekcesiyle_basilir(self):
         js = oku('hrma/static/js/panels/cooling_panel.js')
         assert 'panel.regen.wallNoLimit' in js
-        assert 'WALL LIMIT NOT PUBLISHED' in js
+        assert 'Wall limit not published' in js
 
     @node_gerekli
     def test_ablatif_astar_seciciden_cikar(self, tmp_path):
@@ -500,7 +500,7 @@ class TestP11B517AlfaAyrismasi:
             'hâlde panel susuyor: kesikli çizgi eğrinin üstünde havada '
             'kalıyor ve kullanıcı grafikte olmayan bir tepe okuyor')
         assert abs(out['d']['rel'] - (0.12 / 2.0)) < 1e-9
-        assert 'NOT a point of the drawn curve' in (out['note'] or '')
+        assert 'not a point of the drawn curve' in (out['note'] or '')
         assert out['ayni']['diverges'] is False, (
             'aşırı düzeltme: iki sayı aynıyken de ayrışma ilan ediliyor')
 

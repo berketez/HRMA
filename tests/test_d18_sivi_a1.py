@@ -362,10 +362,29 @@ class TestP3B210FilmCeketButcesi:
         y2 = _post(client, film_cooling_percent=20.0)
         film = y2['cooling_system']['film_cooling_flow']
         assert film > 0.0
-        assert y2['cooling_system']['coolant_flow_rate'] == pytest.approx(
-            y0['cooling_system']['coolant_flow_rate'], rel=1e-12)
-        assert y2['fuel_flow'] == pytest.approx(y0['fuel_flow'] + film,
-                                                rel=1e-12)
+        # Ceketten geçen, ana odada yanan yakıtın tamamıdır: ṁ_oda/(1 + O/F).
+        # Gaz üretecinin yakıtı türbinden, film duvardan gider; ikisi de
+        # ceketten düşülmez.
+        d0, d2 = y0['mass_flow_ledger'], y2['mass_flow_ledger']
+        gg = []
+        for y, d in ((y0, d0), (y2, d2)):
+            cs = y['cooling_system']
+            assert cs['coolant_flow_rate'] == pytest.approx(
+                d['main_chamber_mass_flow_kg_s']
+                / (1.0 + _yuk()['mixture_ratio']), rel=1e-9)
+            gg.append((y['fuel_flow'] - cs['film_cooling_flow']
+                       - cs['coolant_flow_rate'])
+                      / d['turbine_mass_flow_kg_s'])
+        # Üretecin karışımı film payından bağımsızdır (yakıtça zengin).
+        assert gg[1] == pytest.approx(gg[0], rel=1e-6) and 0.5 < gg[0] < 1.0
+        # Filmli motorda kanal araması başka kanal seçer; düşüm, pompa gücü ve
+        # türbin debisi onunla değişir. İtki aynı kaldığı için oda debisi
+        # yalnız türbin egzozunun üstlendiği pay kadar oynar.
+        itki = [d['main_chamber_mass_flow_kg_s']
+                * d['main_chamber_isp_sea_level_s']
+                + d['turbine_mass_flow_kg_s']
+                * d['turbine_exhaust_isp_sea_level_s'] for d in (d0, d2)]
+        assert itki[1] == pytest.approx(itki[0], rel=1e-6)
         assert film == pytest.approx(0.20 * y2['fuel_flow'], rel=1e-12)
 
     def test_ceket_debisinin_kunyesi_var(self, client):

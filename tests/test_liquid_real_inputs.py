@@ -571,15 +571,38 @@ def test_engine_mass_comes_from_geometry_not_a_50_kg_floor():
         big['component_sizing']['component_masses']['total_dry_mass'])
 
 
+def _model_siniri(sonuc):
+    return sonuc['thermal_protection']['station_march']['jacket_model_limit']
+
+
+def _manifold_payi(b):
+    """Kapının kuralı elle: marşın düşümü toplu kestirimi enjektör
+    düşümünden fazla aşarsa manifold oda basıncının altına iner."""
+    return (b['lumped_jacket_pressure_drop_bar']
+            + b['fuel_injector_pressure_drop_bar']
+            - b['solved_jacket_pressure_drop_bar'])
+
+
 def test_engine_mass_beyond_the_jacket_model_is_withheld_by_name():
     """Model sınırı dışındaki motorda kütle SAYI UYDURMAZ: None + adlı neden.
 
-    V306/SIVI-ONARIM kalem 2 sözleşmesi: 200 kN gövdesinde motor kuru
-    kütlesi ve T/W yayımlanmaz (None); neden yanıtta adıyla
+    V306/SIVI-ONARIM kalem 2 sözleşmesi: sınırın dışındaki 200 kN gövdesinde
+    motor kuru kütlesi ve T/W yayımlanmaz (None); neden yanıtta adıyla
     (cooling_circuit_publication + kritik uyarı kodu) durur ve ekran
     'hrmaFmt' ile '—' basar (sıfır değil).
+
+    4c9f12313'ten beri 4 bar enjektör düşümünde de HRMA kanalı kendisi
+    seçerse motor sınırın içinde kalıyor (449 kg ölçüldü); sınıra bugün ancak
+    kullanıcının 40 m/s hız hedefiyle (3.0.7'nin kanalı) giriliyor.
     """
-    _, big = run_engine(dict(FORM_DEFAULTS), thrust=200000)
+    dar = dict(FORM_DEFAULTS, injector_pressure_drop=4.0)
+    _, cozulen = run_engine(dar, thrust=200000)
+    assert cozulen['design_summary']['masses']['engine_mass_kg'] > 0
+    sinir = _model_siniri(cozulen)
+    assert sinir['status'] == 'within_model_limit'
+    assert _manifold_payi(sinir) > 0.0
+    _, big = run_engine(dict(dar, coolant_velocity_target=40.0),
+                        thrust=200000)
     m = big['design_summary']['masses']
     assert m['engine_mass_kg'] is None and m['thrust_to_weight'] is None
     pub = big['cooling_circuit_publication']
@@ -593,6 +616,7 @@ def test_engine_mass_beyond_the_jacket_model_is_withheld_by_name():
             'total_dry_mass'] is None
     assert pub['status'] == 'not_solved' and pub['code'] == 'jacket_model_limit'
     assert 'withheld' in pub['reason']
+    assert _manifold_payi(pub['numbers']) <= 0.0
     kodlar = {w['code'] for w in (big.get('input_warnings') or [])}
     assert kodlar & {'warn.liquid.jacket_model_limit',
                      'warn.liquid.jacket_model_limit_exhausted'}, kodlar

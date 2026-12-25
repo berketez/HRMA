@@ -109,7 +109,24 @@ class ProjectTooLargeError(ProjectError):
 
 
 class ProjectCorruptError(ProjectError):
-    """Diskteki proje dosyası okunamıyor / şemaya uymuyor."""
+    """Diskteki proje dosyası okunamıyor / şemaya uymuyor.
+
+    ``kind`` arayüzün cümlesini seçer: ``unreadable`` (JSON değil, yarım),
+    ``newer_version`` (daha yeni sürümün dosyası), ``schema`` (geri kalanı).
+    """
+
+    def __init__(self, message: str, kind: str = 'unreadable'):
+        super().__init__(message)
+        self.kind = kind
+
+
+def _schema_reason_kind(doc: Any) -> str:
+    """Şemadan dönen belge daha yeni sürümün dosyası mı, başka bir şey mi?"""
+    surum = doc.get('format_version') if isinstance(doc, dict) else None
+    yeni = (doc.get('format') == PROJECT_FORMAT_TAG and isinstance(surum, int)
+            and not isinstance(surum, bool) and surum > PROJECT_FORMAT_VERSION
+            ) if isinstance(doc, dict) else False
+    return 'newer_version' if yeni else 'schema'
 
 
 # --- Dizin çözümü -----------------------------------------------------------
@@ -714,9 +731,15 @@ def load_project_records(name: str) -> Tuple[Dict, List[Dict]]:
 
     doc = _read_project_file(path)
     try:
-        return load_project_document(doc)
+        doc, records = load_project_document(doc)
     except ProjectValidationError as e:
-        raise ProjectCorruptError(f'Project file does not match the schema: {e}')
+        raise ProjectCorruptError(f'Project file does not match the schema: {e}',
+                                  _schema_reason_kind(doc))
+    # Projenin kimliği dosyasının adıdır (liste, silme ve kayıt ona bakar).
+    # Finder'da kopyalanıp adı değişen dosyanın içinde eski ad durur; o ad
+    # dönseydi "Kaydet" açılan kopyayı değil aslını, sormadan değiştirirdi.
+    doc['name'] = name
+    return doc, records
 
 
 def load_project_document(doc: Any) -> Tuple[Dict, List[Dict]]:
@@ -737,6 +760,8 @@ def load_project_document(doc: Any) -> Tuple[Dict, List[Dict]]:
     if goc is not None:
         records.append(goc)
     records.extend(_solid_retired_fields_migration(doc))
+    records.extend(_hybrid_retired_pair_records(doc))
+    records.extend(_results_changed_records(doc))
     return doc, records
 
 
@@ -812,6 +837,17 @@ LOAD_WARNING_APP_VERSION_MISMATCH = 'warn.project.app_version_mismatch'
 LOAD_WARNING_MISSING_STAMP = 'warn.project.missing_stamp'
 LOAD_WARNING_SOLID_LEGACY_CASE_BORE = 'warn.project.solid_legacy_case_bore'
 LOAD_WARNING_SOLID_RETIRED_STAR_FILLET = 'warn.project.solid_retired_star_fillet'
+LOAD_WARNING_HYBRID_HTPB_PAIR_STORED = 'warn.project.hybrid_htpb_pair_stored'
+LOAD_WARNING_HYBRID_HTPB_PAIR_MISSING = 'warn.project.hybrid_htpb_pair_missing'
+LOAD_WARNING_HYBRID_ABS_PAIR_STORED = 'warn.project.hybrid_abs_pair_stored'
+LOAD_WARNING_HYBRID_ABS_PAIR_MISSING = 'warn.project.hybrid_abs_pair_missing'
+#: V310/H4: 3.1.0'ın her eski projede değiştirdiği sayılar (motor türüne göre).
+LOAD_WARNING_RESULTS_CHANGED = {
+    'hybrid': 'warn.project.results_changed_hybrid',
+    'solid': 'warn.project.results_changed_solid',
+    'liquid': 'warn.project.results_changed_liquid',
+}
+RESULTS_CHANGED_IN = '3.1.0'
 #: Sunucunun İngilizce yedek metinleri (i18n_common.js 'en' ile birebir;
 #: bekçi tests/test_v3_kucuk.py::TestProjeYuklemeUyarisi).
 _LOAD_WARNING_TEXT_EN = {
@@ -833,6 +869,49 @@ _LOAD_WARNING_TEXT_EN = {
         'depended on it, and the box has been removed from the solid page. '
         'The stored value is ignored and is not written back when you save '
         'the project.'),
+    LOAD_WARNING_HYBRID_HTPB_PAIR_STORED: (
+        'This hybrid project was saved with app version {saved_version} and '
+        'stores the HTPB regression pair that version listed. The pair had '
+        'been copied wrongly and was corrected in {changed_in}. Your stored '
+        'values were kept, so the results do not change. After you '
+        'calculate, the warnings show the corrected pair and what it would '
+        'change.'),
+    LOAD_WARNING_HYBRID_HTPB_PAIR_MISSING: (
+        'This hybrid project was saved with app version {saved_version} and '
+        'stores no regression pair for HTPB. The current catalogue pair is '
+        'used; it was corrected in {changed_in}, so the fuel grain comes out '
+        'shorter than in the earlier version.'),
+    LOAD_WARNING_HYBRID_ABS_PAIR_STORED: (
+        'This hybrid project was saved with app version {saved_version} '
+        'and stores the ABS regression pair that version listed. The pair'
+        ' was borrowed from HTPB; since {changed_in} the catalogue lists '
+        'a published N2O/ABS fit. Your stored values were kept, so the '
+        'regression rate does not change. After you calculate, the '
+        'warnings show the new pair and what it would change.'),
+    LOAD_WARNING_HYBRID_ABS_PAIR_MISSING: (
+        'This hybrid project was saved with app version {saved_version} '
+        'and stores no regression pair for ABS. The current catalogue '
+        'pair is used; it was replaced in {changed_in}, so the fuel grain'
+        ' length differs from the earlier version.'),
+    LOAD_WARNING_RESULTS_CHANGED['hybrid']: (
+        'This project was saved with app version {saved_version}. Since '
+        '{changed_in} the motor dry mass is the sum of every drawn part '
+        '(flanges, bolts, nozzle body, tank shell): it comes out larger and '
+        'the flight apex lower. The headline time is the liquid feed time; '
+        'the total time stands beside it. A stored vehicle mass below the '
+        'motor mass is not flown: enter the airframe and payload mass.'),
+    LOAD_WARNING_RESULTS_CHANGED['solid']: (
+        'This project was saved with app version {saved_version}. Since '
+        '{changed_in} the motor dry mass is the sum of every drawn part (aft '
+        'joint, bolts, nozzle body): it comes out larger and the flight apex '
+        'lower. The forward closure is the type the solver recommends, and '
+        'the first tangential frequency comes from the real cavity.'),
+    LOAD_WARNING_RESULTS_CHANGED['liquid']: (
+        'This project was saved with app version {saved_version}. Since '
+        '{changed_in} the engine mass, turbopump and feed hardware are '
+        'calculated anew. On a cooled wall the safety factor is the lower of '
+        'the liner and the closeout shell, so it comes out lower than '
+        'before.'),
 }
 
 #: Katı sayfada ``chamber_diameter``ın KASA İÇ ÇAPI anlamına geçtiği sürüm
@@ -857,6 +936,74 @@ def _finite_number(value: Any) -> Optional[float]:
     except (TypeError, ValueError):
         return None
     return v if math.isfinite(v) else None
+
+
+def _hybrid_retired_pair_records(doc: Dict) -> List[Dict]:
+    """3.1.0 öncesi HTPB ve ABS projesinde gerileme çifti: DEĞİŞTİRİLMEZ,
+    söylenir.
+
+    Karar K1 (22 Ara 2026): katalog çifti 3,68e-5 / 0,555 -> 1,876e-4 / 0,347.
+    Eski form çifti ön doldurup dosyaya yazıyordu, yani dosyadaki eski sayı
+    kullanıcının seçimi olmayabilir. Sayı yine de korunur (kayıtlı proje eski
+    sonucunu verir). Çift hiç yazılmamışsa yeni katalog çifti yürür; bu da
+    söylenir. Kendi ölçümünü yazan kullanıcıya kayıt üretilmez.
+
+    Karar K12: ABS'nin HTPB'den ödünç 3,68e-5 / 0,555 çifti -> 1,179e-5 /
+    0,799; aynı kural, kendi metniyle.
+    """
+    from hrma.data.propellant_database import (
+        ABS_RETIRED_REGRESSION_PAIR, HTPB_RETIRED_REGRESSION_PAIR,
+        HYBRID_REGRESSION_COEFFICIENTS)
+    if doc.get('motor_type') != 'hybrid':
+        return []
+    fields = (doc.get('inputs') or {}).get('fields')
+    if not isinstance(fields, dict):
+        return []
+    yakit = str(fields.get('fuel_type') or 'htpb').lower()
+    if yakit == 'abs':
+        eski = ABS_RETIRED_REGRESSION_PAIR
+        kayitli, eksik = (LOAD_WARNING_HYBRID_ABS_PAIR_STORED,
+                          LOAD_WARNING_HYBRID_ABS_PAIR_MISSING)
+    elif yakit == 'htpb' or yakit not in HYBRID_REGRESSION_COEFFICIENTS:
+        # Tabloda satırı olmayan yakıt HTPB çiftiyle koşar.
+        eski = HTPB_RETIRED_REGRESSION_PAIR
+        kayitli, eksik = (LOAD_WARNING_HYBRID_HTPB_PAIR_STORED,
+                          LOAD_WARNING_HYBRID_HTPB_PAIR_MISSING)
+    else:
+        return []
+    surum = _version_tuple(doc.get('app_version'))
+    if surum is None or surum >= _version_tuple(eski['replaced_in']):
+        return []
+    a = _finite_number(fields.get('regression_a'))
+    n = _finite_number(fields.get('regression_n'))
+    if a is None or n is None:
+        kod = eksik
+    elif (math.isclose(a, eski['a'], rel_tol=0.01)
+          and math.isclose(n, eski['n'], rel_tol=0.01)):
+        kod = kayitli
+    else:
+        return []
+    return [{'code': kod, 'severity': 'warning',
+             'params': {'saved_version': doc.get('app_version'),
+                        'changed_in': eski['replaced_in']}}]
+
+
+def _results_changed_records(doc: Dict) -> List[Dict]:
+    """3.1.0 öncesi projede hesaplanınca değişecek sayıları söyler.
+
+    Ölçüldü (24 Ara 2026, 3.0.7 paketinin örnek hibriti): kayıttaki 25 kg'lık
+    araç, 55,2 kg'lık motorun altında kalıp düşüyor; ekran yalnız sürüm
+    farkını yazıyor, neyin değiştiğini yazmıyordu. Belge değişmez.
+    """
+    kod = LOAD_WARNING_RESULTS_CHANGED.get(doc.get('motor_type'))
+    surum = _version_tuple(doc.get('app_version'))
+    if kod is None or surum is None or (
+            doc.get('app_version') == APP_VERSION
+            or surum >= _version_tuple(RESULTS_CHANGED_IN)):
+        return []
+    return [{'code': kod, 'severity': 'info',
+             'params': {'saved_version': doc.get('app_version'),
+                        'changed_in': RESULTS_CHANGED_IN}}]
 
 
 def _solid_legacy_case_bore_migration(doc: Dict) -> Optional[Dict]:
@@ -1006,7 +1153,7 @@ def list_projects() -> List[Dict]:
         except ProjectCorruptError as e:
             entry['corrupt'] = True
             entry['reason'] = str(e)
-            entry['reason_kind'] = 'unreadable'
+            entry['reason_kind'] = e.kind
             entries.append(entry)
             continue
 
@@ -1022,7 +1169,7 @@ def list_projects() -> List[Dict]:
         except ProjectValidationError as e:
             entry['corrupt'] = True
             entry['reason'] = f'Project file does not match the schema: {e}'
-            entry['reason_kind'] = 'schema'
+            entry['reason_kind'] = _schema_reason_kind(doc)
             entries.append(entry)
             continue
 

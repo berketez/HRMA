@@ -395,16 +395,22 @@ class TestP17B3_05KunyeKokeni:
 # OH-D21-04 — regresyon çiftinin künyesi kaydın KENDİSİNDE (ONARIM)
 # ===========================================================================
 class TestOHD21_04RegresyonKunyesi:
-    def test_abs_ile_htpb_ciftinin_AYNI_olmasi_beyan_edilir(self):
-        """ÖLÇÜLDÜ (taban): iki yakıt birebir (3,68e-05, 0,555) taşıyor ve
-        ürünün yayımladığı kayıtta ödünç olduğunu söyleyen alan YOKTU."""
+    def test_abs_ciftinin_ikincil_kaynagi_kayitta_yazar(self):
+        """ÖLÇÜLDÜ (taban): iki yakıt birebir (3,68e-05, 0,555) taşıyordu ve
+        ürünün yayımladığı kayıtta ödünç olduğunu söyleyen alan YOKTU.
+
+        3.1.0: HTPB karar K1, ABS karar K12 ile kendi yayımlanmış çiftine
+        geçti. ABS'nin kaydı uyarlamanın ikincil bir derlemeden okunduğunu ve
+        asıl çalışmanın okunmadığını söyler."""
         from hrma.data.propellant_database import PropellantDatabase
         db = PropellantDatabase().database
-        assert (db['abs']['regression_a'], db['abs']['regression_n']) == \
+        assert (db['abs']['regression_a'], db['abs']['regression_n']) != \
                (db['htpb']['regression_a'], db['htpb']['regression_n'])
-        assert db['abs']['regression_is_independent'] is False
-        assert 'BORROWED' in db['abs']['regression_basis']
-        assert 'Whitmore' in db['abs']['regression_source']
+        assert db['abs']['regression_is_independent'] is True
+        assert 'Whitmore & Stoddard' in db['abs']['regression_source']
+        assert 'secondary compilation' in db['abs']['regression_source']
+        assert '0.0742 * G_ox[g/cm2.s]^0.799' in db['abs']['regression_basis']
+        assert 'was not read' in db['abs']['regression_basis']
 
     def test_bagimsiz_olcumler_boyle_isaretli(self):
         from hrma.data.propellant_database import PropellantDatabase
@@ -426,12 +432,14 @@ class TestOHD21_04RegresyonKunyesi:
             assert k['citation'] is None and k['independent'] is False
             assert 'UNVALIDATED' in k['basis']
 
-    def test_sayilar_DEGISMEDI(self):
-        """Künye onarımı SAYIYA dokunmaz (taban ef527ae değerleri)."""
+    def test_katalog_sayilari_literal(self):
+        """Künye onarımı SAYIYA dokunmaz (taban ef527ae değerleri); 3.1.0'da
+        ``htpb`` karar K1, ``abs`` karar K12 ile değişti (ikisi de eskiden
+        3,68e-5 / 0,555)."""
         from hrma.data.propellant_database import (
             HYBRID_REGRESSION_COEFFICIENTS as C)
-        assert C['htpb'] == {'a': 3.68e-5, 'n': 0.555}
-        assert C['abs'] == {'a': 3.68e-5, 'n': 0.555}
+        assert C['htpb'] == {'a': 1.876e-4, 'n': 0.347}
+        assert C['abs'] == {'a': 1.179e-5, 'n': 0.799}
         assert C['paraffin'] == {'a': 1.17e-4, 'n': 0.62}
         assert C['pe'] == {'a': 4.19e-5, 'n': 0.498}
         assert C['pmma'] == {'a': 2.11e-5, 'n': 0.615}

@@ -161,7 +161,7 @@ class TestKararBeyani:
         assert sivi.meta['refine_policy'] == REFINE_POLICY_DIRECTIONAL
         # Her kabul edilen tur 2 sonda çözer + başlangıç çözümü.
         assert sivi.meta['n_solves'] == 1 + 2 * (len(sivi.history) - 1)
-        assert 'yön-ayrışık' in sivi.meta['_basis']
+        assert 'direction-resolved' in sivi.meta['_basis']
 
     def test_ilk_kayit_karar_tasimaz(self, sivi):
         h0 = sivi.history[0]
@@ -418,7 +418,7 @@ class TestJointGeriyeUyum:
             _kos_lame().final_rel_change, rel=1e-9)
         assert joint.meta['refine_policy'] == REFINE_POLICY_JOINT
         assert joint.meta['n_solves'] == len(joint.history)
-        assert 'birlikte-katlama' in joint.meta['_basis']
+        assert 'both directions together' in joint.meta['_basis']
 
 
 # ---------------------------------------------------------------------------
@@ -527,7 +527,7 @@ class TestSozlesmeUclari:
         assert len(ref.history) == 1
         assert ref.converged is False
         assert ref.final_rel_change is None
-        assert 'YAKINSAMA DENETLENEMEDİ' in ref.meta['beyan']
+        assert 'CONVERGENCE COULD NOT BE CHECKED' in ref.meta['beyan']
 
     def test_butce_ve_eleman_tavani(self, sivi_girdileri):
         """max_rounds=1 → en fazla 2 tek-yön katlaması; eleman tavanı eski
@@ -537,12 +537,12 @@ class TestSozlesmeUclari:
         assert len(ref.history) <= 3
         assert ref.mesh.n_elems <= n0 * REFINE_FACTOR ** 2
         assert not ref.converged            # bu vakada 2 katlama yetmez
-        assert 'YAKINSAMADI' in ref.meta['beyan']
-        assert 'eleman' in ref.meta['beyan']
+        assert 'DID NOT CONVERGE' in ref.meta['beyan']
+        assert 'elements' in ref.meta['beyan']
 
     def test_beyan_yon_ozetini_tasir(self):
         ref = _kos_lame()
-        assert 'radyal katlama' in ref.meta['beyan']
+        assert 'radial doublings' in ref.meta['beyan']
         assert str(ref.mesh.n_elems) in ref.meta['beyan']
         sayac = ref.meta['yon_katlama_sayilari']
         assert sayac['radyal'] == len(ref.history) - 1

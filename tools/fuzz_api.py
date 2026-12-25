@@ -140,7 +140,6 @@ HEAVY_RULES = {
     '/api/uncertainty-analysis': 'belirsizlik kampanyası',
     '/api/correlation-report': 'korelasyon raporu (her çağrı tam koşu)',
     '/api/generate-3d': '3B geometri',
-    '/api/detailed-cad/<motor_type>': '3B CAD',
     '/export_tank_cad': 'CAD dışa aktarım',
     '/export_solid_motor_cad': 'CAD dışa aktarım',
     '/export_liquid_cad': 'CAD dışa aktarım',

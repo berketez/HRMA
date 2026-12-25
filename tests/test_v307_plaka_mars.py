@@ -50,22 +50,30 @@ def sivi():
 
 @pytest.fixture(scope='module')
 def hibrit():
-    return _cagir('hybrid')
+    # V310: istekteki kalınlık yalnız açık beyanla plakanın etidir.
+    return _cagir('hybrid', plate_thickness_source='user')
 
 
-def _kahin_kalinlik(b, q_bar):
-    """Roark 11.2 / 10b: t = sqrt(0,75 q a² SF / (σ_y η)) [mm]."""
+def _kahin_kalinlik(b, c):
+    """t = sqrt(k q a² SF / (σ_y η)) + galeri katmanı [mm].
+
+    V310 (CV-H9b2, B3): k deliksiz plakada 0,75 (Roark 11.2 / 10b), eksende
+    ateşleyici ağzı varsa halka plakanınkidir (``plate_coefficient``);
+    katsayının kendisi ``tests/test_cv_h9b2.py``de sonlu farkla sınanır.
+    Akma dayanımı yük durumunun kendi sıcaklığındadır."""
     a = b['plate_diameter_mm'] / 2000.0
-    t = math.sqrt(0.75 * q_bar * 1e5 * a ** 2 * b['required_safety_factor']
-                  / (b['yield_strength_MPa'] * 1e6 * b['ligament_efficiency']))
-    return t * 1000.0
+    t = math.sqrt(b['plate_coefficient'] * c['delta_P_bar'] * 1e5 * a ** 2
+                  * c['target_safety_factor']
+                  / (c['yield_strength_MPa'] * 1e6 * b['ligament_efficiency']))
+    return t * 1000.0 + (b['fuel_gallery_layer_mm'] or 0.0)
 
 
-def _kahin_sf(b, q_bar, t_mm):
+def _kahin_sf(b, c, t_mm):
     a = b['plate_diameter_mm'] / 2000.0
-    t = t_mm / 1000.0
-    sigma = 0.75 * q_bar * 1e5 * a ** 2 / (t ** 2 * b['ligament_efficiency'])
-    return b['yield_strength_MPa'] * 1e6 / sigma
+    t = (t_mm - (b['fuel_gallery_layer_mm'] or 0.0)) / 1000.0
+    sigma = b['plate_coefficient'] * c['delta_P_bar'] * 1e5 * a ** 2 / (
+        t ** 2 * b['ligament_efficiency'])
+    return c['yield_strength_MPa'] * 1e6 / sigma
 
 
 # ---------------------------------------------------------------------------
@@ -89,10 +97,9 @@ def test_sivi_iki_yuk_durumu_ayni_islevle_ve_dogru_yukle(sivi):
         p_man - 0.0, abs=5e-5)
     for ad, kayit in lc.items():
         assert kayit['required_thickness_mm'] == pytest.approx(
-            _kahin_kalinlik(b, kayit['delta_P_bar']), rel=2e-3), ad
+            _kahin_kalinlik(b, kayit), rel=2e-3), ad
         assert kayit['safety_factor'] == pytest.approx(
-            _kahin_sf(b, kayit['delta_P_bar'], b['plate_thickness_mm']),
-            rel=2e-3), ad
+            _kahin_sf(b, kayit, b['plate_thickness_mm']), rel=2e-3), ad
 
 
 def test_sivi_plaka_yoneten_gereksinimle_standart_levhaya_boyutlanir(sivi):
@@ -127,13 +134,14 @@ def test_sivi_kuru_kutle_ve_cad_ayni_plaka(sivi):
     cad = _injector_plate_design(y)
     assert cad['thickness_m'] * 1000.0 == pytest.approx(
         b['plate_thickness_mm'], abs=1e-12)
+    # V310: net hacim (havşa, ateşleyici ağzı, galeri) plakanın kaydında;
+    # hacmin kendisi OCC katısıyla kıyaslandı (V310/hibrit-plaka/occ.txt).
     rho = float(get_material(b['material_key'])['density'])
-    a = b['plate_diameter_mm'] / 2000.0
-    d = b['hole_diameter_mm'] / 1000.0
-    v = (math.pi * a * a - b['n_holes'] * math.pi * (d / 2.0) ** 2) \
-        * b['plate_thickness_mm'] / 1000.0
     cm = y['component_sizing']['component_masses']
-    assert cm['injector_assembly'] == pytest.approx(rho * v, rel=1e-4)
+    assert cm['injector_assembly'] == pytest.approx(
+        rho * b['plate_volume_mm3'] * 1e-9, rel=1e-9)
+    a = b['plate_diameter_mm'] / 2.0
+    assert b['plate_volume_mm3'] < math.pi * a * a * b['plate_thickness_mm']
     assert cad['mass_kg'] == pytest.approx(cm['injector_assembly'],
                                            rel=1e-6)
     assert b['plate_mass_kg'] == pytest.approx(cm['injector_assembly'],
@@ -156,7 +164,7 @@ def test_sivi_kunye_iki_durumu_ve_kaynagi_yazar(sivi):
 # ---------------------------------------------------------------------------
 # Hibrit: kalınlık girdi, hüküm en düşük SF; pintle yöneten gereksinime
 # ---------------------------------------------------------------------------
-def test_hibrit_hukum_iki_durumun_en_dusuk_sf_si(hibrit):
+def test_hibrit_hukum_hedefine_en_yakin_yuk_durumu(hibrit):
     g, y = hibrit
     inj = y['injector']
     b = inj['plate_structural']
@@ -169,17 +177,34 @@ def test_hibrit_hukum_iki_durumun_en_dusuk_sf_si(hibrit):
         inj['injector_inlet_pressure_bar'], abs=5e-5)
     assert lc['operating']['delta_P_bar'] == pytest.approx(
         inj['pressure_drop'], abs=5e-5)
-    assert b['safety_factor'] == min(k['safety_factor'] for k in lc.values())
-    assert b['governing_load_case'] == 'startup_shutdown'
-    for ad, kayit in lc.items():
-        assert kayit['safety_factor'] == pytest.approx(
-            _kahin_sf(b, kayit['delta_P_bar'], b['plate_thickness_mm']),
-            rel=2e-3), ad
+    # 3.1.0 (2c9bc2540): üçüncü denetim, vananın boş kanala açılışındaki koç.
+    # SP-125 Denk. 4-45: yük besleme basıncının 4 katıdır; ölçütü akmamak
+    # (hedef 1), soğuk plaka.
+    koc = b['start_ram_case']
+    assert koc['delta_P_bar'] == pytest.approx(
+        4.0 * y['motor']['injector_design']['feed_pressure_bar'], rel=1e-9)
+    assert koc['target_safety_factor'] == 1.0
+    hepsi = dict(lc, start_ram=koc)
+    oran = {}
+    for ad, kayit in hepsi.items():
+        sf = _kahin_sf(b, kayit, b['plate_thickness_mm'])
+        assert kayit['safety_factor'] == pytest.approx(sf, rel=2e-3), ad
+        assert kayit['meets_target'] == (sf >= kayit['target_safety_factor'])
+        oran[ad] = sf / kayit['target_safety_factor']
+    # Yöneten durum kendi hedefine en çok yaklaşandır (hedefler farklı);
+    # iki yarı-statik durumdan yükü büyük olan öne geçer.
+    yoneten = min(oran, key=oran.get)
+    assert oran['startup_shutdown'] < oran['operating']
+    assert b['governing_load_case'] == yoneten
+    assert b['safety_factor'] == hepsi[yoneten]['safety_factor']
+    assert b['required_safety_factor'] == hepsi[yoneten][
+        'target_safety_factor']
     # Hedefin altındaki HER durum uyarıda adıyla durur.
     uyarilar = [w for w in inj['warnings'] if 'Injector plate' in w]
     for ad, etiket in (('operating', 'operating'),
-                       ('startup_shutdown', 'start/shutdown')):
-        if not lc[ad]['meets_target']:
+                       ('startup_shutdown', 'start/shutdown'),
+                       ('start_ram', 'start ram')):
+        if not hepsi[ad]['meets_target']:
             assert any(f'in the {etiket} load case' in w for w in uyarilar), (
                 ad, uyarilar)
 
@@ -191,8 +216,9 @@ def test_hibrit_pintle_yuz_plakasi_yoneten_gereksinime_boyutlanir():
         pytest.fail(f'pintle plakası analiz edilmedi: {b.get("reason")}')
     lc = b['load_cases']
     gerek = max(k['required_thickness_mm'] for k in lc.values())
-    assert b['plate_thickness_source'] == 'sized_to_target_safety_factor'
-    assert b['plate_thickness_mm'] == pytest.approx(gerek, abs=2e-3)
+    # 3.1.0: gerekenin üstündeki ilk standart levha (çizilen plaka).
+    assert b['plate_thickness_source'] == 'sized_from_hole_pattern'
+    assert b['plate_thickness_mm'] >= gerek
     assert b['safety_factor'] >= b['required_safety_factor']
     assert all(k['meets_target'] for k in lc.values())
     # Motor bloğuna (CAD'in okuduğu) aynı kalınlık iner.
@@ -301,6 +327,11 @@ def test_pdf_plaka_bolumleri_yalniz_iki_durumlu_blokta(sivi, hibrit):
     assert s and h
     assert 'two load cases' in _pdf_metinleri(s)
     assert 'design input' in _pdf_metinleri(h)
+    # V310: beyansız koşuda plaka boyutlandırılmıştır; metin bunu söyler.
+    _g, yb = _cagir('hybrid')
+    m = _pdf_metinleri(gen._create_hybrid_injector_plate_section(yb))
+    assert 'sized from its drawn hole pattern' in m
+    assert 'design input' not in m and 'pintle' not in m
     # Blok yoksa (malzeme seçilmedi) bölüm basılmaz.
     assert gen._liquid_injector_plate_rows({}) == []
     assert gen._create_hybrid_injector_plate_section({'injector': {}}) == []

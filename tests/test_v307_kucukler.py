@@ -89,13 +89,23 @@ def kati_yapisal():
 
 @node_gerekli
 def test_k3_panel_ikinci_nedeni_gerilme_modeliyle_yazar(kati_yapisal):
-    """Katı L2: motorun cidarı benimsenir (doğrulama kipi), sekmenin gereken
-    cidarı Lamé'yle boyutlanır; uç modeli yayımlar, panel ikinci nedeni yazar."""
+    """Katı L2: motorun cidarı benimsenir (doğrulama kipi). 3.1.0'da sekmenin
+    ayrı basınç payı yok (katsayı 1): neden satırı basılmaz. Payı 1,5 ve modeli
+    Lamé olan eski (3.0.x) yanıtta panel ikinci nedeni yazar."""
     yanit, html = kati_yapisal
     ca = yanit['structural_analysis']['chamber_analysis']
-    gor = SG._gorunur(html)
-    assert ca['design_mode'] == 'verify'
-    assert ca['sizing_stress_model'] == 'lame_thick_wall'
+    dp = yanit['structural_analysis']['design_parameters']
+    assert ca['design_mode'] == 'verify' and dp['design_pressure_factor'] == 1.0
+    assert ca['sizing_stress_model'] == 'thin_wall'
+    assert 'Why the two required walls differ' not in SG._gorunur(html)
+    eski = json.loads(json.dumps(yanit))
+    eski['structural_analysis']['chamber_analysis'][
+        'sizing_stress_model'] = 'lame_thick_wall'
+    eski['structural_analysis']['design_parameters'].update(
+        design_pressure=1.5 * dp['design_pressure'], design_pressure_factor=1.5)
+    motor = SG._motor_yaniti('solid', {'__govde__': _kati_l2_govdesi()})
+    gor = SG._gorunur(SG._node('solid', motor, ['structural'], data={
+        'structural': eski})['structural']['html'])
     en = _sozluk_degeri(JS / 'i18n_common.js', 'panel.structural.wallDefinitionsLame')
     assert len(en) == 2 and en[0] != en[1]
     assert 'Why the two required walls differ' in gor

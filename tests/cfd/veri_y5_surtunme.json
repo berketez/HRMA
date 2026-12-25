@@ -1,0 +1,142 @@
+{
+ "_kaynak": "hrma.cfd.wall_heat, SA-neg, üç ağ; istek: native/cfd/tools/duvar_isisi/istek/*.json; 25 Ara 2026",
+ "sivi": {
+  "grids": [
+   {
+    "axial_cells": 237,
+    "radial_cells": 40,
+    "residual": 4.2048072967837783e-10,
+    "turbulence_residual": 3.517017080800212e-07,
+    "runtime_s": 12.342652625,
+    "y_plus_wall_max": 5.933624885990995,
+    "mass_flow_kg_s": 9.624574487992149,
+    "friction_force_n": 345.1787710938266,
+    "thrust_vacuum_n": 29358.30111348496,
+    "momentum_thrust_n": 27286.774770298805
+   },
+   {
+    "axial_cells": 333,
+    "radial_cells": 56,
+    "residual": 9.094552018875872e-11,
+    "turbulence_residual": 2.9913688909376687e-07,
+    "runtime_s": 36.063549875,
+    "y_plus_wall_max": 2.6776927845445355,
+    "mass_flow_kg_s": 9.632272571906075,
+    "friction_force_n": 336.97739485109247,
+    "thrust_vacuum_n": 29403.10134108331,
+    "momentum_thrust_n": 27334.87991568049
+   },
+   {
+    "axial_cells": 428,
+    "radial_cells": 72,
+    "residual": 5.499427621768132e-07,
+    "turbulence_residual": 4.3401728984058044e-07,
+    "runtime_s": 24.006333501,
+    "y_plus_wall_max": 1.5791086026810885,
+    "mass_flow_kg_s": 9.634989462280721,
+    "friction_force_n": 335.32680606667014,
+    "thrust_vacuum_n": 29419.74460963901,
+    "momentum_thrust_n": 27353.327474005586
+   }
+  ]
+ },
+ "hibrit": {
+  "grids": [
+   {
+    "axial_cells": 226,
+    "radial_cells": 40,
+    "residual": 6.962813318167615e-10,
+    "turbulence_residual": 3.8850703389749193e-07,
+    "runtime_s": 18.378879292000004,
+    "y_plus_wall_max": 4.714846961980894,
+    "mass_flow_kg_s": 1.317053025645551,
+    "friction_force_n": 45.53113459890476,
+    "thrust_vacuum_n": 3400.59769485817,
+    "momentum_thrust_n": 3029.9519071619948
+   },
+   {
+    "axial_cells": 298,
+    "radial_cells": 56,
+    "residual": 3.331179510053603e-10,
+    "turbulence_residual": 3.585116740815698e-07,
+    "runtime_s": 45.312072918,
+    "y_plus_wall_max": 2.299967249521158,
+    "mass_flow_kg_s": 1.3175383292507277,
+    "friction_force_n": 44.43530852626642,
+    "thrust_vacuum_n": 3403.980093201533,
+    "momentum_thrust_n": 3033.557224686276
+   },
+   {
+    "axial_cells": 366,
+    "radial_cells": 72,
+    "residual": 8.141395814048481e-10,
+    "turbulence_residual": 7.126895854758075e-07,
+    "runtime_s": 91.68092291699999,
+    "y_plus_wall_max": 1.3810034471457207,
+    "mass_flow_kg_s": 1.3177757713108524,
+    "friction_force_n": 44.16729019545109,
+    "thrust_vacuum_n": 3405.4395741000408,
+    "momentum_thrust_n": 3035.107171883835
+   }
+  ]
+ },
+ "kati": {
+  "grids": [
+   {
+    "axial_cells": 289,
+    "radial_cells": 40,
+    "residual": 2.233869977685774e-09,
+    "turbulence_residual": 4.571050518024381e-07,
+    "runtime_s": 46.475258165999996,
+    "y_plus_wall_max": 5.026060386228128,
+    "mass_flow_kg_s": 1.1473100506607437,
+    "friction_force_n": 23.238029838908457,
+    "thrust_vacuum_n": 1763.2792957862653,
+    "momentum_thrust_n": 1575.04882664667
+   },
+   {
+    "axial_cells": 383,
+    "radial_cells": 56,
+    "residual": 5.212921228248561e-07,
+    "turbulence_residual": 4.523426844187698e-07,
+    "runtime_s": 421.8217100410001,
+    "y_plus_wall_max": 2.404245769914313,
+    "mass_flow_kg_s": 1.1481657513605046,
+    "friction_force_n": 22.781006653806628,
+    "thrust_vacuum_n": 1765.7054932806054,
+    "momentum_thrust_n": 1577.4618445132978
+   },
+   {
+    "axial_cells": 475,
+    "radial_cells": 72,
+    "residual": 7.012987620020682e-06,
+    "turbulence_residual": 0.0017890089190995154,
+    "runtime_s": 600.0163272909999,
+    "y_plus_wall_max": 1.4292713446460745,
+    "mass_flow_kg_s": 1.1486930648722526,
+    "friction_force_n": 22.675133759963195,
+    "thrust_vacuum_n": 1766.9357959735034,
+    "momentum_thrust_n": 1578.6755907131744
+   }
+  ]
+ },
+ "sivi_800K": {
+  "istek": "sivi",
+  "wall_temperature_K": 800.0,
+  "grids": [
+   {
+    "axial_cells": 890,
+    "radial_cells": 72,
+    "residual": 4.323376458804916e-09,
+    "turbulence_residual": 7.079121256479222e-07,
+    "runtime_s": 350.47450449900003,
+    "y_plus_wall_max": 1.4228959379350465,
+    "mass_flow_kg_s": 9.65905205193414,
+    "friction_force_n": 372.50977860069264,
+    "thrust_vacuum_n": 29359.009855998633,
+    "momentum_thrust_n": 27303.48416240244
+   }
+  ],
+  "_kaynak": "ekrandaki koşu (canlı sunucu), yalnız en ince ağ; son iki ağ farkı %0,08"
+ }
+}

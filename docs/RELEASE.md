@@ -26,7 +26,7 @@ can find them:
 
 | Platform | Asset | Built by |
 |---|---|---|
-| macOS 11+ (Apple Silicon) | `HRMA-Setup-X.Y.Z-macOS.dmg` | `packaging/build_mac_app.sh` + `packaging/build_dmg.sh` |
+| macOS 12+ (Apple Silicon) | `HRMA-Setup-X.Y.Z-macOS.dmg` | `packaging/build_mac_app.sh` + `packaging/build_dmg.sh` |
 | Windows 10/11 | `HRMA-Setup-X.Y.Z.exe` | `packaging/build_win_payload.sh` + `makensis -DVERSION=X.Y.Z packaging/hrma.nsi` |
 
 Both bundles embed a Python 3.12 runtime and all dependencies (CoolProp,

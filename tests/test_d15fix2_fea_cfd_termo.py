@@ -111,10 +111,16 @@ def motor():
 
 @pytest.fixture(scope='module')
 def bartz(motor):
-    """Motorun KENDİ konturu + Bartz zarfı: tepe boğazdadır (tanım gereği)."""
+    """Motorun GAZ konturu + Bartz zarfı: tepe boğazdadır (tanım gereği).
+
+    h(z) gazın değdiği yüzde tanımlıdır; istasyonlar motorun yayımladığı gaz
+    konturundan okunur (``/api/analysis/wall-profile`` da oradan kurar).
+    3.1.0'da yapısal köprünün ``contour``u çizilen nozul gövdesinin iç yüzü
+    oldu (7c28f239c): en küçük yarıçapı grafit boğazın arkasındadır, gazın
+    boğazı değildir (bu motorda 75,15 ⟷ 48,07 mm).
+    """
     import hrma.fea.bridge as BR
-    gir = BR.extract_structural_inputs(motor, include_chamber=False)
-    kontur = np.asarray(gir['contour'], dtype=float)
+    kontur = np.asarray(motor['nozzle_contour']['points'], dtype=float)
     z, r = kontur[:, 0], kontur[:, 1]
     capa = BR._motor_bogaz_adaylari(motor)['h_g_W_m2K'] or {}
     hg0 = float(list(capa.values())[0])
@@ -189,7 +195,7 @@ class TestKopruBogazNirengisi:
         bozuk = dict(prof, x_mm=(x[0] + (x[-1] - x[0]) * tt ** 4).tolist())
         o = BR.extract_thermal_inputs(motor, bozuk)
         assert o['status'] == 'NOT_MODELLED'
-        assert 'boğaz hizası' in ' '.join(o['missing'])
+        assert 'throat not aligned' in ' '.join(o['missing'])
 
     def test_hizali_bartz_profil_gecer_ve_hiza_OLCULUR(self, motor, bartz):
         """Sağlam Bartz profili geçer ve hizanın ÖLÇÜMÜ beyanda durur."""

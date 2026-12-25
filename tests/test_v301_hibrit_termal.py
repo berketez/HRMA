@@ -127,11 +127,19 @@ class TestBlokAltiYapiZinciri:
 
 # --- (b) astar boyutlandırması yoksa kritik hüküm kalır --------------------
 def _sahte_motor(D_ch=0.1, D_son=0.08, L_grain=0.5, L_pre=0.05,
-                 L_post=0.03):
-    return types.SimpleNamespace(
-        D_ch=D_ch, D_port_final=D_son, port_count=1, L_grain=L_grain,
-        L_pre_chamber=L_pre, L_post_chamber=L_post, t_burn_effective=10.0,
-        t_b=10.0)
+                 L_post=0.03, port_count=1, port_grain=None):
+    # 3.1.0 (2b9439264): kasaya kalan et motorun tek kuralından okunur
+    # (``_wall_to_case_final_m``; port düzeni seçilmişse düzenin kendi
+    # duvarı). Sahte motor o kuralı KOPYALAMAZ, motorun yöntemini taşır;
+    # yöntemi olmayan nesnede hüküm "korunmuyor"dur (fail-closed) ve bu
+    # sınıfın sınadığı astar kuralı hiç görülmezdi.
+    m = types.SimpleNamespace(
+        D_ch=D_ch, D_port_final=D_son, port_count=port_count,
+        L_grain=L_grain, L_pre_chamber=L_pre, L_post_chamber=L_post,
+        t_burn_effective=10.0, t_b=10.0, port_grain=port_grain)
+    m._wall_to_case_final_m = types.MethodType(
+        H.HybridRocketEngine._wall_to_case_final_m, m)
+    return m
 
 
 def _sahte_isi(kritik=True):
@@ -211,7 +219,33 @@ class TestKalintiEt:
             _sahte_motor(D_ch=0.086, D_son=0.08), _sahte_isi(), ASTAR_TAMAM)
         notlar = blok['zones'][0]['notes']
         assert notlar[0]['code'] == 'warn.hybrid.zone_residual_web'
+        # Elle: (86 - 80)/2 = 3 mm.
         assert notlar[0]['params']['web_mm'] == pytest.approx(3.0)
+
+    def test_dort_portta_kalan_et_halka_geometrisinden(self):
+        """Elle: dört Ø20 son port birbirine değer, merkezleri 20/√2 mm'de;
+        en dış nokta 20/√2 + 10 = 24,142 mm, Ø60 kasaya 5,858 mm kalır."""
+        blok = H.HybridRocketEngine._chamber_wall_zones_block(
+            _sahte_motor(D_ch=0.060, D_son=0.020, port_count=4),
+            _sahte_isi(), ASTAR_TAMAM)
+        assert blok['zones'][0]['final_web_mm'] == pytest.approx(
+            30.0 - (20.0 / 2 ** 0.5 + 10.0), rel=1e-12)
+        assert blok['zones'][0]['verdict'] == H.ZONE_VERDICT_PROTECTED
+
+    def test_secilen_duzende_kalan_et_duzenin_duvari(self):
+        """Port düzeni seçiliyken eşdeğer çap değil düzenin kendi duvarı
+        okunur; duvar kasayı aşarsa koruma verilmez."""
+        def _blok(duvar_m):
+            return H.HybridRocketEngine._chamber_wall_zones_block(
+                _sahte_motor(D_ch=0.086, D_son=0.08, port_grain=types.
+                             SimpleNamespace(wall_to_case_m=lambda: duvar_m)),
+                _sahte_isi(), ASTAR_TAMAM)
+        g = _blok(0.0012)['zones'][0]
+        assert g['final_web_mm'] == pytest.approx(1.2, rel=1e-12)
+        assert g['verdict'] == H.ZONE_VERDICT_PROTECTED
+        ret = _blok(-1e-4)
+        assert ret['zones'][0]['verdict'] == H.ZONE_VERDICT_NOT_PROTECTED
+        assert ret['all_zones_protected'] is False
 
 
 # --- (d) katı ve sıvı yollar bölge kodunu çağırmaz -------------------------

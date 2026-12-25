@@ -15,6 +15,7 @@ import re
 
 import pytest
 from tests.support.kanit import kanit_gerekli
+from tools.browser_harness.denetimler import _kat   # rozetler cümle düzeninde (T25)
 
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -525,7 +526,9 @@ class TestP17B104AteslemeKosulu:
 
     @pytest.mark.parametrize('imza', YENI)
     def test_imza_sozlukteki_her_dilde_geciyor(self, imzalar, sozluk, imza):
-        """Mevcut sözleşmenin kuralı yeni imzalara da uygulanır."""
+        """Mevcut sözleşmenin kuralı yeni imzalara da uygulanır; eşleme,
+        tarayıcı denetimininki (harf büyüklüğünden bağımsız)."""
+        from tools.browser_harness.denetimler import _kat
         tanim = imzalar[imza]
         varyantlar = tanim['varyantlar']
         assert varyantlar, imza
@@ -535,7 +538,7 @@ class TestP17B104AteslemeKosulu:
                 '%s sözlükte iki dilde bulunmalı, bulunan: %d'
                 % (anahtar, len(degerler)))
             for deger in degerler:
-                assert any(v in deger for v in varyantlar), (
+                assert any(_kat(v) in _kat(deger) for v in varyantlar), (
                     'imza %r, %s karşılığında geçmiyor: %r'
                     % (varyantlar, anahtar, deger))
 
@@ -545,15 +548,17 @@ class TestP17B104AteslemeKosulu:
         tanim = imzalar[imza]
         assert tanim['kaynak_dosyalar'], imza
         for dosya in tanim['kaynak_dosyalar']:
-            metin = oku(dosya)
-            assert any(v in metin for v in tanim['varyantlar']), (imza, dosya)
+            metin = _kat(oku(dosya))
+            assert any(_kat(v) in metin
+                       for v in tanim['varyantlar']), (imza, dosya)
 
     def test_yakinsama_imzasi_olumsuz_hukmu_yakalamaz(self, imzalar, sozluk):
         """Dar varyant şartı: 'CONVERGED' tek başına 'NOT CONVERGED'i de
         eşler ve imza olumsuz hükmü olumlu sanardı."""
+        from tools.browser_harness.denetimler import _kat
         varyantlar = imzalar['yapisal_yakinsama_hukmu']['varyantlar']
         for olumsuz in anahtar_dilleri(sozluk, 'fea.badgeNotConverged'):
-            assert not any(v in olumsuz for v in varyantlar), (
+            assert not any(_kat(v) in _kat(olumsuz) for v in varyantlar), (
                 'yakınsama imzası olumsuz hükmü de eşliyor: %r' % olumsuz)
 
     def test_turetme_kaniti_dosyada_ve_yukten(self):
