@@ -301,6 +301,19 @@ SUPURME_ADSIZ_SAYI_TAVANI = 0
 #: arar — uzun ve ayırt edici bir dizgenin rastlantıyla eşleşmesi
 #: ölçülmedi; ölçülen çakışma SAYIDAYDI.
 SUPURME_ADSIZ_METIN_YERLERI = {
+    ('tests/test_d16_arayuz_a1.py',
+     'test_ekran_girilen_akinin_kullanilmadigini_soyluyor'):
+        'V310 (24 Ara 2026) — aranan metin döngü değeri değil, sözlüğün '
+        'cümlesidir (``_kullanilmadi_metni``): ekran girilen akının '
+        'kullanılmadığını o cümleyle söyler; hükmü ayrıca '
+        '``data-tps-caller-used`` kancası taşır.',
+    ('tests/test_v310_tasarim_onarim.py',
+     'test_distance_table_names_exist_in_the_engine'):
+        'V310/C13 (23 Ara) — aranan şey KISIT ADI (motor kaynağında geçen '
+        'dizge), sayı değil.',
+    ('tests/test_belge_tutarliligi.py', 'test_kapsam_degerleri_kodla_ayni'):
+        'V310/A21 (23 Ara) — aranan şey ağ düzeyinin ADIYLA birlikte yazılan '
+        'boyutu (`kaba` 60×12 gibi bir dizge), yalın sayı değil.',
     ('tests/test_v306_dil_kati.py', 'test_tr_ekranda_mesh_degil_ag'):
         'V306/DİL-KATI D7 (9 Kas) — aranan şey TERİM (TR sözlük değerinde '
         '"MESH" kalmaması, ham \'mesh.meta\' öneki), sayı değil; '
@@ -333,6 +346,10 @@ SUPURME_ADSIZ_METIN_YERLERI = {
         'İngilizce değeri, ekran sözlüklerinin İngilizce → Türkçe '
         'kümesinde (``e in ekran``). Hüküm "aynı İngilizceye iki Türkçe '
         'yok" kuralıdır; bir yaprağın SAYISI aranmıyor.',
+    ('tests/test_sivi_form_alanlari.py', '_form_alan_idleri'):
+        'V310/E4 (23 Ara; kayıt E11) — aranan şey ALAN ADI: yeni formun '
+        'kaynağında ``\'ad\'`` başlık altında, ``q.ad =`` gövde kurucusunda '
+        'geçiyor mu. Aranan bir SAYI ya da yaprak değeri değil.',
 }
 
 _DESEN_SUPURME = ('yapraklar', '_leaves', 'leaves', 'sayisal', 'alanlar',

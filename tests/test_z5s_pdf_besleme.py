@@ -319,8 +319,13 @@ class TestP9B306YapisalBolum:
     def test_sivi_yapisal_bolum_olusuyor(self, sivi):
         _ozet, _yapi, hucre, notlar = _rapor_hikayesi(sivi)
         ham = sivi['structural_analysis']['chamber_structure']
-        assert (hucre['Hoop Stress (chamber wall)'][0][0]
+        # iki katmanlı cidarda çember gerilmesi dış kabuğundur; cidarın
+        # katsayısı ayrı satırda, iki katmanın küçüğüdür
+        assert (hucre['Hoop Stress (closeout shell)'][0][0]
                 == '%.2f' % ham['hoop_stress'])
+        assert (hucre['Wall Safety Factor (weaker of liner and closeout '
+                      'shell)'][0][0]
+                == '%.2f' % ham['wall_stack_safety_factor'])
         assert (hucre['Chamber Wall Thickness'][0][0]
                 == '%.3f' % ham['wall_thickness'])
         assert any('solver basis' in n for n in notlar)
@@ -366,7 +371,8 @@ class TestP9B306YapisalBolum:
         metin = _pdf_metni(client, kati)
         assert 'Structural Analysis' in metin
         assert 'thin-wall pressure vessel stress relations' in metin
-        assert 'Structural: Thin-wall assumption' in metin
+        assert ('Structural: Thin-wall hoop stress for t/r < 0.1, thick-wall (Lame) '
+                'peak hoop stress above it') in metin
 
     def test_yapisal_veri_yoksa_bolum_HIC_olusmuyor(self, client):
         """Fail-closed: blok yoksa boş bir yapısal bölüm uydurulmaz."""

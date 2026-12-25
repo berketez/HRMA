@@ -73,8 +73,8 @@ def test_acik_cevrimde_ana_oda_sayilari_ve_adli_fark(tmp_path):
     assert ('9.798', 'kg/s') in degerler       # boğaz debisi
     assert ('25000', 'N') not in degerler      # başlık (ana oda + türbin)
     assert ('10.005', 'kg/s') not in degerler  # pompalanan toplam
-    assert 'THRUST (MOTOR, MAIN CHAMBER)' in h
-    assert 'THROAT MASS FLOW (MOTOR)' in h
+    assert 'THRUST (MOTOR, MAIN CHAMBER)'.lower() in h.lower()
+    assert 'THROAT MASS FLOW (MOTOR)'.lower() in h.lower()
     assert 'data-nzl-diff="1"' in h
     assert 'η_c* = 0.970' in h and 'C_D = 0.98' in h
     assert 'turbine exhaust 295 N' in h
@@ -87,7 +87,7 @@ def test_defter_yoksa_baslik_sayilari_aynen(tmp_path):
     s['altitude_performance'] = [{}]
     s['total_mass_flow'] = 9.9
     h = _node(tmp_path, s)
-    assert 'THRUST (MOTOR)' in h and 'MAIN CHAMBER' not in h
+    assert 'THRUST (MOTOR)'.lower() in h.lower() and 'MAIN CHAMBER'.lower() not in h.lower()
     assert 'Open cycle' not in h
 
 

@@ -423,7 +423,7 @@ class TestP12aTurkceEtiketler:
         assert 'ince ağ' not in trp, (
             'mesh rozeti gerekçesini yine mesh\'e dayandırıyor')
         m = re.search(r"'solid\.fea\.badge_elongated': '([^']*)'", trp)
-        assert m and 'YAKIT ETİNDE' in m.group(1).upper()
+        assert m and 'yakıt etinde' in m.group(1)
 
     def test_p12ab205_tek_terim(self):
         """Aynı kavram tek Türkçe terimle anılır (sözlük başlığının kuralı)."""

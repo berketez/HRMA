@@ -324,9 +324,13 @@ class TestOHD16_10TekRetAdi:
 # ---------------------------------------------------------------------------
 # P7B3-03 (üçüncü ayak) — geçici dizinin YAŞ sınırı
 # ---------------------------------------------------------------------------
+# Cidar ve emniyeti de verilir: paket, yayımlanmamış cidarla parça çizmez ve
+# imalat kapısı emniyeti ister (test_d24_app_api_a2'deki elle hesapla aynı).
 _PAKET_GEO = {'motor_type': 'hybrid', 'chamber_diameter': 0.1,
               'chamber_length': 0.3, 'port_diameter': 0.05,
-              'throat_diameter': 0.02, 'exit_diameter': 0.04}
+              'throat_diameter': 0.02, 'exit_diameter': 0.04,
+              'structural_analysis': {'chamber_analysis': {
+                  'wall_thickness_used_mm': 3.0, 'safety_factor_total': 8.28}}}
 
 
 class TestP7B3_03IndirmePenceresi:

@@ -209,7 +209,7 @@ def _kalite_rozetleri(html):
     # sıkılıkta bulunmaya devam ediyor.
     bozulma = uzama = None
     for sinif, metin in _rozetler(html):
-        if 'WORST ELEMENT' in metin or 'EN KÖTÜ ELEMAN' in metin:
+        if 'WORST ELEMENT' in metin or 'En kötü eleman' in metin:
             continue
         if 'Jacobian' in metin:
             bozulma = (sinif, metin)
@@ -755,8 +755,10 @@ class TestTaneKabulCipi:
         return sonuc['els']['grainfea_badges']['html']
 
     def _cip(self, html, damga):
+        # Rozetler cümle düzeninde yazılır (T25); damga harf büyüklüğünden
+        # bağımsız aranır, yoksa "bu rozet yok" sınamaları boşa düşerdi.
         for sinif, metin in _rozetler(html):
-            if damga in metin:
+            if damga.lower() in metin.lower():
                 return (sinif, metin)
         return None
 
@@ -875,8 +877,8 @@ class TestTaneKabulCipi:
             'converged': False, 'tol': 0.01}
         sonuc = _run_panel(yeni, tmp_path)
         html = sonuc['els']['fea_badges']['html']
-        assert 'ACCEPTANCE METRIC' not in html, \
+        assert 'acceptance metric' not in html.lower(), \
             'cidar paneline kabul çipi sızmış'
         conv = fea['convergence']
-        beklenen = 'CONVERGED in' if conv['converged'] else 'NOT CONVERGED after'
-        assert beklenen in html
+        beklenen = 'converged in' if conv['converged'] else 'not converged after'
+        assert beklenen in html.lower()

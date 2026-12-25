@@ -456,7 +456,7 @@
     // Ek figürleri (nozzle_mach / heat_flux) formdaki güncel değerlerle çek
     async function fetchExtraFigure(analysisType, headingKey, headingEn, root) {
         const block = figureBlock(root, T(headingKey, headingEn));
-        block.status.textContent = T('common.loading', 'LOADING…');
+        block.status.textContent = T('common.loading', 'Loading…');
         try {
             const payload = readFormPayload();
             payload.analysis_type = analysisType;

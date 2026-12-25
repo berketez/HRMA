@@ -176,6 +176,7 @@ class JobRunner:
         record = {
             'state': STATE_QUEUED,
             'progress': 0.0,
+            'progress_detail': None,
             'result': None,
             'error': None,
             'traceback': None,
@@ -233,6 +234,10 @@ class JobRunner:
                        'progress': record['progress'],
                        'cancel_requested': record['cancel_requested'],
                        'timed_out': record['timed_out']}
+                if record['progress_detail'] is not None:
+                    # İşin KENDİ yazdığı son satır (aşama, sayaç); süreden
+                    # kestirilmiş yüzde değildir.
+                    out['progress_detail'] = record['progress_detail']
                 if record['state'] == STATE_DONE:
                     out['result'] = record['result']
                 elif record['state'] in (STATE_ERROR, STATE_CANCELLED):
@@ -466,6 +471,15 @@ class JobRunner:
                     with self._lock:
                         _record['progress'] = min(1.0, max(0.0, float(fraction)))
 
+                def _detail(line, _record=record):
+                    with self._lock:
+                        _record['progress_detail'] = dict(line)
+
+                if ('progress_detail_callback' not in kwargs
+                        and self._accepts_parameter(
+                            fn, 'progress_detail_callback')):
+                    kwargs = dict(kwargs)
+                    kwargs['progress_detail_callback'] = _detail
                 if ('progress_callback' not in kwargs
                         and self._accepts_progress_callback(fn)):
                     kwargs = dict(kwargs)

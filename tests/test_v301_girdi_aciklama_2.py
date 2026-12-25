@@ -72,7 +72,7 @@ KAYNAK_ANAHTARLARI = {
         'shell.bug.help.steps', 'shell.bug.help.diagnostics', 'shell.bug.help.previewTitle',
         'shell.bug.help.body', 'shell.bug.help.url']),
     TPL / 'solid.html': ('i18n_pages.js', [
-        'solid.ui.initial_wet_mass_kg_help', 'solid.ui.final_dry_mass_kg_help',
+        'solid.ui.initial_wet_mass_kg_help',
         'solid.ui.drag_coefficient_help', 'solid.ui.reference_area_m2_help',
         'solid.ui.parachute_area_m2_help', 'solid.ui.parachute_cd_help',
         'solid.ui.parachute_deploy_delay_s_help', 'solid.ui.family_help',
@@ -88,13 +88,18 @@ KAYNAK_ANAHTARLARI = {
 #: şablon kontrolü → ipucu anahtarı: kontrolü saran kapta (label / div) dolu balon.
 SABLON_KONTROLLERI = {
     'solid.html': {'traj_initial_mass': 'solid.ui.initial_wet_mass_kg_help',
-                   'traj_final_mass': 'solid.ui.final_dry_mass_kg_help',
+                   'traj_final_mass': 'arac.dryTotalTip',
+                   'airframe_mass': 'arac.airframeMassTip',
+                   'payload_mass': 'arac.payloadMassTip',
                    'traj_drag_coeff': 'solid.ui.drag_coefficient_help',
                    'traj_ref_area': 'solid.ui.reference_area_m2_help',
                    'parachute_area': 'solid.ui.parachute_area_m2_help',
                    'parachute_cd': 'solid.ui.parachute_cd_help',
                    'parachute_deploy_delay': 'solid.ui.parachute_deploy_delay_s_help'},
-    'liquid.html': {'traj_drag_coeff': 'liq.ui.drag_coefficient_help',
+    'liquid.html': {'traj_final_mass': 'arac.dryTotalTip',
+                    'airframe_mass': 'arac.airframeMassTip',
+                    'payload_mass': 'arac.payloadMassTip',
+                    'traj_drag_coeff': 'liq.ui.drag_coefficient_help',
                     'traj_ref_area': 'liq.ui.reference_area_m2_help'},
 }
 

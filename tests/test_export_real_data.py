@@ -28,7 +28,7 @@ import pytest
 
 from hrma.engines.hybrid_rocket_engine import HybridRocketEngine
 from hrma.export.cad_visualization import (
-    MotorCADDesigner, DetailedCADGenerator, NOT_AVAILABLE_SPEC,
+    MotorCADDesigner, NOT_AVAILABLE_SPEC,
     _injector_spec, _nozzle_half_angles)
 from hrma.export.openrocket_integration import OpenRocketExporter
 
@@ -493,58 +493,8 @@ class TestManufacturingSpecsAreReal:
         assert 'ISO 2768' in drawings['chamber']['tolerances']['basis']
         assert 'not computed' in drawings['chamber']['finish_basis']
 
-    def test_solid_component_details_use_structural_safety_factor(self, motor):
-        """Kasa özeti emniyet katsayısını VE cidarı analizden almalı.
 
-        ÖH B-1/B16 (defter P14M1-04). Cidar iddiası eskiden
-        ``!= '5mm'`` idi; ürün kalınlığı ``'%.2f mm'`` biçiminde yazdığı
-        için o karşılaştırma HİÇBİR girdide yanlış olamazdı — kalıcı doğru
-        bir bekçi. Mutasyonla ölçüldü: özetteki cidar 2× büyütüldüğünde
-        bekçi yeşil kaldı. İddia artık DEĞER karşılaştırmasıdır ve ürünün
-        kendi biçimiyle uyumludur.
-        """
-        details = DetailedCADGenerator()._get_solid_component_details(motor)
-        expected = motor['structural_analysis']['safety_factor_total']
-        assert details['case']['factor_of_safety'] == pytest.approx(expected)
-        assert details['case']['factor_of_safety'] != 2.5
 
-        chamber = motor['structural_analysis']['chamber_analysis']
-        # Gerilmelerin ait olduğu kalınlık: doğrulama modunda kullanıcının
-        # cidarı, boyutlandırma modunda yapısal önerinin kendisi.
-        beklenen_mm = (chamber['wall_thickness_used_mm']
-                       if chamber.get('design_mode') == 'verify'
-                       else chamber['recommended_thickness'])
-        eslesme = re.match(r'\s*([\d.]+)\s*mm\s*$', details['case']['thickness'])
-        assert eslesme, (
-            'kasa kalınlığı sayı+birim biçiminde değil: '
-            f"{details['case']['thickness']!r}")
-        okunan_mm = float(eslesme.group(1))
-        assert okunan_mm == pytest.approx(beklenen_mm, abs=0.005), (
-            f'kasa özeti {okunan_mm:.2f} mm diyor, yapısal analiz '
-            f'{beklenen_mm:.4f} mm')
-        assert details['case']['thickness_source'].startswith(
-            'structural analysis')
-
-    def test_liquid_component_details_have_no_fixed_defaults(self):
-        """Veri yoksa 24 kanal / Inconel 718 sabitleri DÖNMEMELİ."""
-        details = DetailedCADGenerator()._get_component_details({'thrust': 5000})
-        assert details['cooling']['channel_count'] == NOT_AVAILABLE_SPEC
-        assert details['injector']['hole_count'] == NOT_AVAILABLE_SPEC
-        assert details['materials']['chamber'] == NOT_AVAILABLE_SPEC
-
-    def test_liquid_component_details_read_solver_values(self):
-        payload = {
-            'thrust': 10000, 'isp': 300, 'chamber_pressure': 50,
-            'cooling_type': 'regenerative', 'fuel_type': 'rp1',
-            'cooling_system': {'cooling_channels': 80},
-            'injector_design': {'injector_type': 'unlike_impinging',
-                                'number_of_elements': 96,
-                                'injection_pressure_drop_fuel_bar': 12.5},
-        }
-        details = DetailedCADGenerator()._get_component_details(payload)
-        assert details['cooling']['channel_count'] == 80
-        assert details['injector']['hole_count'] == 96
-        assert '12.50 bar' == details['injector']['pressure_drop']
 
 
 # ---------------------------------------------------------------------------

@@ -192,8 +192,11 @@ class TestTekKaynakYedekTablosu:
                                                                   istemci):
         """Beyan, tablonun ta kendisini yankılar (ayrışamaz)."""
         from hrma import app as app_modulu
+        # 3.1.0 (H9, T9): iki kütle, çap ve boy varsayılmaz, istekte verilir.
         yanit = _sessiz_post(istemci, '/api/six-dof-analysis',
-                             {'thrust': 3000.0, 'burn_time': 5.0})
+                             {'thrust': 3000.0, 'burn_time': 5.0,
+                              'body_diameter': 0.1, 'body_length': 2.0,
+                              'dry_mass': 20.0, 'propellant_mass': 10.0})
         assert yanit.status_code == 200
         govde = yanit.get_json()
         kunye = {k['field']: k['value']
@@ -265,7 +268,9 @@ class TestParametrikBeyanKanali:
         alanlar = {k['field'] for k in tam_yanit.get('defaults_applied') or []}
         assert 'vehicle_mass_dry' not in alanlar
         yanit = _sessiz_post(istemci, '/parametric-analysis',
-                             dict(PARAM_TAM, include_trajectory=True))
+                             # 3.1.0: uçuşlu nokta tam bir /calculate'tir
+                             dict(PARAM_TAM, include_trajectory=True,
+                                  time_budget_s=300.0))
         govde = yanit.get_json()
         acik = {k['field'] for k in govde.get('defaults_applied') or []}
         assert {'vehicle_mass_dry', 'vehicle_diameter', 'launch_angle',
@@ -279,7 +284,7 @@ class TestParametrikBeyanKanali:
 class TestKazanilmamisKararlilikHukmu:
 
     @pytest.mark.parametrize('alan', [
-        'body_diameter', 'body_length', 'nose_length', 'nose_type',
+        'nose_length', 'nose_type',
         'fin_count', 'fin_root_chord', 'fin_tip_chord', 'fin_span',
         'fin_sweep'])
     def test_geometri_uydurulunca_hukum_YAYIMLANMAZ(self, istemci, alan):
@@ -312,10 +317,22 @@ class TestKazanilmamisKararlilikHukmu:
         assert 'stability_verdict_withheld_because' not in \
             govde['stability_basis']
 
-    @pytest.mark.parametrize('alan', ['cd0', 'dry_mass', 'propellant_mass',
-                                      'wind_speed', 'launch_elevation_deg'])
+    @pytest.mark.parametrize('alan', ['dry_mass', 'propellant_mass',
+                                      'body_diameter', 'body_length'])
+    def test_arac_kutlesi_VARSAYILMAZ(self, istemci, alan):
+        """3.1.0 (H9, T9): kaynaksız 20 kg, 10 kg, Ø0,1 m ve 2,0 m yedekleri
+        söküldü; alan adıyla istenir, uçuş çözülmez. Gövde uydurulunca hüküm
+        çekiliyor ama tepe yayımlanıyordu."""
+        yuk = {k: v for k, v in SIXDOF_TAM.items() if k != alan}
+        yanit = _sessiz_post(istemci, '/api/six-dof-analysis', yuk)
+        assert yanit.status_code == 422
+        govde = yanit.get_json()
+        assert govde['missing_fields'] == [alan] and 'summary' not in govde
+
+    @pytest.mark.parametrize('alan', ['cd0', 'wind_speed',
+                                      'launch_elevation_deg'])
     def test_statik_marja_girmeyen_alan_hukmu_TUTMAZ(self, istemci, alan):
-        """Kütle/sürükleme/atış alanları yörüngeyi değiştirir, marjı değil.
+        """Sürükleme/atış alanları yörüngeyi değiştirir, marjı değil.
 
         Kapı bu yüzden onlara kapanmaz: ölçüldü (K3) — ``cd0`` düşünce
         apoje 7 483 -> 7 005 m ama ``static_margin_full`` 3,0656'da

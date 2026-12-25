@@ -160,14 +160,14 @@
         if (kimlik === 'proposed') {
             return { kimlik: kimlik, kind: 'warn',
                 text: T('panel.vessel.wallProposed',
-                        'PROPOSED WALL — this tab sized it to the code minimum '
+                        'Proposed wall — this tab sized it to the code minimum '
                         + 'and the burst margin; it is not the motor\'s wall.')
                     + (motorMetni ? ' ' + motorMetni : '') };
         }
         if (kimlik === 'motor') {
             return { kimlik: kimlik, kind: 'info',
                 text: T('panel.vessel.wallIsMotor',
-                        'EVALUATED WALL — the motor\'s wall.')
+                        'Evaluated wall — the motor\'s wall.')
                     + ' ' + motorMetni };
         }
         if (kimlik === 'tab') {
@@ -219,19 +219,19 @@
         var heads = d.head_thicknesses_mm || {};
 
         // ---- Rozetler ----
-        var badges = U.badge(T('common.statusUpper', 'STATUS') + ': ' + (d.status || '—'),
+        var badges = U.badge(T('common.statusUpper', 'Status') + ': ' + (d.status || '—'),
             statusKind(d.status),
             T('panel.vessel.statusTip',
-              'PASS: all code checks met. MARGINAL: burst margin < 1.2. '
-              + 'FAIL: burst margin < 1, wall below required, or over max service temperature.'));
+              'Pass: all code checks met. Marginal: burst margin < 1.2. '
+              + 'fail: burst margin < 1, wall below required, or over max service temperature.'));
         // V306/FEA-SIVI: kod rozeti üç kipi de adıyla basar (5012C kipinde
         // eskiden 'AIAA S-080' yazıyordu).
-        badges += U.badge(T('panel.vessel.codeBadge', 'CODE') + ': ' + (d.code_mode === 'asme_viii'
+        badges += U.badge(T('panel.vessel.codeBadge', 'Code') + ': ' + (d.code_mode === 'asme_viii'
             ? 'ASME VIII Div 1'
             : (d.code_mode === 'nasa_std_5012c' ? 'NASA-STD-5012C' : 'AIAA S-080')), 'info');
-        badges += U.badge(d.material_name || d.material || T('common.material', 'MATERIAL'), 'info');
+        badges += U.badge(d.material_name || d.material || T('common.material', 'Material'), 'info');
         if (d.auto_sized) {
-            badges += U.badge(T('panel.vessel.autoSized', 'AUTO-SIZED WALL'), 'warn',
+            badges += U.badge(T('panel.vessel.autoSized', 'Auto-sized wall'), 'warn',
                 T('panel.vessel.autoSizedTip',
                   'No wall thickness supplied — sized to the code-required minimum.'));
         }

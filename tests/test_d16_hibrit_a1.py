@@ -14,6 +14,7 @@ from hrma.engines import cea_bridge as cb
 from hrma.engines.combustion_analysis import CombustionAnalyzer
 from hrma.engines.injector_design import design_injector
 from hrma.engines.nozzle_design import NozzleDesigner
+from tests.support.sayi_kahinleri import n2o_deligi_akisi
 
 HTPB = {'htpb': 100.0}
 
@@ -176,6 +177,9 @@ class TestB307EpsNicemlemesi:
         monkeypatch.setattr(cb, 'is_rocketcea_available', lambda: True)
         monkeypatch.setattr(cb, 'map_propellants', lambda f, o: ('X', 'Y'))
         monkeypatch.setattr(cb, '_compute_rocketcea', sahte_compute)
+        # 3.1.0: oda c_p'si ayrı çağrıdır; uydurma kart adı ('X') gerçek
+        # CEA'ya gitmesin.
+        monkeypatch.setattr(cb, '_chamber_cp_j_kg_k', lambda *a, **k: 2000.0)
         r = cb.get_combustion_properties('f', 'o', 100.0, 2.56,
                                          expansion_ratio=eps_degeri)
         assert r['source'] == 'rocketcea'   # sahte yol gerçekten koşmalı
@@ -298,12 +302,19 @@ class TestB405KazanilmamisFlipHukmu:
         kodlar = [w.get('code') for w in (r.get('warnings') or [])]
         assert 'warn.injector.hydraulic_flip_risk_ox' not in kodlar
 
-    @pytest.mark.parametrize('t_m,beklenen_ld', [(0.002, 0.8248),
-                                                 (0.015, 6.1861)])
-    def test_plaka_verilince_hukum_kazanilir(self, t_m, beklenen_ld):
+    @pytest.mark.parametrize('t_m', [0.002, 0.015])
+    def test_plaka_verilince_hukum_kazanilir(self, t_m):
+        """E8 (23 Ara), SAYI 6 (72964a5a4): boğulmuş N2O'da SPI payı boğulma
+        basıncında alınır, delik büyür (L/D 0,8248 → 0,8018). Çap artık
+        yanıttan değil CoolProp + Dyer/HEM kapalı formülünden:
+        d = √(4ṁ/(Cd·G·π·N)); pay (binde 1) DEĞİŞMEDİ."""
         spec = _ox_spec('n2o')
         spec['orifice_length_m'] = t_m
         ox = design_injector(spec)['ox_circuit']
+        d_delik = math.sqrt(4.0 * spec['mdot_ox'] / (
+            ox['cd'] * n2o_deligi_akisi(spec['T_ox_K'], spec['Pc_bar'])
+            * math.pi * ox['n_orifices']))
+        beklenen_ld = t_m / d_delik
         assert ox['l_over_d'] == pytest.approx(beklenen_ld, rel=1e-3)
         assert ox['hydraulic_flip_risk'] is False
         assert ox['hydraulic_flip_risk_basis'].startswith('Nurick criterion')

@@ -164,10 +164,20 @@ def test_a3_cidar_dogrulanmiyor_boyutlandiriliyor(civatasiz):
     _, sonuc = civatasiz
     kap = sonuc['oxidizer_tank_pressure_vessel']
     kazan = kap['pressure_vessel']
-    assert kazan['auto_sized'] is True
-    assert kazan['required_thickness_mm'] > 0
-    assert kazan['wall_thickness_used_mm'] >= kazan['required_thickness_mm']
-    assert 'not supplied and not computed' in kap['wall_thickness_source']
+    # E8 (23 Ara), SAYI 3 (2200de85f, A1): tank 2:1 elips başlıklı. Et basınçtan
+    # boyutlanır, 3 mm asgari imalat etinin altına inmez; kap SEÇİLEN etle
+    # yeniden denetlendiği için ``auto_sized`` artık False'tur. Boyutlandırma
+    # izi ``dimensions`` bloğunda adıyla durur, kullanıcı girdisi yoktur.
+    olcu = kap['dimensions']
+    basinctan = olcu['wall_thickness_pressure_sized_mm']
+    assert 0 < kazan['required_thickness_mm'] <= basinctan
+    assert kazan['wall_thickness_used_mm'] == olcu['wall_thickness'] == \
+        pytest.approx(max(basinctan, 3.0), rel=1e-12)
+    assert olcu['wall_thickness_governed_by'] == (
+        'pressure sizing' if basinctan > 3.0 else 'minimum manufacturing gauge')
+    assert 'sized by the analyser for the burst margin' in \
+        kap['wall_thickness_source']
+    assert '3 mm minimum manufacturing gauge' in kap['wall_thickness_source']
 
 
 def test_a3_tank_durumu_yoksa_sayi_uydurulmuyor(civatasiz):

@@ -560,6 +560,8 @@ def ihrac_yukleri(motor_type: str, sonuc: Dict, yuk: Dict) -> Dict[str, Tuple[st
     elif motor_type == 'liquid':
         geo = dict(sonuc.get('motor_geometry') or {})
         geo['motor_name'] = ad                      # _liquidMotorData
+        # CV-8: şablon kanal sığma hükmünü de yollar (astar + ceket çizilsin)
+        geo['cooling_system'] = sonuc.get('cooling_system')
         govde = {'motor_data': geo, 'motor_name': ad, 'motor_type': 'liquid'}
         out['dxf'] = ('/api/export-dxf', govde)
         out['cizim_pdf'] = ('/api/export-drawings-pdf', govde)

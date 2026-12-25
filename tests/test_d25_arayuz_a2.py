@@ -55,14 +55,14 @@ class TestOhD2010CfdTerimi:
             tr = re.findall(r"'%s':\s*'([^']*)'" % re.escape(anahtar), src)
             assert len(tr) == 2, (anahtar, len(tr))   # EN + TR
             trmetin = tr[1]
-            assert 'ARTIĞI' not in trmetin, (anahtar, trmetin)
-            assert 'DENGESİZLİĞİ' in trmetin, (anahtar, trmetin)
+            assert 'artığı' not in trmetin, (anahtar, trmetin)
+            assert 'dengesizliği' in trmetin, (anahtar, trmetin)
 
     def test_en_imbalance_bozulmadi(self):
         src = _oku(JS / 'i18n_common.js')
         for anahtar in self.ANAHTARLAR:
             en = re.findall(r"'%s':\s*'([^']*)'" % re.escape(anahtar), src)[0]
-            assert 'IMBALANCE' in en, (anahtar, en)
+            assert 'imbalance' in en, (anahtar, en)
 
 
 # ===========================================================================
@@ -92,7 +92,7 @@ class TestP4B321OhD2415ApojeRozeti:
         assert '{m}' in deger[1] and '{km}' in deger[1]
         # TR gerçekten Türkçe olmalı (İngilizce kopya i18n borcudur).
         assert deger[1] != deger[0]
-        assert 'TEPE NOKTASI' in deger[1]
+        assert 'tepe noktası' in deger[1]
 
 
 # ===========================================================================

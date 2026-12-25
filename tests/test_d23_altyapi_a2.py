@@ -27,7 +27,8 @@ KOK = Path(__file__).resolve().parents[1]
 if str(KOK) not in sys.path:
     sys.path.insert(0, str(KOK))
 
-from tools.browser_harness import esikler, sayfalar, tur  # noqa: E402
+from tools.browser_harness import (  # noqa: E402
+    denetimler, esikler, sayfalar, tur)
 
 
 def _yukle(ad: str, yol: Path):
@@ -422,8 +423,10 @@ class TestP10B303KiraciKapsami:
         assert tanim['varyantlar'] and tanim['sozluk_anahtarlari']
         assert tanim['gerekce'].strip()
         for dosya in tanim['kaynak_dosyalar']:
-            metin = (KOK / dosya).read_text(encoding='utf-8')
-            assert any(v in metin for v in tanim['varyantlar']), (imza, dosya)
+            # Tarayıcı denetimi imzayı harf büyüklüğünden bağımsız arar.
+            metin = denetimler._kat((KOK / dosya).read_text(encoding='utf-8'))
+            assert any(denetimler._kat(v) in metin
+                       for v in tanim['varyantlar']), (imza, dosya)
 
 
 # ===========================================================================
@@ -569,7 +572,10 @@ class TestOlcumGovdesi:
         canli_yollar = set(re.findall(r"yol='([^']+)'", sayfalar_metin))
         appy = (KOK / 'hrma/app.py').read_text(encoding='utf-8')
         canli_rotalar = set(re.findall(r"@app\.route\('(/[a-z\-]*)'\)", appy))
-        for yol in ('/', '/formulas', '/launch-site'):
+        # 3.1.0: eski ana sayfa '/eski' oldu, '/' yeni açılıştır ('/yeni' ile
+        # aynı ekran); ikisi de turda kalır.
+        assert '/yeni' in canli_yollar and '/' in canli_rotalar
+        for yol in ('/eski', '/formulas', '/launch-site'):
             assert yol in canli_yollar, (
                 '%s görsel kapının kapsamından DÜŞMÜŞ (P10B3-20 çürütmesi '
                 'artık ayakta değil): %s' % (yol, sorted(canli_yollar)))

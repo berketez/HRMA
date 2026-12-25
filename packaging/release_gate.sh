@@ -43,6 +43,14 @@
 #        exit_mach > 1 — alan yoksa AÇIK HATA, kapı durur.
 #   8/8  paket içerik manifesti + bir önceki yayına göre boyut sapması.
 #
+# 3.1.0 EKLERİ (A22, yayın güvenliği)
+# -----------------------------------
+#   3/10 BUILD_INFO'daki kod özeti paketin kendi kodundan yeniden hesaplanır.
+#   8/10 imzalı sürüm manifesti: imza programın kaynağındaki açık anahtarla
+#        tutmalı; sürüm, commit ve yayınlanacak HER dosya (DMG, EXE, SBOM'lar)
+#        manifesttekiyle aynı olmalı. HRMA_MANIFEST başka bir yol gösterebilir
+#        (publish_release.sh kuru koşuda geçici dizini verir).
+#
 # Kullanım:
 #   bash packaging/release_gate.sh            # tam kapı (yayın öncesi)
 #   TAKIMI_ATLA=1 bash packaging/release_gate.sh   # yalnız YEREL tam takım
@@ -124,7 +132,9 @@ surum_tutarliligi_denetle() {
     fi
 
     notlar="packaging/release_notes_v${VERSION}.md"
-    if [ -f "$notlar" ]; then
+    if [ -f "$notlar" ] && grep -q '@@' "$notlar"; then
+        basarisiz "sürüm notunda doldurulmamış yer tutucu (@@…@@) var: $notlar — tools/surum_commit_uret.py"
+    elif [ -f "$notlar" ]; then
         basarili "sürüm notu dosyası: $notlar"
     else
         basarisiz "sürüm notu yok: $notlar"
@@ -259,10 +269,25 @@ koken_denetle() {   # $1 = BUILD_INFO.json yolu, $2 = insan okunur ad
     fi
 }
 
+# Program ilk hesapta ~390 dosya okumasın diye kod özeti derlemede kayda
+# yazılır (hrma/utils/build_info.py). Kayıt yanlışsa sonuç kimliği başka bir
+# kodu gösterir; bu yüzden özet paketin KENDİ dosyalarından yeniden çıkarılır.
+kod_ozeti_denetle() {   # $1 = app kökü, $2 = insan okunur ad
+    local cikti
+    [ -f "$1/BUILD_INFO.json" ] || return 0   # yokluğu koken_denetle söyledi
+    if cikti="$(PYTHONDONTWRITEBYTECODE=1 "$PY" "$SRC/hrma/utils/build_info.py" denetle \
+                --uygulama-koku "$1" 2>&1)"; then
+        basarili "$2: $cikti"
+    else
+        basarisiz "$2: BUILD_INFO kod özeti paketin koduyla aynı değil — $(printf '%s' "$cikti" | tail -1)"
+    fi
+}
+
 if [ "$(uname)" = "Darwin" ] && [ -f "$DMG_YOL" ]; then
     KOKEN_MNT="$(dmg_bagla "$DMG_YOL" || echo '')"
     if [ -n "$KOKEN_MNT" ]; then
         koken_denetle "$KOKEN_MNT/HRMA.app/Contents/Resources/app/BUILD_INFO.json" "DMG içeriği"
+        kod_ozeti_denetle "$KOKEN_MNT/HRMA.app/Contents/Resources/app" "DMG içeriği"
         dmg_coz "$KOKEN_MNT"
     else
         basarisiz "DMG mount edilemedi, köken kaydı okunamadı: $DMG_YOL"
@@ -271,6 +296,7 @@ elif [ "$(uname)" != "Darwin" ]; then
     atlandi "DMG köken kaydı yalnız macOS'ta okunabilir (hdiutil)"
 fi
 koken_denetle "packaging/win/payload/app/BUILD_INFO.json" "Windows payload (exe'nin derlendiği ağaç)"
+kod_ozeti_denetle "$SRC/packaging/win/payload/app" "Windows payload"
 
 # ---------------------------------------------------------------------------
 baslik "4/10  GitHub Actions (bu commit)"
@@ -880,12 +906,30 @@ fi
 #         "_note": "neden bu taban"}
 #   2) gh api — bir ÖNCEKİ yayının GERÇEK varlık boyutları (ölçülmüş veri).
 # İkisi de yoksa sapma DENETLENMEZ ve bu açıkça söylenir; uydurma taban YOK.
+#
+# BEKLENEN EK (3.1.0): paket büyüyecekse kalemleri derlemeden ÖNCE ölçülüp aynı
+# dosyaya `beklenen_ek` olarak yazılır: {"surum": "3.1.0", "kalemler": [{"ad": …,
+# "dmg_bytes": …, "exe_bytes": …, "olcum": …}]}. Yalnız adı yazılı sürümde tabana
+# eklenir; tolerans aynı kalır. Böylece beklenen büyüme paket gününde yeni commit
+# (ve yeni CI koşusu) istemez, beklenmeyen büyüme ya da kayıp yine KALDI der.
 TABAN_DOSYA="packaging/last_release_sizes.json"
+taban_oku() {   # $1 = dmg_bytes | exe_bytes
+    "$PY" - "$TABAN_DOSYA" "$1" "$VERSION" <<'PY'
+import json
+import sys
+veri = json.load(open(sys.argv[1], encoding='utf-8'))
+taban = veri.get(sys.argv[2]) or 0
+ek = veri.get('beklenen_ek') or {}
+if taban and ek.get('surum') == sys.argv[3]:
+    taban += sum(k[sys.argv[2]] for k in ek['kalemler'])
+print(taban or '')
+PY
+}
 DMG_TABAN=""; EXE_TABAN=""; TABAN_KAYNAK=""
 if [ -f "$TABAN_DOSYA" ]; then
-    DMG_TABAN="$("$PY" -c "import json,sys;d=json.load(open(sys.argv[1],encoding='utf-8'));print(d.get('dmg_bytes') or '')" "$TABAN_DOSYA" 2>/dev/null || echo '')"
-    EXE_TABAN="$("$PY" -c "import json,sys;d=json.load(open(sys.argv[1],encoding='utf-8'));print(d.get('exe_bytes') or '')" "$TABAN_DOSYA" 2>/dev/null || echo '')"
-    TABAN_KAYNAK="$TABAN_DOSYA (depoda beyan edilmiş taban)"
+    DMG_TABAN="$(taban_oku dmg_bytes 2>/dev/null || echo '')"
+    EXE_TABAN="$(taban_oku exe_bytes 2>/dev/null || echo '')"
+    TABAN_KAYNAK="$TABAN_DOSYA (önceki yayın + bu sürüm için beyan edilen ek)"
 elif command -v gh >/dev/null 2>&1; then
     ONCEKI_ETIKET="$(gh release list --limit 20 --json tagName --jq '.[].tagName' 2>/dev/null | grep -vx "v${VERSION}" | head -1 || true)"
     if [ -n "$ONCEKI_ETIKET" ]; then
@@ -932,6 +976,36 @@ boyut_karsilastir() {   # $1 = artefakt yolu, $2 = taban bayt, $3 = ad
 
 boyut_karsilastir "$DMG_YOL" "$DMG_TABAN" "DMG boyutu"
 boyut_karsilastir "$EXE_YOL" "$EXE_TABAN" "EXE boyutu"
+
+# --- İmzalı sürüm manifesti (3.1.0, G-5) -------------------------------------
+# FAIL-CLOSED: manifest, SBOM ya da kaynaktaki açık anahtar yoksa kapı KALIR.
+# Anahtarsız çıkan bir 3.1.0, kendinden sonraki hiçbir sürümün imzasını
+# denetleyemezdi; bu yüzden boş yuva da yayını durdurur.
+MANIFEST_YOL="${HRMA_MANIFEST:-dist/HRMA-release-manifest.json}"
+imzali_manifest_denetle() {   # $1 = manifest, sonrası: <platform>:<yol> …
+    local manifest="$1" cikti dosya secenek=()
+    shift
+    for dosya in "$@"; do
+        if [ ! -f "${dosya#*:}" ]; then
+            basarisiz "imzalı manifest: yayınlanacak dosya yok: ${dosya#*:}"
+            return
+        fi
+        secenek+=(--dosya "$dosya")
+    done
+    if [ ! -f "$manifest" ]; then
+        basarisiz "imzalı sürüm manifesti yok: $manifest — IMZA_ANAHTARI ile publish_release.sh çalıştırın ya da tools/manifest_imzala.py uret + imzala"
+        return
+    fi
+    if cikti="$("$PY" "$SRC/tools/manifest_imzala.py" denetle --manifest "$manifest" \
+                --surum "$VERSION" --commit "$YEREL" "${secenek[@]}" 2>&1)"; then
+        basarili "imzalı $cikti"
+    else
+        basarisiz "imzalı sürüm manifesti tutmuyor:"
+        printf '%s\n' "$cikti" | sed 's/^/      /'
+    fi
+}
+imzali_manifest_denetle "$MANIFEST_YOL" "macos:$DMG_YOL" "windows:$EXE_YOL" \
+    "any:dist/HRMA-${VERSION}-macOS.sbom.json" "any:dist/HRMA-${VERSION}-Windows.sbom.json"
 
 # ---------------------------------------------------------------------------
 baslik "9/10  Görsel tur (tarayıcı denetim turu)"

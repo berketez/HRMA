@@ -49,6 +49,8 @@ KOK = pathlib.Path(__file__).resolve().parents[1]
 if str(KOK) not in sys.path:
     sys.path.insert(0, str(KOK))
 
+from tests.fea.tek_et_araci import tek_etli_yol  # noqa: E402
+
 
 def _sessiz(fn, *a, **kw):
     with contextlib.redirect_stdout(io.StringIO()):
@@ -92,6 +94,18 @@ D30F_SIVI = {
     # varsayılan isteğiyle BİREBİR — yani ölçüm fikstürünün geometrisi.
     'cooling_type': 'radiative',
 }
+
+
+@pytest.fixture(scope='module', autouse=True)
+def _tek_etli_yol():
+    """Bu dosya DİK ötelemenin eğrilik tabanını sınar. 3.1.0'da nozulda çizilen
+    gövde radyal etle ağlanır (``nozzle_wall.OFFSET_MODE``) ve taban orada
+    uygulanmaz; dik öteleme, plan cidarı çizemediğinde ve soğutma ceketinin
+    dış kabuğunda sürer. Ölçüm motorları o yolda kurulur. Radyal ürün yolu:
+    tests/test_mesh_disyuzey_egrilik_tabani.py ve
+    tests/fea/test_v310_nozul_govdesi.py."""
+    with tek_etli_yol():
+        yield
 
 
 @pytest.fixture(scope='module')
@@ -420,9 +434,17 @@ class TestOHZ519AcikYolKapsami:
             f"residual_operator={s['residual_operator']}")
         assert s['scheme_residual_exceeds_tol'] is True
         assert yayim < tol, (yayim, tol)
-        assert sema / yayim == pytest.approx(2.933e7, rel=0.05), (
-            f'yayım ⟷ şema farkı {sema / yayim:.4g}× — ölçüm ≈2,93e7× '
-            '(D30: 2,903e7×) idi; kusur değişmişse kalem yeniden ölçülmeli')
+        # YENİDEN ÖLÇÜLDÜ (E2, 23 Ara 2026): 3.1.0'da sınır mertebesi 2 (C1);
+        # pay ve payda AYRI kilitli, çünkü payda (donmuş operatörün durduğu
+        # yer) yalnız tolun altında olmak zorundadır.
+        #   mertebe 1: şema 2,1185e-4 / yayım 7,2213e-12 = 2,934e7 (eski sayı)
+        #   mertebe 2: şema 5,8004e-4 / yayım 1,0980e-11 = 5,283e7
+        # Bağımsız yeniden hesap mertebe 2'de aynı şema sayısını verir.
+        assert sema == pytest.approx(5.8004e-4, rel=0.05), sema
+        assert sema / yayim == pytest.approx(5.283e7, rel=0.05), (
+            f'yayım ⟷ şema farkı {sema / yayim:.4g}× — ölçüm ≈5,28e7× '
+            '(sınır mertebesi 1 iken 2,93e7×) idi; kusur değişmişse kalem '
+            'yeniden ölçülmeli')
         # ENGELİN KENDİSİ — ÜÇ DURUMLU SÖZLEŞME (OH-D31-15, Berke kararı A).
         # Bu koşu kapının kapsamı DIŞINDA (ssp_rk2 + donmuş operatör +
         # şema kalıntısı > tol): olumlu hüküm KAZANILMADI, dolayısıyla

@@ -1,0 +1,41 @@
+{
+ "schema": "hrma.cfd3d.plume_olcut/1",
+ "yazildi": "2026-12-23, 3B jet koşularından ÖNCE (A16 kulvarı). Sonuca göre değiştirilmez.",
+ "dayanak": ["B3v5 kartı S32b-3 (C-3b)", "native/cfd/tools/PLUM_KABUL.md", "data/cfd3d_referans/deney/plume_alt_vakalar.json"],
+ "birimler": "Uzunluk çıkış çapı D_e ile, basınç ortam basıncı p_a ile boyutsuz.",
+ "prob": {
+  "kaynak": "Norum & Seiner, NASA TM-84521: simgeler s. 2 (x = nozul çıkışından PROB UCUNA uzaklık), s. 3 ve Şekil 2 (rapor s. 193): ölçüm deliği uçtan 4,890 mm geride; 20 derecelik uç koni 1,461 mm, sonra 2 derecelik koni 8,019 mm'ye, gövde çapı 1,524 mm. Geri kazanım hatası M 2,5'ten en az 1,45'e kadar < %1; düzeltme uygulanmamış.",
+  "delik_uctan_mm": 4.890,
+  "koni_1_boy_mm": 1.461,
+  "koni_1_yari_aci_derece": 20.0,
+  "koni_2_bitis_mm": 8.019,
+  "koni_2_yari_aci_derece": 2.0,
+  "govde_capi_mm": 1.524,
+  "gecerli_mach_alt": 1.45,
+  "kural": "Deney konumu x_delik = x_uc + 4,890 mm. HRMA sonucu x_delik ile kıyaslanır. Eski ölçüt (x_uc) de aynen raporlanır."
+ },
+ "vakalar": {
+  "ns_m10_b100": {"tur": "N-S eksen statik basıncı", "d_mm": 39.82, "npr": 3.247, "M_cikis": 1.0, "pe_pa": 1.7152, "T0_K": 293.0,
+    "dipler_uc": [0.399, 1.840, 3.126, 4.314], "ilk_cukur_ikinci_dibi_uc": 0.711, "ara_tepe_uc": [0.594, 0.825],
+    "sayisallastirma": "A16, 300 dpi, 51,35 piksel/d, uç koordinatı; okuma +-0,03 d; araç docs/scofield/raw/OH/V310/cfd3b-jet/ns_sayisallastir.py"},
+  "ns_m15_b134": {"tur": "N-S eksen statik basıncı", "d_mm": 42.67, "npr": 4.732, "M_cikis": 1.4781, "pe_pa": 1.3306, "T0_K": 293.0,
+    "dipler_uc": [0.769, 2.463], "tepeler_uc": [0.31, 1.879, 3.574]},
+  "ns_m20_b110": {"tur": "N-S eksen statik basıncı, aşırı genleşmiş", "d_mm": 49.89, "npr": 3.601, "M_cikis": 1.9953, "pe_pa": 0.4635, "T0_K": 293.0,
+    "tepeler_uc": [0.156, 1.188, 2.181], "dipler_uc": [0.779, 1.772, 2.746]},
+  "love_m10_p10": {"tur": "Love TR R-6 Mach diski, Şekil 8(a)", "M_cikis": 1.0, "pe_pa": 10.0, "l_mach_diski": 2.9, "okuma": 0.1},
+  "love_m20_p4": {"tur": "Love TR R-6 Mach diski, Şekil 8(c)", "M_cikis": 2.0, "pe_pa": 4.0, "l_mach_diski": 3.3, "okuma": 0.1}
+ },
+ "olcutler": {
+  "P0": {"ad": "Serbest akım kalıntısı dilim ağında", "sinir": 1e-13},
+  "P1": {"ad": "3B dilim ile 2B jet: ilk iki eksen dibi ve ilk hücre boyu", "sinir_konum_De": 0.10, "sinir_hucre_bagil": 0.05, "kural": "aynı nozul biçimi, aynı yarıçap başına hücre, aynı ortalama penceresi"},
+  "P2": {"ad": "3B ağ duyarlılığı: ilk hücre boyu, n_core 16 -> 24", "sinir_bagil": 0.05},
+  "P3": {"ad": "3B ile deney, ölçüm deliği koordinatında: ana dip (ilk çukurun ikinci dibi) ve ikinci dip", "sinir_konum_De": 0.10},
+  "P3e": {"ad": "Eski ölçüt aynen: ilk dip prob ucu koordinatında 0,37 (PLUM_KABUL K2)", "sinir_konum_De": 0.10},
+  "P4": {"ad": "Mach diski konumu (Love)", "sinir_bagil": 0.10},
+  "P5": {"ad": "Prob sayısal deneyi: prob gövdesi eksene konur, deliğin okuduğu basınç uç konumuna göre çizilir. Kök KANITLANDI sayılması için: (a) ilk çukurda iki dip ve ara tepe oluşur, (b) iki dip deneydeki 0,399 ve 0,711'e +-0,10 içindedir, (c) probsuz çözümde ikinci dip oluşmaz", "sinir_konum_De": 0.10},
+  "P6": {"ad": "Çıkışı M >= 1,45 olan nozulda (prob baştan geçerli) kayma düzeltilince ilk dip", "vaka": "ns_m15_b134", "sinir_konum_De": 0.10},
+  "P7": {"ad": "Aşırı genleşmiş vakada ilk iki tepe ve dip konumu, delik koordinatında", "vaka": "ns_m20_b110", "sinir_konum_De": 0.10},
+  "P8": {"ad": "Nozul girişi ile çıkışı arasındaki kütle farkı (son an)", "sinir_bagil": 0.01}
+ },
+ "olcut_disi": ["üçüncü ve sonraki hücreler (Euler karışım tabakası içermez)", "akustik", "sıcak ya da tepkimeli egzoz", "roket gazı gama ~ 1,2: soğuk hava verisi (gama 1,4) bunu doğrulamaz"]
+}

@@ -394,6 +394,11 @@ def python_dispatched_keys():
         except (OSError, UnicodeDecodeError):       # pragma: no cover
             continue
         for match in PY_KEY_RE.finditer(src):
+            if match.group(1).endswith('.'):
+                # Önek (``'warn.stability.' + kod``): anahtar değildir. Üyeleri
+                # kartın kendi sözlüğündedir; test_v310_api_kararlilik.py her
+                # kodun iki dilde bulunduğunu sınar.
+                continue
             found.setdefault(match.group(1), set()).add(path.name)
     return found
 
@@ -475,7 +480,33 @@ def sablon_data_i18n_kullanimi():
     return found
 
 
+def excel_kullanimi():
+    """Excel kitabının (E5, 3.1.0) çağırdığı ``xls.*`` anahtarları.
+
+    ``ui/js/aktarim/excel.js`` anahtarı ``X('aile.ad')`` ile ya da
+    ``X('aile.' + ad)`` ile kurar. İkincisinde ``ad`` ya o dosyanın kendi
+    sütun adıdır ya motorun yanıt alanı/kodudur; ikisi de aranır, bulunmayan
+    anahtar ölü sayılır (aile toptan bağışlanmaz)."""
+    kaynak = read(REPO_ROOT / 'hrma/static/ui/js/aktarim/excel.js')
+    adlar = set(re.findall(r'[A-Za-z_][\w.]*', kaynak))
+    aileler = set(re.findall(r"X\('(\w+)\.' \+ ", kaynak))
+    motor = set()
+    for path in (REPO_ROOT / 'hrma').rglob('*.py'):
+        motor |= set(re.findall(r"""['"]([\w ]+)['"]""", read(path)))
+    kullanilan = set()
+    for k in EN:
+        if not k.startswith('xls.'):
+            continue
+        aile, _, ad = k[4:].partition('.')
+        if k[4:] in adlar or (aile in aileler
+                              and (ad in adlar or ad in motor)):
+            kullanilan.add(k)
+    return kullanilan
+
+
 USED = used_keys()
+for _k in excel_kullanimi():
+    USED.setdefault(_k, set()).add('excel.js')
 SABLON_KULLANIMI = sablon_kullanimi()
 #: Şablonların ``data-i18n`` ile çağırdığı anahtarlar (OH-D33-32).
 SABLON_DATA_I18N = sablon_data_i18n_kullanimi()
@@ -645,9 +676,7 @@ def _ayrintili(anahtarlar):
 #: İM DEĞİL ENVANTER: liste ``test_sablon_ceviri_borcu_tam_kume`` ile TAM
 #: KÜME olarak kilitlenir — yeni bir sözlüksüz anahtar da, ödenmiş bir
 #: borcun listede unutulması da KIRMIZI verir. Sessiz geçiş yok.
-SABLON_CEVIRI_BORCU = (
-    'fx.toc.modelGapNotice',
-)
+SABLON_CEVIRI_BORCU = ()     # 22 Ara 2026: kalan tek kalem ödendi
 
 
 #: ÖH D34 · kulvar ``kabuk-erisilebilirlik`` — SÖZLÜĞE DEVREDİLEN ANAHTARLAR.
@@ -710,6 +739,40 @@ def test_every_used_key_exists_in_dictionary():
                and k not in D34_DEVREDILEN_ANAHTARLAR]
     assert not missing, ('Sözlükte olmayan anahtarlar (%d):\n%s'
                          % (len(missing), _ayrintili(missing)))
+
+
+def test_malzeme_kunyelerinin_turkcesi_var():
+    """Hibrit formu ve katı kataloğu malzeme künyesini aynı sözlükten Türkçe
+    okur (ana model kararı, 23 Ara). Yeni malzemenin künyesi çevrilmezse
+    burada adıyla görünür; yayın adları ve sayılar iki dilde aynıdır."""
+    from hrma.data.materials_db import MATERIALS
+    js = '\n'.join((REPO_ROOT / 'hrma/static/js' / d).read_text(
+        encoding='utf-8') for d in ('i18n_common.js', 'i18n_charts.js'))
+    kac = lambda s: s.replace('\\', '\\\\').replace("'", "\\'")  # noqa: E731
+    sayi = lambda s: sorted(re.findall(                          # noqa: E731
+        r'\d+(?:\.\d+)?', re.sub(r'(?<=\d),(?=\d)', '.', s)))
+    YAYIN = ('MMPDS', 'ASM', 'MatWeb', 'ASTM', 'AMS', 'AZoM', 'Shigley',
+             'Plansee', 'Special Metals', 'NASA SP-8124', 'NASA SP-8093',
+             'Sutton', 'ITER', 'Materion', 'CDA', 'ATI', 'AK Steel')
+    eksik = []
+    for ad, k in MATERIALS.items():
+        en = k['source']
+        # i18n_charts.js metni önce kendisiyle (EN), sonra Türkçesiyle taşır
+        aday = [m.replace("\\'", "'") for m in re.findall(
+            re.escape("'%s':" % kac(en)) + r"\s*'((?:[^'\\]|\\.)*)'", js)]
+        aday = [m for m in aday if m != en]
+        if not aday:
+            eksik.append(ad)
+            continue
+        tr = aday[0]
+        assert not re.search(r'[a-z]+_[a-z]+', tr), (ad, 'modül adı')
+        assert [y for y in YAYIN if re.search(r'\b%s\b' % y, en)
+                and y not in tr] == [], ad
+        assert sayi(tr) == sayi(en), ad
+    assert not eksik, eksik
+    form = (REPO_ROOT / 'hrma/templates/advanced.html').read_text(
+        encoding='utf-8')
+    assert 'window.I18N.serverText(ham)' in form
 
 
 def test_sablon_ceviri_borcu_tam_kume():
@@ -785,6 +848,22 @@ def test_ceviri_borcu_aileleri_sozlukte():
                          % (len(missing), _ayrintili(missing)))
 
 
+def parametre_sozleri():
+    """``<anahtar>.<yer tutucu>.<değer>``: sunucunun kod sözcüğünün ekrandaki sözü.
+
+    ``I18N.tf`` yer tutucuya gelen metni bu adla arar (3.1.0; ``feed_mode`` =
+    "blowdown" → "kendi basıncıyla boşalan tank"). Üst anahtar kullanılıyorsa ve
+    metni o yer tutucuyu taşıyorsa söz canlıdır; ikisinden biri yoksa ölüdür.
+    """
+    kume = set()
+    for k in EN:
+        ust, _, _ = k.rpartition('.')
+        ust, _, yer = ust.rpartition('.')
+        if ust in EN and ust in USED and '{%s}' % yer in EN[ust]:
+            kume.add(k)
+    return kume
+
+
 def test_every_dictionary_key_is_used():
     """Ölü çeviri koruması: sözlükteki her anahtar kodda geçmeli.
 
@@ -797,9 +876,10 @@ def test_every_dictionary_key_is_used():
     ürettiği kodlar (``python_dispatched_keys``) ve sayfa şablonları
     (``sablon_kullanimi``, ÖH D24 / fix-22 — gerekçesi orada yazılı).
     """
+    sozler = parametre_sozleri()
     unused = sorted(k for k in EN
                     if k not in USED and k not in SABLON_KULLANIMI
-                    and k not in DEVREDILEN_OLU_ANAHTARLAR)
+                    and k not in DEVREDILEN_OLU_ANAHTARLAR and k not in sozler)
     assert not unused, ('Kodda kullanılmayan sözlük anahtarları (%d): %s'
                         % (len(unused), unused[:25]))
 

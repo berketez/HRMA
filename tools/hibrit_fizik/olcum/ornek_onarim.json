@@ -1,0 +1,1436 @@
+{
+ "gaz": {
+  "T_K": 3303.022740985613,
+  "M": 27.699263095599807,
+  "μ_Pa_s": 6.930716402453628e-05
+ },
+ "şekiller": {
+  "tek dairesel": {
+   "bırakılan web 0 mm": {
+    "web htpb": {
+     "status": "not_applicable",
+     "verdict": null,
+     "governing_mode": null,
+     "safety_factor": null,
+     "safety_factor_high": null,
+     "time_s": null,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": null,
+     "web_span_mm": null,
+     "required_web_thickness_mm": null,
+     "stress_mpa": null,
+     "regime": null,
+     "cross_web_pressure_kpa": null,
+     "reason": "this shape has no fuel web between neighbouring ports that a pressure difference could bend"
+    },
+    "web paraffin": {
+     "status": "not_applicable",
+     "verdict": null,
+     "governing_mode": null,
+     "safety_factor": null,
+     "safety_factor_high": null,
+     "time_s": null,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": null,
+     "web_span_mm": null,
+     "required_web_thickness_mm": null,
+     "stress_mpa": null,
+     "regime": null,
+     "cross_web_pressure_kpa": null,
+     "reason": "this shape has no fuel web between neighbouring ports that a pressure difference could bend"
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 0.0,
+     "duration_s": 0.0,
+     "detached_fuel_kg": null,
+     "impulse_ns": 0.0,
+     "thrust_drop_at_start_pct": null,
+     "mass_closure_rel": null
+    },
+    "çap mm": 103.0063145313864,
+    "boy mm": 679.6943767168349,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 679.6943767168349,
+      "of_ratio_average": 5.999999999999999,
+      "of_ratio_initial": 6.258125390902263,
+      "of_ratio_final": 5.787819182816255
+     },
+     "initial": {
+      "length_mm": 708.9354394975186,
+      "of_ratio_average": 5.752521362441048,
+      "of_ratio_initial": 6.000000000000001,
+      "of_ratio_final": 5.5490922485161
+     }
+    },
+    "kalan yakıt %": 0.0
+   },
+   "bırakılan web 1 mm": {
+    "web htpb": {
+     "status": "not_applicable",
+     "verdict": null,
+     "governing_mode": null,
+     "safety_factor": null,
+     "safety_factor_high": null,
+     "time_s": null,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": null,
+     "web_span_mm": null,
+     "required_web_thickness_mm": null,
+     "stress_mpa": null,
+     "regime": null,
+     "cross_web_pressure_kpa": null,
+     "reason": "this shape has no fuel web between neighbouring ports that a pressure difference could bend"
+    },
+    "web paraffin": {
+     "status": "not_applicable",
+     "verdict": null,
+     "governing_mode": null,
+     "safety_factor": null,
+     "safety_factor_high": null,
+     "time_s": null,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": null,
+     "web_span_mm": null,
+     "required_web_thickness_mm": null,
+     "stress_mpa": null,
+     "regime": null,
+     "cross_web_pressure_kpa": null,
+     "reason": "this shape has no fuel web between neighbouring ports that a pressure difference could bend"
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 0.20432009617845023,
+     "duration_s": 0.9430685894010106,
+     "detached_fuel_kg": 0.0,
+     "impulse_ns": 2830.4708047227905,
+     "thrust_drop_at_start_pct": 0.0,
+     "mass_closure_rel": 0.00019715979922274585,
+     "itki yarıya iner s": 0.9430685894010106
+    },
+    "çap mm": 105.0063145313864,
+    "boy mm": 679.6943767168349,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 679.6943767168349,
+      "of_ratio_average": 5.999999999999999,
+      "of_ratio_initial": 6.258125390902263,
+      "of_ratio_final": 5.787819182816255
+     },
+     "initial": {
+      "length_mm": 708.9354394975186,
+      "of_ratio_average": 5.752521362441048,
+      "of_ratio_initial": 6.000000000000001,
+      "of_ratio_final": 5.5490922485161
+     }
+    },
+    "kalan yakıt %": 8.929790144640359
+   },
+   "bırakılan web 3 mm": {
+    "web htpb": {
+     "status": "not_applicable",
+     "verdict": null,
+     "governing_mode": null,
+     "safety_factor": null,
+     "safety_factor_high": null,
+     "time_s": null,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": null,
+     "web_span_mm": null,
+     "required_web_thickness_mm": null,
+     "stress_mpa": null,
+     "regime": null,
+     "cross_web_pressure_kpa": null,
+     "reason": "this shape has no fuel web between neighbouring ports that a pressure difference could bend"
+    },
+    "web paraffin": {
+     "status": "not_applicable",
+     "verdict": null,
+     "governing_mode": null,
+     "safety_factor": null,
+     "safety_factor_high": null,
+     "time_s": null,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": null,
+     "web_span_mm": null,
+     "required_web_thickness_mm": null,
+     "stress_mpa": null,
+     "regime": null,
+     "cross_web_pressure_kpa": null,
+     "reason": "this shape has no fuel web between neighbouring ports that a pressure difference could bend"
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 0.6247472707257521,
+     "duration_s": 2.866780327735533,
+     "detached_fuel_kg": 0.0,
+     "impulse_ns": 8607.436224613666,
+     "thrust_drop_at_start_pct": 0.0,
+     "mass_closure_rel": 0.00020085924778090458,
+     "itki yarıya iner s": 2.866780327735533
+    },
+    "çap mm": 109.0063145313864,
+    "boy mm": 679.6943767168349,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 679.6943767168349,
+      "of_ratio_average": 5.999999999999999,
+      "of_ratio_initial": 6.258125390902263,
+      "of_ratio_final": 5.787819182816255
+     },
+     "initial": {
+      "length_mm": 708.9354394975186,
+      "of_ratio_average": 5.752521362441048,
+      "of_ratio_initial": 6.000000000000001,
+      "of_ratio_final": 5.5490922485161
+     }
+    },
+    "kalan yakıt %": 23.06617260141684
+   }
+  },
+  "4 daire": {
+   "bırakılan web 0 mm": {
+    "web htpb": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.364262793347055,
+     "safety_factor_high": 0.7142407712687354,
+     "time_s": 9.5,
+     "first_unsafe_time_s": 8.0,
+     "web_thickness_mm": 0.9487669549198829,
+     "web_span_mm": 60.56659486145086,
+     "required_web_thickness_mm": 3.6705514363788816,
+     "stress_mpa": 1.4000880938561637,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 5.639414453477089,
+     "reason": null
+    },
+    "web paraffin": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.13661312610902998,
+     "safety_factor_high": 0.2586929409298653,
+     "time_s": 9.5,
+     "first_unsafe_time_s": 8.5,
+     "web_thickness_mm": 0.9487669549198829,
+     "web_span_mm": 60.56659486145086,
+     "required_web_thickness_mm": 3.3247901593005866,
+     "stress_mpa": 6.880744382130546,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 5.639414453477089,
+     "reason": null
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 1.6441330724602112,
+     "duration_s": 26.258902076957792,
+     "detached_fuel_kg": 0.24569436886144674,
+     "impulse_ns": 56808.25635965835,
+     "thrust_drop_at_start_pct": 0.0,
+     "mass_closure_rel": 0.00028992198955335446,
+     "itki yarıya iner s": 22.84524480695328
+    },
+    "çap mm": 148.51122079137028,
+    "boy mm": 328.8625619794795,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 328.8625619794795,
+      "of_ratio_average": 6.0,
+      "of_ratio_initial": 6.467158516588048,
+      "of_ratio_final": 5.664693064556883
+     },
+     "initial": {
+      "length_mm": 354.4677197487593,
+      "of_ratio_average": 5.56658691876211,
+      "of_ratio_initial": 6.0,
+      "of_ratio_final": 5.255501051994132
+     }
+    },
+    "kalan yakıt %": 44.10363372222993
+   },
+   "bırakılan web 1 mm": {
+    "web htpb": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.38943930481722705,
+     "safety_factor_high": 0.7636064800337785,
+     "time_s": 10.0,
+     "first_unsafe_time_s": 8.5,
+     "web_thickness_mm": 1.0000000000000009,
+     "web_span_mm": 61.51536181637074,
+     "required_web_thickness_mm": 3.5470307404987125,
+     "stress_mpa": 1.3095750575031324,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 5.303931391328851,
+     "reason": null
+    },
+    "web paraffin": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.1473828819540551,
+     "safety_factor_high": 0.27908673391299793,
+     "time_s": 10.0,
+     "first_unsafe_time_s": 9.0,
+     "web_thickness_mm": 1.0000000000000009,
+     "web_span_mm": 61.51536181637074,
+     "required_web_thickness_mm": 3.2752958661502842,
+     "stress_mpa": 6.377945576427486,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 5.303931391328851,
+     "reason": null
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 1.8878780894179188,
+     "duration_s": 28.102661690150878,
+     "detached_fuel_kg": 0.0,
+     "impulse_ns": 61540.76186397329,
+     "thrust_drop_at_start_pct": 0.0,
+     "mass_closure_rel": 0.00021226446568300972,
+     "itki yarıya iner s": 24.589828978882018
+    },
+    "çap mm": 151.92543435374336,
+    "boy mm": 328.8625619794795,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 328.8625619794795,
+      "of_ratio_average": 6.0,
+      "of_ratio_initial": 6.467158516588048,
+      "of_ratio_final": 5.664693064556883
+     },
+     "initial": {
+      "length_mm": 354.4677197487593,
+      "of_ratio_average": 5.56658691876211,
+      "of_ratio_initial": 6.0,
+      "of_ratio_final": 5.255501051994132
+     }
+    },
+    "kalan yakıt %": 47.53407869034437
+   },
+   "bırakılan web 3 mm": {
+    "web htpb": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.8686242108567355,
+     "safety_factor_high": 1.7031847271700695,
+     "time_s": 10.0,
+     "first_unsafe_time_s": 10.0,
+     "web_thickness_mm": 3.0000000000000027,
+     "web_span_mm": 61.51536181637074,
+     "required_web_thickness_mm": 3.5470307404987125,
+     "stress_mpa": 0.5871353729560224,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 5.303931391328851,
+     "reason": null
+    },
+    "web paraffin": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.8375868946464313,
+     "safety_factor_high": 1.586068800500689,
+     "time_s": 10.0,
+     "first_unsafe_time_s": 10.0,
+     "web_thickness_mm": 3.0000000000000027,
+     "web_span_mm": 61.51536181637074,
+     "required_web_thickness_mm": 3.2752958661502842,
+     "stress_mpa": 1.1222716186322377,
+     "regime": "small_deflection",
+     "cross_web_pressure_kpa": 5.303931391328851,
+     "reason": null
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 2.391987883840045,
+     "duration_s": 31.88156663963995,
+     "detached_fuel_kg": 0.0,
+     "impulse_ns": 71278.67126449189,
+     "thrust_drop_at_start_pct": 0.0,
+     "mass_closure_rel": 0.00028131771573991493,
+     "itki yarıya iner s": 28.055778642883155
+    },
+    "çap mm": 158.75386147848957,
+    "boy mm": 328.8625619794795,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 328.8625619794795,
+      "of_ratio_average": 6.0,
+      "of_ratio_initial": 6.467158516588048,
+      "of_ratio_final": 5.664693064556883
+     },
+     "initial": {
+      "length_mm": 354.4677197487593,
+      "of_ratio_average": 5.56658691876211,
+      "of_ratio_initial": 6.0,
+      "of_ratio_final": 5.255501051994132
+     }
+    },
+    "kalan yakıt %": 53.4433990587883
+   },
+   "gereken bırakılan web mm (parafin dayanımıyla)": 3.2763671875000004,
+   "gereken bırakılan web mm (HTPB dayanımıyla)": 3.54736328125
+  },
+  "6 + merkez": {
+   "bırakılan web 0 mm": {
+    "web htpb": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.5059638333422246,
+     "safety_factor_high": 0.9920859477298521,
+     "time_s": 9.5,
+     "first_unsafe_time_s": 9.0,
+     "web_thickness_mm": 0.8909875645093379,
+     "web_span_mm": 50.06976678702328,
+     "required_web_thickness_mm": 2.2489276731469996,
+     "stress_mpa": 1.00797718412226,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 3.9475751259788114,
+     "reason": null
+    },
+    "web paraffin": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.19921179652789037,
+     "safety_factor_high": 0.377230848744303,
+     "time_s": 9.5,
+     "first_unsafe_time_s": 9.0,
+     "web_thickness_mm": 0.8909875645093379,
+     "web_span_mm": 50.06976678702328,
+     "required_web_thickness_mm": 2.3014426999509126,
+     "stress_mpa": 4.718596069025444,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 3.9475751259788114,
+     "reason": null
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 0.9163100051167818,
+     "duration_s": 18.875664258717833,
+     "detached_fuel_kg": 0.1410913201973374,
+     "impulse_ns": 38157.49935949221,
+     "thrust_drop_at_start_pct": 0.0,
+     "mass_closure_rel": 0.0003135541101122463,
+     "itki yarıya iner s": 15.572423013442213
+    },
+    "çap mm": 152.88226305459787,
+    "boy mm": 244.1535414542103,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 244.1535414542103,
+      "of_ratio_average": 6.0,
+      "of_ratio_initial": 6.584850046195153,
+      "of_ratio_final": 5.608397044310374
+     },
+     "initial": {
+      "length_mm": 267.9524097872445,
+      "of_ratio_average": 5.467094884081902,
+      "of_ratio_initial": 6.0,
+      "of_ratio_final": 5.110273131474885
+     }
+    },
+    "kalan yakıt %": 30.543028763830034
+   },
+   "bırakılan web 1 mm": {
+    "web htpb": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.567894026055913,
+     "safety_factor_high": 1.113517698148849,
+     "time_s": 10.0,
+     "first_unsafe_time_s": 9.5,
+     "web_thickness_mm": 1.0000000000000009,
+     "web_span_mm": 50.96075435153262,
+     "required_web_thickness_mm": 2.1538320882419777,
+     "stress_mpa": 0.898054877495378,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 3.6823010051337373,
+     "reason": null
+    },
+    "web paraffin": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.2335995426764601,
+     "safety_factor_high": 0.4423480701745734,
+     "time_s": 10.0,
+     "first_unsafe_time_s": 9.5,
+     "web_thickness_mm": 1.0000000000000009,
+     "web_span_mm": 50.96075435153262,
+     "required_web_thickness_mm": 2.2627202077537754,
+     "stress_mpa": 4.02398048056934,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 3.6823010051337373,
+     "reason": null
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 1.1349010718766588,
+     "duration_s": 20.625950235362286,
+     "detached_fuel_kg": 0.0,
+     "impulse_ns": 42560.610892701705,
+     "thrust_drop_at_start_pct": 0.0,
+     "mass_closure_rel": 0.0002142942543754689,
+     "itki yarıya iner s": 17.22266844652751
+    },
+    "çap mm": 156.88226305459787,
+    "boy mm": 244.1535414542103,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 244.1535414542103,
+      "of_ratio_average": 6.0,
+      "of_ratio_initial": 6.584850046195153,
+      "of_ratio_final": 5.608397044310374
+     },
+     "initial": {
+      "length_mm": 267.9524097872445,
+      "of_ratio_average": 5.467094884081902,
+      "of_ratio_initial": 6.0,
+      "of_ratio_final": 5.110273131474885
+     }
+    },
+    "kalan yakıt %": 35.26011692070297
+   },
+   "bırakılan web 3 mm": {
+    "web htpb": {
+     "status": "ok",
+     "verdict": "ok_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 1.330023477903696,
+     "safety_factor_high": 2.607889172360188,
+     "time_s": 10.0,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": 3.0000000000000027,
+     "web_span_mm": 50.96075435153262,
+     "required_web_thickness_mm": 2.1538320882419777,
+     "stress_mpa": 0.3834518777095813,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 3.6823010051337373,
+     "reason": null
+    },
+    "web paraffin": {
+     "status": "ok",
+     "verdict": "ok_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 1.7650880047267665,
+     "safety_factor_high": 3.3424006898017495,
+     "time_s": 10.0,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": 3.0000000000000027,
+     "web_span_mm": 50.96075435153262,
+     "required_web_thickness_mm": 2.2627202077537754,
+     "stress_mpa": 0.5325513501212144,
+     "regime": "small_deflection",
+     "cross_web_pressure_kpa": 3.6823010051337373,
+     "reason": null
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 1.589019249262157,
+     "duration_s": 24.23170124135933,
+     "detached_fuel_kg": 0.0,
+     "impulse_ns": 51682.17600892087,
+     "thrust_drop_at_start_pct": 0.0,
+     "mass_closure_rel": 0.0001929411937591219,
+     "itki yarıya iner s": 20.596946055155428
+    },
+    "çap mm": 164.88226305459787,
+    "boy mm": 244.1535414542103,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 244.1535414542103,
+      "of_ratio_average": 6.0,
+      "of_ratio_initial": 6.584850046195153,
+      "of_ratio_final": 5.608397044310374
+     },
+     "initial": {
+      "length_mm": 267.9524097872445,
+      "of_ratio_average": 5.467094884081902,
+      "of_ratio_initial": 6.0,
+      "of_ratio_final": 5.110273131474885
+     }
+    },
+    "kalan yakıt %": 43.26484968716657
+   },
+   "gereken bırakılan web mm (parafin dayanımıyla)": 2.2631835937500004,
+   "gereken bırakılan web mm (HTPB dayanımıyla)": 2.15576171875
+  },
+  "vagon 6": {
+   "bırakılan web 0 mm": {
+    "web htpb": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.4703737141572571,
+     "safety_factor_high": 0.9223014003083473,
+     "time_s": 9.5,
+     "first_unsafe_time_s": 8.5,
+     "web_thickness_mm": 0.8901635411077031,
+     "web_span_mm": 56.41743356609122,
+     "required_web_thickness_mm": 2.499214400560323,
+     "stress_mpa": 1.0842442607868492,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 3.885353001978944,
+     "reason": null
+    },
+    "web paraffin": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.17972120032625097,
+     "safety_factor_high": 0.34032312402204973,
+     "time_s": 9.5,
+     "first_unsafe_time_s": 9.0,
+     "web_thickness_mm": 0.8901635411077031,
+     "web_span_mm": 56.41743356609122,
+     "required_web_thickness_mm": 2.572794401110254,
+     "stress_mpa": 5.230323402545731,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 3.885353001978944,
+     "reason": null
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 0.3099724435827902,
+     "duration_s": 15.4878783747082,
+     "detached_fuel_kg": 0.164454916191751,
+     "impulse_ns": 22912.683459857915,
+     "thrust_drop_at_start_pct": 0.0,
+     "mass_closure_rel": 0.00028415474310183875,
+     "itki yarıya iner s": 7.201863444239313
+    },
+    "çap mm": 141.35679781604614,
+    "boy mm": 243.33375708343115,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 243.33375708343115,
+      "of_ratio_average": 6.0,
+      "of_ratio_initial": 6.242105145854211,
+      "of_ratio_final": 5.77418828745464
+     },
+     "initial": {
+      "length_mm": 253.15248287508734,
+      "of_ratio_average": 5.767285099949005,
+      "of_ratio_initial": 6.0,
+      "of_ratio_final": 5.550231679089535
+     }
+    },
+    "kalan yakıt %": 12.949375102051624
+   },
+   "bırakılan web 1 mm": {
+    "web htpb": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.5285187040307335,
+     "safety_factor_high": 1.0363111843739872,
+     "time_s": 10.0,
+     "first_unsafe_time_s": 9.5,
+     "web_thickness_mm": 1.0000000000000355,
+     "web_span_mm": 57.28817755414178,
+     "required_web_thickness_mm": 2.3894582676171807,
+     "stress_mpa": 0.9649611188979669,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 3.627408579529786,
+     "reason": null
+    },
+    "web paraffin": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.20821496417438812,
+     "safety_factor_high": 0.39427940024511793,
+     "time_s": 10.0,
+     "first_unsafe_time_s": 9.5,
+     "web_thickness_mm": 1.0000000000000355,
+     "web_span_mm": 57.28817755414178,
+     "required_web_thickness_mm": 2.524732372330189,
+     "stress_mpa": 4.51456504928586,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 3.627408579529786,
+     "reason": null
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 0.5088107697976678,
+     "duration_s": 16.93544834167833,
+     "detached_fuel_kg": 0.0,
+     "impulse_ns": 26582.596513566947,
+     "thrust_drop_at_start_pct": 2.220446049250313e-14,
+     "mass_closure_rel": 0.00025016361339469384,
+     "itki yarıya iner s": 8.552401412547557
+    },
+    "çap mm": 145.31692953646257,
+    "boy mm": 243.26155320999453,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 243.26155320999453,
+      "of_ratio_average": 6.000000000000001,
+      "of_ratio_initial": 6.241107339767046,
+      "of_ratio_final": 5.774697520393504
+     },
+     "initial": {
+      "length_mm": 253.03691087033815,
+      "of_ratio_average": 5.768207153018414,
+      "of_ratio_initial": 6.0,
+      "of_ratio_final": 5.551608590608585
+     }
+    },
+    "kalan yakıt %": 19.62577896541011
+   },
+   "bırakılan web 3 mm": {
+    "web htpb": {
+     "status": "ok",
+     "verdict": "ok_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 1.209186524508853,
+     "safety_factor_high": 2.3709539696252016,
+     "time_s": 10.0,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": 2.9999999999999782,
+     "web_span_mm": 57.251124576119174,
+     "required_web_thickness_mm": 2.3862236800070376,
+     "stress_mpa": 0.4217711574375605,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 3.6244969899905275,
+     "reason": null
+    },
+    "web paraffin": {
+     "status": "ok",
+     "verdict": "ok_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 1.4190687639422854,
+     "safety_factor_high": 2.687172765763051,
+     "time_s": 10.0,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": 2.9999999999999782,
+     "web_span_mm": 57.251124576119174,
+     "required_web_thickness_mm": 2.5220918329556543,
+     "stress_mpa": 0.6624062370230781,
+     "regime": "small_deflection",
+     "cross_web_pressure_kpa": 3.6244969899905275,
+     "reason": null
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 0.9229337380658662,
+     "duration_s": 19.901463782158764,
+     "detached_fuel_kg": 0.0,
+     "impulse_ns": 34272.8411953618,
+     "thrust_drop_at_start_pct": 0.0,
+     "mass_closure_rel": 0.0003010446599105432,
+     "itki yarıya iner s": 11.44334167474129
+    },
+    "çap mm": 153.24085070181934,
+    "boy mm": 243.1232188298992,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 243.1232188298992,
+      "of_ratio_average": 6.0,
+      "of_ratio_initial": 6.2391960662986845,
+      "of_ratio_final": 5.775673371297923
+     },
+     "initial": {
+      "length_mm": 252.81557175823022,
+      "of_ratio_average": 5.769974146902631,
+      "of_ratio_initial": 6.0,
+      "of_ratio_final": 5.55424767222383
+     }
+    },
+    "kalan yakıt %": 30.69604253607634
+   },
+   "gereken bırakılan web mm (parafin dayanımıyla)": 2.5244140625,
+   "gereken bırakılan web mm (HTPB dayanımıyla)": 2.3876953125000004
+  },
+  "vagon 6 + merkez": {
+   "bırakılan web 0 mm": {
+    "web htpb": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.5605401451172,
+     "safety_factor_high": 1.0990983237592156,
+     "time_s": 9.5,
+     "first_unsafe_time_s": 9.0,
+     "web_thickness_mm": 0.8823348765930119,
+     "web_span_mm": 45.48426151213904,
+     "required_web_thickness_mm": 1.9347911455876026,
+     "stress_mpa": 0.9098367074018707,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 3.7093857762963034,
+     "reason": null
+    },
+    "web paraffin": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.22919722788390576,
+     "safety_factor_high": 0.43401177195037477,
+     "time_s": 9.5,
+     "first_unsafe_time_s": 9.0,
+     "web_thickness_mm": 0.8823348765930119,
+     "web_span_mm": 45.48426151213904,
+     "required_web_thickness_mm": 2.0269329737956685,
+     "stress_mpa": 4.101271244328199,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 3.7093857762963034,
+     "reason": null
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 0.18971362458369231,
+     "duration_s": 7.723736330662463,
+     "detached_fuel_kg": 0.051780221232030806,
+     "impulse_ns": 12711.593904055495,
+     "thrust_drop_at_start_pct": -0.0004715701424018448,
+     "mass_closure_rel": 0.0002815201661972022,
+     "itki yarıya iner s": 4.67286048005079
+    },
+    "çap mm": 141.07841393166328,
+    "boy mm": 232.45132350903094,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 232.45132350903094,
+      "of_ratio_average": 6.000000000000001,
+      "of_ratio_initial": 6.388731323901406,
+      "of_ratio_final": 5.698597935108003
+     },
+     "initial": {
+      "length_mm": 247.51150863074756,
+      "of_ratio_average": 5.634921579080569,
+      "of_ratio_initial": 6.0,
+      "of_ratio_final": 5.3518587458406754
+     }
+    },
+    "kalan yakıt %": 8.344686051455813
+   },
+   "bırakılan web 1 mm": {
+    "web htpb": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.6336053656135068,
+     "safety_factor_high": 1.2423634619872683,
+     "time_s": 10.0,
+     "first_unsafe_time_s": 9.5,
+     "web_thickness_mm": 1.0000000000000355,
+     "web_span_mm": 46.355051008455945,
+     "required_web_thickness_mm": 1.8533078800848821,
+     "stress_mpa": 0.8049174260167093,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 3.4578279532569898,
+     "reason": null
+    },
+    "web paraffin": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.27712823925078456,
+     "safety_factor_high": 0.5247747509216985,
+     "time_s": 10.0,
+     "first_unsafe_time_s": 9.5,
+     "web_thickness_mm": 1.0000000000000355,
+     "web_span_mm": 46.355051008455945,
+     "required_web_thickness_mm": 1.994825816386795,
+     "stress_mpa": 3.391931484648722,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 3.4578279532569898,
+     "reason": null
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 0.3796876378242306,
+     "duration_s": 9.210779556147353,
+     "detached_fuel_kg": 0.0,
+     "impulse_ns": 16407.567462680418,
+     "thrust_drop_at_start_pct": -0.00047558981783879517,
+     "mass_closure_rel": 0.0002757397320916066,
+     "itki yarıya iner s": 6.033060609276516
+    },
+    "çap mm": 145.04343756642012,
+    "boy mm": 232.3970857433707,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 232.3970857433707,
+      "of_ratio_average": 6.0,
+      "of_ratio_initial": 6.387835179038426,
+      "of_ratio_final": 5.6990232334325635
+     },
+     "initial": {
+      "length_mm": 247.41904663625218,
+      "of_ratio_average": 5.635712098229051,
+      "of_ratio_initial": 5.999999999999999,
+      "of_ratio_final": 5.353009030790724
+     }
+    },
+    "kalan yakıt %": 15.412901906328175
+   },
+   "bırakılan web 3 mm": {
+    "web htpb": {
+     "status": "ok",
+     "verdict": "ok_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 1.5375874964538039,
+     "safety_factor_high": 3.0148774440270665,
+     "time_s": 10.0,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": 2.9999999999999956,
+     "web_span_mm": 46.332995878071884,
+     "required_web_thickness_mm": 1.851453098597493,
+     "stress_mpa": 0.33168844126024194,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 3.4557805379379287,
+     "reason": null
+    },
+    "web paraffin": {
+     "status": "ok",
+     "verdict": "ok_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 2.2771446244777405,
+     "safety_factor_high": 4.312039820819551,
+     "time_s": 10.0,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": 2.9999999999999956,
+     "web_span_mm": 46.332995878071884,
+     "required_web_thickness_mm": 1.9932894246753727,
+     "stress_mpa": 0.41279767209146295,
+     "regime": "small_deflection",
+     "cross_web_pressure_kpa": 3.4557805379379287,
+     "reason": null
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 0.7753963715636395,
+     "duration_s": 12.304153252005023,
+     "detached_fuel_kg": 0.0,
+     "impulse_ns": 24176.96956520348,
+     "thrust_drop_at_start_pct": -0.0004833903757273106,
+     "mass_closure_rel": 0.0002065468009651017,
+     "itki yarıya iner s": 8.920511107703641
+    },
+    "çap mm": 152.9763837619876,
+    "boy mm": 232.29235927567,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 232.29235927567,
+      "of_ratio_average": 6.0,
+      "of_ratio_initial": 6.38610516734209,
+      "of_ratio_final": 5.699844616233363
+     },
+     "initial": {
+      "length_mm": 247.24057265074023,
+      "of_ratio_average": 5.637238826585638,
+      "of_ratio_initial": 6.000000000000001,
+      "of_ratio_final": 5.355230896022639
+     }
+    },
+    "kalan yakıt %": 27.11983044230407
+   },
+   "gereken bırakılan web mm (parafin dayanımıyla)": 1.99462890625,
+   "gereken bırakılan web mm (HTPB dayanımıyla)": 1.85302734375
+  },
+  "çift D": {
+   "bırakılan web 0 mm": {
+    "web htpb": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.20691732011465883,
+     "safety_factor_high": 0.4057202355189389,
+     "time_s": 9.5,
+     "first_unsafe_time_s": 4.5,
+     "web_thickness_mm": 0.9892023747072355,
+     "web_span_mm": 116.20921609528683,
+     "required_web_thickness_mm": 8.379838220361076,
+     "stress_mpa": 2.4647525867694124,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 7.051706525029753,
+     "reason": null
+    },
+    "web paraffin": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.07328103504889281,
+     "safety_factor_high": 0.13876621530535024,
+     "time_s": 9.5,
+     "first_unsafe_time_s": 6.0,
+     "web_thickness_mm": 0.9892023747072355,
+     "web_span_mm": 116.20921609528683,
+     "required_web_thickness_mm": 7.130568351373413,
+     "stress_mpa": 12.82732973644321,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 7.051706525029753,
+     "reason": null
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 0.10170865357027002,
+     "duration_s": 7.658982798643391,
+     "detached_fuel_kg": 0.0,
+     "impulse_ns": 11042.061991265047,
+     "thrust_drop_at_start_pct": 8.881784197001252e-14,
+     "mass_closure_rel": 0.0002707671837520742,
+     "itki yarıya iner s": 3.7529015713352623
+    },
+    "çap mm": 117.20262856470993,
+    "boy mm": 410.4480657336259,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 410.4480657336259,
+      "of_ratio_average": 6.000000000000001,
+      "of_ratio_initial": 6.050549118680544,
+      "of_ratio_final": 5.916328478939286
+     },
+     "initial": {
+      "length_mm": 413.9060303981208,
+      "of_ratio_average": 5.949873192311277,
+      "of_ratio_initial": 5.999999999999999,
+      "of_ratio_final": 5.866900702291435
+     }
+    },
+    "kalan yakıt %": 4.653875709284088
+   },
+   "bırakılan web 1 mm": {
+    "web htpb": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.21429041060134119,
+     "safety_factor_high": 0.4201772756889043,
+     "time_s": 10.0,
+     "first_unsafe_time_s": 5.5,
+     "web_thickness_mm": 0.9999999999890583,
+     "web_span_mm": 117.92164909835049,
+     "required_web_thickness_mm": 8.149553470347968,
+     "stress_mpa": 2.3799478407309005,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 6.666668297815422,
+     "reason": null
+    },
+    "web paraffin": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.0759277947849409,
+     "safety_factor_high": 0.1437781645927604,
+     "time_s": 10.0,
+     "first_unsafe_time_s": 7.0,
+     "web_thickness_mm": 0.9999999999890583,
+     "web_span_mm": 117.92164909835049,
+     "required_web_thickness_mm": 7.03600791695134,
+     "stress_mpa": 12.380183076072091,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 6.666668297815422,
+     "reason": null
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 0.2887499237537265,
+     "duration_s": 9.012404260931243,
+     "detached_fuel_kg": 0.0,
+     "impulse_ns": 14498.884862745897,
+     "thrust_drop_at_start_pct": 1.1102230246251565e-13,
+     "mass_closure_rel": 0.00015938037955987028,
+     "itki yarıya iner s": 4.956822343512184
+    },
+    "çap mm": 119.92588912563644,
+    "boy mm": 409.6750931070878,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 409.6750931070878,
+      "of_ratio_average": 6.000000000000001,
+      "of_ratio_initial": 6.04689120395443,
+      "of_ratio_final": 5.918708503546981
+     },
+     "initial": {
+      "length_mm": 412.8767861647435,
+      "of_ratio_average": 5.9534724184317085,
+      "of_ratio_initial": 6.0,
+      "of_ratio_final": 5.872811304767359
+     }
+    },
+    "kalan yakıt %": 12.170689498242746
+   },
+   "bırakılan web 3 mm": {
+    "web htpb": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.4540040398772993,
+     "safety_factor_high": 0.8902039997594103,
+     "time_s": 10.0,
+     "first_unsafe_time_s": 6.5,
+     "web_thickness_mm": 2.99999999998965,
+     "web_span_mm": 119.3444852152847,
+     "required_web_thickness_mm": 8.22129169250396,
+     "stress_mpa": 1.1233380217009399,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 6.638570578566898,
+     "reason": null
+    },
+    "web paraffin": {
+     "status": "ok",
+     "verdict": "fails_at_bound",
+     "governing_mode": "web_bending",
+     "safety_factor": 0.19727021027285313,
+     "safety_factor_high": 0.37355422796348786,
+     "time_s": 10.0,
+     "first_unsafe_time_s": 8.0,
+     "web_thickness_mm": 2.99999999998965,
+     "web_span_mm": 119.3444852152847,
+     "required_web_thickness_mm": 7.105934821322879,
+     "stress_mpa": 4.765037755573152,
+     "regime": "large_deflection",
+     "cross_web_pressure_kpa": 6.638570578566898,
+     "reason": null
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 0.6746194061005613,
+     "duration_s": 11.816219465687263,
+     "detached_fuel_kg": 0.0,
+     "impulse_ns": 21731.382661482672,
+     "thrust_drop_at_start_pct": 1.1102230246251565e-13,
+     "mass_closure_rel": 6.210144167972942e-05,
+     "itki yarıya iner s": 7.503299360711413
+    },
+    "çap mm": 125.38218523422486,
+    "boy mm": 408.1448322026545,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 408.1448322026545,
+      "of_ratio_average": 6.000000000000001,
+      "of_ratio_initial": 6.039647947860315,
+      "of_ratio_final": 5.923428044903752
+     },
+     "initial": {
+      "length_mm": 410.8418497070925,
+      "of_ratio_average": 5.960612325550174,
+      "of_ratio_initial": 6.0,
+      "of_ratio_final": 5.884543035660478
+     }
+    },
+    "kalan yakıt %": 24.457157628872494
+   },
+   "gereken bırakılan web mm (parafin dayanımıyla)": 7.2509765625,
+   "gereken bırakılan web mm (HTPB dayanımıyla)": 8.408203125000002
+  },
+  "helis": {
+   "bırakılan web 0 mm": {
+    "web htpb": {
+     "status": "not_evaluated",
+     "verdict": null,
+     "governing_mode": null,
+     "safety_factor": null,
+     "safety_factor_high": null,
+     "time_s": null,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": null,
+     "web_span_mm": null,
+     "required_web_thickness_mm": null,
+     "stress_mpa": null,
+     "regime": null,
+     "cross_web_pressure_kpa": null,
+     "reason": "the web of a helical port is a coil, not a strip; not modelled"
+    },
+    "web paraffin": {
+     "status": "not_evaluated",
+     "verdict": null,
+     "governing_mode": null,
+     "safety_factor": null,
+     "safety_factor_high": null,
+     "time_s": null,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": null,
+     "web_span_mm": null,
+     "required_web_thickness_mm": null,
+     "stress_mpa": null,
+     "regime": null,
+     "cross_web_pressure_kpa": null,
+     "reason": "the web of a helical port is a coil, not a strip; not modelled"
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 6.869821617177313,
+     "duration_s": 87.24646875154198,
+     "detached_fuel_kg": null,
+     "impulse_ns": 206050.92693856603,
+     "thrust_drop_at_start_pct": 3.3277959224381592,
+     "mass_closure_rel": 4.987726786009894e-05,
+     "itki yarıya iner s": 82.01168062644946
+    },
+    "çap mm": 198.7620972608201,
+    "boy mm": 423.23005017692185,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 423.23005017692185,
+      "of_ratio_average": 5.999999999999999,
+      "of_ratio_initial": 6.258125390902265,
+      "of_ratio_final": 5.787819182816257
+     },
+     "initial": {
+      "length_mm": 441.437787200839,
+      "of_ratio_average": 5.752521362441045,
+      "of_ratio_initial": 6.0,
+      "of_ratio_final": 5.549092248516099
+     }
+    },
+    "kalan yakıt %": 76.72900204792793
+   },
+   "bırakılan web 1 mm": {
+    "web htpb": {
+     "status": "not_evaluated",
+     "verdict": null,
+     "governing_mode": null,
+     "safety_factor": null,
+     "safety_factor_high": null,
+     "time_s": null,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": null,
+     "web_span_mm": null,
+     "required_web_thickness_mm": null,
+     "stress_mpa": null,
+     "regime": null,
+     "cross_web_pressure_kpa": null,
+     "reason": "the web of a helical port is a coil, not a strip; not modelled"
+    },
+    "web paraffin": {
+     "status": "not_evaluated",
+     "verdict": null,
+     "governing_mode": null,
+     "safety_factor": null,
+     "safety_factor_high": null,
+     "time_s": null,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": null,
+     "web_span_mm": null,
+     "required_web_thickness_mm": null,
+     "stress_mpa": null,
+     "regime": null,
+     "cross_web_pressure_kpa": null,
+     "reason": "the web of a helical port is a coil, not a strip; not modelled"
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 7.1148526493805,
+     "duration_s": 88.33792400582655,
+     "detached_fuel_kg": null,
+     "impulse_ns": 209348.76701981432,
+     "thrust_drop_at_start_pct": -0.003289255680671843,
+     "mass_closure_rel": 0.0003301461904203773,
+     "itki yarıya iner s": 83.03764856547696
+    },
+    "çap mm": 200.7620972608201,
+    "boy mm": 423.23005017692185,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 423.23005017692185,
+      "of_ratio_average": 5.999999999999999,
+      "of_ratio_initial": 6.258125390902265,
+      "of_ratio_final": 5.787819182816257
+     },
+     "initial": {
+      "length_mm": 441.437787200839,
+      "of_ratio_average": 5.752521362441045,
+      "of_ratio_initial": 6.0,
+      "of_ratio_final": 5.549092248516099
+     }
+    },
+    "kalan yakıt %": 77.34718677086376
+   },
+   "bırakılan web 3 mm": {
+    "web htpb": {
+     "status": "not_evaluated",
+     "verdict": null,
+     "governing_mode": null,
+     "safety_factor": null,
+     "safety_factor_high": null,
+     "time_s": null,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": null,
+     "web_span_mm": null,
+     "required_web_thickness_mm": null,
+     "stress_mpa": null,
+     "regime": null,
+     "cross_web_pressure_kpa": null,
+     "reason": "the web of a helical port is a coil, not a strip; not modelled"
+    },
+    "web paraffin": {
+     "status": "not_evaluated",
+     "verdict": null,
+     "governing_mode": null,
+     "safety_factor": null,
+     "safety_factor_high": null,
+     "time_s": null,
+     "first_unsafe_time_s": null,
+     "web_thickness_mm": null,
+     "web_span_mm": null,
+     "required_web_thickness_mm": null,
+     "stress_mpa": null,
+     "regime": null,
+     "cross_web_pressure_kpa": null,
+     "reason": "the web of a helical port is a coil, not a strip; not modelled"
+    },
+    "kuyruk": {
+     "fuel_at_tail_start_kg": 7.610830989568522,
+     "duration_s": 90.66273107267949,
+     "detached_fuel_kg": null,
+     "impulse_ns": 216219.43349627455,
+     "thrust_drop_at_start_pct": -0.02141505117596587,
+     "mass_closure_rel": 0.00030458112411468896,
+     "itki yarıya iner s": 85.22296720831872
+    },
+    "çap mm": 204.7620972608201,
+    "boy mm": 423.23005017692185,
+    "O/F tabanları": {
+     "average": {
+      "length_mm": 423.23005017692185,
+      "of_ratio_average": 5.999999999999999,
+      "of_ratio_initial": 6.258125390902265,
+      "of_ratio_final": 5.787819182816257
+     },
+     "initial": {
+      "length_mm": 441.437787200839,
+      "of_ratio_average": 5.752521362441045,
+      "of_ratio_initial": 6.0,
+      "of_ratio_final": 5.549092248516099
+     }
+    },
+    "kalan yakıt %": 78.50628040466748
+   }
+  }
+ },
+ "tasarım basınç farkı": {
+  "circular_ring, merkez oranı 0.7": {
+   "status": "ok",
+   "max_difference_pa": 2707.715687790096,
+   "time_s": 0.0,
+   "x_m": 0.0020476763258389175,
+   "exit_mismatch_pa": 64.13121142997807,
+   "port_drop_pa": 23866.45722327037,
+   "reason": null
+  },
+  "wagon_wheel, merkez oranı 0.7": {
+   "status": "ok",
+   "max_difference_pa": 2799.703066221122,
+   "time_s": 0.0,
+   "x_m": 0.001941021585304338,
+   "exit_mismatch_pa": 60.93894190692299,
+   "port_drop_pa": 24213.105713690376,
+   "reason": null
+  },
+  "circular_ring, merkez oranı 1": {
+   "status": "ok",
+   "max_difference_pa": 0.0,
+   "time_s": 0.0,
+   "x_m": 0.0020346128454517528,
+   "exit_mismatch_pa": 0.0,
+   "port_drop_pa": 23872.32445311248,
+   "reason": null
+  },
+  "wagon_wheel, merkez oranı 1": {
+   "status": "ok",
+   "max_difference_pa": 108.43589004694604,
+   "time_s": 9.9,
+   "x_m": 0.12975503954004863,
+   "exit_mismatch_pa": 8.029958571289626,
+   "port_drop_pa": 24186.567119868272,
+   "reason": null
+  },
+  "circular_ring, merkez oranı 1.3": {
+   "status": "ok",
+   "max_difference_pa": 1747.9300784955758,
+   "time_s": 0.0,
+   "x_m": 0.002046582019706518,
+   "exit_mismatch_pa": 30.777245437233432,
+   "port_drop_pa": 23883.76816565787,
+   "reason": null
+  },
+  "wagon_wheel, merkez oranı 1.3": {
+   "status": "ok",
+   "max_difference_pa": 1797.6241845254608,
+   "time_s": 0.0,
+   "x_m": 0.0019361594152330277,
+   "exit_mismatch_pa": 28.377294300955327,
+   "port_drop_pa": 24218.385395006582,
+   "reason": null
+  }
+ },
+ "verim": {
+  "η_karışma": 0.8296011512080509,
+  "ortalama akı": 190.0809262800519,
+  "sabit band": [
+   0.7009637914550617,
+   1.1024695418782715
+  ],
+  "karışma merkezli band": [
+   0.6948153529946269,
+   0.9947206646463091
+  ],
+  "form değeri": 0.89
+ },
+ "akı hükmü": {
+  "250": {
+   "flux_initial_kg_m2_s": 250.0,
+   "flux_final_kg_m2_s": 149.3804345031769,
+   "limit_kg_m2_s": 600.0,
+   "band_kg_m2_s": [
+    32.0,
+    259.0
+   ],
+   "band_basis": "independent HTPB/N2O firings in the HRMA records (Rezaei, Carmicino, Heydari; 46 points)",
+   "fit_spread_pct": -24.89709459282602,
+   "slope_spread_pct": 0.0,
+   "warnings": [],
+   "status": "ok",
+   "reason": ""
+  },
+  "350.0": {
+   "flux_initial_kg_m2_s": 350.0,
+   "flux_final_kg_m2_s": 149.3804345031769,
+   "limit_kg_m2_s": 600.0,
+   "band_kg_m2_s": [
+    32.0,
+    259.0
+   ],
+   "band_basis": "independent HTPB/N2O firings in the HRMA records (Rezaei, Carmicino, Heydari; 46 points)",
+   "fit_spread_pct": -13.322319410166783,
+   "slope_spread_pct": 13.686078828241644,
+   "warnings": [
+    {
+     "code": "warn.hybrid.flux_outside_tested_band_htpb",
+     "severity": "warning",
+     "params": {
+      "g0": 350,
+      "g1": 149,
+      "limit": 600,
+      "lo": 32,
+      "hi": 259,
+      "spread": 14
+     },
+     "fallback": "The oxidizer flux runs from {g0} to {g1} kg/(m²·s); the regression law was tested between {lo} and {hi}. Outside that range it is an extrapolation. With the exponent of the other published HTPB/N₂O fit the initial rate would differ by {spread} %."
+    }
+   ],
+   "status": "extrapolated",
+   "reason": "outside the tested flux band"
+  },
+  "450.0": {
+   "flux_initial_kg_m2_s": 450.0,
+   "flux_final_kg_m2_s": 149.3804345031769,
+   "limit_kg_m2_s": 600.0,
+   "band_kg_m2_s": [
+    32.0,
+    259.0
+   ],
+   "band_basis": "independent HTPB/N2O firings in the HRMA records (Rezaei, Carmicino, Heydari; 46 points)",
+   "fit_spread_pct": -3.5276571718432015,
+   "slope_spread_pct": 26.532716344897402,
+   "warnings": [
+    {
+     "code": "warn.hybrid.flux_outside_tested_band_htpb",
+     "severity": "warning",
+     "params": {
+      "g0": 450,
+      "g1": 149,
+      "limit": 600,
+      "lo": 32,
+      "hi": 259,
+      "spread": 27
+     },
+     "fallback": "The oxidizer flux runs from {g0} to {g1} kg/(m²·s); the regression law was tested between {lo} and {hi}. Outside that range it is an extrapolation. With the exponent of the other published HTPB/N₂O fit the initial rate would differ by {spread} %."
+    }
+   ],
+   "status": "extrapolated",
+   "reason": "outside the tested flux band"
+  }
+ }
+}

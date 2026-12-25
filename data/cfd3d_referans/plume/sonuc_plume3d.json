@@ -1,0 +1,742 @@
+{
+ "ns_m10_b100": {
+  "n_core": 12,
+  "3b": {
+   "dips": [
+    [
+     0.7542,
+     0.5087
+    ],
+    [
+     2.0624,
+     0.5925
+    ],
+    [
+     3.3525,
+     0.8011
+    ]
+   ],
+   "peaks": [
+    [
+     1.2262,
+     1.5157
+    ],
+    [
+     2.6205,
+     1.3814
+    ],
+    [
+     4.0038,
+     1.2196
+    ]
+   ],
+   "cells_dip": [
+    1.3082,
+    1.2901
+   ],
+   "cells_peak": [
+    1.3943,
+    1.3833
+   ],
+   "mach_disk": null,
+   "mach_max": 1.8659
+  },
+  "2b": {
+   "dips": [
+    [
+     0.7547,
+     0.5098
+    ],
+    [
+     2.054,
+     0.5901
+    ],
+    [
+     3.4043,
+     0.79
+    ]
+   ],
+   "peaks": [
+    [
+     1.225,
+     1.5127
+    ],
+    [
+     2.6186,
+     1.3909
+    ],
+    [
+     3.9739,
+     1.2205
+    ]
+   ],
+   "cells_dip": [
+    1.2993,
+    1.3504
+   ],
+   "mach_disk": null
+  },
+  "cells": 66336,
+  "steps": 15755,
+  "azimuth_spread": {
+   "nozzle_a0": 0.02641274281524246,
+   "jet_a0": 0.0642604942615956,
+   "outer_a0": 0.0011169290766495945,
+   "side_a0": 1.951377343029324e-05
+  }
+ },
+ "ns_m15_b134": {
+  "n_core": 12,
+  "3b": {
+   "dips": [
+    [
+     0.91,
+     0.5224
+    ],
+    [
+     2.7825,
+     0.7228
+    ]
+   ],
+   "peaks": [
+    [
+     1.9023,
+     1.4077
+    ],
+    [
+     3.5895,
+     1.3734
+    ]
+   ],
+   "cells_dip": [
+    1.8725
+   ],
+   "cells_peak": [
+    1.6872
+   ],
+   "mach_disk": null,
+   "mach_max": 2.0904
+  },
+  "2b": {
+   "dips": [
+    [
+     0.9019,
+     0.5139
+    ],
+    [
+     2.8354,
+     0.7309
+    ],
+    [
+     4.3266,
+     0.8942
+    ]
+   ],
+   "peaks": [
+    [
+     1.9033,
+     1.4228
+    ],
+    [
+     3.5787,
+     1.412
+    ]
+   ],
+   "cells_dip": [
+    1.9335,
+    1.4913
+   ],
+   "mach_disk": null
+  },
+  "cells": 61044,
+  "steps": 11560,
+  "azimuth_spread": {
+   "nozzle_a0": 1.4361623714154307e-15,
+   "jet_a0": 0.04384591447772805,
+   "outer_a0": 0.0020358810505938956,
+   "side_a0": 3.3769230927310124e-06
+  }
+ },
+ "ns_m20_b110": {
+  "n_core": 8,
+  "3b": {
+   "dips": [
+    [
+     1.0595,
+     0.6133
+    ],
+    [
+     2.1273,
+     0.7614
+    ],
+    [
+     3.1915,
+     0.854
+    ]
+   ],
+   "peaks": [
+    [
+     0.4369,
+     2.1093
+    ],
+    [
+     1.5024,
+     1.4116
+    ],
+    [
+     2.6083,
+     1.2264
+    ],
+    [
+     3.6664,
+     1.1318
+    ]
+   ],
+   "cells_dip": [
+    1.0678,
+    1.0642
+   ],
+   "cells_peak": [
+    1.0655,
+    1.1058,
+    1.0582
+   ],
+   "mach_disk": 0.3670470664715411,
+   "mach_max": 1.9953
+  },
+  "2b": {
+   "dips": [
+    [
+     1.0432,
+     0.5947
+    ],
+    [
+     2.0972,
+     0.7381
+    ],
+    [
+     3.1574,
+     0.8396
+    ]
+   ],
+   "peaks": [
+    [
+     0.3937,
+     2.2559
+    ],
+    [
+     1.4657,
+     1.4177
+    ],
+    [
+     2.5793,
+     1.2489
+    ],
+    [
+     3.6356,
+     1.1498
+    ]
+   ],
+   "cells_dip": [
+    1.054,
+    1.0601
+   ],
+   "mach_disk": 0.32316897013448187
+  },
+  "cells": 20312,
+  "steps": 7799,
+  "azimuth_spread": {
+   "nozzle_a0": 9.3350554142003e-16,
+   "jet_a0": 0.08164126566922475,
+   "outer_a0": 0.00041736521948818414,
+   "side_a0": 2.510174202403918e-06
+  }
+ },
+ "love_m10_p10": {
+  "n_core": 8,
+  "3b": {
+   "dips": [
+    [
+     2.7424,
+     0.0636
+    ]
+   ],
+   "peaks": [
+    [
+     3.7354,
+     1.2658
+    ]
+   ],
+   "cells_dip": [],
+   "cells_peak": [],
+   "mach_disk": 3.0584900699997,
+   "mach_max": 4.4958
+  },
+  "2b": {
+   "dips": [
+    [
+     2.7596,
+     0.0654
+    ]
+   ],
+   "peaks": [
+    [
+     3.5729,
+     1.3259
+    ]
+   ],
+   "cells_dip": [],
+   "mach_disk": 3.0665220736920493
+  },
+  "cells": 23992,
+  "steps": 10563,
+  "azimuth_spread": {
+   "nozzle_a0": 0.12718256008398598,
+   "jet_a0": 0.20845978075420282,
+   "outer_a0": 0.15341290217505776,
+   "side_a0": 2.301766248748475e-05
+  }
+ },
+ "love_m20_p4": {
+  "n_core": 8,
+  "3b": {
+   "dips": [
+    [
+     3.1934,
+     0.0403
+    ],
+    [
+     3.8117,
+     1.0738
+    ]
+   ],
+   "peaks": [
+    [
+     3.5315,
+     1.2907
+    ]
+   ],
+   "cells_dip": [
+    0.6183
+   ],
+   "cells_peak": [],
+   "mach_disk": 3.3447090927907515,
+   "mach_max": 5.0625
+  },
+  "2b": {
+   "dips": [
+    [
+     3.2013,
+     0.0363
+    ],
+    [
+     3.7424,
+     0.9624
+    ]
+   ],
+   "peaks": [
+    [
+     3.4724,
+     1.2359
+    ]
+   ],
+   "cells_dip": [
+    0.5412
+   ],
+   "mach_disk": 3.316762186799759
+  },
+  "cells": 22424,
+  "steps": 11324,
+  "azimuth_spread": {
+   "nozzle_a0": 0.0,
+   "jet_a0": 0.15336038353446121,
+   "outer_a0": 0.016317765059824012,
+   "side_a0": 9.015130750206937e-06
+  }
+ },
+ "prob": [
+  {
+   "tip_over_d": 0.3,
+   "with_probe": false,
+   "port_over_d": 0.42280261175288797,
+   "port_p_pa": 0.8314350598903172,
+   "first_order_p_pa": 0.8436457231524376,
+   "converged": false,
+   "reason": "residual_stalled",
+   "residual": 0.0011442673914321536,
+   "residual_calls": 4280,
+   "cells": 6827,
+   "seconds": 66.99290871620178
+  },
+  {
+   "tip_over_d": 0.4,
+   "with_probe": true,
+   "port_over_d": 0.522802611752888,
+   "port_p_pa": 0.6228553250279414,
+   "first_order_p_pa": 0.7098366904315767,
+   "converged": true,
+   "reason": "converged",
+   "residual": 9.859434118292976e-06,
+   "residual_calls": 3296,
+   "cells": 6827,
+   "seconds": 48.54521918296814
+  },
+  {
+   "tip_over_d": 0.6,
+   "with_probe": true,
+   "port_over_d": 0.722802611752888,
+   "port_p_pa": 0.4369185479969818,
+   "first_order_p_pa": 0.6211371550795738,
+   "converged": true,
+   "reason": "converged",
+   "residual": 9.70739729177899e-06,
+   "residual_calls": 3119,
+   "cells": 6827,
+   "seconds": 55.62889289855957
+  },
+  {
+   "tip_over_d": 0.7,
+   "with_probe": true,
+   "port_over_d": 0.8228026117528879,
+   "port_p_pa": 0.44664971695151207,
+   "first_order_p_pa": 0.6715826723495835,
+   "converged": false,
+   "reason": "max_steps",
+   "residual": 3.988849105995711e-05,
+   "residual_calls": 5197,
+   "cells": 6827,
+   "seconds": 65.25131487846375
+  },
+  {
+   "tip_over_d": 0.5,
+   "with_probe": true,
+   "port_over_d": 0.622802611752888,
+   "port_p_pa": 0.48311394554684617,
+   "first_order_p_pa": 0.6380762384351635,
+   "converged": true,
+   "reason": "converged",
+   "residual": 9.946710311511596e-06,
+   "residual_calls": 4214,
+   "cells": 6886,
+   "seconds": 58.90596413612366
+  },
+  {
+   "tip_over_d": 0.8,
+   "with_probe": true,
+   "port_over_d": 0.922802611752888,
+   "port_p_pa": 0.5167486369891279,
+   "first_order_p_pa": 0.7726545696693363,
+   "converged": false,
+   "reason": "residual_stalled",
+   "residual": 0.0024946013715442207,
+   "residual_calls": 2658,
+   "cells": 6827,
+   "seconds": 39.17835998535156
+  },
+  {
+   "tip_over_d": 0.2,
+   "with_probe": true,
+   "port_over_d": 0.322802611752888,
+   "port_p_pa": 1.064743847860853,
+   "first_order_p_pa": 1.010500834354441,
+   "converged": true,
+   "reason": "converged",
+   "residual": 9.953784386561997e-06,
+   "residual_calls": 2829,
+   "cells": 6827,
+   "seconds": 44.51330089569092
+  },
+  {
+   "tip_over_d": 0.05,
+   "with_probe": true,
+   "port_over_d": 0.17280261175288797,
+   "port_p_pa": 1.522658407760331,
+   "first_order_p_pa": 1.405011878138275,
+   "converged": false,
+   "reason": "max_steps",
+   "residual": 0.00010737622147458492,
+   "residual_calls": 4488,
+   "cells": 6414,
+   "seconds": 47.1282958984375
+  }
+ ],
+ "prob_laminer": [
+  {
+   "tip_over_d": 0.6,
+   "with_probe": true,
+   "laminar": true,
+   "port_over_d": 0.722802611752888,
+   "port_p_pa": 0.6491190231557169,
+   "first_order_p_pa": 0.6487897936889091,
+   "converged": false,
+   "reason": "time_budget",
+   "residual": 0.005938250252364348,
+   "residual_calls": 3124,
+   "cells": 7530,
+   "seconds": 86.8841609954834
+  }
+ ],
+ "tablo": [
+  {
+   "olcut": "P1",
+   "nicelik": "ns_m10_b100 dip 1 3B-2B [D_e]",
+   "deger": 0.7542,
+   "hedef": 0.7547,
+   "sinir": 0.1,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P1",
+   "nicelik": "ns_m10_b100 dip 2 3B-2B [D_e]",
+   "deger": 2.0624,
+   "hedef": 2.054,
+   "sinir": 0.1,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P1",
+   "nicelik": "ns_m10_b100 ilk hücre 3B-2B [D_e]",
+   "deger": 1.3082,
+   "hedef": 1.2993,
+   "sinir": 0.064965,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P3",
+   "nicelik": "ana dip, delik koordinatı",
+   "deger": 0.7542,
+   "hedef": 0.833802611752888,
+   "sinir": 0.1,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P3",
+   "nicelik": "ikinci dip, delik koordinatı",
+   "deger": 2.0624,
+   "hedef": 1.962802611752888,
+   "sinir": 0.1,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P3e",
+   "nicelik": "ilk dip, prob ucu koordinatı (eski ölçüt)",
+   "deger": 0.7542,
+   "hedef": 0.37,
+   "sinir": 0.1,
+   "gecti": false,
+   "not_": ""
+  },
+  {
+   "olcut": "P8",
+   "nicelik": "ns_m10_b100 nozul giriş-çıkış kütle farkı (hücre değeri)",
+   "deger": 0.9968007108123844,
+   "hedef": 1.0,
+   "sinir": 0.01,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P1",
+   "nicelik": "ns_m15_b134 dip 1 3B-2B [D_e]",
+   "deger": 0.91,
+   "hedef": 0.9019,
+   "sinir": 0.1,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P1",
+   "nicelik": "ns_m15_b134 dip 2 3B-2B [D_e]",
+   "deger": 2.7825,
+   "hedef": 2.8354,
+   "sinir": 0.1,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P1",
+   "nicelik": "ns_m15_b134 ilk hücre 3B-2B [D_e]",
+   "deger": 1.8725,
+   "hedef": 1.9335,
+   "sinir": 0.09667500000000001,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P6",
+   "nicelik": "ilk dip, delik koordinatı",
+   "deger": 0.91,
+   "hedef": 0.8836004218420436,
+   "sinir": 0.1,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "bilgi",
+   "nicelik": "ikinci dip, delik koordinatı",
+   "deger": 2.7825,
+   "hedef": 2.577600421842044,
+   "sinir": 0.1,
+   "gecti": false,
+   "not_": ""
+  },
+  {
+   "olcut": "P8",
+   "nicelik": "ns_m15_b134 nozul giriş-çıkış kütle farkı (hücre değeri)",
+   "deger": 1.0000000129150017,
+   "hedef": 1.0,
+   "sinir": 0.01,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P1",
+   "nicelik": "ns_m20_b110 dip 1 3B-2B [D_e]",
+   "deger": 1.0595,
+   "hedef": 1.0432,
+   "sinir": 0.1,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P1",
+   "nicelik": "ns_m20_b110 dip 2 3B-2B [D_e]",
+   "deger": 2.1273,
+   "hedef": 2.0972,
+   "sinir": 0.1,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P1",
+   "nicelik": "ns_m20_b110 ilk hücre 3B-2B [D_e]",
+   "deger": 1.0678,
+   "hedef": 1.054,
+   "sinir": 0.052700000000000004,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P7",
+   "nicelik": "tepe 1, delik koordinatı",
+   "deger": 0.4369,
+   "hedef": 0.2540156343956705,
+   "sinir": 0.1,
+   "gecti": false,
+   "not_": ""
+  },
+  {
+   "olcut": "P7",
+   "nicelik": "dip 1, delik koordinatı",
+   "deger": 1.0595,
+   "hedef": 0.8770156343956705,
+   "sinir": 0.1,
+   "gecti": false,
+   "not_": ""
+  },
+  {
+   "olcut": "P7",
+   "nicelik": "tepe 2, delik koordinatı",
+   "deger": 1.5024,
+   "hedef": 1.2860156343956703,
+   "sinir": 0.1,
+   "gecti": false,
+   "not_": ""
+  },
+  {
+   "olcut": "P7",
+   "nicelik": "dip 2, delik koordinatı",
+   "deger": 2.1273,
+   "hedef": 1.8700156343956704,
+   "sinir": 0.1,
+   "gecti": false,
+   "not_": ""
+  },
+  {
+   "olcut": "P8",
+   "nicelik": "ns_m20_b110 nozul giriş-çıkış kütle farkı (hücre değeri)",
+   "deger": 1.0000000484649803,
+   "hedef": 1.0,
+   "sinir": 0.01,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P1",
+   "nicelik": "love_m10_p10 Mach diski 3B-2B",
+   "deger": 3.0584900699997,
+   "hedef": 3.0665220736920493,
+   "sinir": 0.1,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P4",
+   "nicelik": "love_m10_p10 Mach diski ⟷ Love",
+   "deger": 3.0584900699997,
+   "hedef": 2.9,
+   "sinir": 0.29,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P8",
+   "nicelik": "love_m10_p10 nozul giriş-çıkış kütle farkı (hücre değeri)",
+   "deger": 0.9931304285039705,
+   "hedef": 1.0,
+   "sinir": 0.01,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P1",
+   "nicelik": "love_m20_p4 Mach diski 3B-2B",
+   "deger": 3.3447090927907515,
+   "hedef": 3.316762186799759,
+   "sinir": 0.1,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P4",
+   "nicelik": "love_m20_p4 Mach diski ⟷ Love",
+   "deger": 3.3447090927907515,
+   "hedef": 3.3,
+   "sinir": 0.33,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P8",
+   "nicelik": "love_m20_p4 nozul giriş-çıkış kütle farkı (hücre değeri)",
+   "deger": 0.9999999675665014,
+   "hedef": 1.0,
+   "sinir": 0.01,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P2",
+   "nicelik": "ilk hücre boyu, n_core 8 → 12",
+   "deger": 1.3213,
+   "hedef": 1.3082,
+   "sinir": 0.06541000000000001,
+   "gecti": true,
+   "not_": ""
+  },
+  {
+   "olcut": "P5",
+   "nicelik": "sürtünmesiz prob: ilk çukurdaki dip sayısı",
+   "deger": 1.0,
+   "hedef": 2.0,
+   "sinir": 0.0,
+   "gecti": false,
+   "not_": "7 uç konumu"
+  }
+ ]
+}

@@ -348,10 +348,24 @@ class TestP9B229LuleCidari:
         assert 'NOTfromastructuralorthermalanalysis' not in ad, (
             f'analizden GELEN et "analizden değil" diye etiketleniyor: {ad!r}')
 
-        assert not (kati_sonuc.get('nozzle_geometry') or {}).get(
-            'wall_thickness'), 'katı fikstür artık lüle eti yayımlıyor'
+        # 3.1.0 (T27): katı da nozulun etini yayımlar (tam montajın çizdiği
+        # gövde, S09); STEP onu çizer ve kaynağını söyler.
+        kati_geo = kati_sonuc['nozzle_geometry']
         files = _quiet(step_export.generate_step_assembly, kati_sonuc,
                        out_dir=str(tmp_path / 'kati'))
+        ad = ''.join(_step_parca_adlari(files['nozzle'])[:1])
+        assert f"wall{kati_geo['wall_thickness']:.2f}mm" in ad, ad
+        assert 'drawn_nozzle_housing' in ad and 'ASSUMED' not in ad, ad
+
+        # Et yayımlanmadığında (montaj kurulamadı) kural adıyla beyan edilir.
+        yalin = {k: v for k, v in kati_sonuc.items()
+                 if k != 'nozzle_geometry'}
+        if isinstance(yalin.get('motor_geometry'), dict):
+            yalin['motor_geometry'] = {
+                k: v for k, v in yalin['motor_geometry'].items()
+                if k != 'nozzle_geometry'}
+        files = _quiet(step_export.generate_step_assembly, yalin,
+                       out_dir=str(tmp_path / 'kati_yalin'))
         ad = ''.join(_step_parca_adlari(files['nozzle'])[:1])
         assert 'ASSUMEDgeneratorrule' in ad, (
             f'lüle cidarı hâlâ beyansız: {ad!r}')
@@ -527,7 +541,7 @@ class TestP9B228EksenSozlesmesi:
     def test_tablo_sozlesmeyi_yazar(self, hibrit_sonuc):
         tablo = _tablo(hibrit_sonuc)
         assert 'Axis convention' in tablo
-        assert '+Z' in tablo['Axis convention']
+        assert '+X' in tablo['Axis convention']      # STL de +X'te
 
 
 # ---------------------------------------------------------------------------
@@ -643,7 +657,8 @@ class TestP9B230OlmayanParcaninYapragi:
                     for p in pypdf.PdfReader(path).pages]
         toplam = len(sayfalar)
         for index, metin in enumerate(sayfalar):
-            assert f'SHEET {index + 1}/{toplam}' in metin, (
+            assert f'SHEET {index + 1}/{toplam}' in ' '.join(
+                    metin.split()), (
                 f'{index + 1}. yaprağın anteti yanlış: '
                 f'SHEET {index + 1}/{toplam} bekleniyordu')
 
@@ -652,11 +667,13 @@ class TestP9B230OlmayanParcaninYapragi:
                                                  tmp_path):
         """Aşırı düzeltme bekçisi: hibritte yaprak DÜŞMEMELİ."""
         import pypdf
-        path = _quiet(drawing_generator.generate_drawing_pdf, hibrit_sonuc,
+        # CV-8: plaka kalınlığı yayımlanmadan enjektör yaprağı çizilmez.
+        path = _quiet(drawing_generator.generate_drawing_pdf,
+                      _panel_plakali(hibrit_sonuc),
                       out_path=str(tmp_path / 'h.pdf'))
         birlesik = '\n'.join(p.extract_text() or ''
                              for p in pypdf.PdfReader(path).pages)
-        assert 'INJECTOR FACE PATTERN' in birlesik
+        assert 'DETAIL B: INJECTOR FACE' in birlesik
 
 
 # ---------------------------------------------------------------------------

@@ -518,7 +518,7 @@ class TestImzalar:
                 '%s sözlükte iki dilde bulunmalı, bulunan: %d'
                 % (anahtar, len(degerler)))
             for deger in degerler:
-                assert any(v in deger for v in varyantlar), (
+                assert any(denetimler._kat(v) in denetimler._kat(deger) for v in varyantlar), (
                     'imza %r, %s karşılığında geçmiyor: %r'
                     % (varyantlar, anahtar, deger))
 
@@ -528,8 +528,9 @@ class TestImzalar:
         tanim = esikler.ROZET_IMZALARI[imza]
         assert tanim['kaynak_dosyalar'], imza
         for dosya in tanim['kaynak_dosyalar']:
-            metin = (ROOT / dosya).read_text(encoding='utf-8')
-            assert any(v in metin for v in tanim['varyantlar']), (imza, dosya)
+            metin = denetimler._kat((ROOT / dosya).read_text(encoding='utf-8'))
+            assert any(denetimler._kat(v) in metin
+                       for v in tanim['varyantlar']), (imza, dosya)
 
     def test_dar_yakinsama_imzasi_yakinsamayani_yakalamaz(self):
         """İngilizcede 'NOT CONVERGED' dizesi 'CONVERGED'i İÇERİR.
@@ -552,11 +553,20 @@ class TestImzalar:
             assert denetimler.imza_eslesen_rozetler([rozet(deger)],
                                                     'cfd_ayrilma_hukmu'), deger
 
-    def test_genis_yakinsama_imzasi_iki_dali_da_yakalar(self):
-        for anahtar in ('panel.cfd.badgeConverged', 'panel.cfd.badgeNotConverged'):
-            for deger in sozluk_degerleri(anahtar):
+    def test_genis_yakinsama_imzasi_uc_dali_da_yakalar(self):
+        for anahtar in ('panel.cfd.badgeConverged', 'panel.cfd.badgeNotConverged',
+                        'panel.cfd.badgeConvergenceNotJudged'):
+            degerler = sozluk_degerleri(anahtar)
+            assert len(degerler) == 2, anahtar
+            for deger in degerler:
                 assert denetimler.imza_eslesen_rozetler(
                     [rozet(deger)], 'cfd_yakinsama_hukmu'), (anahtar, deger)
+        # Yargılanmayan koşu "yakınsadı" sayılmaz; başka bir ölçütün "hüküm
+        # yayımlanmadı" rozeti de yakınsama beyanının yerine geçmez.
+        for deger in sozluk_degerleri('panel.cfd.badgeConvergenceNotJudged'):
+            assert not denetimler.imza_eslesen_rozetler([rozet(deger)], 'cfd_yakinsadi'), deger
+        for deger in sozluk_degerleri('panel.cfd.critNoVerdict'):
+            assert not denetimler.imza_eslesen_rozetler([rozet(deger)], 'cfd_yakinsama_hukmu'), deger
 
     def test_ayrilma_imzasi_dort_dali_da_yakalar(self):
         for anahtar in esikler.ROZET_IMZALARI['cfd_ayrilma_hukmu'][

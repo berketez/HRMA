@@ -256,16 +256,16 @@
     function hukumSozcugu(v) {
         const s = String(v == null ? '' : v);
         const SOZ = {
-            SAFE: ['panel.structural.word.SAFE', 'SAFE'],
-            MARGINAL: ['panel.structural.word.MARGINAL', 'MARGINAL'],
-            UNSAFE: ['panel.structural.word.UNSAFE', 'UNSAFE'],
-            NOT_EVALUATED: ['panel.structural.word.NOT_EVALUATED', 'NOT EVALUATED'],
-            'VERY LOW': ['panel.structural.word.VERY_LOW', 'VERY LOW'],
-            LOW: ['panel.structural.word.LOW', 'LOW'],
-            MEDIUM: ['panel.structural.word.MEDIUM', 'MEDIUM'],
-            HIGH: ['panel.structural.word.HIGH', 'HIGH'],
-            CRITICAL: ['panel.structural.word.CRITICAL', 'CRITICAL'],
-            withheld: ['panel.structural.word.WITHHELD', 'WITHHELD'],
+            SAFE: ['panel.structural.word.SAFE', 'Safe'],
+            MARGINAL: ['panel.structural.word.MARGINAL', 'Marginal'],
+            UNSAFE: ['panel.structural.word.UNSAFE', 'Unsafe'],
+            NOT_EVALUATED: ['panel.structural.word.NOT_EVALUATED', 'Not evaluated'],
+            'VERY LOW': ['panel.structural.word.VERY_LOW', 'Very low'],
+            LOW: ['panel.structural.word.LOW', 'Low'],
+            MEDIUM: ['panel.structural.word.MEDIUM', 'Medium'],
+            HIGH: ['panel.structural.word.HIGH', 'High'],
+            CRITICAL: ['panel.structural.word.CRITICAL', 'Critical'],
+            withheld: ['panel.structural.word.WITHHELD', 'Withheld'],
         }[s];
         return SOZ ? T(SOZ[0], SOZ[1]) : s.replace(/_/g, ' ');
     }
@@ -582,8 +582,8 @@
         if (!motorGecerlilikDisi()) return '';
         let html = `<div style="display:flex; flex-wrap:wrap; gap:8px; margin:6px 0;">`
             + U.badge(T('panel.structural.badgeModelValidity',
-                        'OUTSIDE MODEL VALIDITY'), 'warn', motorValidity.path)
-            + U.badge(T('panel.structural.verdictWithheld', 'VERDICT WITHHELD'),
+                        'Outside model validity'), 'warn', motorValidity.path)
+            + U.badge(T('panel.structural.verdictWithheld', 'Verdict withheld'),
                       'warn')
             + '</div>';
         html += `<p style="font-size:0.78rem; color:${U.kindColor('warn')};">${
@@ -879,6 +879,10 @@
                      'source: material database default (the motor result '
                      + 'published no design safety factor target)');
         }
+        if (src === 'hrma_default') {
+            return T('panel.structural.sfTargetHrmaDefault',
+                     'source: HRMA default (no target was given)');
+        }
         if (src !== 'user_supplied') return null;
         const t = dta && dta.design_safety_factor_target;
         if (motorSfTarget && isNum(t) && Math.abs(motorSfTarget.value - t)
@@ -1020,12 +1024,16 @@
             : (isNum(ca && ca.design_safety_factor_target)
                ? ca.design_safety_factor_target : null);
         const yt = yukTabani(dpY, hedefY);
+        const capY = (sa && sa.end_cap_analysis) || {};
         const tabanEki = yt
             ? ` <span data-structural-load-basis="design_pressure"
                  style="color:var(--hd-ink-dim, #7d97a5); font-size:0.72rem;">· ${
                 U.esc(U.tf('panel.structural.atDesignPressure',
                            { pd: numL(yt.pd, 1), f: numL(yt.f, 2) },
-                           'at the design pressure {pd} bar ({f} × chamber pressure)'))}</span>`
+                           'at the design pressure {pd} bar ({f} × chamber pressure)')
+                    + (capY.head_pressure_source === 'injector feed pressure'
+                       ? U.tf('panel.structural.headAtPressure', { p: numL(capY.head_pressure_bar, 1) },
+                              '; head at the feed pressure, {p} bar') : ''))}</span>`
             : '';
         let earnedCell;
         if (earnedVal !== null) {
@@ -1436,11 +1444,11 @@
         const src = String(db.wall_thickness_source || '');
         const tip = wallGateTip(db, ca);
         if (src === 'sized_by_hrma') {
-            return U.badge(T('panel.structural.wallSized', 'WALL: SIZED BY HRMA'),
+            return U.badge(T('panel.structural.wallSized', 'Wall: sized by HRMA'),
                            'warn', tip);
         }
         if (src === 'user_supplied' && db.is_verification !== false) {
-            return U.badge(T('panel.structural.wallUser', 'WALL: AS SUPPLIED'),
+            return U.badge(T('panel.structural.wallUser', 'Wall: as supplied'),
                            motorGecerlilikDisi() ? 'warn' : 'ok', tip);
         }
         if (src) {
@@ -1492,8 +1500,8 @@
         // ==============================================================
         html += `<div style="display:flex; flex-wrap:wrap; gap:8px; margin:6px 0;">`
             + U.badge(withheld
-                    ? T('panel.structural.verdictWithheld', 'VERDICT WITHHELD')
-                    : T('panel.structural.verdictIssued', 'VERDICT ISSUED'),
+                    ? T('panel.structural.verdictWithheld', 'Verdict withheld')
+                    : T('panel.structural.verdictIssued', 'Verdict issued'),
                 withheld ? 'warn' : 'info')
             + wallGateBadge(db, ca)
             + '</div>';
@@ -1778,6 +1786,10 @@
             'panel.structural.mvReasonMelting',
             'The wall temperature is at or above the melting point of its '
             + 'material.'],
+        wall_temperature_not_solved: [
+            'panel.structural.mvReasonNotSolved',
+            'The temperature of the load-carrying wall was not solved, so no '
+            + 'strength verdict is given.'],
         wall_temperature_above_derating_curve_data: [
             'panel.structural.mvReasonDerating',
             'The wall temperature is above the end of the strength-derating '
@@ -1788,7 +1800,7 @@
         if (!ca || ca.model_validity_limit_exceeded !== true) return '';
         let html = `<div style="display:flex; flex-wrap:wrap; gap:8px; margin:6px 0;">`
             + U.badge(T('panel.structural.badgeModelValidity',
-                        'OUTSIDE MODEL VALIDITY'), 'warn')
+                        'Outside model validity'), 'warn')
             + '</div>';
         html += `<p style="font-size:0.78rem; color:${U.kindColor('warn')};">${
             T('panel.structural.modelValidityNote',
@@ -1892,11 +1904,11 @@
         const ran = th.thermal_model_ran !== false && src !== 'not_evaluated';
         const LABELS = {
             heat_transfer_module: T('panel.structural.wallTempSolved',
-                'WALL TEMPERATURE: SOLVED (heat-transfer module)'),
+                'Wall temperature: solved (heat-transfer module)'),
             chamber_temperature_estimate: T('panel.structural.wallTempEstimated',
-                'WALL TEMPERATURE: ESTIMATED FROM GAS TEMPERATURE'),
+                'Wall temperature: estimated from gas temperature'),
             not_evaluated: T('panel.structural.wallTempNotEvaluated',
-                'WALL TEMPERATURE: NOT EVALUATED (thermal path did not run)'),
+                'Wall temperature: not evaluated (thermal path did not run)'),
             hybrid_chamber_zone_protection: T(
                 'panel.structural.wallTempMotorCase',
                 "WALL TEMPERATURE: THE MOTOR'S OWN CASE TEMPERATURE (chamber "
@@ -1906,7 +1918,7 @@
                                     'Wall temperature behind the thermal terms'));
         html += `<div style="display:flex; flex-wrap:wrap; gap:8px; margin:6px 0;">`
             + U.badge(LABELS[src] || (T('panel.structural.wallTempSourceLabel',
-                                        'WALL TEMPERATURE SOURCE') + ': '
+                                        'Wall temperature source') + ': '
                                       + String(src == null ? '—' : src)),
                       WALL_TEMP_SOURCE_KIND[src] || 'info')
             + '</div>';
@@ -1963,6 +1975,17 @@
                   + 'motor\'s wall.')}</p>`;
         }
         return html;
+    }
+
+    // Hibritte bu kapak, tam montajın oksitleyici kubbesi (H04) gibi besleme
+    // basıncıyla boyutlanır; hangi basınç olduğu satırda yazar. Sayı ucundur.
+    function headPressureRows(cap) {
+        if (!isNum(cap.head_pressure_bar)) return [];
+        const besleme = cap.head_pressure_source === 'injector feed pressure';
+        return [[T('panel.structural.headPressure', 'Head pressure'),
+            U.tf(besleme ? 'panel.structural.headPressureFeed' : 'panel.structural.headPressureChamber',
+                { p: U.fmt(cap.head_pressure_bar, 1) },
+                besleme ? 'Feed pressure, {p} bar' : 'Chamber pressure, {p} bar')]];
     }
 
     //: V306/GÜVERTE-HATA (kalem 1): fromResults gaz sıcaklığını motorun
@@ -2031,16 +2054,16 @@
             String(buck.buckling_status || 'UNKNOWN').toUpperCase());
         const bSf = buck.axial_buckling_safety_factor;
         const bKazanildi = isNum(bSf);
-        badges += U.badge(T('panel.structural.badgeBuckling', 'BUCKLING') + ': ' + hukumSozcugu(bstat),
+        badges += U.badge(T('panel.structural.badgeBuckling', 'Buckling') + ': ' + hukumSozcugu(bstat),
                           bKazanildi ? statusKind(bstat) : 'info',
                           SRV(buck.source || ''));
         if (!bKazanildi) {
             badges += U.badge(T('panel.structural.badgeBucklingSfNone',
-                                'BUCKLING SF: not published') + gizliAd('axial_buckling_safety_factor: null'), 'info',
+                                'Buckling SF: not published') + gizliAd('axial_buckling_safety_factor: null'), 'info',
                 SRV(buck.applied_axial_stress_pressurized_basis || ''));
         }
         if (sf.status) {
-            badges += U.badge(T('panel.structural.badgeStructure', 'STRUCTURE') + ': '
+            badges += U.badge(T('panel.structural.badgeStructure', 'Structure') + ': '
                 + hukumSozcugu(onayGeriCek(sf.status)),
                 statusKind(onayGeriCek(sf.status)),
                 U.tf('panel.structural.verdictTip', { sf: U.fmt(sf.minimum_safety_factor) },
@@ -2054,11 +2077,11 @@
             }
             // P11B4-07: renk TEK kapıdan (riskKind) — durum rozetiyle
             // aynı olgu aynı rengi alır.
-            badges += U.badge(T('common.risk', 'RISK') + ': ' + hukumSozcugu(rk),
+            badges += U.badge(T('common.risk', 'Risk') + ': ' + hukumSozcugu(rk),
                 riskKind(rk));
         }
         if (fat.fatigue_status) {
-            badges += U.badge(T('panel.structural.badgeFatigue', 'FATIGUE') + ': '
+            badges += U.badge(T('panel.structural.badgeFatigue', 'Fatigue') + ': '
                               + hukumSozcugu(onayGeriCek(fat.fatigue_status)),
                               statusKind(onayGeriCek(fat.fatigue_status)));
         }
@@ -2071,7 +2094,7 @@
             const matAd = matSatir
                 ? (matSatir[2] ? T(matSatir[2], matSatir[1]) : matSatir[1])
                 : String(dp.material);
-            badges += U.badge(T('common.material', 'MATERIAL') + ': '
+            badges += U.badge(T('common.material', 'Material') + ': '
                 + matAd, 'info',
                 U.tf('panel.structural.designPressureTip',
                      { p: U.fmt(dp.design_pressure, 1), f: U.fmt(dp.design_pressure_factor, 2) },
@@ -2379,13 +2402,20 @@
         // söyleyen alanlardır — hepsi ucun kendi sayısı, hiçbiri
         // hesaplanmaz; alan yoksa satır HİÇ çıkmaz (fail-closed).
         // Etiketler makine alan adıdır: yeni çeviri anahtarı açılmadı.
+        // Uzun ince gövdede kabuk değil sütun (Euler/Johnson) yönetir: o
+        // zaman satırlar sütunun gerilmesini ve emniyetini gösterir.
+        const sutun = ['CRITICAL', 'MARGINAL'].indexOf(buck.column_buckling_status) >= 0;
         const buckRows = [
             [T('panel.structural.appliedAxial', 'Applied axial stress'),
-             U.fmt(buck.applied_axial_stress_MPa) + ' MPa'],
-            [T('panel.structural.criticalBuckling', 'Critical buckling stress (knocked down)'),
-             U.fmt(buck.critical_axial_buckling_stress_MPa, 0) + ' MPa'],
+             U.fmt(sutun ? buck.applied_axial_stress_unpressurized_MPa
+                 : buck.applied_axial_stress_MPa) + ' MPa'],
+            [sutun ? T('panel.structural.criticalColumn', 'Critical stress, column buckling over the length')
+                : T('panel.structural.criticalBuckling', 'Critical buckling stress (knocked down)'),
+             U.fmt(sutun ? buck.column_critical_stress_MPa
+                 : buck.critical_axial_buckling_stress_MPa, 0) + ' MPa'],
             [T('panel.structural.bucklingSf', 'Buckling safety factor'),
-             sfCell(buck.axial_buckling_safety_factor, required)],
+             sfCell(sutun ? buck.column_buckling_safety_factor
+                 : buck.axial_buckling_safety_factor, required)],
             [T('panel.structural.knockdown', 'Knockdown factor γ'),
              U.fmt(buck.knockdown_factor_gamma, 3)],
             [T('panel.structural.criticalExternal', 'Critical external pressure'),
@@ -2496,7 +2526,7 @@
             [T('panel.structural.headThickness', 'Head thickness (dished / flat)'),
              U.fmt(cap.dished_head_thickness) + ' / ' + U.fmt(cap.flat_head_thickness) + ' mm'],
             [T('panel.structural.headSf', 'Head safety factor'), sfCell(cap.head_safety_factor, required)],
-        ]);
+        ].concat(headPressureRows(cap)));
         // ---- ÖH D23 / OH-D18-10 (ayak-3): İKİ KAPAK TİPİNİN AYRI HÜKMÜ --
         // ÖLÇÜLDÜ (once.json OH-D18-10): üretici (structural_analysis.py,
         // P9B1-17) `head_stress_by_type_MPa` + `head_safety_factor_by_type`
@@ -2570,7 +2600,10 @@
                 (${U.tf('panel.structural.massBreakdown',
                         { chamber: U.fmt(wt.chamber_weight), nozzle: U.fmt(wt.nozzle_weight),
                           caps: U.fmt(wt.end_caps_weight) },
-                        'chamber {chamber} · nozzle {nozzle} · end caps {caps} kg')})</p>`;
+                        'chamber {chamber} · nozzle {nozzle} · end caps {caps} kg')}${
+                wt.joint_weight == null ? '' : ' · ' + U.tf('panel.structural.massJoints',
+                        { joints: U.fmt(wt.joint_weight) },
+                        'flanges, retainer and bolts {joints} kg')})</p>`;
         }
 
         // ---- Öneriler ----
@@ -2822,6 +2855,8 @@
                 // alanına "çözüldü" diye TOHUMLANMAZ — beyanlı bir
                 // sıcaklıktır). Uç yalnız tohumlar eşleşirse benimser.
                 if (motorType === 'hybrid') {
+                    const pBes = (m.injector_design || {}).feed_pressure_bar;
+                    if (isNum(pBes)) ctx.head_pressure_bar = pBes;
                     const th = (m.structural_analysis || {}).thermal_analysis
                         || {};
                     if (th.wall_temperature_source

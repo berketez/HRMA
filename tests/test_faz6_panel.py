@@ -343,9 +343,14 @@ def test_t12_both_panels_describe_the_same_vehicle(tmp_path):
         SONRA: iki panel de 25,00 / 25,00 / 0,150 / 0,50
     """
     spec = _vehicle_spec_source()
-    varsayilan = {fid: _template_field_default(fid) for fid in
-                  ('initial_mass', 'final_mass', 'reference_area',
-                   'drag_coefficient')}
+    # 3.1.0 (G1): üç kütle ve kesit alanı artık boş açılır (kaynaksız 50 kg,
+    # 25 kg ve Ø150 mm kalktı); hesaptan dolan değerlerin yerine örnek girilir.
+    for fid in ('initial_mass', 'final_mass', 'reference_area'):
+        with pytest.raises(ValueError):
+            _template_field_default(fid)
+    varsayilan = {'initial_mass': 29.5, 'final_mass': 24.0,
+                  'reference_area': 17671.0,
+                  'drag_coefficient': _template_field_default('drag_coefficient')}
 
     # Okuyucuyu DOM taklidiyle gerçek node'da koşturur: sayı gerçekten
     # kaynaktaki formülden çıkıyor mu, elle yazılmış bir sabit mi?

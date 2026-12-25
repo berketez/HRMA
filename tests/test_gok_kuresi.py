@@ -284,9 +284,12 @@ def test_skygroup_negatif_gmst_ile_donduruluyor():
 
 
 def test_yonelim_tek_zaman_kaynagina_sabit():
-    """Yönelim sayfa açılışına DONAR: canlı dönen gökyüzü gerçek-zaman iddiasıdır.
+    """Yönelim TEK BİR ANA donar: canlı dönen gökyüzü gerçek-zaman iddiasıdır.
 
-    Ölçüt: GMST yalnız kurulumda hesaplanır, animasyon döngüsünde DEĞİL.
+    V3.1.0/A34: an açılışta tarayıcı saatidir, sonra kullanıcının seçtiği
+    fırlatma saati olabilir (setSkyTime). Kilidin nedeni değişmedi: GMST tek
+    yerde hesaplanır (_init içindeki _gokuYonelt), animasyon döngüsünde DEĞİL,
+    ve anı yalnız açık bir istek değiştirir.
     """
     src = _globe_src()
     kod = _code_lines(src)
@@ -297,6 +300,8 @@ def test_yonelim_tek_zaman_kaynagina_sabit():
         'gökyüzü her karede güncelleniyor — sahte gerçek-zaman izlenimi verir'
     assert 'this._skyEpochMs = Date.now()' in _code_lines(_prototype_body(src, '_init')), \
         'epoch tarayıcı saatinden alınmıyor (beyan edilen kaynak bu)'
+    assert 'setSkyTime' not in loop and '_gokuYonelt' not in loop, \
+        'seçilen an her karede yeniden kuruluyor — gökyüzü canlı ilerler'
 
 
 # ---------------------------------------------------------------------------

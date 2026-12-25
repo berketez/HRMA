@@ -1,0 +1,498 @@
+{
+ "hyb-carmicino2013-htpb-n2ogas-02kn-t01": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": false,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1538.0024383231419,
+   "chamber_pressure": 1089725.7374667956,
+   "isp": 195.36727353516673,
+   "port_diameter_final": 0.02486789153414881,
+   "regression_rate": 0.0005985239048680826,
+   "thrust": 96.2861796694036,
+   "thrust_mean": 96.2861796694036,
+   "total_impulse": 1059.1479763634395
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 26.293516039016417,
+    "measured_si": 1217.8,
+    "predicted_si": 1538.0024383231419,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 27.902081862299955,
+    "measured_si": 852000.0,
+    "predicted_si": 1089725.7374667956,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-carmicino2013-htpb-n2ogas-02kn-t02": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1553.8239095648628,
+   "chamber_pressure": 1444154.7439269486,
+   "isp": 206.1338052034613,
+   "port_diameter_final": 0.02515581186968836,
+   "regression_rate": 0.000693592880377253,
+   "thrust": 133.2699040097173,
+   "thrust_mean": 133.2699040097173,
+   "total_impulse": 1292.7180688942576
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 19.94009336664321,
+    "measured_si": 1295.5,
+    "predicted_si": 1553.8239095648628,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 19.648280358487874,
+    "measured_si": 1207000.0,
+    "predicted_si": 1444154.7439269486,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-carmicino2013-htpb-n2ogas-02kn-t03": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1554.0922115052986,
+   "chamber_pressure": 1880461.9829890265,
+   "isp": 213.6478125388062,
+   "port_diameter_final": 0.02525156131440759,
+   "regression_rate": 0.00080302454440976,
+   "thrust": 179.82684975643252,
+   "thrust_mean": 179.82684975643252,
+   "total_impulse": 1528.5282229296765
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 9.520240416159167,
+    "measured_si": 1419.0,
+    "predicted_si": 1554.0922115052986,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 9.840069099826312,
+    "measured_si": 1712000.0,
+    "predicted_si": 1880461.9829890265,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-carmicino2013-htpb-n2ogas-02kn-t04": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1529.400473817133,
+   "chamber_pressure": 1416221.1053198453,
+   "isp": 202.26785296532657,
+   "port_diameter_final": 0.03203450049022173,
+   "regression_rate": 0.0004340782205816764,
+   "thrust": 130.28923211960316,
+   "thrust_mean": 130.28923211960316,
+   "total_impulse": 1250.7766283481903
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 14.287884756922201,
+    "measured_si": 1338.2,
+    "predicted_si": 1529.400473817133,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 15.515587709612175,
+    "measured_si": 1226000.0,
+    "predicted_si": 1416221.1053198453,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-carmicino2013-htpb-n2ogas-02kn-t05": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1538.3173241951788,
+   "chamber_pressure": 1880083.296686725,
+   "isp": 211.41842825513496,
+   "port_diameter_final": 0.0332556123608391,
+   "regression_rate": 0.0004977228742852189,
+   "thrust": 179.73972759139565,
+   "thrust_mean": 179.73972759139565,
+   "total_impulse": 1761.4493303956774
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 14.73130401217026,
+    "measured_si": 1340.8,
+    "predicted_si": 1538.3173241951788,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 15.413339268675566,
+    "measured_si": 1629000.0,
+    "predicted_si": 1880083.296686725,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-carmicino2013-htpb-n2ogas-02kn-t06": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1498.5812949371905,
+   "chamber_pressure": 2118689.0371506237,
+   "isp": 208.46084712654283,
+   "port_diameter_final": 0.031119785019622922,
+   "regression_rate": 0.000553702547100235,
+   "thrust": 205.01434309491498,
+   "thrust_mean": 205.01434309491498,
+   "total_impulse": 1373.5960987359304
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 12.489212951297885,
+    "measured_si": 1332.2,
+    "predicted_si": 1498.5812949371905,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 13.846804790468767,
+    "measured_si": 1861000.0,
+    "predicted_si": 2118689.0371506237,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-carmicino2013-htpb-n2ogas-02kn-tr1": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1554.3005597936997,
+   "chamber_pressure": 2398325.475336275,
+   "isp": 220.16525711556545,
+   "port_diameter_final": 0.028810217370738328,
+   "regression_rate": 0.0006262752252178423,
+   "thrust": 236.34066538271486,
+   "thrust_mean": 236.34066538271486,
+   "total_impulse": 1039.8989276839454
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 18.440947938253426,
+    "measured_si": 1312.3,
+    "predicted_si": 1554.3005597936997,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 19.557600963922,
+    "measured_si": 2005999.9999999998,
+    "predicted_si": 2398325.475336275,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-carmicino2013-htpb-n2ogas-02kn-tr7": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1509.6910240676038,
+   "chamber_pressure": 2393101.301712227,
+   "isp": 212.98550106488358,
+   "port_diameter_final": 0.02278490282370813,
+   "regression_rate": 0.0009897313678795341,
+   "thrust": 234.85981724290616,
+   "thrust_mean": 234.85981724290616,
+   "total_impulse": 1315.2149765602744
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 17.239343330558654,
+    "measured_si": 1287.7,
+    "predicted_si": 1509.6910240676038,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 19.000561994640826,
+    "measured_si": 2011000.0,
+    "predicted_si": 2393101.301712227,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-carmicino2013-htpb-n2ogas-02kn-tr8": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1519.9877770385938,
+   "chamber_pressure": 2259078.3006721134,
+   "isp": 213.2002057837852,
+   "port_diameter_final": 0.02434621189027016,
+   "regression_rate": 0.0009091700204356415,
+   "thrust": 220.4359997889547,
+   "thrust_mean": 220.4359997889547,
+   "total_impulse": 1521.0083985437875
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 8.81149524222161,
+    "measured_si": 1396.9,
+    "predicted_si": 1519.9877770385938,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 7.986534448953784,
+    "measured_si": 2092000.0000000002,
+    "predicted_si": 2259078.3006721134,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-carmicino2013-htpb-n2ogas-1kn-rg1": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": false,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1305.417240084323,
+   "chamber_pressure": 642132.748271253,
+   "isp": 150.0640106232816,
+   "port_diameter_final": 0.032250374155911414,
+   "regression_rate": 0.0004551281065032907,
+   "thrust": 142.57451490857005,
+   "thrust_mean": 142.57451490857005,
+   "total_impulse": 1040.7939588325614
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 10.24552318928496,
+    "measured_si": 1184.1,
+    "predicted_si": 1305.417240084323,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 14.055550314609762,
+    "measured_si": 563000.0,
+    "predicted_si": 642132.748271253,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-carmicino2013-htpb-n2ogas-1kn-rg2": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1412.7606444420448,
+   "chamber_pressure": 1568587.7967644474,
+   "isp": 189.78068237228928,
+   "port_diameter_final": 0.03605014263851146,
+   "regression_rate": 0.000726964271798562,
+   "thrust": 407.1542000513832,
+   "thrust_mean": 407.1542000513832,
+   "total_impulse": 3094.371920390512
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 4.370614985375661,
+    "measured_si": 1353.6,
+    "predicted_si": 1412.7606444420448,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 6.489327682582983,
+    "measured_si": 1473000.0,
+    "predicted_si": 1568587.7967644474,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-carmicino2013-htpb-n2ogas-1kn-t20": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1334.4632908189603,
+   "chamber_pressure": 1240415.5553494925,
+   "isp": 173.30428621535916,
+   "port_diameter_final": 0.04922513004465738,
+   "regression_rate": 0.0005005290720310068,
+   "thrust": 311.2831570989581,
+   "thrust_mean": 311.2831570989581,
+   "total_impulse": 7470.795770374994
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 5.35791021782413,
+    "measured_si": 1266.6,
+    "predicted_si": 1334.4632908189603,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 8.050135483405267,
+    "measured_si": 1148000.0,
+    "predicted_si": 1240415.5553494925,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-carmicino2013-htpb-n2ogas-1kn-t21": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1393.311597847418,
+   "chamber_pressure": 1783162.3762516954,
+   "isp": 190.52698286277135,
+   "port_diameter_final": 0.05422428357528087,
+   "regression_rate": 0.0005818248321037865,
+   "thrust": 471.1561272351967,
+   "thrust_mean": 471.1561272351967,
+   "total_impulse": 11873.134406326957
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 5.810419034585205,
+    "measured_si": 1316.8,
+    "predicted_si": 1393.311597847418,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 7.0325555973406635,
+    "measured_si": 1666000.0,
+    "predicted_si": 1783162.3762516954,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-carmicino2013-htpb-n2ogas-1kn-t22": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1412.825433784169,
+   "chamber_pressure": 2084915.5638744025,
+   "isp": 197.03726300164462,
+   "port_diameter_final": 0.04908540919024057,
+   "regression_rate": 0.0006852912612423063,
+   "thrust": 561.8462535625381,
+   "thrust_mean": 561.8462535625381,
+   "total_impulse": 9832.309437344416
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 4.359981812983387,
+    "measured_si": 1353.8,
+    "predicted_si": 1412.825433784169,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 6.048604469705114,
+    "measured_si": 1966000.0,
+    "predicted_si": 2084915.5638744025,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-carmicino2013-htpb-n2ogas-1kn-t26": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1382.7118986699154,
+   "chamber_pressure": 1349143.1841823782,
+   "isp": 181.84156258264093,
+   "port_diameter_final": 0.04492067912831409,
+   "regression_rate": 0.0005695669164855368,
+   "thrust": 342.8504568260029,
+   "thrust_mean": 342.8504568260029,
+   "total_impulse": 5965.597948772451
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 7.562185816407266,
+    "measured_si": 1285.5,
+    "predicted_si": 1382.7118986699154,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 7.501448938834919,
+    "measured_si": 1255000.0,
+    "predicted_si": 1349143.1841823782,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ },
+ "hyb-carmicino2013-htpb-n2ogas-1kn-t27": {
+  "anomaly": false,
+  "confidence": "high",
+  "converged": true,
+  "in_scope": true,
+  "predictions": {
+   "c_star": 1412.772992797472,
+   "chamber_pressure": 1667800.9279222717,
+   "isp": 191.4138054725765,
+   "port_diameter_final": 0.04121048679026782,
+   "regression_rate": 0.000689529070244492,
+   "thrust": 436.64889715411005,
+   "thrust_mean": 436.64889715411005,
+   "total_impulse": 5196.12187613391
+  },
+  "scores": {
+   "c_star": {
+    "error_pct": 1.0639525572266866,
+    "measured_si": 1397.9,
+    "predicted_si": 1412.772992797472,
+    "status": "scored"
+   },
+   "chamber_pressure": {
+    "error_pct": 3.397453683959805,
+    "measured_si": 1613000.0,
+    "predicted_si": 1667800.9279222717,
+    "status": "scored"
+   }
+  },
+  "status": "ok"
+ }
+}

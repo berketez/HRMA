@@ -603,7 +603,7 @@
         var title = el('div',
             'font-size:' + PX_BASLIK + 'px;font-weight:700;letter-spacing:0.4px;margin-bottom:4px;' +
             'color:var(--hd-cyan, #00e5ff);',
-            escapeHtml(T('shell.settings.title', 'SETTINGS')));
+            escapeHtml(T('shell.settings.title', 'Settings')));
         title.setAttribute('data-i18n', 'shell.settings.title');
         box.appendChild(title);
 
@@ -629,7 +629,7 @@
         yardim(langRow, 'shell.settings.languageDesc');
         box.appendChild(langRow);
         box.appendChild(descLine('shell.settings.languageDesc',
-            'Interface language. The selector on the home page stays in sync.'));
+            'Interface language. It applies to every screen at once.'));
 
         // Ana sayfadaki #langSelect ile çift yönlü eşzaman: setLang her yerden
         // çağrıldığında onChange yayılır; iki seçici de buradan tazelenir.

@@ -452,8 +452,7 @@ class TestCaseCostMassConsistency:
             'Titanyum kasa çelikten ucuz fiyatlanıyor: %r' % (fiyat,))
 
     def test_case_mass_matches_the_structural_chain(self, client):
-        from hrma.engines.solid_rocket_engine import (
-            SOLID_CASE_CLOSURE_MASS_FRACTION, SolidRocketEngine)
+        from hrma.engines.solid_rocket_engine import SolidRocketEngine
         import numpy as np
         govde = _post_solid(client, case_material='steel_4130')
         kalem = govde['cost_analysis']['material_costs_usd']
@@ -472,11 +471,49 @@ class TestCaseCostMassConsistency:
                        'chamber_temperature': 3000,
                        'c_star': 1550, 'propellant_density': 1800,
                        'case_material': 'steel_4130'})
-        _malzeme, _sy, _sf, t_wall = motor._case_design()
-        beklenen = (np.pi * motor._case_inner_diameter()
-                    * motor._case_inner_length() * t_wall
-                    * motor._case_density()
-                    * (1.0 + SOLID_CASE_CLOSURE_MASS_FRACTION))
+        _malzeme, akma, sf, t_wall = motor._case_design()
+        # V310/A36: kabuk halka kesitidir, pi*(d + t)*t. Karar K5: kapak
+        # kabuğun %30'u değil, çizilen bombeli kapaktır; elle UG-32(d) eti ve
+        # 2:1 elips kabuğunun hacmi (yüzey A, eğrilik payı M/2).
+        d_ic = motor._case_inner_diameter()
+        kabuk = np.pi * (d_ic + t_wall) * motor._case_inner_length() * t_wall
+        P, a = 40e5, d_ic / 2.0
+        # 3.1.0 (B29): kapak 2,0 mm'lik imalat asgarisinin altında çizilmez.
+        t = max(P * d_ic / (2.0 * akma / sf - 0.2 * P), 2e-3)
+        b, e = a / 2.0, np.sqrt(0.75)
+        A = np.pi * a * a * (1.0 + 0.25 / e * np.arctanh(e))
+        M2 = np.pi * (b + a * a * np.arccos(0.5) / np.sqrt(a * a - b * b))
+        kapak = A * t + M2 * t * t + 2.0 / 3.0 * np.pi * t ** 3
+        beklenen = (kabuk + kapak) * motor._case_density()
+        # 3.1.0 (B29): kasa kalemi kasa malzemesinden çizilen bütün parçalardır:
+        # boru, kapak, flanş halkası, kaynak, tutucu ve nozul gövdesi. Halkalar
+        # çizilen kesitten elle (Pappus) tartılır, delikler düşülür.
+        from hrma.export.assembly_full import size_full_motor
+        kutle = {p['id']: p for p in govde['design_summary']['masses'][
+            'inert_breakdown']['parts']}
+        parca = {p['id']: p['geometry']
+                 for p in size_full_motor(govde, 'solid')['parts']}
+        for no, p in kutle.items():
+            if p['material'] != 'steel_4130' or no in ('S01', 'S02') or \
+                    p['item'] not in ('joints', 'nozzle') or any(
+                        k in p['name'] for k in ('bolt', 'nuts', 'washers')):
+                continue
+            beklenen += p['mass_kg']
+            g = parca.get(no)
+            if g and g.get('profile_rz_mm') and g.get('holes'):
+                q = g['profile_rz_mm']
+                v = abs(sum((x0 - x1) * (r0 * r0 + r0 * r1 + r1 * r1)
+                            for (x0, r0), (x1, r1) in zip(q, q[1:] + q[:1]))
+                        ) * np.pi / 3.0
+                boy = max(u[0] for u in q) - min(u[0] for u in q)
+                v -= sum(h['n'] * np.pi / 4.0 * h['d_mm'] ** 2 * boy
+                         for h in g['holes'])
+                # Tutucuda (S03) contanın oluğu da işlenir: elle hesap oluğu
+                # saymaz, bu yüzden orada pay %2'dir (yalnız eksik yönde).
+                elle = v * 1e-9 * motor._case_density()
+                assert p['mass_kg'] <= elle * 1.002, no
+                assert p['mass_kg'] == pytest.approx(
+                    elle, rel=2e-2 if no == 'S03' else 2e-3), no
         assert kalem['case_mass_kg'] == pytest.approx(beklenen, rel=1e-3), (
             'Maliyet modelinin kasa kütlesi yapısal zincirle uyuşmuyor: '
             '%r != %r' % (kalem['case_mass_kg'], beklenen))
@@ -543,6 +580,7 @@ def test_dry_mass_declares_its_authority_and_scope(hybrid_result):
     assert temel, 'dry_mass_basis yayımlanmıyor'
     assert 'AUTHORITATIVE' in temel
     assert 'injector is NOT included' in temel or 'injector' in temel
+    # 3.1.0 (B29): ikinci toplam artık aynı sayıdır ve adıyla söylenir.
     assert 'mass_breakdown' in temel, (
         'İkinci toplamın varlığı beyan edilmiyor; kullanıcı iki farklı '
         'kuru kütleyi karşılaştıramaz.')

@@ -1,0 +1,712 @@
+{
+ "_sema": "hrma.cfd3d.deney/1",
+ "_status": "RECONSTRUCTION_PENDING",
+ "_status_gerekce": "M20 konturu koordinat olarak VERMİYOR; yalnız r_t, r_e, L, A_e/A* ve M_e (s. 4) + grafik (s. 5 Şek. 3b). Kurulum MOC ideal-kontur üreteci (ana ideal lülenin tasarım Mach'ı L'de r_e'yi verecek biçimde aranır) + boğaz arkası eğrilik yarıçapı VARSAYIMI ister. HRMA'da MOC ideal-kontur üreteci YOK (12 Eki ölçüldü: hrma/ altında 'method of characteristics'/'ideal contour' yok; nozzle_design.py yalnız Rao açı tablosu). Bu kartta kurulum YAPILMADI → kontur noktası yok. A5 kilidi (surum 1) bu durumu tanımaz → okuyan taraf fail-closed (deney_destegi_yok) — kurulum yapılıp bekçiden geçince _status RECONSTRUCTED (nitelik 'varsayimla') olur.",
+ "kimlik": "martelli_2020_tic",
+ "baslik": "UT Austin TIC (NASA MSFC NTF tasarımı), hava, NPR 30,35, FSS — yayımlanmış duvar basıncı ortalaması, σ ve spektral tepeler (Martelli ve ark. 2020)",
+ "yeniden_kurulum": {
+  "nitelik": "varsayimla",
+  "tarif": [
+   "1) MOC ideal-kontur üreteci (eksenel simetrik, γ = 1,4) yazılır ve ÖNCE DLR-TIC'e (dlr_tic_2007.json: M_D 5,15, L 9,0 R*, R_e/R* 3,744, Tablo 3 konturu) karşı doğrulanır — bilinen ideal kontur üzerinde nokta nokta fark raporu.",
+   "2) M20 için ana ideal lülenin tasarım Mach'ı M_D, L = 350,52 mm'de r = 117,43 mm verecek biçimde aranır (r_t = 19,0 mm).",
+   "3) Boğaz arkası eğrilik yarıçapı varsayımı (aşağıda) ve en az iki ek değerle duyarlılık; K5 bandına kontur duyarlılığı eklenir (olcut_a5.json K5 'kontur_duyarliligi').",
+   "4) Bağımsız denetim: M20 s. 5 Şek. 3b kontur çizgisi sayısallaştırılıp (belirsizlikle) kurulan konturla karşılaştırılır.",
+   "5) Kontur tools/olc_cfd3d_veri.py kontur_denetle bekçisinden geçer (L/R* = 350,52/19,0, R_e/R* = 117,43/19,0) → _status RECONSTRUCTED."
+  ],
+  "varsayimlar": [
+   "Boğaz arkası eğrilik yarıçapı yayımlanmamış. Aday: 0,2 r* (Ruf 2010 s. 7: AYNI tesisin TAKIM-1 TIC/PAR lülelerinde başlangıç genişleme yarıçapı 0,2 r* = 3,8 mm) — bu lüleye aktarımı VARSAYIM.",
+   "Yakınsak bölüm geometrisi yayımlanmamış (ses çizgisini etkiler) — varsayım + duyarlılık.",
+   "γ = 1,4 (hava, soğuk akış; M20 s. 14 'air')."
+  ],
+  "bekci": "tools/olc_cfd3d_veri.py (RECONSTRUCTION_PENDING: nokta olamaz; tarif + varsayım zorunlu)"
+ },
+ "kaynaklar": {
+  "M20": {
+   "kunye": "Martelli, E., Saccoccio, L., Ciottoli, P. P., Tinney, C. E., Baars, W. J., Bernardini, M., 'Flow dynamics and wall-pressure signature in high-Reynolds number overexpanded nozzle with free shock separation', arXiv:1906.08500v1 (2019). Dergi sürümü J. Fluid Mech. 888 (2020) olarak bilinir; makale numarası/dergi sayfası PDF'ten DOĞRULANMADI (olcut_a5.json kaynaklar.M20 ile aynı).",
+   "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Martelli_2020_JFM888_arXiv1906.08500_TIC_FSS_DDES.pdf",
+   "md5": "6d1007fc6a9a3658e69ce61ad6204fb2",
+   "sayfa_notu": "arXiv PDF sayfası; bu kartta pdftotext -f N -l N ile doğrulandı.",
+   "kullanilan_sayfalar": {
+    "s. 4": "§2.1: TIC, NASA MSFC NTF tasarımı; '%79 × 15° koni' cümlesi; r_t = 19,0 mm, r_e = 117,43 mm, L = 350,52 mm; A_e/A* = 38; M_e = 5,58",
+    "s. 5": "M_e 5,58 'NPR 970'de; §2.2: NPR nominal 30,35 yaklaşık 10 s; 34 statik port (iki Scanivalve DSA3218) x/r 1,60 … 17,80; 9 dinamik iz, Kulite XT-140 100 psia (±%0,1 FS), B-ekranı 2,62 mm, etkin yanıt 20 kHz, örnekleme 40 kHz; istasyonlar x/r 12,07 / 14,40 / 16,07 (her birinde 3 azimut); Şek. 3b kontur + port konumları",
+    "s. 7": "§3.4: p0 = 3,035 MPa, pa = 0,1 MPa, NPR 30,35",
+    "s. 8": "T0 = Ta = 300 K; Re = 1,75·10⁷; adyabatik kaymaz duvar (DDES); 85 M hücre, 192 azimut hücresi; Δt 6,2·10⁻⁸ s, T = 0,083 s; 3,17 M CPU-saat",
+    "s. 10": "§5.1: ortalama duvar basıncı zaman ve azimut ortalaması, statik sensörlerle karşılaştırma (Şek. 8a)",
+    "s. 11": "σ ayrılma şoku konumunda keskin tepe (Şek. 8b); deney noktaları şok bölgesinin çok aşağısında, ilk deney noktası dışında iyi uyum (sayısal fark verilmemiş); Welch 12 parça %50 örtüşme",
+    "s. 12": "Şek. 8 (a: p̄w/p0, b: σ/p0; düz çizgi DDES, açık daire deney); Konno-Ohmachi yumuşatma 'görselleştirme için'; DDES ayrılma noktası x/rt = 5,3",
+    "s. 13": "Şek. 10 önçarpılmış normalize spektrum f·G(f)/σ²: x/rt = 5,6 (yalnız DDES; tepe ≈ 316 Hz, ikincil ≈ 1000 Hz), 12,07 ve 14,40 (DDES + deney); çeyrek dalga modeli Denk. 5.1 → 340 Hz; ara tepe DDES 992 Hz ⟷ deney 742 Hz",
+    "s. 14": "Denk. 5.2-5.5: St = f·D_j/U_j (olcut_a5.json tanimlar.strouhal)"
+   }
+  },
+  "RUF10": {
+   "kunye": "Ruf, J. H., McDaniels, D. M., Brown, A. M., 'Details of Side Load Test Data and Analysis for a Truncated Ideal Contour Nozzle and a Parabolic Contour Nozzle', 46th AIAA/ASME/SAE/ASEE JPC, Nashville, Tem 2010, AIAA 2010-6813 (künye B12 s. 29 kaynak [11]'den; PDF başlığı ile uyumlu).",
+   "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Ruf_2010_NASA_side_load_test_data_TIC_and_TOP_nozzles.pdf",
+   "kullanilan_sayfalar": {
+    "s. 6": "TAKIM-1 TIC: ideal çan kodu + TDK; '79% length of an equivalent 15° conical nozzle of the same area ratio'; çıkış Pw/Pc = 0,0025 hedefi; TIC başlangıç genişlemesi 22,68°",
+    "s. 7": "başlangıç genişleme yarıçapı 0,2 r* = 3,8 mm; boğaz yakınında 0,025-0,08 mm imalat tümseği; AR 30,5, boğaz çapı 38,1 mm"
+   }
+  }
+ },
+ "vaka": {
+  "tesis": "UT Austin yankısız oda (5,74 × 4,52 × 3,66 m), üflemeli basınçlı hava; lüle akustik işlenmiş kanala (1,8 m²) çıkıyor (M20 s. 4)",
+  "gaz": "hava (soğuk)",
+  "p0": {
+   "deger": 3035000.0,
+   "birim": "Pa",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "M20 s. 7"
+   ]
+  },
+  "pa": {
+   "deger": 100000.0,
+   "birim": "Pa",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "M20 s. 7"
+   ]
+  },
+  "npr": {
+   "deger": 30.35,
+   "birim": "1",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "M20 s. 5, s. 7"
+   ]
+  },
+  "T0": {
+   "deger": 300.0,
+   "birim": "K",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "M20 s. 8 (DDES girişi; T0 = Ta)"
+   ],
+   "not": "Deneyin kendi T0'ı metinde ayrıca yok; 300 K DDES ayarı — St tutarlılık kuralı için aynı T0 kullanılır (olcut_a5.json tanimlar.strouhal)"
+  },
+  "gamma": {
+   "deger": 1.4,
+   "birim": "1",
+   "durum": "HRMA_SECIMI",
+   "kaynak": [
+    "M20 s. 14 ('air'); hrma.analysis.six_dof_trajectory.GAMMA_AIR"
+   ],
+   "gerekce": "hava, soğuk akış; M20 sayıyı yazmıyor"
+  },
+  "Re_bogaz": {
+   "deger": 17500000.0,
+   "birim": "1",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "M20 s. 8 (r_t, durgunluk koşulları)"
+   ]
+  },
+  "duvar": "rijit; deneyin duvar ısıl koşulu M20'de yok (DDES adyabatik — s. 8) → A5 koşumunda adyabatik, HRMA_SECIMI olarak beyanlı",
+  "rejim": "FSS (serbest şok ayrılması), sabit NPR ~10 s",
+  "kayit_suresi_deney": {
+   "deger": 10.0,
+   "birim": "s",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "M20 s. 5 ('approximately 10 seconds')"
+   ]
+  }
+ },
+ "geometri": {
+  "kontur": {
+   "tur": "TIC (MSFC NTF tasarımı)",
+   "noktalar_x_r_bolu_rt": null,
+   "durum": "RECONSTRUCTION_PENDING (yukarıdaki tarif)",
+   "beyan": {
+    "L_bolu_rt": 18.4484,
+    "Re_bolu_rt": 6.1805
+   },
+   "grafik": "M20 s. 5 Şek. 3b kontur çizgisi (sayısallaştırılmadı — tarif adım 4)"
+  },
+  "r_t": {
+   "deger": 0.019,
+   "birim": "m",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "M20 s. 4"
+   ]
+  },
+  "r_e": {
+   "deger": 0.11743,
+   "birim": "m",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "M20 s. 4"
+   ]
+  },
+  "L": {
+   "deger": 0.35052,
+   "birim": "m",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "M20 s. 4 (boğazdan çıkışa)"
+   ]
+  },
+  "alan_orani_beyan": {
+   "deger": 38.0,
+   "birim": "1",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "M20 s. 4"
+   ]
+  },
+  "alan_orani_yaricaplardan": {
+   "deger": 38.199,
+   "birim": "1",
+   "durum": "TURETILMIS",
+   "kaynak": [
+    "(r_e/r_t)²; bu betik"
+   ],
+   "not": "beyan 38 ile %0,5 fark"
+  },
+  "M_e_beyan": {
+   "deger": 5.58,
+   "birim": "1",
+   "durum": "KAYNAKLI",
+   "kaynak": [
+    "M20 s. 4"
+   ]
+  },
+  "M_izantropik_AR38": {
+   "deger": 5.5402,
+   "birim": "1",
+   "durum": "TURETILMIS",
+   "kaynak": [
+    "A/A* = 38 → M, γ = 1,4; bu betik"
+   ]
+  },
+  "M_izantropik_AR_yaricap": {
+   "deger": 5.5471,
+   "birim": "1",
+   "durum": "TURETILMIS",
+   "kaynak": [
+    "A/A* yarıçaplardan → M; bu betik"
+   ]
+  },
+  "npr_tasarim_tutarliligi": {
+   "M20_s5": {
+    "deger": 970.0,
+    "birim": "1",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "M20 s. 5 ('NPR of 970')"
+    ]
+   },
+   "B12_s9": {
+    "deger": 1020.0,
+    "birim": "1",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "B12 s. 9 (aynı A_e/A* = 38, M 5,58 için 1 020)"
+    ]
+   },
+   "izantropik_M5_58": {
+    "deger": 1014.9,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "p0/p(M = 5,58); bu betik"
+    ]
+   },
+   "izantropik_M_AR38": {
+    "deger": 972.0,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "p0/p(M(A/A* = 38)); bu betik"
+    ]
+   },
+   "yorum": "970 ⟷ A/A* = 38'in izantropik Mach'ı; 1 020 ⟷ M = 5,58. İki kaynak aynı lüle ailesini farklı M ile anıyor; St tutarlılık kuralında M_d seçimi (5,58 ⟷ 5,54) raporda yazılır (olcut_a5.json)."
+  },
+  "yuzde79_celiskisi": {
+   "L_15_koni_AR38": {
+    "deger": 366.2,
+    "birim": "mm",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "r_t(√38 − 1)/tan 15°; bu betik"
+    ]
+   },
+   "L_15_koni_yaricap": {
+    "deger": 367.3,
+    "birim": "mm",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "(r_e − r_t)/tan 15°; bu betik"
+    ]
+   },
+   "L_orani_AR38": {
+    "deger": 0.9572,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "L / L_koni; bu betik"
+    ]
+   },
+   "L_orani_yaricap": {
+    "deger": 0.9542,
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "L / L_koni; bu betik"
+    ]
+   },
+   "takim1_79_boyu": {
+    "deger": 254.0,
+    "birim": "mm",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "Ruf 2010 s. 6-7: 0,79 × 15° koni, AR 30,5, boğaz çapı 38,1 mm; bu betik"
+    ]
+   },
+   "hukum": "M20'nin '%79 × 15° koni' cümlesi kendi L = 350,52 mm'siyle çelişiyor (gerçekte ≈ %95). Aynı cümle Ruf 2010 s. 6'da TAKIM-1 TIC (AR 30,5) tasarımını tanımlıyor → M20'ye aktarılmış olabilir (ÇIKARIM, doğrulanmadı). KULLANILMAZ (CFD-S A-10; olcut_a5.json yasaklar)."
+  }
+ },
+ "olcumler": {
+  "statik_duvar_basinci": {
+   "aciklama": "Zaman ortalamalı duvar basıncı p̄w/p0, deney (Şek. 8a açık daireler)",
+   "noktalar": [
+    {
+     "x_bolu_rt": 1.6032,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.04767,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 2.0617,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.03699,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 2.5403,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.030243,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 2.9985,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.02531,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 3.4775,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.020063,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 3.9358,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.01709,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 5.8097,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.01003,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 6.2683,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.026306,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 6.7476,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.02959,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 7.2051,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.030415,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 7.8004,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.030913,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 8.1426,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031077,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 8.6007,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031244,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 9.0797,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031401,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 9.4007,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031411,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 10.1333,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031561,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 10.4752,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031562,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 10.9332,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031558,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 11.4121,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031565,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 11.7333,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031568,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 12.4656,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031575,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 12.8078,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031722,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 13.2656,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031734,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 13.7234,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031736,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 14.0656,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.03174,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 14.7299,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031885,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 15.0234,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031889,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 15.3929,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031897,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 15.8037,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.0319,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 16.3977,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.032053,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 17.0623,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.032055,
+     "pw_pm": 0.000279
+    },
+    {
+     "x_bolu_rt": 17.4038,
+     "x_pm": 0.0389,
+     "pw_bolu_p0": 0.031901,
+     "pw_pm": 0.000279
+    }
+   ],
+   "durum": "SAYISALLASTIRILDI (M20 s. 12 Şek. 8a; m20_sekil8_sayisallastir.py, 400 dpi, halka şablonu)",
+   "nokta_sayisi": 32,
+   "beyan_port_sayisi": {
+    "deger": 34,
+    "birim": "port",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "M20 s. 5"
+    ]
+   },
+   "eksik_nokta_notu": "Şekilde 32 daire bulundu (beyan 34); x/rt 3.94 ile 5.81 arasında daire yok, 16,4 civarında iki daire üst üste olabilir, 17,80 portu çerçeve kenarında görünmüyor.",
+   "belirsizlik": {
+    "sayisallastirma": "her noktada x_pm / pw_pm: daire merkezi ±1,5 px (HRMA_SECIMI) + eksen artığı 0,2 px",
+    "olcum": {
+     "deger": null,
+     "birim": "1",
+     "durum": "KAYNAK_VERMIYOR",
+     "kaynak": [
+      "M20 Scanivalve DSA3218 doğruluğunu vermiyor"
+     ]
+    }
+   }
+  },
+  "duvar_basinci_sigma": {
+   "aciklama": "σ/p0 — ortalama çıkarılmış standart sapma (RMS), deney (Şek. 8b açık daireler)",
+   "noktalar": [
+    {
+     "x_bolu_rt": 9.7326,
+     "x_pm": 0.0334,
+     "sigma_bolu_p0": 0.000685,
+     "sigma_pm": 1.5e-05
+    },
+    {
+     "x_bolu_rt": 12.0714,
+     "x_pm": 0.0334,
+     "sigma_bolu_p0": 0.000894,
+     "sigma_pm": 1.5e-05
+    },
+    {
+     "x_bolu_rt": 14.4093,
+     "x_pm": 0.0334,
+     "sigma_bolu_p0": 0.001065,
+     "sigma_pm": 1.5e-05
+    },
+    {
+     "x_bolu_rt": 16.0588,
+     "x_pm": 0.0334,
+     "sigma_bolu_p0": 0.001235,
+     "sigma_pm": 1.5e-05
+    }
+   ],
+   "durum": "SAYISALLASTIRILDI (M20 s. 12 Şek. 8b)",
+   "istasyon_celiskisi": "Metin (s. 5) üç dinamik istasyon yazıyor (12,07 / 14,40 / 16,07); Şek. 8b DÖRT deney noktası gösteriyor — dördüncüsü x/rt ≈ 9,73 (B12'nin x1 istasyonuyla aynı konum). Dört nokta da kaydedildi; 9,73 noktasının sensör ayrıntısı M20'de yok.",
+   "sensor": {
+    "deger": 689500.0,
+    "birim": "Pa",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "M20 s. 5 (Kulite XT-140, 100 psia aralık, ±%0,1 FS)"
+    ],
+    "not": "aralık; ±%0,1 FS ≈ ±690 Pa ≈ σ'nın %23'ü (p0 = 3,035 MPa, σ/p0 ≈ 0,001) — FS doğruluk statik doğrusallık beyanıdır, σ belirsizliği olarak KULLANILMAZ"
+   }
+  },
+  "k6_baglam_ddes_deney_orani": {
+   "aciklama": "M20'nin kendi DDES σ'sının deney σ'sına oranı (sayısallaştırma + belirsizlik). olcut_a5.json K6 bandını DEĞİŞTİRMEZ (kilit: 'S32a-5 kalem (4) sayısallaştırması bandı DEĞİŞTİRMEZ, yalnız bağlam'); URANS için bilgi değildir.",
+   "istasyonlar": [
+    {
+     "x_bolu_rt": 9.7326,
+     "oran_ddes_bolu_deney": 0.701,
+     "oran_pm": 0.089
+    },
+    {
+     "x_bolu_rt": 12.0714,
+     "oran_ddes_bolu_deney": 1.001,
+     "oran_pm": 0.108
+    },
+    {
+     "x_bolu_rt": 14.4093,
+     "oran_ddes_bolu_deney": 1.091,
+     "oran_pm": 0.112
+    },
+    {
+     "x_bolu_rt": 16.0588,
+     "oran_ddes_bolu_deney": 1.113,
+     "oran_pm": 0.039
+    }
+   ],
+   "aralik": {
+    "deger": [
+     0.701,
+     1.113
+    ],
+    "birim": "1",
+    "durum": "TURETILMIS",
+    "kaynak": [
+     "m20_sekil8.json; bu betik"
+    ]
+   },
+   "yorum": "DDES/deney σ oranı 0.70 … 1.11; en büyük sapma ilk deney noktasında (M20 s. 11 'ilk nokta dışında iyi uyum' ile tutarlı). Oranların hepsi K6 öneri bandı [0,5; 2] içinde — bant DDES'i ayırt etmiyor; URANS hakkında bilgi vermez."
+  },
+  "spektral_tepeler": {
+   "gosterim": "önçarpılmış, normalize f·G(f)/σ² (M20 s. 13 Şek. 10); Welch 12 parça %50 örtüşme (s. 11); Konno-Ohmachi yumuşatma görselleştirme için (s. 12) — tepe frekanslarının yumuşatılmış mı ham mı spektrumdan okunduğu YAZILMAMIŞ",
+   "deney_tepeleri": [
+    {
+     "ad": "ara tepe (lüle kaynaklı)",
+     "f": {
+      "deger": 742.0,
+      "birim": "Hz",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "M20 s. 13"
+      ]
+     },
+     "istasyonlar_x_bolu_rt": [
+      12.07,
+      14.4
+     ],
+     "belirsizlik": {
+      "deger": null,
+      "birim": "Hz",
+      "durum": "KAYNAK_VERMIYOR",
+      "kaynak": [
+       "deney Welch ayarı ve frekans çözünürlüğü yazılmamış"
+      ]
+     }
+    }
+   ],
+   "sayisal_tepeler_deney_degildir": [
+    {
+     "ad": "şok hareketi tepesi (DDES)",
+     "f": {
+      "deger": 316.0,
+      "birim": "Hz",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "M20 s. 13"
+      ]
+     },
+     "x_bolu_rt": 5.6
+    },
+    {
+     "ad": "ikincil (DDES)",
+     "f": {
+      "deger": 1000.0,
+      "birim": "Hz",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "M20 s. 13 ('≈ 1000 Hz')"
+      ]
+     },
+     "x_bolu_rt": 5.6
+    },
+    {
+     "ad": "ara tepe (DDES)",
+     "f": {
+      "deger": 992.0,
+      "birim": "Hz",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "M20 s. 13"
+      ]
+     }
+    },
+    {
+     "ad": "çeyrek dalga modeli",
+     "f": {
+      "deger": 340.0,
+      "birim": "Hz",
+      "durum": "KAYNAKLI",
+      "kaynak": [
+       "M20 s. 13 Denk. 5.1 (a∞ 345 m/s, L 0,247 m)"
+      ]
+     }
+    }
+   ],
+   "f_min_k4": "Deney x/rt = 5,6'da ölçmüyor (dinamik sensör yok) → K4 kuralı: aynı vakanın yayımlanmış sayısal tepesi ve çeyrek dalga modelinin en düşüğü = 316 Hz (olcut_a5.json K4 vaka_degerleri.martelli_2020_tic — kilitle AYNI, çelişki yok)."
+  },
+  "ayrilma": {
+   "x_sep_en_dusuk_p_portu": {
+    "deger": 5.8097,
+    "birim": "1 (x/rt)",
+    "durum": "SAYISALLASTIRILDI",
+    "kaynak": [
+     "M20 s. 12 Şek. 8a; m20_sekil8.json"
+    ],
+    "belirsizlik": {
+     "sayisallastirma": 0.0389,
+     "tanim_ust": 0.459,
+     "tanim_alt": 1.874
+    },
+    "yontem": "en düşük p̄w/p0 dairesinin merkezi; yükseliş bu port ile sonraki port arasında"
+   },
+   "ddes_ayrilma_bilgi": {
+    "deger": 5.3,
+    "birim": "1 (x/rt)",
+    "durum": "KAYNAKLI",
+    "kaynak": [
+     "M20 s. 12 (DDES; deney DEĞİL)"
+    ]
+   },
+   "not": "M20 deney için sayısal x_sep VERMİYOR (s. 10-11 yalnız 'küçük fark'); deney x_sep'i yalnız Şek. 8a'dan en düşük p portu tanımıyla çıkarılabilir. Önceki port 3,94'te; arada port verisi yok → tanım alt payı geniş."
+  }
+ },
+ "x_sep_tanimi": {
+  "tanim": "en_dusuk_p_portu",
+  "metin": "Deney statik basınç profilinde en düşük p̄w/p0'lı portun eksenel konumu (SG15 s. 4 tanımı). M20 kendi deneyi için sayısal tanım vermediğinden HRMA_SECIMI; σ tepesi tanımı (M20 s. 11, DDES'te şok konumu) deneyde uygulanamaz — dinamik sensörler şok bölgesinin aşağısında.",
+  "cfd_cikarimi": "A5 koşumu x_sep'i AYNI tanımla çıkarır: zaman + azimut ortalamalı duvar basıncı deneyin port konumlarında (yukarıdaki noktalar) örneklenir, en düşük değerli port alınır. Ek bilgi olarak σ tepesi de raporlanır (kıyasa girmez).",
+  "bilinen_tanimlar": [
+   "en_dusuk_p_portu",
+   "psp",
+   "sigma_tepesi",
+   "teget_kesisim"
+  ],
+  "tanim_kaynaklari": {
+   "en_dusuk_p_portu": "SG15 s. 4",
+   "teget_kesisim": "SH07 s. 2",
+   "sigma_tepesi": "M20 s. 11",
+   "psp": "S05 s. 2"
+  },
+  "kaynak": [
+   "CFD-S A-9",
+   "LULE-1b hrma_karsilastirma satır 14"
+  ]
+ },
+ "kullanim": {
+  "A5": "olcut_a5.json vaka.ikincil — yalnız _status RECONSTRUCTED olduktan sonra seçilebilir; şu an RECONSTRUCTION_PENDING → okuyan taraf fail-closed",
+  "K4": "f_min 316 Hz (DDES + çeyrek dalga; kilitle aynı)",
+  "K5": "statik_duvar_basinci + x_sep (en_dusuk_p_portu); bant kilidin yeni sürümünde (sayısallaştırma ∪ port aralığı ∪ kontur duyarlılığı)",
+  "K6": "duvar_basinci_sigma istasyonları (dört nokta)",
+  "K7": "deney_tepeleri (742 Hz); KB-1'e bağlı",
+  "K8": "M20 çevresel mod payı sayısı vermiyor → K8 bu vakada değerlendirilemez (bilgi sınıfı; karar kuralına girmez)",
+  "K9": "M20'de kuvvet ölçümü yok"
+ },
+ "uyarilar": [
+  "DDES sayıları (316 Hz, 992 Hz, x/rt 5,3, Şek. 8 çizgisi) deney verisi DEĞİLDİR (B2 v4 §2.3.6).",
+  "'%79 × 15° koni' KULLANILMAZ (A-10).",
+  "Dinamik istasyon sayısı metin (3) ⟷ şekil (4) çelişkili; şekil esas, 9,73 noktası 'kaynak ayrıntısı yok' imli.",
+  "Deney T0 ve duvar ısıl koşulu yazılmamış.",
+  "Kontur kurulana kadar bu vaka A5'te seçilemez (fail-closed)."
+ ],
+ "acik_kalemler": [
+  "MOC ideal-kontur üreteci + DLR-TIC doğrulaması + M20 kurulumu (yeni kalem; ürün dışı araç) — kabul planı §4.",
+  "Şek. 3b kontur sayısallaştırması (bağımsız denetim).",
+  "Şek. 10b-c deney spektrumlarının sayısallaştırılması (tepe frekansı belirsizliği) — K7 KB-1 'a' seçilirse gerekir.",
+  "Tinney/Baars UT Austin deney raporu (Baars & Tinney 2013; Baars ve ark. 2014 — M20 s. 4 atfı) yerelde YOK."
+ ]
+}

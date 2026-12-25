@@ -289,7 +289,8 @@ class TestD18OnarimlariYerindeDuruyor:
         assert 'htpb_katsayisi_yururlukte' in kaynak
 
     @pytest.mark.parametrize('yakit,bekleniyor', [
-        ('htpb', True), ('abs', True), ('pla', False), ('pe', False)])
+        # 3.1.0: abs artık HTPB çiftini taşımıyor (karar K1) -> False.
+        ('htpb', True), ('abs', False), ('pla', False), ('pe', False)])
     def test_b1_13_uyari_katsayiyi_izliyor(self, yakit, bekleniyor):
         from hrma.engines.hybrid_rocket_engine import HybridRocketEngine
         m = _sessiz(HybridRocketEngine, thrust=1000, burn_time=10,

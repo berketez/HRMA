@@ -40,6 +40,7 @@ import collections
 import json
 import os
 import pathlib
+import re
 import sys
 import xml.etree.ElementTree as ET
 from typing import Dict, List, Optional, Tuple
@@ -102,17 +103,21 @@ except ImportError:  # birleştirici pytest'siz de koşar
     pytest = None
 
 EKLENTI_SECENEGI = '-p tools.ci_dilim'
+#: Depo eklentilerinin hepsi (``-p tools.<ad>``): alt sürece hiçbiri geçmez.
+DEPO_EKLENTISI = re.compile(r'(?:^|\s)-p\s+tools\.\w+(?=\s|$)')
 
 if pytest is not None:
     def pytest_configure(config):
         # Dilim bilgisi YALNIZ bu sürece aittir. Takımın bazı testleri alt
         # süreçte pytest koşar (ör. atlama bütçesi bekçileri); ortam miras
         # kalsaydı iç koşum da dilimlenir ya da `tools` ithal edilemeyen
-        # geçici dizinde eklenti yüklenemeyip çökerdi.
+        # geçici dizinde eklenti yüklenemeyip çökerdi. Kural eklenti adına
+        # bağlı değildir: A15 ikinci bir depo eklentisi ekleyince (3.1.0)
+        # yalnız dilimleme satırı siliniyordu ve iç koşumlar çöktü.
         config._hrma_ci_dilim = os.environ.pop(ORTAM_DEGISKENI, '').strip()
         ek = os.environ.get('PYTEST_ADDOPTS')
         if ek is not None and EKLENTI_SECENEGI in ek:
-            kalan = ' '.join(ek.replace(EKLENTI_SECENEGI, ' ').split())
+            kalan = ' '.join(DEPO_EKLENTISI.sub(' ', ek).split())
             if kalan:
                 os.environ['PYTEST_ADDOPTS'] = kalan
             else:

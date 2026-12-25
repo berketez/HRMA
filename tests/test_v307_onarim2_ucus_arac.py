@@ -185,7 +185,10 @@ def sivi():
 def _panel_istegi(arac, sonuc, tg, ruzgar=5):
     """Motor sayfası 6-DOF panelinin isteği: alanlar türetilmiş gövdenin
     alan çözünürlüğünde, kütle yerleşimi, örneğin 6-DOF kurulumu (faydalı
-    yük 120 kg @ 0,75 m; kuru kütle alanı 143,346 kg + yük)."""
+    yük 120 kg @ 0,75 m; kuru kütle = motorun uçan atıl kütlesi + örneğin
+    gövdesi + yük: motor kütlesi değişince elle yazılı sayı bayatlamasın)."""
+    govde_kg = float(_ornek('Example Liquid LOX-RP1 25kN.hrma')[
+        'inputs']['fields']['airframe_mass'])
     g = arac['airframe_resolved']
     u = arac['flight_thrust']
     b = {'body_diameter': round(g['body_diameter_m'], 3),
@@ -194,7 +197,8 @@ def _panel_istegi(arac, sonuc, tg, ruzgar=5):
          'fin_count': 4, 'fin_geometry_rule': 'static_margin', 'cd0': 0.45,
          'wind_speed': ruzgar, 'wind_direction_deg': 0,
          'launch_elevation_deg': 90, 'launch_azimuth_deg': 0, 'rail_length': 5,
-         'dry_mass': 143.346 + 120.0, 'payload_mass': 120.0,
+         'dry_mass': round(arac['engine_inert_mass'] + govde_kg + 120.0, 3),
+         'payload_mass': 120.0,
          'payload_station': 0.75,
          'propellant_mass': round(u['propellant_consumed_kg'], 3),
          'thrust_curve': arac['thrust_curve'],
@@ -479,7 +483,13 @@ def test_ucus18_ret_iletisi_ic_alan_yolu_tasimaz(client, sivi):
     f = y['invalid_fields'][0]
     assert f['reason'] == 'KUTLE_TUTARSIZ'
     assert f['tank_id'] == 'oksitleyici'
-    assert f['tank_kg'] == pytest.approx(225.825, abs=1e-3)
+    # Donmuş sayı yerine elle: tank hacmi x (1 - %5 boşluk) x formdaki LOX
+    # yoğunluğu (1141,16 kg/m³). 3.0.7'de 225,825 kg'dı; SAYI 31 pompa yükünü,
+    # o da debiyi 3e-5 oynattı (225,832 kg).
+    tank = next(t for t in arac['propellant_tanks']
+                if t['key'] == 'oxidizer_tank')
+    assert f['tank_kg'] == pytest.approx(
+        tank['volume_m3'] * 0.95 * 1141.16, rel=1e-6)
     assert f['vehicle_kg'] == pytest.approx(12.0)
 
 
@@ -524,8 +534,9 @@ def test_fs13_kisayol_cozumu_tetikler_ve_ucus_adiyla_bekler():
     b = SAHA.index('})();', a)
     assert 'sahayiCoz();' in SAHA[a:b]
     assert "el('ls-resolve').addEventListener('click', function () { sahayiCoz(); });" in SAHA
-    assert 'var red = kisayolCozulmedi()' in SAHA
-    a = SAHA.index('var red = kisayolCozulmedi()')
+    # 3.1.0 (SAHA-03): aralık dışı koordinat ondan da önce, kendi adıyla reddedilir.
+    a = SAHA.index("var red = (la < -90 || la > 90)")
+    a = SAHA.index(': kisayolCozulmedi()', a, a + 700)
     assert "t('site.resolveShortcutFirst'" in SAHA[a:a + 300]
     assert ': ucusReddi(veh);' in SAHA[a:a + 600]
     assert 'var siteAltM = sahaRakimi();' in SAHA

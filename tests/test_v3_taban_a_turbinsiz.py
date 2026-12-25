@@ -74,6 +74,8 @@ def _kodlar(yanit):
 def _duz(d, on=''):
     if isinstance(d, dict):
         for k, v in d.items():
+            if k == 'identity':     # girdinin özeti (3.1.0), yayımlanan sayı değil
+                continue
             yield from _duz(v, f'{on}.{k}' if on else k)
     elif isinstance(d, list):
         for i, v in enumerate(d):

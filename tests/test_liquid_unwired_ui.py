@@ -491,8 +491,8 @@ def test_warnings_panel_is_hidden_until_there_is_something_to_say(html):
 # Uyarı panelindeki etiketler ve karşılıkları. app.js (hibrit sayfa) aynı
 # karşılıkları kullanır; TR seçiliyken panelin tamamı Türkçe olmalıdır.
 PANEL_LABEL_KEYS = {
-    'liq.msg.critical_warning_tag': ('CRITICAL', 'KRİTİK'),
-    'liq.msg.warning_tag': ('WARNING', 'UYARI'),
+    'liq.msg.critical_warning_tag': ('Critical', 'Kritik'),
+    'liq.msg.warning_tag': ('Warning', 'Uyarı'),
     'liq.msg.validation_status_label': ('Validation status:', 'Doğrulama durumu:'),
 }
 

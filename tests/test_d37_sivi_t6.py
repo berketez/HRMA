@@ -331,6 +331,14 @@ def test_lh2_yayimlanan_hiz_yerel_gercek_akiskan_yogunlugunda(lh2_mars):
     assert mr['summary']['max_coolant_velocity_m_s'] == pytest.approx(v[i])
 
 
+def _cikis_ses_hizi(cs):
+    """Ceket çıkışında hidrojenin ses hızı [m/s] (CoolProp)."""
+    import CoolProp.CoolProp as CP
+    ozet = cs['regen_supercritical']['summary']
+    return CP.PropsSI('A', 'T', ozet['coolant_exit_temp_K'], 'P',
+                      ozet['coolant_exit_pressure_bar'] * 1e5, 'ParaHydrogen')
+
+
 def test_lh2_yanit_derinligi_marsin_derinligi(istemci):
     """Uç: yayımlanan derinlik ve hız aynı marştan (sıvı yoğunluklu sonda
     kararı yayımlanmaz). Örnek gövdenin fuel_density'si 810 kg/m³ (RP-1
@@ -351,7 +359,10 @@ def test_lh2_yanit_derinligi_marsin_derinligi(istemci):
     # V306/SIVI-CEKET-B kalem 5: örneğin ε 12'si LH2/LOX gazında 50 bar'da
     # deniz seviyesinde ayrılıyor (ayrılmayan en büyük ε 9,27; uç adlı ret);
     # varyant ayrılmayan ε 9 ile kurulur (ceket ε'su zaten ≤ 6).
-    j = _sivi_form(istemci, fuel_type='lh2', nozzle_expansion_ratio=9)
+    # 4c9f12313: hız hedefi girilmezse kanal cidar sınırına göre seçilir
+    # (sıradaki sınama); bu kural kullanıcının hız hedefiyle sınanır.
+    j = _sivi_form(istemci, fuel_type='lh2', nozzle_expansion_ratio=9,
+                   coolant_velocity_target=L.COOLANT_CHANNEL_TARGET_VELOCITY_MS)
     cs = j['cooling_system']
     assert cs['wall_temperature_source'].startswith('solved (1D supercritical')
     v = cs['coolant_velocity']
@@ -365,7 +376,9 @@ def test_lh2_yanit_derinligi_marsin_derinligi(istemci):
         # Hedef tutmadıysa adıyla beyan: tavana varıldı, hedef tutmadı.
         assert 'depth ceiling was reached before the target was met' \
             in kaynak, kaynak
-    assert v < L.COOLANT_VELOCITY_LIMIT_MS
+    # Gazın sınırı Mach 0,5'tir (T21); 100 m/s sıvı soğutucununki. Hidrojen
+    # derinlik tavanında onu aşabilir (107,6 m/s, Mach 0,13).
+    assert v / _cikis_ses_hizi(cs) < 0.5
     assert cs['channel_height_auto_sized'] is True
     assert 'SAME density basis' in kaynak
     # Künyedeki son tepe hız yayımlanan hızın KENDİSİ (aynı marş).
@@ -374,6 +387,57 @@ def test_lh2_yanit_derinligi_marsin_derinligi(istemci):
     assert float(son.group(1)) == pytest.approx(v, abs=0.05)
     assert not [w for w in j['input_warnings']
                 if w.get('code') == 'warn.liquid.coolant_velocity_above_limit']
+
+
+def test_lh2_secilen_kanalin_hizi_derinligi_ve_siniri(istemci):
+    """Hız hedefi yokken: yayımlanan derinlik ve hız aynı marştandır, hız
+    sınırı gazın sınırıdır (Mach 0,5; NASA SP-8087 s. 62).
+
+    Hidrojen burada 200 m/s üstünde akar ama Mach 0,2'nin altındadır. Sıvı
+    soğutucunun 100 m/s sınırıyla HRMA kendi seçtiği kanala "kesiti artırın"
+    diyordu.
+    """
+    import CoolProp.CoolProp as CP
+    from hrma.engines import liquid_rocket_engine as L
+    j = _sivi_form(istemci, fuel_type='lh2', nozzle_expansion_ratio=9)
+    cs = j['cooling_system']
+    assert cs['channel_selection']['changed'] is True
+    mi = cs['regen_supercritical']['march_inputs']
+    ozet = cs['regen_supercritical']['summary']
+    assert mi['channel_height'] * 1e3 == pytest.approx(
+        cs['channel_height_mm'], rel=1e-12)
+    assert mi['n_channels'] == cs['cooling_channels']
+    v = cs['coolant_velocity']
+    assert v == ozet['max_coolant_velocity_m_s']
+    # Hız çıkışa doğru artar (yoğunluk düşer): en büyüğü çıkış kesitinde,
+    # ṁ / (N·w·h·ρ) ile elle; ρ ve ses hızı CoolProp'tan.
+    tp = ('T', ozet['coolant_exit_temp_K'], 'P',
+          ozet['coolant_exit_pressure_bar'] * 1e5, 'ParaHydrogen')
+    kesit = mi['n_channels'] * mi['channel_width'] * mi['channel_height']
+    v_elle = mi['coolant_mdot'] / (kesit * CP.PropsSI('D', *tp))
+    assert v == pytest.approx(v_elle, rel=2e-2)
+    mach = v_elle / CP.PropsSI('A', *tp)
+    assert v > L.COOLANT_VELOCITY_LIMIT_MS and mach < 0.5
+    assert 'warn.liquid.coolant_velocity_above_limit' not in {
+        w.get('code') for w in j['input_warnings']}
+
+
+def test_lh2_hiz_uyarisi_gazin_sinirinda_cikar(istemci, monkeypatch):
+    """Karşı yön: sınır aşılınca uyarı çıkar ve yazdığı hız sınırı
+    Mach sınırı x yerel ses hızıdır (sınır burada 0,01'e indirilir;
+    kullanıcının hız hedefinde kanal aranmaz, motor değişmez)."""
+    from hrma.analysis import channel_sizing
+    monkeypatch.setattr(channel_sizing, 'GAS_MACH_MAX', 0.01)
+    j = _sivi_form(istemci, fuel_type='lh2', nozzle_expansion_ratio=9,
+                   coolant_velocity_target=40.0)
+    ozet = j['cooling_system']['regen_supercritical']['summary']
+    ses = _cikis_ses_hizi(j['cooling_system'])
+    u = [w['params'] for w in j['input_warnings']
+         if w.get('code') == 'warn.liquid.coolant_velocity_above_limit']
+    assert len(u) == 1
+    assert u[0]['v_coolant'] == round(ozet['max_coolant_velocity_m_s'])
+    assert u[0]['limit'] == pytest.approx(0.01 * ses, abs=1.0)
+    assert u[0]['limit'] < u[0]['v_coolant']
 
 
 def test_boyutlandirma_adimi_sinirli():

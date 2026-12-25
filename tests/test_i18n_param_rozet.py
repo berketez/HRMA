@@ -219,7 +219,7 @@ def test_dil_degisiminde_params_yeniden_doluyor(tmp_path):
     out = _kosum(tmp_path)
     assert '{iters}' not in out['tr_rozet'], out
     assert '13847' in out['tr_rozet'], out
-    assert 'YAKINSADI' in out['tr_rozet'], out
+    assert 'Yakınsadı' in out['tr_rozet'], out
     assert '{iters}' not in out['tr_ciplak'], out
 
 
