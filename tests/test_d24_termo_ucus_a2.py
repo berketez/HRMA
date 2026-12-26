@@ -35,6 +35,7 @@ from hrma.constants import (
     isa_pressure,
     isa_temperature,
 )
+from tests.support.sayi_kahinleri import duzlem_ayrisma_penceresi_bar
 
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -42,6 +43,14 @@ KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SU_HATTI = dict(fluid='water', line_length_m=10.0, line_id_mm=25.4,
                 wall_thickness_mm=1.65, working_pressure_bar=10.0,
                 pipe_material='ss_304', valve_closure_time_ms=100.0)
+
+#: E8 (23 Ara) — SAYI 5 (39523421c): vanası tanımsız hatta kapanma süresi basınç
+#: artışını azaltmaz, tam Joukowsky kullanılır. Eski pencere (184,25–185,26 bar)
+#: Michaud azaltmasının sonucuydu; tam artışla 172,73–173,75 bar. Kusur değil:
+#: pencere yine tam bir atmosfer, yalnız yeri kaydı. Sınırlar artık kapalı
+#: formülden: σ_y·t/(1,5·r) − ρ·a·v (``tests/support/sayi_kahinleri.py``).
+PENCERE_ALT, PENCERE_UST = duzlem_ayrisma_penceresi_bar(SU_HATTI, 0.5)
+PENCERE_ORTASI = 0.5 * (PENCERE_ALT + PENCERE_UST)
 
 #: 2B yörünge ucunun tam aracı (eksik-araç kapısını geçer)
 ARAC_2B = {
@@ -323,12 +332,14 @@ class TestP4B409BayrakHesaplanir:
     """Fable-D18 ŞART. ÖLÇÜLDÜ (a2/once.json K4): düzlem verildiğinde
     ``verdict_by_reading`` TEK anahtarlı kalıyor ve
     ``verdict_depends_on_reference`` kod sabiti ``False`` yayımlanıyordu —
-    185 bar ayrışma penceresinin içindeyken bile."""
+    185 bar ayrışma penceresinin içindeyken bile. SAYI 5'ten beri pencere
+    172,73–173,75 bar'dadır; vaka pencerenin ortasından kurulur (düğüm adları
+    izleme listeleri için korundu)."""
 
     def test_185bar_absolute_bayrak_TRUE_ve_iki_anahtar(self):
         r = WaterHammerAnalyzer().analyze(
             mdot_kg_s=0.5,
-            **dict(SU_HATTI, working_pressure_bar=185.0,
+            **dict(SU_HATTI, working_pressure_bar=PENCERE_ORTASI,
                    working_pressure_reference='absolute'))
         ref = r['working_pressure_reference']
         assert ref['verdict_depends_on_reference'] is True
@@ -340,7 +351,7 @@ class TestP4B409BayrakHesaplanir:
         for okuma in ('absolute', 'gauge'):
             r = WaterHammerAnalyzer().analyze(
                 mdot_kg_s=0.5,
-                **dict(SU_HATTI, working_pressure_bar=185.0,
+                **dict(SU_HATTI, working_pressure_bar=PENCERE_ORTASI,
                        working_pressure_reference=okuma))
             hukumler[okuma] = r['status']
         assert hukumler['absolute'] != hukumler['gauge'], hukumler
@@ -357,7 +368,7 @@ class TestP4B409BayrakHesaplanir:
         with pytest.raises(ValueError):
             WaterHammerAnalyzer().analyze(
                 mdot_kg_s=0.5,
-                **dict(SU_HATTI, working_pressure_bar=185.0))
+                **dict(SU_HATTI, working_pressure_bar=PENCERE_ORTASI))
 
     def test_kunye_blogunun_cocuk_sayisi_DEGISMEDI(self):
         """test_wave4b_contract SAGIR_ALT_BLOKLAR sayısı (6) korunur."""

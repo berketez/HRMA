@@ -70,9 +70,15 @@ def _uyari(j, kod):
     return [w for w in (j.get('input_warnings') or []) if w.get('code') == kod]
 
 
+#: Örnek 3.1.0'da ayrılmayan ε 5,3'te ve oran 3'te; buradaki üç uyarı (kısmada
+#: ayrılma, tutarsız giriş basıncı, tek kademe iş açığı) ε 9 ve oran 4 ister.
+EK23 = dict(mixture_ratio=2.3, turbine_inlet_pressure=150,
+            nozzle_expansion_ratio=9, turbine_expansion_ratio=4)
+
+
 @pytest.fixture(scope='module')
 def ornek_23(istemci):
-    kod, j = _post(istemci, _ornek(mixture_ratio=2.3, turbine_inlet_pressure=150))
+    kod, j = _post(istemci, _ornek(**EK23))
     assert kod == 200, j
     return j
 
@@ -123,7 +129,7 @@ def test_nk39_irtifa_egrisi_iki_kosuda_da_kartlara_oturur(istemci, ornek_23):
     assert j26['altitude_performance'][-1]['specific_impulse'] != pytest.approx(
         ornek_23['altitude_performance'][-1]['specific_impulse'], rel=1e-9)
     # Aynı süreçte geri dönüş: ilk koşunun sayıları birebir (bayat durum yok).
-    kod, j23b = _post(istemci, _ornek(mixture_ratio=2.3, turbine_inlet_pressure=150))
+    kod, j23b = _post(istemci, _ornek(**EK23))
     assert kod == 200
     assert [s['specific_impulse'] for s in j23b['altitude_performance']] == [
         s['specific_impulse'] for s in ornek_23['altitude_performance']]
@@ -310,8 +316,8 @@ const uyarilar = {
       dh_ideal_kj: 693.8, dh_limit_kj: 617.3, tip_limit_ms: 500.0,
       velocity_ratio: 0.45, stage_count: 3 },
 };
-const anahtarlar = ['panel.regen.cdTitle', 'panel.regen.cdBandHead',
-  'panel.regen.cdPeakFlux', 'panel.regen.cdStatusApplied',
+const anahtarlar = ['panel.regen.cdTitle', 'panel.regen.cdWhy',
+  'panel.regen.cdCeiling', 'panel.regen.cdStatusNotCredited',
   'panel.cfd.secExitRec', 'panel.cfd.exitRecNote', 'liq.js.speed_basis',
   'liq.js.speed_basis_suction', 'liq.js.specific_speed_val', 'liq.js.nozzle_heat',
   'liq.js.req_tank_p', 'liq.js.rec_tank_p', 'liq.diag.fed_by_pump',

@@ -1,0 +1,21 @@
+/* Yanma ekranı (/yeni/analiz#yanma). Ortak yerleşim analiz.css'tedir. */
+.an-huk h2 .ya-etk{flex:none;align-self:center;font:600 12.5px/1 var(--metin);letter-spacing:0;color:var(--uyari);border:1px solid rgba(223,233,95,.55);border-radius:11px;padding:5px 10px;white-space:nowrap}
+.an-bas{display:flex;gap:16px}.an-bas .an-huk{flex:1;min-width:0}.an-bas .dug[data-ornek]{flex:none;height:32px}
+.ya-sahne{min-height:330px}
+.ya-ortu{position:absolute;transform:translate(-50%,-50%);margin:0;padding:9px 16px;border-radius:9px;background:rgba(0,0,0,.86);border:1px solid rgba(223,233,95,.6);color:#f3f7c4;font:600 15px/1.4 var(--metin);text-align:center;width:max-content;pointer-events:none}
+.an-sahne.ya-sahne>svg{pointer-events:none}
+/* tablo + duvar ısısı */
+.ya-kiy .ceat td:nth-child(n+2){white-space:nowrap}
+/* doğrulama, gerileme ve kimya satırları */
+.ya-not{display:grid;grid-template-columns:170px minmax(0,1fr);gap:9px 20px;margin-top:16px;border-top:1px solid var(--ciz2);padding-top:14px;font-size:13.5px;line-height:1.5;flex:none}.ya-not dt{color:var(--kul)}.ya-not dd{color:var(--ay);max-width:96ch;overflow-wrap:anywhere}
+.ya-kiy .ya-not{margin-top:0;border-top:0;padding-top:0;grid-template-columns:minmax(0,1fr);gap:2px}.ya-kiy .ya-not dd{margin-bottom:10px}
+/* koşarken: sayaç üstte, ara alan altta */
+.ya-kosu .an-neden.an-dur{flex:none;padding:4px 0 14px;justify-items:start;text-align:left;gap:2px}.ya-kosu .an-neden.an-dur b{font-size:26px}
+.ya-ara{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;align-items:start}.ya-ara .ceat{margin-top:34px}.ya-ara .ceat td{font:500 13.5px/1.4 var(--metin);font-variant-numeric:tabular-nums}.ya-ara .ceat td:first-child{white-space:normal}.ya-ara tr.dis td:nth-child(2){color:var(--uyari)}
+/* kayıtlı örnek */
+.ya-ornek{display:flex;flex-direction:column;flex:1}.ya-bant{align-self:flex-start;margin-bottom:12px;padding:7px 14px;border-radius:8px;background:rgba(223,233,95,.13);border-left:3px solid var(--uyari);color:#f3f7c4;font-size:13.5px;font-weight:600;line-height:1.4}.ya-ornek .an-gor{flex:1}
+.ya-ornek .ya-sahne{min-height:360px}
+@media (max-width:1100px){.ya-ara{grid-template-columns:minmax(0,1fr)}.ya-ara .ceat{margin-top:4px}.an-sahne.ya-sahne{height:400px}}
+@media (max-width:760px){.an-huk h2{flex-wrap:wrap}.an-huk h2 i+span{flex:1 1 calc(100% - 40px)}.an-bas{flex-wrap:wrap}.ya-not{grid-template-columns:minmax(0,1fr);gap:2px}.ya-not dd{margin-bottom:9px}.an-sahne.ya-sahne{height:340px}}
+/* iki sütunlu sayı bloğunda ilk satır hizası */
+@media (max-width:1100px){.an-bol:has(.ya-etk) .dortlu>div:nth-child(2){border-top-color:transparent}.an-bol:has(.ya-etk) .dortlu>div:first-child{border-top:1px solid transparent}}

@@ -91,8 +91,10 @@ def test_rp1_butce_ceket_kalemi_marsin_dp_si(client, ad):
     # marşın girişi = bütçenin ceket girişi (kaynak düğüm)
     assert sm['coolant_inlet_pressure_bar'] == \
         pd['pump_discharge_pressure_fuel']
-    # toplu kestirim farklı bir tanımdır ve bütçeye girmez
-    assert js['cooling_system']['cooling_pressure_drop'] != \
+    # soğutma bloğu da aynı sayıyı yazar (3.1.0); toplu kestirim ayrı adda
+    cs = js['cooling_system']
+    assert cs['cooling_pressure_drop'] == pd['fuel_line']['regen_jacket']
+    assert cs['cooling_pressure_drop_bulk_estimate'] != \
         pd['fuel_line']['regen_jacket']
 
 
@@ -227,13 +229,16 @@ def test_hat_kaybi_buyuyunce_model_siniri_kolaylasmaz(client, monkeypatch):
     girişe eklenip manifoldda geri düşülür. Basınç beslemeli RP-1'de
     debiler hattan bağımsız: pay bit düzeyine yakın aynı kalmalı."""
     from hrma.engines import liquid_rocket_engine as lre
-    js0 = hesap(client, 'basinc')
-    ml0 = js0['thermal_protection']['station_march']['jacket_model_limit']
+    # Hız hedefi girilir: HRMA kanal aramaz, iki koşuda ceket aynıdır.
+    govde = dict(GOVDELER['basinc'], coolant_velocity_target=40,
+                 include_plots=False)
+    r = client.post('/calculate_liquid', headers=HEADERS, json=govde)
+    assert r.status_code == 200
+    ml0 = r.get_json()['thermal_protection']['station_march']['jacket_model_limit']
     hat0 = ml0['line_items_after_jacket_bar']
     monkeypatch.setattr(lre, 'FEED_K_MAIN_VALVE',
                         lre.FEED_K_MAIN_VALVE * 40.0)
-    r = client.post('/calculate_liquid', headers=HEADERS,
-                    json=dict(GOVDELER['basinc'], include_plots=False))
+    r = client.post('/calculate_liquid', headers=HEADERS, json=govde)
     assert r.status_code == 200
     ml1 = r.get_json()['thermal_protection']['station_march'][
         'jacket_model_limit']

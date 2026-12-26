@@ -110,6 +110,33 @@ HYBRID_CONTEXTS = {
     # içi) devreye girer ve enjektör çözümü değişir (ölçüldü: ΔP 30,37 →
     # 30,00 bar).
     'tank_pressure_source': {'tank_pressure_source': 'default'},
+    # 3.1.0 — aracın kütle kalemleri. Taban yükte alan yok; gövde adı form
+    # kutusundan ayrı olduğu için (``airframe_mass`` ⟶ ``airframe_mass_kg``)
+    # kutunun aralığı da devralınmaz ve ``perturb`` alanı sarsamıyordu.
+    # Aralık yazmak çözüm değil: ortası 50 000 kg'dır, araç hiç kalkmaz.
+    # Taban örnek hibritin mertebesindedir; sarsım (x1,5) uçan bir aracın
+    # apojesini değiştirir.
+    'airframe_mass_kg': {'airframe_mass_kg': 10.0, 'payload_mass_kg': 5.0},
+    'payload_mass_kg': {'airframe_mass_kg': 10.0, 'payload_mass_kg': 5.0},
+    # SAYI 3 (2200de85f) — tank başlığı biçimi. Taban yükte alan yok;
+    # ``perturb`` şablonun İLK seçeneğini ('' = 2:1 elips) seçer ve bu,
+    # alanın hiç gönderilmemesiyle BİT-AYNIDIR: alan YALANCI ölü görünür
+    # (``tank_pressure_source`` ile aynı sınıf). Taban açıkça '' verilince
+    # sarsım 'hemispherical'a gider. Muafiyet DEĞİLDİR: alan ölürse kırmızı.
+    'tank_head_type': {'tank_head_type': ''},
+    # SAYI 2 (2bc22784d, form alanları) — hibrit su koçu bloğu
+    # (``hybrid_feed_water_hammer``) hat boyu, iç çap ve cidarın ÜÇÜ birden
+    # girilince hesaplanır; kapanma süresi de ancak o blok varken okunur.
+    # Taban yükte üçü de boş: alanları tek başına sarsmak yaprak oynatmaz,
+    # YALANCI ölü görünürler (``feed_line_length_m`` ile aynı sınıf).
+    # Muafiyet DEĞİLDİR: blok kopar ya da alanı okumaz olursa kırmızı.
+    'feed_line_wall_thickness_mm': {'feed_line_length_m': 1.5,
+                                    'feed_line_inner_diameter_mm': 12.0,
+                                    'feed_line_wall_thickness_mm': 1.0},
+    'valve_closure_time_ms': {'feed_line_length_m': 1.5,
+                              'feed_line_inner_diameter_mm': 12.0,
+                              'feed_line_wall_thickness_mm': 1.0,
+                              'valve_closure_time_ms': 50.0},
     'outer_diameter': {'injector_type': 'pintle', 'pintle_diameter': 25,
                        'outer_diameter': 50},
     'pintle_diameter': {'injector_type': 'pintle', 'pintle_diameter': 25,
@@ -277,6 +304,10 @@ TEMPLATE_TO_PAYLOAD = {
     'single_altitude': 'design_ambient_altitude_m',
     'thrust_impulse': 'total_impulse',
     'burn_time_impulse': 'burn_time',
+    # 3.1.0 (G1): sayfa gövde kütlesini ve faydalı yükü bu adlarla gönderir
+    # (advanced.html); /calculate uçuşu aracı onlardan kurar.
+    'airframe_mass': 'airframe_mass_kg',
+    'payload_mass': 'payload_mass_kg',
 }
 
 #: Yeniden adlandırılan alanın şablon aralığı payload BİRİMİNDE geçerli
@@ -293,7 +324,10 @@ PAYLOAD_RANGE = {
     # 100-1000 K aralığı fiziksel değil (OH-D15-10); ±%50 sarsım (146,5 / 439,5 K)
     # zarf dışına düşüp alanı 'ölçülemedi' gösteriyordu. Ölçüm aralığı N2O sıvı
     # zarfına bağlandı; dar-bant kurtarması alanı 183 K'ye sarsar.
-    'oxidizer_temp': (183.0, 309.0),     # K (N2O üçlü nokta 182,33 – kritik 309,52)
+    # 3.1.0: kendinden basınçlı N2O tankı odayı besleyemiyorsa uç 422 verir.
+    # Taban odada (20 bar) sınır 1,05 x 20 = 21 bar; CoolProp doyma basıncı
+    # 258,15 K'de 20,8, 264 K'de 24,5 bar. Alt uç bu yüzden 264 K.
+    'oxidizer_temp': (264.0, 309.0),     # K (kritik nokta 309,52)
     # ÖH D23 fix-20 — ``port_count`` kapısı forma eklendi (P7B1-05'in form
     # ayağı) ve alan taramaya girdi. Şablonda ÜST SINIR YOK, çünkü motorda
     # da yok: ``input_guard.integer(lo=1)`` yalnız alt sınır koyar ve
@@ -369,6 +403,11 @@ NOT_IN_CALCULATE = {
 #: genişletmek uydurmayı gizlemenin en kolay yoludur. Her giriş bir
 #: GEREKÇE taşır ve gerekçe "sonra bakarız" olamaz.
 LEGITIMATE_CONSTANTS = (
+    # 3.1.0 (C11): verim bandının dayanağı olan ateşleme kaydının sayıları
+    # (kaç kampanya, kaç ateşleme, kapsama düzeyi). Veri kümesi, hesap değil.
+    'combustion_efficiency_band.confidence',
+    'combustion_efficiency_band.n_campaigns',
+    'combustion_efficiency_band.n_tests',
     # Sabit irtifa ızgarası: standart atmosferden gelir, motordan değil.
     'altitude_performance',
     # Malzeme kaydı: veritabanı tablosu, hesap değil.
@@ -652,6 +691,22 @@ LEGITIMATE_CONSTANTS = (
     '.motor.design_ambient.sea_level.ambient_pressure_bar',
     '.motor.design_ambient.sea_level.separation_pressure_bar',
     '.motor.design_ambient.sea_level.separation_pressure_ratio',
+    # 3.1.0 (V310/G10) — ÇİZİLEN MONTAJIN AYRIŞTIRMA SIFIRLARI
+    # (hrma/export/assembly_weights.py, ``MASS_GROUPS``): kütle grupları üç
+    # motorda ortaktır. ``liner`` katı motorun grubudur, hibritin astarları
+    # ``insulation``da tartılır; ``other`` gruplanamayan parçadır ve sıfır
+    # olması doğru sonuçtur. Dolu gruplar (case, joints, nozzle …) CANLIDIR.
+    # İkisi de aşağıda ``test_cizilen_montaj_adetleri_sayimdir``da sınanır.
+    '.motor.structural_analysis.weight_analysis.drawn_assembly.items_kg.liner',
+    '.motor.structural_analysis.weight_analysis.drawn_assembly.items_kg.other',
+) + tuple(
+    # 3.1.0 (V310/G10) — PARÇA ADEDİ: ``quantity`` = çizilen parçanın sayısı
+    # (assembly_weights.py: ``m.count``). İlk 11 satır tek adet parçalardır
+    # (kasa, plaka, astarlar, nozul, kubbe, boğaz halkaları); sayı hesap
+    # sonucu değil sayımdır ve 1'dir. Cıvata, somun ve pul satırları
+    # İMLENMEZ. Listenin başı değişirse yeni satır imsiz kalır ve görünür.
+    '.motor.structural_analysis.weight_analysis.drawn_assembly.'
+    'parts[%d].quantity' % i for i in range(11)
 ) + tuple(
     # İtki-irtifa TARAMA IZGARASI ve standart atmosfer sütunları:
     # altitudes_thrust = [0, 1000, 5000, 10000, 15000, 20000] m SABİT
@@ -1269,6 +1324,52 @@ def test_every_field_is_measurable(hybrid_report):
                    if k not in explained}
     assert not unexplained, (
         'Su alanlar olculemedi: %s' % unexplained)
+
+
+def test_arac_kutlesi_ucan_aracin_apojesini_degistirir(client):
+    """Yukarıdaki iki alanın bağı uçuşta ölçülür: araç her durumda uçar,
+    ağırlaşan araç daha alçağa çıkar; gövde ve yük aynı kütleyse apoje
+    aynıdır (ikisi de yalnız kütledir)."""
+    def apoje(govde, yuk):
+        r = client.post('/calculate', json=dict(
+            HYBRID_BASE, calculate_trajectory=True, airframe_mass_kg=govde,
+            payload_mass_kg=yuk), headers={'Host': '127.0.0.1:8080'})
+        assert r.status_code == 200, r.status_code
+        t = r.get_json()['trajectory']
+        assert 'performance' in t, t.get('error')
+        return t['performance']['trajectory_metrics']['max_altitude']
+    taban, govde, yuk = apoje(10.0, 5.0), apoje(15.0, 5.0), apoje(10.0, 10.0)
+    assert taban > govde > 0.0
+    assert govde == pytest.approx(yuk, rel=1e-12)
+
+
+def test_cizilen_montaj_adetleri_sayimdir():
+    """Yukarıda imlenen adet ve sıfırların kanıtı (V310/G10).
+
+    İmli 11 satır gerçekten tek adet parçadır; birleşimin satırları birbirini
+    tutar (somun = cıvata, pul = 2 × cıvata) ve boş gruba düşen parça yoktur.
+    """
+    from tests.support.kilavuz_sayilari import hesap_kur
+    m = hesap_kur()('/calculate')['motor']['structural_analysis'][
+        'weight_analysis']['drawn_assembly']
+    adet = {p['name']: p['quantity'] for p in m['parts']}
+    assert len(adet) == len(m['parts']) > 11
+    for uc in ('forward', 'aft'):
+        n = adet['%s_closure_bolts' % uc]
+        assert n >= 4
+        assert adet['%s_closure_nuts' % uc] == n
+        assert adet['%s_closure_washers' % uc] == 2 * n
+    tekil = [p for p in m['parts'] if 'closure_' not in p['name']]
+    assert [p['quantity'] for p in m['parts'][:11]] == [1] * 11
+    assert all(p['quantity'] == 1 for p in tekil)
+    grup = {}
+    for p in m['parts']:
+        grup[p['item']] = grup.get(p['item'], 0.0) + p['mass_kg']
+    assert not {'liner', 'other'} & set(grup)
+    for ad, kg in m['items_kg'].items():
+        assert kg == pytest.approx(grup.get(ad, 0.0), rel=1e-12)
+    assert sum(m['items_kg'].values()) == pytest.approx(
+        m['dry_mass_kg'], rel=1e-12)
 
 
 def test_no_fabricated_constant_outputs(hybrid_report):

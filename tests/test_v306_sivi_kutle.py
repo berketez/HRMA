@@ -80,9 +80,14 @@ def _bes_bilesen(cm):
     # V306/SIVI-MODEL kalem 4: plaka boyutlanmadıysa enjektör TARTILMAZ
     # (None, ``component_sizing.not_weighed``ta adıyla); toplam tartılan
     # bileşenlerindir.
+    # SAYI/K13: turbopompalı motorda gimbal altıncı kalemdir. Ablatif astar
+    # yedinci (28873e097, 24 Ara 2026: astar motorun parçasıdır, tartılır);
+    # CAD'in tarttığı baş taraf sekizinci (Y7, 25 Ara 2026).
     return sum(cm[k] for k in ('combustion_chamber', 'nozzle_assembly',
                                'injector_assembly', 'turbopump_assembly',
-                               'feed_system') if cm[k] is not None)
+                               'feed_system', 'gimbal_assembly',
+                               'ablative_liner', 'head_end_assembly')
+               if cm.get(k) is not None)
 
 
 @pytest.mark.parametrize('ad', ['l1', 'ornek'])
@@ -105,6 +110,47 @@ def test_motor_kuru_kutlesinde_sabit_aviyonik_payi_yok(ad, request):
     assert r['design_summary']['masses']['engine_mass_kg'] == m
     assert r['thrust_to_weight'] == pytest.approx(r['thrust'] / (m * G0),
                                                   rel=1e-9)
+
+
+def test_ablatif_astar_kutlesi_elle(l1, ornek):
+    """Astarın kütlesi: oda silindiri elle, bütün kesimler kesik koni
+    toplamıyla (V = pi/3·sum (r1^2 + r1·r2 + r2^2)·dz). Rejeneratif motorda
+    kalem hiç yoktur."""
+    from hrma.export.assembly_full import size_full_motor
+    from hrma.analysis.thermal_protection import ABLATIVE_MATERIALS
+    from hrma.data.materials_db import get_material
+    cm = l1['component_sizing']['component_masses']
+    rho = get_material('ablative')['density']
+    astar = l1['thermal_protection']['passive_thermal_protection'][
+        'chamber_liner']
+    r, t = l1['chamber_diameter_mm'] / 2.0, astar['thickness']
+    plan = size_full_motor(l1, 'liquid')['parts']
+    # Oda astarı enjektör plakasının arkasından başlar (V310/T23).
+    plaka = max([p['bbox_mm']['x_mm'][1] for p in plan if p['id'] == 'L01'],
+                default=0.0)
+    silindir = (math.pi * ((r + t) ** 2 - r ** 2)
+                * (l1['chamber_length_mm'] - plaka) * 1e-9 * rho)
+    kesim, ad = 0.0, []
+    for p in plan:
+        if not str(p.get('name', '')).startswith('ablative_liner'):
+            continue
+        ad.append(p['name'])
+        n = p['geometry']['profile_rz_mm']
+        # Dönel hacim: kapalı çokgenin kenarları boyunca kesik koniler.
+        v = sum((z2 - z1) * (r1 * r1 + r1 * r2 + r2 * r2)
+                for (z1, r1), (z2, r2) in zip(n, n[1:] + n[:1]))
+        # Boğaz kesimi ayrı malzemedir (karbon-fenolik), yoğunluğu tablodan.
+        rho_k = ABLATIVE_MATERIALS[p['material']['liner_key']][
+            'density_kg_m3'] or rho
+        kesim += abs(v) * math.pi / 3.0 * 1e-9 * rho_k
+    assert len(ad) == 4, ad
+    assert cm['ablative_liner'] == pytest.approx(kesim, rel=1e-6)
+    assert silindir < cm['ablative_liner'] < 1.6 * silindir
+    # Basınç kabuğu astarın dışındadır.
+    assert l1['structural_analysis']['chamber_structure'][
+        'shell_bore_diameter_mm'] == pytest.approx(2.0 * (r + t), rel=1e-9)
+    assert 'ablative_liner' not in ornek['component_sizing'][
+        'component_masses']
 
 
 def test_kucuk_motorda_kuru_kutle_bilesen_olcegindedir(l1):

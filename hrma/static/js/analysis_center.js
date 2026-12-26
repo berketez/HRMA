@@ -676,7 +676,7 @@
             + '<strong data-i18n="common.whatItDoes">'
             + esc(T('common.whatItDoes', 'What it does:')) + '</strong> '
             + '<span data-i18n="ac.intro">' + esc(T('ac.intro',
-                'Pick WHERE (component) and WHAT (analysis) you want to solve. Rows that '
+                'Pick where (component) and what (analysis) you want to solve. Rows that '
                 + 'do not apply to this motor or that are not in the Center yet stay '
                 + 'visible in grey with the reason named. Inputs are pre-filled from the '
                 + 'current result; the request is always built from the fields shown.'))
@@ -707,7 +707,7 @@
             + '<div style="font-family:var(--hd-mono, monospace); font-size:0.68rem;'
             + ' letter-spacing:0.08em; color:var(--hd-ink-dim, #7d97a5);"'
             + ' data-i18n="ac.history.title">'
-            + esc(T('ac.history.title', 'RUN HISTORY (THIS SESSION)')) + '</div>'
+            + esc(T('ac.history.title', 'Run history (this session)')) + '</div>'
             + '<div id="ac_history" style="display:flex; gap:8px; flex-wrap:wrap;'
             + ' margin-top:8px;"></div>'
             + '</div></div>';
@@ -863,8 +863,8 @@
     //: mevcut 'ac.run.running*' çevirilerinden kurulur (yeni anahtar yok).
     function mesgulGerekcesi() {
         const kok = (busyRow && busyRow.spec && busyRow.spec.long)
-            ? T('ac.run.runningLong', 'RUNNING — this analysis may take a while…')
-            : T('ac.run.running', 'RUNNING…');
+            ? T('ac.run.runningLong', 'Running — this analysis may take a while…')
+            : T('ac.run.running', 'Running…');
         if (!busyRow) return kok;
         const ad = busyRow.titleKey ? T(busyRow.titleKey, busyRow.title)
                                     : busyRow.title;
@@ -1100,11 +1100,11 @@
     // "başarılı" rozeti BASILMAZ (kural 4).
     function verdictBadge(entry) {
         if (!entry.ok) {
-            return badge(T('ac.verdict.failed', 'RUN FAILED'), 'err', '', 'ac.verdict.failed');
+            return badge(T('ac.verdict.failed', 'Run failed'), 'err', '', 'ac.verdict.failed');
         }
         const v = entry.verdict;
         if (!v) {
-            return badge(T('ac.verdict.undeclared', 'NO VERDICT DECLARED'), 'dim',
+            return badge(T('ac.verdict.undeclared', 'No verdict declared'), 'dim',
                          T('ac.verdict.undeclaredTip',
                            'This analysis declares no acceptance verdict; read the '
                            + 'numbers and the not-modelled list below.'),
@@ -1332,7 +1332,7 @@
         if (form.missing.length) {
             statusState = { kind: 'warn',
                 text: TF('ac.run.missingFields', { fields: form.missing.join(', ') },
-                    'Required fields are empty: {fields}. The request was NOT sent — '
+                    'Required fields are empty: {fields}. The request was not sent — '
                     + 'a blank field is not a value.') };
             renderStatus();
             return Promise.resolve(null);
@@ -1345,7 +1345,7 @@
             } catch (e) {
                 statusState = { kind: 'err',
                     text: TF('ac.run.error', { message: (e && e.message) || String(e) },
-                             'ERROR: {message}') };
+                             'Error: {message}') };
                 renderStatus();
                 return Promise.resolve(null);
             }
@@ -1355,8 +1355,8 @@
         busyRow = row;
         statusState = { kind: 'info',
             text: spec.long ? T('ac.run.runningLong',
-                                'RUNNING — this analysis may take a while…')
-                            : T('ac.run.running', 'RUNNING…') };
+                                'Running — this analysis may take a while…')
+                            : T('ac.run.running', 'Running…') };
         renderStatus();
 
         const t0 = Date.now();
@@ -1412,12 +1412,12 @@
             statusState = kayit.viewerFollowed
                 ? { kind: 'err',
                     text: TF('ac.run.error', { message: message },
-                             'ERROR: {message}') }
+                             'Error: {message}') }
                 : { kind: 'err',
                     text: TF('ac.run.errorOther',
                              { analysis: kayitAdi(kayit),
                                message: message },
-                             'ERROR in "{analysis}", which you have left: '
+                             'Error in "{analysis}", which you have left: '
                              + '{message}') };
             renderStatus();
             renderViewer();

@@ -49,10 +49,14 @@ Ortam: ``HRMA_ORNEK_PORT`` (sunucu portu, varsayılan 8821),
 ``HRMA_ORNEK_CALISMA`` (kopya proje dizini ve sunucu günlüğünün kökü).
 """
 
+import contextlib
 import copy
 import datetime
+import fcntl
 import hashlib
+import io
 import json
+import math
 import os
 import pathlib
 import pprint
@@ -125,11 +129,162 @@ TANK_BASINCI_ONDALIK = 1
 SIVI_ORNEK_FAYDALI_YUK_KG = 120.0
 SIVI_ORNEK_FAYDALI_YUK_ISTASYON_M = 0.75
 
+#: 3.1.0 (G1) — ÖRNEK ARAÇLARIN GÖVDESİ VE YÜKÜ. Gövde kütlesi HESAPTIR
+#: (:func:`ornek_govde_kutlesi_kg`): motoru saran boru + ogive burun kabuğu +
+#: dört kanat, 6061-T6 levha. Tankların kendi cidarı gövde kaplamasıdır
+#: (flight_vehicle.AIRFRAME_DERIVATION_BASIS), ayrıca sayılmaz. SEÇİM olanlar
+#: buradadır: burun boyu, levha kalınlıkları (gövde/kanat) ve faydalı yük
+#: (aviyonik, kurtarma, yük; burnun arkasında tek noktasal kütle; sıvınınkinin
+#: gerekçesi yukarıda).
+ORNEK_ARAC_SECIMI = {
+    'hybrid': {'burun_m': 0.5, 'levha_m': 0.002, 'kanat_levha_m': 0.005,
+               'yuk_kg': 5.0, 'istasyon_m': 0.4},
+    'solid': {'burun_m': 0.5, 'levha_m': 0.0015, 'kanat_levha_m': 0.004,
+              'yuk_kg': 3.0, 'istasyon_m': 0.25},
+    'liquid': {'burun_m': 0.5, 'levha_m': 0.002, 'kanat_levha_m': 0.006,
+               'yuk_kg': SIVI_ORNEK_FAYDALI_YUK_KG,
+               'istasyon_m': SIVI_ORNEK_FAYDALI_YUK_ISTASYON_M},
+}
+#: 3.1.0 (T8) — motordan gelen ölçüler: çap, motor boyu, kanat (kök, uç,
+#: açıklık; m) ve gövde kütlesi. Elle YAZILMAZ: üretici her koşuda
+#: :func:`ornek_arac_olc` ile bugünkü motordan hesaplar ve bu dosyaya yazar.
+#: ``govde_kg`` hesabın 0,1 kg'a yuvarlanmışıdır; eşitliğini
+#: tests/test_v310_arac_kutlesi.py bekler.
+ORNEK_ARAC_YOLU = REPO_ROOT / 'tests' / 'support' / 'ornek_arac.json'
+
+
+def _ornek_arac_oku():
+    olcu = json.loads(ORNEK_ARAC_YOLU.read_text(encoding='utf-8'))
+    return {t: {**secim, **olcu[t]} for t, secim in ORNEK_ARAC_SECIMI.items()}
+
+
+ORNEK_ARAC = _ornek_arac_oku()
+ORNEK_GOVDE_MALZEMESI = 'aluminum_6061'
+
+
+def ornek_govde_kutlesi_kg(arac):
+    """Örnek aracın gövde kütlesi [kg]: boru + burun kabuğu + dört kanat."""
+    from hrma.data.materials_db import get_material
+    rho = float(get_material(ORNEK_GOVDE_MALZEMESI)['density'])
+    d, t, ln = arac['cap_m'], arac['levha_m'], arac['burun_m']
+    boru = math.pi * (d - t) * t * arac['motor_boyu_m']
+    # Teğet ogive kabuğun yüzeyi (kesik koni dilimleri).
+    r = d / 2.0
+    ro = (r * r + ln * ln) / (2.0 * r)
+    n, yuzey, onceki = 2000, 0.0, 0.0
+    for i in range(1, n + 1):
+        y = math.sqrt(max(0.0, ro * ro - (ln - ln * i / n) ** 2)) + r - ro
+        yuzey += math.pi * (y + onceki) * math.hypot(ln / n, y - onceki)
+        onceki = y
+    kok, uc, aciklik = arac['kanat_m']
+    kanat = 4 * 0.5 * (kok + uc) * aciklik * arac['kanat_levha_m']
+    return rho * (boru + yuzey * t + kanat)
+
+
+def _sessiz(islev, *a, **k):
+    with contextlib.redirect_stdout(io.StringIO()):
+        return islev(*a, **k)
+
+
+def ornek_arac_olc(client, motor_type, yanit):
+    """Örnek aracın motordan gelen ölçüleri; ``yanit`` motorun hesap yanıtı.
+
+    Çap: motorun en geniş parçasını saran gövde, mm'ye yukarı yuvarlanır.
+    Kanat: 6-DOF ucunun kanat kuralı (``fin_geometry_rule='static_margin'``).
+    Kanat gövde kütlesine, gövde kütlesi kanada girdiği için ikisi birlikte
+    çözülür. Yuvarlama yüzünden iki komşu değer arasında gidip gelirse büyük
+    açıklık kalır (statik payı küçülten uç seçilmez).
+    """
+    from hrma.analysis import flight_vehicle as fv
+    from tests.test_v310_arac_kutlesi import _altidof
+    r = _sessiz(client.post, '/api/flight-vehicle', headers=HEADERS, json={
+        'source': 'results', 'motor_type': motor_type, 'results': yanit})
+    if r.status_code != 200:
+        raise SystemExit(f'{NAMES[motor_type]}: /api/flight-vehicle '
+                         f'{r.status_code}: {r.get_data(as_text=True)[:400]}')
+    v = r.get_json()['vehicle']
+    a = dict(ORNEK_ARAC[motor_type])
+    a['cap_m'] = math.ceil(
+        v['airframe_resolved']['body_diameter_m'] * 1000 - 1e-9) / 1000
+    a['motor_boyu_m'] = round(v['engine_length_m'], 4)
+    yer, neden = fv.mass_layout(
+        motor_type, yanit['motor'] if motor_type == 'hybrid' else yanit, v)
+    if yer is None:
+        raise SystemExit(f'{NAMES[motor_type]}: kütle yerleşimi yok: {neden}')
+    gorulen = []
+    for _ in range(8):
+        butce = fv.vehicle_mass_budget(v, {'airframe_mass_kg': a['govde_kg'],
+                                           'payload_mass_kg': a['yuk_kg']})
+        istek = _altidof(v, butce['dry_mass_kg'] - a['yuk_kg'],
+                         yuk=(a['yuk_kg'], a['istasyon_m']), mass_layout=yer,
+                         fin_geometry_rule='static_margin')
+        for k in ('fin_root_chord', 'fin_tip_chord', 'fin_span', 'fin_sweep'):
+            istek.pop(k)
+        s = _sessiz(client.post, '/api/six-dof-analysis', json=istek,
+                    headers=HEADERS).get_json()
+        if s.get('status') != 'success':
+            raise SystemExit(
+                f"{NAMES[motor_type]}: örnek araç 6-DOF'ta uçmuyor: "
+                f"{s.get('error')}: {str(s.get('message'))[:400]}")
+        w = s['fin_geometry']['fields']
+        a['kanat_m'] = [round(w['fin_root_chord']['value'], 4),
+                        round(w['fin_tip_chord']['value'], 4),
+                        round(w['fin_span']['value'], 3)]
+        yeni = round(ornek_govde_kutlesi_kg(a), 1)
+        durum = (a['kanat_m'][2], yeni)
+        if yeni == a['govde_kg']:
+            break
+        a['govde_kg'] = yeni
+        if durum in gorulen:                 # iki komşu değer arasında
+            a['kanat_m'][2], a['govde_kg'] = max(gorulen)
+            break
+        gorulen.append(durum)
+    else:
+        raise SystemExit(f'{NAMES[motor_type]}: gövde kütlesi ile kanat '
+                         f'8 turda kapanmadı: {gorulen}')
+    return {k: a[k] for k in ('cap_m', 'motor_boyu_m', 'kanat_m', 'govde_kg')}
+
+
+def ornek_arac_yenile(client, motor_type, yanit):
+    """Ölçüleri yeniler; değiştiyse True. Dosyaya :func:`ornek_arac_yaz` yazar."""
+    yeni = ornek_arac_olc(client, motor_type, yanit)
+    eski = {k: ORNEK_ARAC[motor_type][k] for k in yeni}
+    ORNEK_ARAC[motor_type].update(yeni)
+    if yeni == eski:
+        return False
+    print(f'{NAMES[motor_type]}: örnek araç motorla değişti: ' + ', '.join(
+        f'{k} {eski[k]} → {yeni[k]}' for k in yeni if yeni[k] != eski[k]))
+    return True
+
+
+def ornek_arac_yaz(turler):
+    """Yalnız ``turler`` güncellenir; ötekiler dosyadaki hâliyle kalır."""
+    olcu = json.loads(ORNEK_ARAC_YOLU.read_text(encoding='utf-8'))
+    for t in turler:
+        olcu[t] = {k: ORNEK_ARAC[t][k] for k in olcu[t]}
+    ORNEK_ARAC_YOLU.write_text(json.dumps(olcu, indent=1) + '\n',
+                               encoding='utf-8')
+
+
+def _arac_tohumu(motor_type):
+    """Örneğin form alanları ve 6-DOF kurulumu (gövde + yerli faydalı yük)."""
+    a = ORNEK_ARAC[motor_type]
+    return ({'airframe_mass': a['govde_kg'], 'payload_mass': a['yuk_kg']},
+            {'flight': {'format': 1, 'sixdof': {
+                'format': 1, 'mass_mode': 'simple',
+                'fields': {'sd_payload_m': repr(a['yuk_kg']),
+                           'sd_payload_x': repr(a['istasyon_m'])},
+                'user_typed': ['sd_payload_m', 'sd_payload_x']}}})
+
+
 #: Sabit nokta turu üst sınırı. Tur 1 tohumu açar ve sayfanın tam belgesini
 #: kaydeder; tur 2 o belgeyi açar ve aynı gövdeyi/belgeyi vermelidir. Sınır
 #: aşılırsa sayfa kendi kaydettiği projeyi aynı motor olarak açamıyor demektir
 #: (ürün hatası) — örnek YAZILMAZ.
 TUR_SINIRI = 3
+#: Araç → sayfa → motor → araç çevrimi üst sınırı (motor araca bağlı değildir;
+#: ikinci tur yalnız sayfanın gövdesi ilk kestirimden farklıysa gerekir).
+ARAC_TURU_SINIRI = 3
 
 #: Örnek üretim sunucusunun varsayılan portu (V301 kulvar tablosu: ÖRNEK 8821).
 VARSAYILAN_PORT = 8821
@@ -306,7 +461,8 @@ _ACIKLAMA_ADLARI = {
 
 #: Ondalık hane: formun adımıyla aynı (O/F ve cidar kalınlığı 0,1 adımlı).
 _ACIKLAMA_ONDALIK = {'of_ratio': 1, 'mixture_ratio': 1,
-                     'chamber_wall_thickness': 1}
+                     'chamber_wall_thickness': 1,
+                     'cooling_channel_width': 1}
 
 
 def _ad(alanlar, alan, dil):
@@ -373,39 +529,46 @@ def aciklama_kur(motor_type, alanlar):
               "application catalogues (propellants_db, burn_rate_db regime "
               "fits).")
     elif motor_type == 'liquid':
-        # Dış kabuk alanları BOŞ olmalı: metin "HRMA'nın boyutlandırdığı dış
-        # kabuk (varsayılan malzeme)" diyor; doluysa metin yanlış olur.
-        if alanlar.get('closeout_material') or alanlar.get('closeout_thickness'):
-            raise ValueError('sıvı örnek açıklaması dış kabuk alanlarını boş '
-                             'varsayıyor; açıklamayı güncelleyin')
+        # Metin kabuğu HRMA'nın boyutlandırdığını, malzemesinin varsayılan
+        # olduğunu yazar (SAYI/H1); ikisi girilirse yanlış olur.
+        if (alanlar.get('closeout_material')
+                or alanlar.get('closeout_thickness')):
+            raise ValueError('sıvı örnek açıklaması boş bırakılmış dış kabuk '
+                             'kalınlığı ve malzemesi bekliyor; açıklamayı '
+                             'güncelleyin')
         tr = (f"Örnek tasarım: {a('oxidizer_type', 'tr')}/{a('fuel_type', 'tr')} "
               f"sıvı motor, {s('thrust', 'tr', 1000.0)} kN itki, "
               f"{s('chamber_pressure', 'tr')} bar oda basıncı, O/F "
               f"{s('mixture_ratio', 'tr')}, {a('engine_cycle', 'tr')}, "
               f"{a('cooling_type', 'tr')}; iki katmanlı cidar: "
               f"{s('chamber_wall_thickness', 'tr')} mm "
-              f"{a('chamber_material', 'tr')} astar + HRMA'nın boyutlandırdığı "
-              "dış kabuk (varsayılan malzeme). Yanma süresi "
+              f"{a('chamber_material', 'tr')} astar, "
+              f"{s('cooling_channel_width', 'tr')} mm genişliğinde kanallar "
+              "ve HRMA'nın boyutlandırdığı dış kabuk (varsayılan malzeme). "
+              "Yanma süresi "
               f"{s('max_burn_duration', 'tr')} s bir örnek girdisidir (HRMA "
               "seçimi); itici kütlesi, toplam itki ve tanklar bundan "
-              "hesaplanır. Bu cidar için bu O/F ve oda basıncı geçerli "
-              "noktadır ve dökülme payı dardır: O/F yükseltilirse dökülen "
-              "birikimin altındaki yerel cidar sıcaklığı erime sınırını aşar "
-              "(kritik).")
+              "hesaplanır. Yakıtın "
+              f"%{s('film_cooling_percent', 'tr')} kadarı cidarı film olarak "
+              "korur; cidar kurumsuz hesaplanır ve sınırın altında kalır. O/F "
+              "ya da oda basıncı yükseltilirse pay kapanır.")
         en = (f"Example design: {a('oxidizer_type', 'en')}/{a('fuel_type', 'en')} "
               f"liquid engine, {s('thrust', 'en', 1000.0)} kN thrust, "
               f"{s('chamber_pressure', 'en')} bar chamber pressure, O/F "
               f"{s('mixture_ratio', 'en')}, {a('engine_cycle', 'en')}, "
               f"{a('cooling_type', 'en')}; two-layer wall: "
               f"{s('chamber_wall_thickness', 'en')} mm "
-              f"{a('chamber_material', 'en')} liner + a closeout shell sized "
-              "by HRMA (default material). The burn time of "
+              f"{a('chamber_material', 'en')} liner, "
+              f"{s('cooling_channel_width', 'en')} mm wide channels and a "
+              "closeout shell sized by HRMA (default material). The burn time "
+              "of "
               f"{s('max_burn_duration', 'en')} s is an example input (HRMA "
               "choice); propellant mass, total impulse and tanks are computed "
-              "from it. This O/F and chamber pressure are the valid point for "
-              "this wall and the spallation margin is narrow: at a higher O/F "
-              "the local wall temperature under a spalled deposit exceeds the "
-              "melting limit (critical).")
+              "from it. "
+              f"{s('film_cooling_percent', 'en')}% of the fuel protects the "
+              "wall as a film; the wall is solved without any soot layer and "
+              "stays below its limit. A higher O/F or chamber pressure uses "
+              "up the margin.")
     else:
         raise ValueError(f'bilinmeyen motor türü: {motor_type!r}')
     return tr + ' / ' + en
@@ -495,6 +658,9 @@ def build_examples(client):
         # (10. tur). Örnek alanı AÇIKÇA taşır → yüklenince proje dosyası
         # damgasıyla gider; örnek = form yolu.
         'chamber_material': HYBRID_CHAMBER_MATERIAL_DEFAULT,
+        # Tasarım emniyeti katı örnekle aynı (3.1.0 H8). Alan verilmezse
+        # malzeme kaydının 4,0'ı geçer ve motor gereğinden ağır olur.
+        'safety_factor': 2.5,
     }
     hybrid_desc = aciklama_kur('hybrid', hybrid_fields)
     hybrid_fields['motor_description'] = hybrid_desc
@@ -557,30 +723,45 @@ def build_examples(client):
         # değer L-KABUK geçerli noktasıyla aynı tutulur (Pc ile birlikte).
         'engine_cycle': 'gas_generator',
         'thrust': 25000,
-        'chamber_pressure': 50,
+        # 3.1.0 (Z1, 26 Ara 2026): cidar kurumsuz hesaplanır. 50 bar'da film
+        # %20 bile cidarı 773 K'nin altında tutmuyordu; 35 bar'da ısı akısı
+        # P_c^0,8 ile dörtte bir düşer.
+        'chamber_pressure': 35,
         'feed_pressure': 75,
-        # Türbin: genişleme oranı sayfanın kendi varsayılanı (4); jeneratör
-        # gazı 900 K — soğutmasız türbin pratiğinin muhafazakar ucu (Sutton
-        # & Biblarz Böl. 10).
-        'turbine_expansion_ratio': 4,
+        # Türbin: genişleme oranı 3 (tek kademe bu işi taşır; 4'te taşımıyor),
+        # giriş basıncı onunla uyumlu (3 × 13 bar egzoz). Jeneratör gazı
+        # 900 K — soğutmasız türbin pratiğinin muhafazakar ucu (Sutton &
+        # Biblarz Böl. 10).
+        'turbine_expansion_ratio': 3,
+        'turbine_inlet_pressure': 39,
         'generator_gas_temp': 900,
-        # Enjektör (V301/L-C: 'impinging' → 'unlike_impinging')
+        # Enjektör (V301/L-C: 'impinging' → 'unlike_impinging'); düşüm oda
+        # basıncının %40'ı: motorun kendi düşük frekanslı salınım hesabı 12
+        # bara dek kararsız (büyüme +20 1/s), 14 barda kararlı (−14 1/s).
         'injector_type': 'unlike_impinging',
-        'injector_pressure_drop': 20,
+        'injector_pressure_drop': 14,
         'discharge_coefficient': 0.7,
         # Oda. chamber_diameter BİLEREK yok: hazne çapı daralma oranından
         # türetilir (d_c = d_t·√CR).
-        'contraction_ratio': 4,
+        # Daralma 6 (NASA SP-125 Tablo 1-3 bandı 1,3-6): kısa ve geniş oda,
+        # soğutulan yüzey ve oda akısı küçülür.
+        'contraction_ratio': 6,
         'characteristic_length': 1.2,
-        # İki katmanlı cidar (V301/L-KABUK §7): astar CuCrZr 1,0 mm. Dış
-        # kabuk alanları BOŞ: varsayılan malzeme, kalınlığı HRMA boyutlandırır.
-        # Inconel 718 astar bu noktada geçersizdir (1119 K > 977 K izin,
-        # ısıl SF 1,04 < 2,5 — KRİTİK).
+        # İki katmanlı cidar: astar CuCrZr 0,7 mm, kanal 0,9 mm (alt sınır
+        # 0,889 mm, NASA NAS8-98042 s. 6). Derinliği ve sayıyı HRMA cidar
+        # sınırına göre seçer; hedef 735 K, CuCrZr izninin (773 K) %5 altı.
+        # Yakıtın %14'ü film: hükümdeki (film veriminin kötü ucu) gaz yüzü
+        # 730 K, soğutucu yüzü 692 K (sınır 728 K). Dış kabuk boş: HRMA seçer.
+        # Tarama: ajan raporu Z1, 26 Ara 2026.
         'chamber_material': 'cucrzr',
-        'chamber_wall_thickness': 1.0,
-        # Lüle / soğutma (12: deniz seviyesine yakın genişleme)
+        'chamber_wall_thickness': 0.7,
+        'cooling_channel_width': 0.9,
+        'max_wall_temp': 735,
+        'film_cooling_percent': 14,
+        # Lüle / soğutma (5,3: 35 bar'da çıkış basıncı deniz seviyesinde;
+        # %40 kısmada da ayrılmaz)
         'cooling_type': 'regenerative',
-        'nozzle_expansion_ratio': 12,
+        'nozzle_expansion_ratio': 5.3,
         'nozzle_type': 'bell_80',
         'safety_factor': 2.5,
         # Yanma süresi: örnek girdisi (HRMA seçimi, açıklamada beyanlı). Yoksa
@@ -590,24 +771,25 @@ def build_examples(client):
     }
     liquid_desc = aciklama_kur('liquid', liquid_fields)
 
+    arac = {t: _arac_tohumu(t) for t in ORNEK_ARAC}
+    for t, alanlar in (('hybrid', hybrid_fields), ('solid', solid_fields),
+                       ('liquid', liquid_fields)):
+        alanlar.update(arac[t][0])
     return {
         'hybrid': {
             'description': hybrid_desc,
             'fields': hybrid_fields,
+            'dynamic': arac['hybrid'][1],
             'ui_state': {'environment_tab': 'single',
                          'design_tab': 'thrust_time',
                          'analysis_tab': 'single'},
         },
-        'solid': {'description': solid_desc, 'fields': solid_fields},
+        'solid': {'description': solid_desc, 'fields': solid_fields,
+                  'dynamic': arac['solid'][1]},
         'liquid': {'description': liquid_desc, 'fields': liquid_fields,
                    # V307/AĞIRLIK-MERKEZİ-2: 6-DOF aracının faydalı yükü
                    # (sayfanın kendi uçuş kurulumu şeması; elle yazılmış).
-                   'dynamic': {'flight': {'format': 1, 'sixdof': {
-                       'format': 1, 'mass_mode': 'simple',
-                       'fields': {
-                           'sd_payload_m': repr(SIVI_ORNEK_FAYDALI_YUK_KG),
-                           'sd_payload_x': repr(SIVI_ORNEK_FAYDALI_YUK_ISTASYON_M)},
-                       'user_typed': ['sd_payload_m', 'sd_payload_x']}}}},
+                   'dynamic': arac['liquid'][1]},
     }
 
 
@@ -784,14 +966,21 @@ def sayfadan_uret(motor_type, ad, tarayici, url):
                      'sayfa kendi kaydettiği projeyi aynı gövdeyle açmıyor')
 
 
+def _motor(client, motor_type, govde):
+    resp = _sessiz(client.post, ENDPOINTS[motor_type], json=govde,
+                   headers=HEADERS)
+    if resp.status_code != 200:
+        raise SystemExit(f'{NAMES[motor_type]}: {ENDPOINTS[motor_type]} '
+                         f'{resp.status_code} — '
+                         + resp.get_data(as_text=True)[:400])
+    return resp.get_json()
+
+
 def _ozeti_denetle(client, motor_type, ad, govde, ozet):
     """Gövde test istemcisinde 200 + özetin her sayısı yanıtla BİT-AYNI."""
     import hrma
-    resp = client.post(ENDPOINTS[motor_type], json=govde, headers=HEADERS)
-    if resp.status_code != 200:
-        raise SystemExit(f'{ad}: {ENDPOINTS[motor_type]} {resp.status_code} — '
-                         + resp.get_data(as_text=True)[:400])
-    referans = ozet_referansi(motor_type, resp.get_json())
+    yanit = _motor(client, motor_type, govde)
+    referans = ozet_referansi(motor_type, yanit)
     farklar = [f'{k}: özet {ozet.get(k)!r} ⟷ yanıt {v!r}'
                for k, v in referans.items()
                if v is not None and ozet.get(k) != v]
@@ -802,14 +991,30 @@ def _ozeti_denetle(client, motor_type, ad, govde, ozet):
     if ozet.get('computed_with_version') != hrma.__version__:
         raise SystemExit(f'{ad}: özet sürümü {ozet.get("computed_with_version")!r}'
                          f' ⟷ ürün {hrma.__version__}')
+    return yanit
+
+
+@contextlib.contextmanager
+def _yazim_kilidi():
+    """Üç motor ayrı süreçte aynı anda üretilebilir (tools/kapanis.sh); ortak
+    dosyalar (karma listesi, hasat, araç ölçüleri) sırayla yazılır."""
+    yol = pathlib.Path(tempfile.gettempdir()) / (
+        'hrma-ornek-%s.kilit' % hashlib.sha256(
+            str(REPO_ROOT).encode()).hexdigest()[:12])
+    with open(yol, 'w') as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        yield
 
 
 def _hasat_yaz(govdeler):
     """Gövdeleri KABUL hasadına yaz (tests/test_v301_kabul_ui._hasat_yaz biçimi)."""
-    from tests.support import kabul_sayfa_yukleri
-    yukler = copy.deepcopy(kabul_sayfa_yukleri.SAYFA_YUKLERI)
-    yukler.update(govdeler)
     eski = HASAT_YOLU.read_text(encoding='utf-8')
+    # Dosyadan okunur (içe aktarılmış modül değil): öteki motorun süreci
+    # bu arada yazmış olabilir.
+    ad = {}
+    exec(compile(eski, str(HASAT_YOLU), 'exec'), ad)
+    yukler = ad['SAYFA_YUKLERI']
+    yukler.update(govdeler)
     bas = eski[:eski.index('SAYFA_YUKLERI = ')]
     bas = re.sub(r'Hasat tarihi: \S+',
                  'Hasat tarihi: ' + datetime.date.today().isoformat(), bas)
@@ -849,22 +1054,19 @@ def main(secilen=None):
     from hrma.utils import projects as store
     app.config['TESTING'] = True
     client = app.test_client()
-    examples = build_examples(client)
-
-    # 1) Tohumlar kopya dizine (uygulamanın kendi deposuyla)
+    # 0) Örnek araç bugünkü motordan: dosyadaki alanlar + tohum
+    from hrma.analysis.flight_vehicle import page_payload
+    tohum = build_examples(client)
     for motor_type in turler:
-        spec = examples[motor_type]
-        inputs = {'fields': spec['fields']}
-        if spec.get('ui_state'):
-            inputs['ui_state'] = spec['ui_state']
-        if spec.get('dynamic'):
-            inputs['dynamic'] = copy.deepcopy(spec['dynamic'])
-        store.save_project(NAMES[motor_type], {
-            'format': 'hrma-project', 'format_version': 1,
-            'name': NAMES[motor_type], 'description': spec['description'],
-            'motor_type': motor_type, 'inputs': inputs}, overwrite=True)
+        kopya = projeler / (NAMES[motor_type] + store.FILE_EXT)
+        alanlar = (json.loads(kopya.read_text(encoding='utf-8'))['inputs'][
+            'fields'] if kopya.exists() else {})
+        alanlar.update(tohum[motor_type]['fields'])
+        ornek_arac_yenile(client, motor_type, _motor(
+            client, motor_type, _sessiz(page_payload, motor_type, alanlar)))
 
-    # 2-4) Sayfa: gövde + şeridin belgesi, sabit noktaya dek
+    # 1-5) Tohum → sayfa (sabit noktaya dek) → denetim. Araç, sayfanın kendi
+    # gövdesiyle çözülen motordan bir daha ölçülür; değiştiyse bir tur daha.
     from playwright.sync_api import sync_playwright
     from tests.test_v301_kabul_ui import ARGS, KABUL_CHROME_YOLU
     port = int(os.environ.get('HRMA_ORNEK_PORT', VARSAYILAN_PORT))
@@ -876,14 +1078,45 @@ def main(secilen=None):
                                          args=ARGS)
             try:
                 for motor_type in turler:
-                    sonuclar[motor_type] = sayfadan_uret(
-                        motor_type, NAMES[motor_type], tarayici, sunucu.url)
+                    for _ in range(ARAC_TURU_SINIRI):
+                        _tohum_yaz(store, motor_type, build_examples(client))
+                        govde, belge, tur = sayfadan_uret(
+                            motor_type, NAMES[motor_type], tarayici, sunucu.url)
+                        yanit = _ozeti_denetle(client, motor_type,
+                                               NAMES[motor_type], govde,
+                                               belge['results_summary'])
+                        if not ornek_arac_yenile(client, motor_type, yanit):
+                            break
+                    else:
+                        raise SystemExit(
+                            f'{NAMES[motor_type]}: örnek araç '
+                            f'{ARAC_TURU_SINIRI} turda motora oturmadı')
+                    sonuclar[motor_type] = govde, belge, tur
             finally:
                 tarayici.close()
     finally:
         sunucu.kapat()
 
-    # 5-6) Denetim + yazım
+    # 6) Yazım
+    with _yazim_kilidi():
+        _yaz(turler, sonuclar, projeler, store)
+
+
+def _tohum_yaz(store, motor_type, ornekler):
+    """Tohum belgesi kopya dizine, uygulamanın kendi deposuyla."""
+    spec = ornekler[motor_type]
+    inputs = {'fields': spec['fields']}
+    for k in ('ui_state', 'dynamic'):
+        if spec.get(k):
+            inputs[k] = copy.deepcopy(spec[k])
+    store.save_project(NAMES[motor_type], {
+        'format': 'hrma-project', 'format_version': 1,
+        'name': NAMES[motor_type], 'description': spec['description'],
+        'motor_type': motor_type, 'inputs': inputs}, overwrite=True)
+
+
+def _yaz(turler, sonuclar, projeler, store):
+    """Sabit noktadaki belgeler ``examples/``e, gövdeler hasada."""
     govdeler = {}
     for motor_type in turler:
         name = NAMES[motor_type]
@@ -895,8 +1128,6 @@ def main(secilen=None):
             if diskte.get(anahtar) != belge.get(anahtar):
                 raise SystemExit(f'{name}: diskteki {anahtar} şeridin '
                                  'belgesinden farklı')
-        _ozeti_denetle(client, motor_type, name, govde,
-                       diskte['results_summary'])
         dusen = kayittan_dusur(motor_type, diskte)
         # V307/S2-KALINTI (kalem 4): örnek, sayfanın uçuş kurulumunu taşımak
         # ZORUNDA (yoksa açılışta "3.0.6 öncesi" notu çıkar) — fail-closed.
@@ -904,6 +1135,7 @@ def main(secilen=None):
             raise SystemExit(f'{name}: belgede inputs.dynamic.flight yok — '
                              'sayfanın uçuş kurulumu (serializeFlightSetup) '
                              'örneğe girmedi')
+        _elle_yazilan_denetle(motor_type, diskte)
         if dusen:
             # Ürünün kayıt biçimi (hrma/utils/projects.py save_project).
             dosya.write_text(json.dumps(diskte, ensure_ascii=False, indent=1,
@@ -915,8 +1147,85 @@ def main(secilen=None):
         print(f"{name}.hrma  yazıldı (app {diskte['app_version']}, "
               f"{len(diskte['inputs']['fields'])} alan, sabit nokta tur {tur})")
         print('  özet:', diskte['results_summary'])
+    ornek_arac_yaz(turler)
+    _readme_yaz()
     _hasat_yaz(govdeler)
     print('hasat yazıldı:', HASAT_YOLU.relative_to(REPO_ROOT))
+
+
+def _readme_yaz():
+    """``examples/README.md`` tablosu: tasarım girdiden, sonuç özetten.
+
+    Bekçi: tests/test_example_projects.py::test_readme_tablosu_ozetlerle_ayni.
+    """
+    import hrma
+    yol = EXAMPLES_DIR / 'README.md'
+    metin = yol.read_text(encoding='utf-8')
+    metin, n = re.subn(r'(`results_summary` \(v)[\d.]+( ile)',
+                       lambda m: m.group(1) + hrma.__version__ + m.group(2),
+                       metin)
+    if n != 1:
+        raise SystemExit('README tablosunun başlığı bulunamadı')
+    for motor_type, ad in NAMES.items():
+        belge = json.loads((EXAMPLES_DIR / (ad + '.hrma')).read_text(
+            encoding='utf-8'))
+        f, o = belge['inputs']['fields'], belge['results_summary']
+
+        def s(alan, bolen=1.0):
+            return _sayi(f, alan, 'tr', bolen)
+
+        def z(alan):
+            return ('%.3f' % float(o[alan])).replace('.', ',')
+
+        if motor_type == 'hybrid':
+            tasarim = (f"N2O/HTPB, {s('thrust', 1000.0)} kN, {s('burn_time')} "
+                       f"s, {s('chamber_pressure')} bar, O/F {s('of_ratio')}")
+            sonuc = (f"Isp {z('isp_s')} s, toplam impuls "
+                     f"{z('total_impulse_Ns')} N·s")
+        elif motor_type == 'solid':
+            tasarim = (f"KNDX (KNO3/dekstroz 65/35), {s('grain_count')}xBATES, "
+                       f"{s('outer_diameter')} mm, {s('chamber_pressure')} bar")
+            sonuc = (f"tepe itki {z('peak_thrust_N')} N, yanma "
+                     f"{z('burn_time_s')} s, toplam impuls "
+                     f"{z('total_impulse_Ns')} N·s, Isp {z('isp_s')} s")
+        else:
+            kabuk = (f"{s('closeout_thickness')} mm dış kabuk"
+                     if f.get('closeout_thickness') else
+                     "HRMA'nın boyutlandırdığı dış kabuk")
+            tasarim = (f"LOX/RP-1, {s('thrust', 1000.0)} kN, "
+                       f"{s('chamber_pressure')} bar, O/F {s('mixture_ratio')}, "
+                       f"{_ad(f, 'engine_cycle', 'tr')}, "
+                       f"{s('chamber_wall_thickness')} mm "
+                       f"{_ad(f, 'chamber_material', 'tr')} astar, {kabuk}, "
+                       f"{s('max_burn_duration')} s yanma (örnek girdisi)")
+            sonuc = (f"Isp(deniz) {z('isp_s')} s, Isp(vakum) "
+                     f"{z('isp_vacuum_s')} s, toplam impuls "
+                     f"{z('total_impulse_Ns')} N·s")
+        metin, n = re.subn(
+            r'(?m)^(\| `%s\.hrma` \| [^|]+ \| )[^|]*( \| )[^|]*( \|)$'
+            % re.escape(ad), lambda m: m.group(1) + tasarim + m.group(2)
+            + sonuc + m.group(3), metin)
+        if n != 1:
+            raise SystemExit(f'README tablosunda {ad} satırı yok')
+    yol.write_text(metin, encoding='utf-8')
+
+
+def _elle_yazilan_denetle(motor_type, belge):
+    """Tohumun elle yazılmış araç alanları sayfadan aynen dönmeli; form ya da
+    6-DOF paneli birini varsayılana çevirirse örnek YAZILMAZ."""
+    alanlar, dinamik = _arac_tohumu(motor_type)
+    bekle = dinamik['flight']['sixdof']
+    panel = belge['inputs']['dynamic']['flight'].get('sixdof') or {}
+    fark = [f'{k}: {v!r} → {belge["inputs"]["fields"].get(k)!r}'
+            for k, v in alanlar.items() if belge['inputs']['fields'].get(k) != v]
+    fark += [f'{k}: {v!r} → {(panel.get("fields") or {}).get(k)!r}'
+             for k, v in bekle['fields'].items()
+             if (panel.get('fields') or {}).get(k) != v]
+    if sorted(panel.get('user_typed') or ()) != sorted(bekle['user_typed']):
+        fark.append(f"user_typed: {panel.get('user_typed')}")
+    if fark:
+        raise SystemExit(f'{NAMES[motor_type]}: elle yazılmış araç alanı '
+                         'sayfada değişti: ' + '; '.join(fark))
 
 
 if __name__ == '__main__':

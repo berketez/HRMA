@@ -198,15 +198,15 @@ class TestCipaOlcumeBagli:
 
     def test_kapi_cipalari(self):
         from tests.cfd.test_viskoz_entegrasyon import (
-            KAPI_DONDURMA_ITER, KAPI_GEVSEK_SEMA_KALINTI,
-            KAPI_HUKUM_NOTRLUK_MAKS, KAPI_SIKI_SEMA_KALINTI)
+            KAPI_DONDURMA_ITER, KAPI_HUKUM_NOTRLUK_MAKS)
         d = _oku(kanit_gerekli(ONCE))
         g, s = d['kapi_gevsek'], d['kapi_siki']
-        assert g['frozen_at'] == s['frozen_at'] == KAPI_DONDURMA_ITER
-        assert g['sema_kalinti'] == pytest.approx(KAPI_GEVSEK_SEMA_KALINTI,
-                                                  rel=1e-3)
-        assert s['sema_kalinti'] == pytest.approx(KAPI_SIKI_SEMA_KALINTI,
-                                                  rel=1e-3)
+        # Kanıt sınır mertebesi 1'in ölçümüdür (1726). 3.1.0'da mertebe 2 oldu:
+        # çıpalar 1701'e ve yeni kalıntılara geçti, onları koşan test ölçer
+        # (test_viskoz_entegrasyon.py). Burada kalan: iki ayar aynı anda donar
+        # ve hüküm bandı ölçülen ayrışmanın üstündedir.
+        assert g['frozen_at'] == s['frozen_at'] == 1726
+        assert abs(KAPI_DONDURMA_ITER / g['frozen_at'] - 1.0) < 0.05
         notrluk = abs(s['mass_flow_in_kg_s'] / g['mass_flow_in_kg_s'] - 1.0)
         assert notrluk < KAPI_HUKUM_NOTRLUK_MAKS
         # Bant ölçümün en az bir katı payla üstünde olmalı (kırılgan değil).

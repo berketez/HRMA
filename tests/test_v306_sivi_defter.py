@@ -135,8 +135,10 @@ def test_k2_motor_isp_toplam_debiden_bolusum_pompalardan(sivi_gg):
                                                      rel=1e-10)
     pompa = {p['propellant']: p['mdot_kg_s']
              for p in _cyc(j)['shafts'][0]['pumps']}
-    assert j['oxidizer_flow'] == pytest.approx(pompa['oxidizer'], rel=1e-12)
-    assert j['fuel_flow'] == pytest.approx(pompa['fuel'], rel=1e-12)
+    # Çevrim yinelemeyle kapanır: pompa debileri kapanış artığı kadar ayrılır
+    # (ölçüldü 26 Ara 2026: 1,4e-12).
+    assert j['oxidizer_flow'] == pytest.approx(pompa['oxidizer'], rel=1e-10)
+    assert j['fuel_flow'] == pytest.approx(pompa['fuel'], rel=1e-10)
     assert j['oxidizer_flow'] + j['fuel_flow'] == pytest.approx(
         j['total_mass_flow'], rel=1e-12)
     # GG yakıtça zengin: pompalanan O/F ana O/F'in altında
@@ -228,6 +230,26 @@ def test_k3iii_sigmayan_kanal_uyarisi_bir_kez_ve_son_durumun_sayisiyla():
     assert len(kodlar) == len(set(kodlar)), kodlar
 
 
+def _dusum_basinc_turevi(ozet, giris_bar):
+    """|dΔP/dP_giriş|, marş çağrılmadan (metan, CoolProp).
+
+    Sürtünme payı ortalama özgül hacimle (ortalama basınçta), ivmelenme payı
+    G²·(v_çıkış - v_giriş) ile (çıkış basıncında) orantılıdır; ikisinin sabit
+    entalpide basınca duyarlığı %0,5 basınç farkıyla alınır.
+    """
+    import numpy as np
+    from CoolProp.CoolProp import PropsSI
+    p = np.linspace(giris_bar, ozet['coolant_exit_pressure_bar'], 41) * 1e5
+    h = np.linspace(ozet['coolant_inlet_enthalpy_J_kg'],
+                    ozet['coolant_exit_enthalpy_J_kg'], 41)
+    v0, v1 = (1.0 / PropsSI('D', 'Hmass', h, 'P', p * k, 'Methane')
+              for k in (1.0, 1.005))
+    surt = (1.0 - v1.mean() / v0.mean()) / .005
+    ivme = (1.0 - (v1[-1] - v1[0]) / (v0[-1] - v0[0])) / .005
+    return (ozet['pressure_drop_friction_bar'] * surt / (p.mean() / 1e5)
+            + ozet['pressure_drop_acceleration_bar'] * ivme / (p[-1] / 1e5))
+
+
 def test_k3iv_metan_marsi_yayimlanan_bogazda_ve_sayisi_sinirli(monkeypatch):
     """Önce (taslak): metan rejeneratif marşı istek başına 5 kez kuruluyor ve
     kurulumların hangisinin yayımlandığı belli değildi. Sonra: iç geçişler
@@ -240,6 +262,7 @@ def test_k3iv_metan_marsi_yayimlanan_bogazda_ve_sayisi_sinirli(monkeypatch):
     class Casus(asil):
         def __init__(self, *a, **kw):
             super().__init__(*a, **kw)
+            self.kaba = 'n_stations' in kw
             kurulan.append(self)
     monkeypatch.setattr(rcmod, 'RegenCooling', Casus)
     kod, d = _post(dict(thrust=10000, chamber_pressure=100, mixture_ratio=3.2,
@@ -250,7 +273,9 @@ def test_k3iv_metan_marsi_yayimlanan_bogazda_ve_sayisi_sinirli(monkeypatch):
     # V306/SIVI-CEKET (K5_KARAR EK4): her ceket çözümü artık giriş ⟷ ΔP
     # sabit noktasıdır (giriş = bütçenin ceket girişi); kurulum sayısı
     # ceket çözümü × sabit nokta turu (× kanal boyutlandırma adımı) ile
-    # SINIRLI. Ölçüldü: 4 ceket çözümü, 3-4 tur.
+    # SINIRLI. Kanal araması (4c9f12313) kaba ağdadır ve ``n_stations`` ile
+    # kurulur; yalnız yayımlanan ağın marşları sayılır.
+    kurulan = [k for k in kurulan if not k.kaba]
     from hrma.engines.liquid_rocket_engine import (
         JACKET_INLET_FIXED_POINT_MAX_ITER, REGEN_MARCH_SIZING_MAX_ITER)
     assert fp['jacket_solves'] <= len(kurulan) <= (
@@ -258,7 +283,23 @@ def test_k3iv_metan_marsi_yayimlanan_bogazda_ve_sayisi_sinirli(monkeypatch):
         * (REGEN_MARCH_SIZING_MAX_ITER + 1))
     tur = d['cooling_system']['regen_supercritical'][
         'inlet_pressure_fixed_point']
-    assert tur['converged'] and tur['iterations'] <= 4
+    # TUR SAYISI (4 → 8, 4c9f12313): hesap uzamadı, yasası aynı. Ceket artık
+    # cidar sınırına göre seçilen dar kanalda 1,5 yerine 40 bar düşürür;
+    # girişteki hata her turda |dΔP/dP_giriş| kadar küçülür. Oran gerçek
+    # akışkanın sıkışabilirliğinden elle (_dusum_basinc_turevi).
+    assert tur['converged']
+    artik = [h['relative_residual'] for h in tur['history']]
+    oran = _dusum_basinc_turevi(
+        d['cooling_system']['regen_supercritical']['summary'],
+        tur['history'][-1]['inlet_bar'])
+    assert len(artik) == tur['iterations'] >= 3
+    for once, sonra in zip(artik, artik[1:]):
+        assert sonra / once == pytest.approx(oran, rel=.05)
+    gerek = 1 + math.ceil(math.log(tur['relative_tolerance'] / artik[0])
+                          / math.log(oran))
+    assert abs(tur['iterations'] - gerek) <= 1
+    # Fazladan tur yok: bir önceki tur toleransı tutmuyordu.
+    assert artik[-2] > tur['relative_tolerance'] >= artik[-1]
     son = kurulan[-1]
     assert son.throat_diameter == pytest.approx(
         float(d['throat_diameter']), rel=1e-12)

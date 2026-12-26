@@ -232,16 +232,27 @@ class TestAnalyze:
         assert out['joukowsky_pressure_rise_bar'] == pytest.approx(
             out_v['joukowsky_pressure_rise_bar'], rel=1e-9)
 
+    #: Vananın tam açık, hattın ve arkasının anma düşümleri (toplam 10 bar)
+    VANA = dict(valve_pressure_drop_bar=1.0, line_pressure_drop_bar=2.0,
+                downstream_pressure_drop_bar=3.0, chamber_pressure_bar=4.0)
+
     def test_slow_closure_below_instant(self):
-        """Yavaş kapanma (t_close > t_c) ani değerin altında basınç verir."""
+        """Vana verisi yoksa yavaş kapanma artışı AZALTMAZ; varsa azaltır.
+
+        V310: eski beklenti (10x süre -> 1/10 basınç) Michaud'nun doğrusal hız
+        varsayımıydı; vana açıklığı yönetir, artış bundan büyüktür.
+        """
         out_fast = self._steel_water(valve_closure_time_ms=None)
-        t_c_ms = out_fast['critical_closure_time_ms']
-        out_slow = self._steel_water(valve_closure_time_ms=10.0 * t_c_ms)
-        assert out_slow['closure_regime'] == 'slow'
-        assert out_slow['applied_pressure_rise_bar'] < out_fast['applied_pressure_rise_bar']
-        # 10x kritik süre -> ~1/10 basınç
-        assert out_slow['applied_pressure_rise_bar'] == pytest.approx(
-            out_fast['applied_pressure_rise_bar'] / 10.0, rel=1e-6)
+        t = 10.0 * out_fast['critical_closure_time_ms']
+        kor = self._steel_water(valve_closure_time_ms=t)
+        assert kor['closure_regime'] == 'slow'
+        assert kor['applied_pressure_rise_bar'] == pytest.approx(
+            out_fast['applied_pressure_rise_bar'], rel=1e-12)
+        assert any('not characterised' in w for w in kor['warnings'])
+        out_slow = self._steel_water(valve_closure_time_ms=t, **self.VANA)
+        assert (out_fast['applied_pressure_rise_bar'] / 10.0
+                < out_slow['applied_pressure_rise_bar']
+                < out_fast['applied_pressure_rise_bar'])
 
     def test_rapid_closure_is_full_joukowsky(self):
         """t_close <= t_c -> tam Joukowsky (ani) tepe basıncı."""
@@ -580,15 +591,19 @@ class TestSafetyAndRecommendation:
 
     def test_recommendation_slower_than_x_ms(self):
         """Tepe MAWP'yi aşıyorsa 'valve closure slower than X ms' önerilir."""
-        out = self._run(pipe_mawp_bar=15.0)
+        kor = self._run(pipe_mawp_bar=15.0)
+        assert kor['recommended_closure_time_ms'] is None
+        assert 'valve characteristic' in kor['recommendation'].lower()
+        out = self._run(pipe_mawp_bar=15.0, **TestAnalyze.VANA)
         assert out['recommended_closure_time_ms'] is not None
+        assert 'closes linearly' in out['recommendation']
         assert 'valve closure slower than' in out['recommendation'].lower()
         # Önerilen süre kritik süreden büyük olmalı
         assert out['recommended_closure_time_ms'] >= out['critical_closure_time_ms']
 
     def test_recommended_time_brings_peak_to_mawp(self):
         """Önerilen kapanma süresi uygulanınca tepe ~ MAWP'ye iner."""
-        out = self._run(pipe_mawp_bar=15.0)
+        out = self._run(pipe_mawp_bar=15.0, **TestAnalyze.VANA)
         t_rec = out['recommended_closure_time_ms']
         # Önerilen süre kritik süreden büyükse yavaş rejim geçerlidir.
         # Faz 5 / H5-6 — FAIL-OPEN ATLAMA kaldırıldı: eskiden
@@ -601,7 +616,8 @@ class TestSafetyAndRecommendation:
             f"önerilen kapanma süresi ({t_rec} ms) kritik süreye "
             f"({out['critical_closure_time_ms']} ms) sıkışmış — öneri tepeyi "
             "MAWP'ye indiremez")
-        out2 = self._run(pipe_mawp_bar=15.0, valve_closure_time_ms=t_rec)
+        out2 = self._run(pipe_mawp_bar=15.0, valve_closure_time_ms=t_rec,
+                         **TestAnalyze.VANA)
         assert out2['peak_pressure_bar'] == pytest.approx(
             out2['pipe']['mawp_bar'], rel=1e-3)
         # ÖH Faz B (P4B4-02): öneri "tepeyi MAWP içinde tutar" diyor —

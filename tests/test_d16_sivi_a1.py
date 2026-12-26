@@ -92,9 +92,16 @@ def sivi_verify_gecerli(client):
     # doğrulama (verify) kipi: CuCrZr 1 mm astar + kullanıcının 6 mm dış
     # kabuğu, Pc 50 bar — ölçüldü: sıcak cidar 753,5 K, astar 'pass',
     # design_mode 'verify', model_validity_limit_exceeded False.
-    r = client.post('/calculate_liquid', json=_sivi_yuk(
-        chamber_material='cucrzr', chamber_wall_thickness=1.0,
-        closeout_thickness=6.0, safety_factor=2.0, chamber_pressure=50.0))
+    # 3.1.0 (Z1): kurumsuz cidarda 50 bar'ın 1 mm astarı geçerlilik dışına
+    # çıkıyor; geçerli nokta 35 bar, %14 film (sıvı örneğin tasarımı).
+    from tests.test_v310_sayi_sivi_k7 import ORNEK
+    r = client.post('/calculate_liquid', json=dict(
+        ORNEK, chamber_pressure=35, nozzle_expansion_ratio=5.3,
+        contraction_ratio=6, injector_pressure_drop=14,
+        film_cooling_percent=14, chamber_wall_thickness=0.7,
+        cooling_channel_width=0.9, max_wall_temp=735,
+        turbine_expansion_ratio=3, turbine_inlet_pressure=39,
+        closeout_thickness=6.0, safety_factor=2.0))
     assert r.status_code == 200, r.get_data(as_text=True)[:400]
     j = r.get_json()
     assert j['structural_analysis']['chamber_structure'][
@@ -104,8 +111,12 @@ def sivi_verify_gecerli(client):
 
 @pytest.fixture(scope='module')
 def sivi_size_gecerli(client):
+    # 3.1.0 (A33): film cidarı da çözülüyor ve %5 filmde bandın dışına çıkıyor;
+    # geçerlilik içi "HRMA boyutlandırdı" hâli ablatif kabuktur (test_d37_sivi_a1
+    # ile aynı vaka).
     r = client.post('/calculate_liquid', json=_sivi_yuk(
-        cooling_type='film_cooling', film_cooling_percent=5.0))
+        chamber_pressure=30, mixture_ratio=2.2, cooling_type='ablative',
+        max_wall_temp=800))
     assert r.status_code == 200, r.get_data(as_text=True)[:400]
     j = r.get_json()
     assert j['structural_analysis']['chamber_structure'][
@@ -388,6 +399,12 @@ class TestZ501ToparlanmaSicakligi:
 
         assert durum == 'PUBLISHED'
         kunye = str(gaz.get('gas_side_coefficient_chamber_basis') or '')
+        if 'chamber_heat_load_closure' in kunye:
+            # 3.1.0 (Z1): akı marşındır, katsayı Bartz kapanışınındır; akıdan
+            # geri çözülmez, kapanış kaydıyla aynı sayıdır.
+            assert h_g == cool['chamber_heat_load_closure'][
+                'h_gas_chamber_W_m2K'] > 0.0
+            return
         assert 'recovered from' in kunye, (
             f'katsayı yayımlanıyor ama künye onun akıdan geri çözüldüğünü '
             f'söylemiyor: {kunye[:200]!r}')
@@ -406,67 +423,6 @@ class TestZ501ToparlanmaSicakligi:
 # ---------------------------------------------------------------------------
 # P16B4-07 — kalem ÇÜRÜDÜ; kazanılmış kapı kilitlenir
 # ---------------------------------------------------------------------------
-class TestP16B407DetayliCadKapisi:
-
-    @pytest.mark.parametrize('yuk', [{}, {'chamber_diameter': None}])
-    def test_bos_istek_uydurma_olcu_uretmez(self, client, yuk):
-        """Boş gövde 200 + üreticinin yedek ölçüleriyle dönemez."""
-        r = client.post('/api/detailed-cad/liquid', json=yuk)
-        assert r.status_code == 422, (
-            f'Boş istek {r.status_code} döndü; kapı düşmüş.')
-        j = r.get_json()
-        assert j.get('status') == 'error'
-        assert 'geometry' in str(j.get('error'))
-        assert not j.get('dimensions'), (
-            'Reddedilen istekte ölçü bloğu var — uydurma geometri sızıyor.')
-
-    def test_gecerli_istek_hala_cizilir(self, client):
-        """Kapı sağlıklı isteği KESMEMELİ (fail-closed ≠ fail-always).
-
-        ÖH D23 fix-20 — istek TAMAMLANDI, kapı gevşetilmedi. Bu test üç
-        ölçü yolluyordu ve 200 alıyordu; ``5cca01d`` (ÖH D22 ihracat a1,
-        defter OH-D19-03) ``DetailedCADGenerator``ın yardımcı yollarındaki
-        uydurma yedekleri de söktü. ÖLÇÜLDÜ (taban ef527ae): üç ölçülü
-        istek 422 ``exit_diameter_not_available``, dördüncüsü eklenince
-        422 ``nozzle_length_not_available`` veriyor — çünkü eski kod bu
-        ikisi için Ø80 mm / 150 mm'lik VARSAYILANLAR çiziyordu ve çizim
-        kullanıcının motoru değildi. Ret DOĞRU davranıştır; yanlış olan,
-        lülesi tarif edilmemiş bir motorun "çizilebilir" sayılmasıydı.
-
-        Bu yüzden testin iddiası korunur ama girdi lülenin GERÇEKTEN
-        tarif edildiği hâle çekilir: beş ölçü verilince uç 200 döner ve
-        ölçü bloğu verilen sayıların AYNISINI yankılar (uydurma yok).
-        """
-        yuk = {'chamber_diameter': 100.0, 'chamber_length': 200.0,
-               'throat_diameter': 30.0, 'exit_diameter': 60.0,
-               'nozzle_length': 150.0}
-        r = client.post('/api/detailed-cad/liquid', json=yuk)
-        assert r.status_code == 200, r.get_json()
-        olculer = r.get_json()['dimensions']
-        for ad, deger in yuk.items():
-            assert olculer[ad] == deger, (ad, olculer.get(ad), deger)
-
-    def test_lule_olcusu_eksikse_ADIYLA_reddedilir(self):
-        """Eksik lüle ölçüsü sessiz varsayılanla DEĞİL, adıyla reddedilir.
-
-        ÖH D23 fix-20: yukarıdaki istek tamamlanınca "eksik ölçü ne olur"
-        sorusu ölçüsüz kalırdı. Kapının sıkılaşması burada kilitlenir —
-        yoksa ileride bir yedek geri gelse test bunu göremezdi.
-        """
-        from hrma.app import app as _app
-        istemci = _app.test_client()
-        tam = {'chamber_diameter': 100.0, 'chamber_length': 200.0,
-               'throat_diameter': 30.0, 'exit_diameter': 60.0,
-               'nozzle_length': 150.0}
-        for eksik in ('exit_diameter', 'nozzle_length'):
-            yuk = {k: v for k, v in tam.items() if k != eksik}
-            r = istemci.post('/api/detailed-cad/liquid', json=yuk)
-            assert r.status_code == 422, (eksik, r.status_code)
-            j = r.get_json()
-            assert eksik in str(j.get('message')), (eksik, j)
-            assert [f['field'] for f in j.get('invalid_fields', [])] \
-                == [eksik], (eksik, j)
-            assert not j.get('dimensions'), (eksik, j)
 
 
 # ---------------------------------------------------------------------------

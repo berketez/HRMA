@@ -76,6 +76,7 @@ from hrma.engines.solid_rocket_engine import (
     SolidDesignRejected,
     SOLID_OUTER_DIAMETER_RANGE_MM,
     SOLID_DEFAULT_GEOMETRY_MM,
+    SOLID_MIN_DESIGN_EXPANSION_RATIO,
     # V301/K-C2 (K-B DEVİR 10): ürünün varsayılan yakıt kimliğinin TEK
     # tanım noktası motor modülüdür (uç tablosu + /solid açılış satırı).
     SOLID_DEFAULT_PROPELLANT_TYPE,
@@ -152,6 +153,7 @@ from hrma.utils.input_guard import safe_name, safe_arcname, is_safe_arcname
 # sıfırında ``input_guard.num`` çağrısı bulmuştu — dosya app.py'de yalnız
 # YORUMLARDA anılıyordu.
 from hrma.utils import input_guard
+from hrma.utils import result_validity as _result_validity
 from hrma.utils.common_fixes import validation, calculations, graph_fixes, fuel_mixer, export_fixes
 from hrma.utils.optimum_of_ratio import of_optimizer
 
@@ -184,7 +186,8 @@ from hrma.analysis.safety_analysis import (
     # ``invalid_fields`` sözleşmesine çevirir; çıplak 500 üretmez.
     NonPhysicalSafetyInput,
 )
-from hrma.analysis.structural_analysis import StructuralAnalyzer
+from hrma.analysis.structural_analysis import (
+    STRUCTURAL_DESIGN_PRESSURE_FACTOR, StructuralAnalyzer)
 # V307/SEKME-MOTOR (DİL-HİBRİT §8.2): hibrit 'İrtifa Profili' sekmesi.
 from hrma.analysis import altitude_performance as _irtifa_profili
 from hrma.analysis.heat_transfer_analysis import (
@@ -347,8 +350,47 @@ app = Flask(__name__)
 # V3 SG-1 (F-01, F-03): istek JSON'u sıkı ayrıştırılır — taşan tam sayı ve
 # ayrıştırıcı sınırından derin iç içe gövde HER uçta ValueError olur, 500
 # değil (``hrma/security/json_parse.py``).
-from hrma.security.json_parse import StrictJSONProvider  # noqa: E402
-app.json = StrictJSONProvider(app)
+from hrma.security.json_parse import (  # noqa: E402
+    JSONNestingTooDeep, StrictJSONProvider)
+
+#: İstek gövdesinde kabul edilen en büyük iç içelik düzeyi (3.1.0, E11).
+#: Ölçüldü (üç örnek motor, 16 iş ucu): en derin motor yanıtı hibritte 10, en
+#: derin iş isteği 11 düzey; proje belgesinin kendi tavanı 16'dır
+#: (``utils/projects.py``). RFC 8259 §9 ayrıştırıcıya derinlik sınırı koyma
+#: hakkı verir. Python'un özyineleme sınırı 1000 olduğundan 64 düzeylik gövde
+#: ``repr``, ``json.dumps`` ve ürünün özyinelemeli gezginlerinde taşmaz.
+JSON_BODY_MAX_DEPTH = 64
+
+
+def _json_too_deep(value, limit=JSON_BODY_MAX_DEPTH):
+    """``value`` ``limit``ten çok iç içe mi? Özyinelemesiz, katman katman."""
+    level = [value] if isinstance(value, (dict, list)) else []
+    for _ in range(limit):
+        if not level:
+            return False
+        level = [child for node in level
+                 for child in (node.values() if isinstance(node, dict)
+                               else node)
+                 if isinstance(child, (dict, list))]
+    return bool(level)
+
+
+class _DepthLimitedJSONProvider(StrictJSONProvider):
+    """Sıkı ayrıştırıcı + iç içelik tavanı; her JSON okuması buradan geçer.
+
+    Ayrıştırıcının kendi sınırı on binlerce düzeydedir; 1000 düzeylik gövde
+    ondan geçip uçların içinde ``RecursionError`` ile 500'e dönebiliyordu.
+    """
+
+    def loads(self, s, **kwargs):
+        value = super().loads(s, **kwargs)
+        if _json_too_deep(value):
+            raise JSONNestingTooDeep(
+                f'JSON nesting exceeds {JSON_BODY_MAX_DEPTH} levels')
+        return value
+
+
+app.json = _DepthLimitedJSONProvider(app)
 
 # İstek gövdesi üst sınırı (v2.6.2). Sınırsız bırakıldığında
 # /api/validation/upload-csv gibi uçlara keyfi büyüklükte gövde gönderilip
@@ -642,6 +684,14 @@ def _positive_float(value):
     return out
 
 
+class _AracKutleReddi(ValueError):
+    """Araç motorundan hafif (``flight_vehicle.dry_mass_refusal`` gövdesi)."""
+
+    def __init__(self, govde):
+        super().__init__(govde.get('message'))
+        self.govde = govde
+
+
 def _resolve_vehicle_spec(data, motor_results):
     """Aracin TEK tanimi — yorunge ve OpenRocket dallari ayni araci gorsun.
 
@@ -660,12 +710,27 @@ def _resolve_vehicle_spec(data, motor_results):
     spec = {}
     sources = {}
 
-    # Kuru kutle: sayfadaki 'final_mass' alani "yakit tukendikten sonraki
-    # kutle (kuru kutle + faydali yuk)" diye tanimli — yorungenin kuru
-    # kutlesi tam olarak budur.
-    dry = _positive_float(data.get('vehicle_mass_dry'))
-    if dry is not None:
+    # 3.1.0 (G1) — KÜTLE BÜTÇESİ TEK İŞLEVDEN (flight_vehicle.
+    # vehicle_mass_budget): motor + tank (hesaptan) + gövde + faydalı yük
+    # (girdi). Eski ``vehicle_mass_dry`` TOPLAM sayılır; motorun altındaysa
+    # araç kurulmaz, ret ``spec['mass_budget']['refusal']``dadır ve yalnız
+    # uçuşu kapatır.
+    from hrma.analysis import flight_vehicle as _fv_b
+    try:
+        arac = _fv_b.normalize('hybrid', motor_results or {}, assembly=True)
+    except Exception:        # araç kurulamadı: bütçe değerlendirilmedi der
+        app.logger.exception('flight vehicle could not be normalised')
+        arac = {}
+    butce = _fv_b.vehicle_mass_budget(arac, data)
+    spec['mass_budget'] = butce
+    spec['engine_od_m'] = arac.get('engine_od_m')
+    dry = None if butce['status'] == 'rejected' else butce['dry_mass_kg']
+    if butce['status'] == 'rejected':
+        sources['dry_mass'] = 'rejected:' + butce['refusal']['error']
+    elif butce['input_mode'] == 'total':
         sources['dry_mass'] = 'request'
+    elif butce['input_mode'] == 'components':
+        sources['dry_mass'] = 'engine_plus_airframe_plus_payload'
     else:
         # Alt sinir: motorun kendi atil kutlesi. Bu ARACIN kuru kutlesi
         # DEGILDIR (govde, kanat, faydali yuk haric), bu yuzden yalnizca
@@ -676,6 +741,8 @@ def _resolve_vehicle_spec(data, motor_results):
                 motor_results or {})
         except Exception:
             inert, inert_src = None, 'none'
+        if dry is not None:
+            inert = dry
         if inert is not None:
             dry = inert
             sources['dry_mass'] = f'motor_inert_lower_bound:{inert_src}'
@@ -697,6 +764,12 @@ def _resolve_vehicle_spec(data, motor_results):
         # olculmus bir sayidir (kasa ic capi + 2 x cidar), uydurma degil.
         # Alternatif — her dalin kendi varsayilanina dusmesi — tam olarak
         # duzeltmeye calistigimiz hataydi: openrocket 0,10 m, yorunge 0,15 m.
+        # 3.1.0 (G1): alt sinir kasa degil, TURETILMIS GOVDEDIR (motorun en
+        # genis parcasi, flans dahil, ile tankin dis capinin buyugu;
+        # flight_vehicle.derive_airframe). Kasadan okunan cap flansi ve
+        # tanki tasimiyordu: ornek hibritte 114 mm yerine 222 mm.
+        govde_d = _positive_float(
+            (arac.get('airframe_resolved') or {}).get('body_diameter_m'))
         try:
             from hrma.export.openrocket_integration import OpenRocketExporter
             # resolve_geometry ORNEK metodu (resolve_inert_mass ise statik);
@@ -706,13 +779,19 @@ def _resolve_vehicle_spec(data, motor_results):
             case_src = (geo or {}).get('case_diameter_source') or 'unknown'
         except Exception:
             case_d, case_src = None, 'unknown'
-        if case_d is not None:
+        if govde_d is not None and (case_d is None or govde_d >= case_d):
+            diameter = govde_d
+            sources['diameter'] = 'derived_airframe:engine_and_tank_envelope'
+        elif case_d is not None:
             diameter = case_d
             sources['diameter'] = f'motor_case_lower_bound:{case_src}'
         else:
             sources['diameter'] = 'not_supplied'
     spec['diameter'] = diameter
     spec['reference_area_m2'] = area_m2
+    spec['reference_conflict'] = _fv_b.reference_area_conflict(
+        None if diameter is None else math.pi / 4.0 * diameter ** 2,
+        arac.get('engine_od_m'))
 
     cd = _positive_float(data.get('drag_coefficient'))
     sources['drag_coefficient'] = 'request' if cd is not None else 'not_supplied'
@@ -1250,19 +1329,13 @@ def _hibrit_plaka_kalinligi_kunyesi(injector_results):
     """
     _ps = (injector_results.get('plate_structural')
            if isinstance(injector_results, dict) else None)
-    if (isinstance(_ps, dict)
-            and _ps.get('plate_thickness_source')
-            == 'sized_to_target_safety_factor'
-            and _ps.get('status') == 'analyzed'
-            and isinstance(_ps.get('plate_thickness_mm'), (int, float))):
-        # V301 CAD-2 kalem 4: pintle yüz plakası hedef SF'ye boyutlandırıldı
-        # (``_injector_plate_report``); sayı plaka analizinin KENDİ değeri.
-        return {
-            'plate_thickness_mm': float(_ps['plate_thickness_mm']),
-            'plate_thickness_source': 'sized_to_target_safety_factor',
-            'plate_thickness_basis': _ps.get('plate_thickness_basis'),
-            'plate_material_key': _ps.get('material_key'),
-        }
+    if isinstance(_ps, dict) and isinstance(_ps.get('hole_pattern'), dict):
+        # V310 (CV-H9b2): plakayı motor boyutlandırdı ya da doğruladı.
+        return {'plate_thickness_mm': _ps['plate_thickness_mm'],
+                'plate_thickness_source': _ps['plate_thickness_source'],
+                'plate_thickness_basis': _ps['plate_thickness_basis'],
+                'plate_material_key': _ps['material_key'],
+                'plate_structural': _ps}
     if _plaka_kalinligi_kazanildi(injector_results):
         return {
             'plate_thickness_mm': float(injector_results['plate_thickness']),
@@ -1337,9 +1410,100 @@ def _pintle_sahne_blogu(motor_results):
         'notes': list(g.get('notes') or ())}}
 
 
+def _hibrit_motor_plakasi(data, motor_results, injector_results):
+    """V310 (CV-H9b2) — motorun plaka bloğu, ekrandaki enjektör için.
+
+    Motor plakayı kendi delik planından boyutlandırıp yayımlar
+    (``injector_design.plate_structural``); burada formül yoktur. Ekrandaki
+    enjektör başka bir planla kurulduysa (kullanıcının basınç düşümü) ya da
+    istekteki hedef SF motorunkinden farklıysa AYNI işlev o planla koşar.
+    Motor bloğu yoksa ``None``: çağıran eski denetime düşer (delik planı
+    çizilemeyen tipler, pintle).
+    """
+    from hrma.analysis.part_injector_plate import published_plate, with_plan
+    mr = motor_results if isinstance(motor_results, dict) else {}
+    ir = injector_results if isinstance(injector_results, dict) else {}
+    blok = (mr.get('injector_design') or {}).get('plate_structural')
+    if not isinstance(blok, dict):
+        return None
+    if blok.get('status') != 'analyzed':
+        # Gerçek desenle hesaplanamayan plaka, eşdeğer kare adımla
+        # "denetlendi" denmez; neden motorun bloğundadır.
+        return dict(blok)
+    ham_sf = data.get('safety_factor')
+    sf = input_guard.finite_number(ham_sf)
+    plan = {'delta_p_bar': input_guard.finite_number(ir.get('pressure_drop')),
+            'n_orifices': ir.get('n_holes') or None,
+            'orifice_d_mm': input_guard.finite_number(
+                ir.get('hole_diameter') or ir.get('orifice_diameter'))}
+    motor = {'delta_p_bar': blok['injector_pressure_drop_bar'],
+             'n_orifices': blok['n_holes'],
+             'orifice_d_mm': blok['hole_diameter_mm']}
+    pintle = not (blok.get('hole_pattern') or {}).get('rings')
+    if pintle:      # tek delik anülüstür; devrenin eşdeğer deliği delinmez
+        plan = {'delta_p_bar': plan['delta_p_bar']}
+    fark = {a: v for a, v in plan.items() if v is not None and
+            abs(float(v) - float(motor[a])) > 1e-9 * abs(float(motor[a]))}
+    if sf is not None and abs(
+            sf - blok['load_cases']['operating']['target_safety_factor']) \
+            > 1e-9 * sf:
+        fark['safety_factor'] = sf
+    if fark:
+        yeni = published_plate(with_plan(mr, **fark), 'hybrid')
+        for k in ('material_source', 'request_plate_thickness_mm',
+                  'request_plate_thickness_basis'):
+            if k in blok:
+                yeni[k] = blok[k]
+        blok = yeni
+    else:
+        blok = dict(blok)
+    if blok.get('status') == 'analyzed' and sf is not None and \
+            blok.get('governing_load_case') != 'start_ram':
+        blok['required_safety_factor_source'] = 'user'
+    blok['delta_P_source'] = 'injector_solution'
+    if pintle:
+        blok['hole_plan_source'] = 'pintle_annulus_bore'
+        blok['hole_plan_basis'] = (
+            'pintle faceplate: one central hole, the canonical annulus bore '
+            f"d{blok['hole_diameter_mm']:.3f} mm = D_p + 2t "
+            '(cad_visualization.pintle_cad_geometry); the equivalent orifice '
+            'plan of the injector circuit is not drilled')
+    else:
+        blok['hole_plan_source'] = 'injector_solution'
+        blok['hole_plan_basis'] = (
+            'the published injector solution (response field "injector"); '
+            'this is the plate the drawing, the STL/STEP export and the '
+            'results table all describe')
+    blok['manifold_pressure_source'] = (
+        'chamber pressure + the injector pressure drop of the checked '
+        'injector solution; not the tank pressure')
+    blok['ambient_pressure_basis'] = INJECTOR_PLATE_AMBIENT_MIN_BASIS
+    # Ekrandaki enjektör devre çözümünden ayrılıyorsa hüküm birincisinindir
+    # ve ayrışma sayıyla durur (OH-ON-01 alan adları).
+    adlar = {'delta_p_bar': 'pressure_drop_bar', 'n_orifices': 'n_holes',
+             'orifice_d_mm': 'hole_diameter_mm'}
+    sapma = {adlar[a]: [fark[a], motor[a]] for a in adlar if a in fark}
+    blok['hole_plan_agrees_with_circuit'] = not sapma
+    if sapma:
+        blok['hole_plan_disagreement'] = {
+            'fields': sapma,
+            'order': ['injector (checked here)',
+                      'motor.injector_design (circuit solution)'],
+            'meaning': (
+                'the plate verdict above belongs to the FIRST plan. The '
+                'injector circuit model sized a different plate in the '
+                'same answer; only one of them can be drilled.')}
+    return blok
+
+
 def _injector_plate_report(material_name, data, motor_results,
                            injector_results):
     """Enjektor plakasinin secilen malzemeyle yapisal raporu.
+
+    V310 (CV-H9b2): plakası çizilen tiplerde motorun kendi bloğunu okur
+    (``_hibrit_motor_plakasi``); aşağıdaki eşdeğer kare adımlı denetim yalnız
+    planı çizilemeyen tipler (swirl, koaksiyel) içindir. Kenar orada da
+    dönebilir (Roark 10a).
 
     Girdiler cozucunun KENDI ciktilarindan alinir (plaka capi = yanma odasi
     capi, delik sayisi/capi enjektor cozumunden, basinc farki enjektor
@@ -1355,6 +1519,13 @@ def _injector_plate_report(material_name, data, motor_results,
     # uç 422 + alan adına çevirir (sessiz 'analyzed' + NaN kalınlık yok).
     # v3.0.1 M: ad çözümü TEK işlevde (``_injector_material_key``); uç
     # kapısı ve hibrit sayfasının seçenek kaydı aynı işlevi kullanır.
+    from hrma.utils.injector_design import _plate_required_sf
+    _plate_required_sf(data.get('safety_factor'))
+    _hazir = _hibrit_motor_plakasi(data, motor_results, injector_results)
+    if _hazir is not None:
+        if material_name:
+            _hazir['material_requested'] = material_name
+        return _hazir
     key = _injector_material_key(material_name)
     if key is None:
         return {'status': 'not_analyzed',
@@ -1420,42 +1591,16 @@ def _injector_plate_report(material_name, data, motor_results,
     # Plaka kalinligi: kullanicinin verdigi deger (showerhead/impingement).
     t_plate_mm = injector_results.get('plate_thickness')
 
-    # V301 CAD-2 kalem 4 (E1 DEVİR 2) — PINTLE YÜZ PLAKASI. Eskiden pintle
-    # plakası devrenin EŞDEĞER orifis planıyla (ör. 8 x Ø2,46 mm) analiz
-    # ediliyordu; o plan delinmez (çözücünün beyanı). Pintle plakasında TEK
-    # delik vardır: kanonik anülüs deliği (D_p + 2t; çözümleyici
-    # ``cad_visualization.pintle_cad_geometry``, STEP/STL/çizim ile aynı).
-    # Pintle sayfası plaka kalınlığı istemez; kalınlık hedef SF'ye
-    # BOYUTLANDIRILIR (modülün gereken kalınlığı) ve plaka O kalınlıkta
-    # doğrulanır (SF, kütle). Kanonik geometri okunamıyorsa plaka analiz
-    # edilmez, nedeni adıyla yazılır (eşdeğer plana dönüş yok).
-    pintle_bore_mm = None
-    pintle_hata = None
-    try:
-        from hrma.export.cad_visualization import (
-            PintleCADError, pintle_cad_geometry, pintle_type_claimed)
-        if pintle_type_claimed(motor_results):
-            from hrma.export.motor_geometry import normalise_export_geometry
-            _md_n, _r = normalise_export_geometry(motor_results)
-            try:
-                _pg = pintle_cad_geometry(_md_n)
-                pintle_bore_mm = float(_pg['bore']) if _pg else None
-            except PintleCADError as _hata:
-                pintle_hata = str(_hata)
-    except ImportError:
-        pintle_hata = 'pintle CAD geometry resolver not available'
-    if pintle_hata is not None:
+    # Pintle yüz plakasını motor boyutlandırır (tek delik: anülüs); buraya
+    # düşen pintle'ın blok nedeni yoktur ve eşdeğer orifis planı delinmez.
+    from hrma.export.cad_visualization import pintle_type_claimed
+    if pintle_type_claimed(motor_results):
         return {'status': 'not_analyzed',
-                'reason': ('pintle faceplate not analyzed: the canonical '
-                           'pintle geometry could not be resolved ('
-                           + pintle_hata + '); the equivalent orifice plan '
-                           'is not drilled and is not used for the plate'),
+                'reason': ('pintle faceplate not analyzed: the motor '
+                           'published no faceplate on this run; the '
+                           'equivalent orifice plan is not drilled and is '
+                           'not used for the plate'),
                 'requested': material_name, 'material_key': key}
-    if pintle_bore_mm is not None:
-        n_holes = 1
-        d_hole_mm = pintle_bore_mm
-        plan_kaynak = 'pintle_annulus_bore'
-        t_plate_mm = None
 
     # V307/ONARIM-İTKİ-B (M7-ITKI-9) — PLAKA, MOTORUN HEDEFİYLE. Hibrit
     # sayfası ``safety_factor``'ü yalnız kullanıcı değiştirince gönderir;
@@ -1475,9 +1620,8 @@ def _injector_plate_report(material_name, data, motor_results,
         if isinstance(_ca, dict) else None)
 
     # V307/PLAKA-MARŞ — iki yük durumu (çalışma + marş/kesme), sıvıyla AYNI
-    # yardımcı (``_enjektor_plaka_iki_durum``); hüküm en düşük SF. Hibritte
-    # kalınlık girdidir (boyutlandırma yok); pintle yüz plakası yöneten
-    # gereksinime boyutlanır (bugünkü kural, standart levhasız).
+    # yardımcı (``_enjektor_plaka_iki_durum``); hüküm en düşük SF. Burada
+    # kalınlık girdidir (boyutlandırma yok).
     def _cagir(q_bar, t_m):
         return injector_plate_structural(
             delta_P_bar=q_bar,
@@ -1488,7 +1632,7 @@ def _injector_plate_report(material_name, data, motor_results,
             n_holes=int(n_holes or 0),
             hole_diameter_m=(float(d_hole_mm) / 1000.0) if d_hole_mm else 0.0,
             required_sf=data.get('safety_factor'),
-            motor_target_sf=_motor_sf_hedefi,
+            motor_target_sf=_motor_sf_hedefi, edge='simply_supported',
         )
 
     # P_besleme (mutlak, plakanın hemen önü): denetlenen çözümün KENDİ
@@ -1513,20 +1657,7 @@ def _injector_plate_report(material_name, data, motor_results,
         _p_man, _p_man_kaynak = None, None
     report = _enjektor_plaka_iki_durum(
         _cagir, dp, _p_man, _p_man_kaynak,
-        plaka_m=((t_plate_mm / 1000.0) if t_plate_mm else None),
-        boyutla=('requirement' if pintle_bore_mm is not None else None))
-    if (pintle_bore_mm is not None and report.get('status') == 'analyzed'
-            and report.get('plate_thickness_source')
-            == 'governing_requirement'):
-        report['plate_thickness_source'] = 'sized_to_target_safety_factor'
-        report['plate_thickness_basis'] = (
-            'pintle faceplate: the pintle page asks no plate thickness, so the '
-            'plate is SIZED to the target safety factor (the larger '
-            'required_thickness_mm of the two load cases of this '
-            'clamped-plate check, Roark Table 11.2 case 10b with the single '
-            'annulus bore as the hole plan) and verified at that thickness in '
-            'both load cases; no extra manufacturing allowance is applied '
-            '(none is defined for injector plates)')
+        plaka_m=((t_plate_mm / 1000.0) if t_plate_mm else None))
     report['material_key'] = key
     report['material_requested'] = material_name
     if report.get('required_safety_factor_source') == 'motor_design_target':
@@ -1546,12 +1677,6 @@ def _injector_plate_report(material_name, data, motor_results,
     report['hole_plan_source'] = plan_kaynak
     if plan_kaynak == 'injector_circuit_solution':
         report['hole_plan_basis'] = kanon.get('basis')
-    elif plan_kaynak == 'pintle_annulus_bore':
-        report['hole_plan_basis'] = (
-            'pintle faceplate: one central hole, the canonical annulus bore '
-            f'd{pintle_bore_mm:.3f} mm = D_p + 2t '
-            '(cad_visualization.pintle_cad_geometry); the equivalent orifice '
-            'plan of the injector circuit is not drilled')
     elif plan_kaynak == 'injector_solution':
         report['hole_plan_basis'] = (
             'the published injector solution (response field "injector"); '
@@ -2018,6 +2143,8 @@ PARAMETRIC_WIRED_PARAMS = frozenset({
     'l_star', 'expansion_ratio', 'thrust_coefficient', 'regression_a',
     'regression_n', 'fuel_density', 'chamber_diameter_input',
 })
+#: Tarama motoruna giden ama eşit adımla süpürülemeyen tamsayı girdiler.
+PARAMETRIC_WHOLE_NUMBER_PARAMS = frozenset({'port_count'})
 
 #: Parametrik taramanın TOPLAM İŞ BÜTÇESİ [s] (Faz 5B / B12).
 #:
@@ -2221,7 +2348,35 @@ from hrma.security import origin_gate as _origin_gate  # noqa: E402
 from hrma.security import csp as _csp  # noqa: E402
 from hrma.security import json_body as _json_body  # noqa: E402
 from hrma.security import json_parse as _json_parse  # noqa: E402
+from hrma import api_govde as _api_govde  # noqa: E402
 from hrma.security import field_types as _field_types  # noqa: E402
+from hrma.security import peer_owner as _peer_owner  # noqa: E402
+
+
+#: plotly, ``sys.modules``'ta gördüğü pandas'a yüklemesi BİTMEDEN de bakar
+#: (``get_module('pandas', should_load=False)``). pandas'ı ilk hesapta
+#: build123d → sklearn getiriyordu; o sırada çizim yapan ikinci istek
+#: "partially initialized module 'pandas' has no attribute 'Series'" ile 500
+#: alıyordu (hibrit ekranın ilk hesabı, 23 Ara 2026). İlk API isteği pandas'ı
+#: kilit altında bir kez yükler (~0,5 sn); sayfa ve durağan dosya beklemez.
+_PANDAS_KILIDI = threading.Lock()
+_pandas_yuklendi = False
+
+
+@app.before_request
+def _pandas_once_tam_yuklenir():
+    global _pandas_yuklendi
+    if _pandas_yuklendi or (request.method == 'GET'
+                            and not request.path.startswith('/api/')):
+        return None
+    with _PANDAS_KILIDI:
+        if not _pandas_yuklendi:
+            try:
+                import pandas  # noqa: F401
+            except ImportError:      # pandas'sız kurulumda yarış da yoktur
+                pass
+            _pandas_yuklendi = True
+    return None
 
 
 @app.before_request
@@ -2281,6 +2436,13 @@ def _reject_cross_origin():
     self_host, _self_port = _host_and_port(request.host)
     if not _is_loopback(self_host):
         return _reject('host_not_loopback')
+
+    # 1b) Bağlantının sahibi (3.1.0, T16): aynı makinedeki BAŞKA kullanıcı
+    #     Host ve Origin'i istediği gibi yazar, soketinin sahibini
+    #     değiştiremez. Ölçüm ve sınırlar: hrma/security/peer_owner.py.
+    stranger = _peer_owner.rejection(request.environ)
+    if stranger:
+        return _reject(stranger)
 
     # 2) Köken kapısı (durum değiştiren metodlar + yan etkili GET uçları):
     #    başlık varsa geri döngü olmalı; sunucunun portu biliniyorsa (paketli
@@ -2480,7 +2642,7 @@ def _reject_malformed_json_body():
                         'but the body was empty. Send a JSON object.'),
         }), 400
     try:
-        parsed = _json_parse.loads_strict(raw)
+        parsed = app.json.loads(raw)
     except (ValueError, UnicodeDecodeError) as parse_error:
         rejection = _json_parse.parse_rejection(parse_error)
         if rejection is not None:
@@ -2499,7 +2661,10 @@ def _reject_malformed_json_body():
                         'field names to values); received '
                         + type(parsed).__name__ + '.'),
         }), 400
-    return None
+    # İş uçları (``hrma/api_*.py``): seçim alanına liste/nesne → 400.
+    refusal = _api_govde.job_body_refusal(
+        app.view_functions.get(request.endpoint), parsed)
+    return None if refusal is None else (jsonify(refusal[0]), refusal[1])
 
 
 # --- Örnek proje tohumlama (ilk açılış) -------------------------------------
@@ -2706,9 +2871,31 @@ def _json_405(error):
 from hrma.importers.api import importers_api
 from hrma.importers.step_api import step_import_api
 from hrma.utils.projects_api import projects_api
+from hrma.ui_routes import ui_routes  # yeni arayüz (/yeni)
 app.register_blueprint(importers_api)
 app.register_blueprint(step_import_api)
 app.register_blueprint(projects_api)
+app.register_blueprint(ui_routes)
+from hrma.api_cad import cad_api; app.register_blueprint(cad_api)  # tam motor montajı (ayrı süreçte)  # noqa: E702
+from hrma.ui_kati import ui_kati; app.register_blueprint(ui_kati)  # yeni katı ekranı (/yeni/kati)
+from hrma.ui_hibrit import ui_hibrit; app.register_blueprint(ui_hibrit)  # yeni arayüz (/yeni/hibrit)  # noqa: E702
+from hrma.ui_analiz import ui_analiz; app.register_blueprint(ui_analiz)  # yeni arayüz (/yeni/analiz)  # noqa: E702
+from hrma.api_akis import api_akis; app.register_blueprint(api_akis)  # CFD/FEA iş uçları (/api/analysis-jobs)  # noqa: E702
+from hrma.api_gerilme import api_gerilme; app.register_blueprint(api_gerilme)  # 3B gerilme ve titreşim iş uçları (/api/stress-jobs)  # noqa: E702
+from hrma.api_yanma import api_yanma; app.register_blueprint(api_yanma)  # yanmalı akış iş uçları (/api/combustion-jobs)  # noqa: E702
+from hrma.ui_belge import ui_belge; app.register_blueprint(ui_belge)  # belge ekranları (/yeni/formuller, /yeni/kilavuz, /yeni/surum-notlari, /yeni/ayarlar)  # noqa: E702
+from hrma.ui_ucus import ui_ucus; app.register_blueprint(ui_ucus)  # yeni arayüz (/yeni/ucus)  # noqa: E702
+from hrma import ui_ai; ui_ai.kaydet(app)  # yapay zekâ paneli (/api/ui/ai/anahtar, /api/ai-bridge/*)  # noqa: E702
+from hrma.api_tarama import api_tarama; app.register_blueprint(api_tarama)  # parametrik tarama işleri (/api/parametric-sweeps)  # noqa: E702
+from hrma.api_tasarim import api_tasarim; app.register_blueprint(api_tasarim)  # Tasarım uzayı işleri (/api/tasarim-uzayi)  # noqa: E702
+from hrma.ui_tasarim import ui_tasarim; app.register_blueprint(ui_tasarim)  # yeni arayüz (/yeni/tasarim)  # noqa: E702
+from hrma.api_kararlilik import api_kararlilik; app.register_blueprint(api_kararlilik)  # Yanma kararsızlığı ve geçici rejim işleri (/api/stability-jobs)  # noqa: E702
+from hrma.api_oda import api_oda; app.register_blueprint(api_oda)  # Oda içi akış işleri (/api/chamber-flow-jobs)  # noqa: E702
+from hrma.api_jet3b import api_jet3b; app.register_blueprint(api_jet3b)  # 3B jet ve nozul demeti işleri (/api/plume-jobs)  # noqa: E702
+from hrma.api_turbopompa import api_turbopompa; app.register_blueprint(api_turbopompa)  # Turbopompa ve besleme hattı tasarımı (/api/turbopump-design)  # noqa: E702
+from hrma.api_hibrit_tane import api_hibrit_tane; app.register_blueprint(api_hibrit_tane)  # Hibrit tane düzeni, artık duvar ve imalat (/api/hybrid-grain)  # noqa: E702
+from hrma.api_aktarim import api_aktarim; app.register_blueprint(api_aktarim)  # Analiz programına aktarım (/api/cae-transfer)  # noqa: E702
+from hrma.api_yorunge import api_yorunge; app.register_blueprint(api_yorunge)  # Üst kademe ve yörüngeye giriş (/api/orbit-insertion)  # noqa: E702
 
 # Apply Windows-specific Flask configurations
 if platform.system() == 'Windows':
@@ -3427,7 +3614,8 @@ def _ortam_basinci_cakismasi(data):
         atm_kpa = float(ham_atm)
     except (TypeError, ValueError):
         return None
-    if not (math.isfinite(alt_m) and math.isfinite(atm_kpa)) or atm_kpa <= 0:
+    # E6: 0 kPa (vakum) geçerli bir ortamdır; irtifayla çelişkisi de görülür.
+    if not (math.isfinite(alt_m) and math.isfinite(atm_kpa)) or atm_kpa < 0:
         return None
     try:
         # V307/İRTİFA-TEK: motorun okumasıyla AYNI (test irtifası geometrik).
@@ -3928,6 +4116,16 @@ def user_guide_status():
 
 @app.route('/')
 def index():
+    """Programın açılışı: 3.1.0 arayüzü (``/yeni`` ile aynı sayfa).
+
+    Pencere, tarayıcı ve paketli başlatıcı bu adresi açar."""
+    from hrma.ui_routes import yeni_acilis
+    return yeni_acilis()
+
+
+@app.route('/eski')
+def eski_acilis():
+    """3.0.x ana sayfası; eski motor sayfaları (/hybrid, /solid, /liquid) durur."""
     return render_template('index.html')
 
 @app.route('/hybrid')
@@ -4053,11 +4251,18 @@ def _sivi_form_kaydi():
         v = input_guard.finite_number(v)
         return None if v is None else round(v * olcek, 6)
 
+    # Yeni motorun ilk soğutması rejeneratiftir ("regenerative" ilk seçenek):
+    # ilk malzeme de o cidarın malzemesi olur. Paslanmaz 304 (ısıl iletkenlik
+    # 16 W/m·K) ilk seçenekken 25 kN, 50 bar LOX/RP-1 motor üç kritik uyarı ve
+    # 0,15 emniyet katsayısıyla açılıyordu; aynı motor CuCrZr ile 3,03 ve
+    # kritik uyarısız (V310/bit-ilk-kullanici ölçümü).
+    ilk = 'cucrzr'
     secenekler = []
     for deger, db_adi in CHAMBER_MATERIAL_MAP.items():
         kayit, anahtar = get_material_safe(db_adi)
         secenekler.append({
             'value': deger, 'material_key': anahtar,
+            'selected': deger == ilk,
             'name': kayit.get('name') or anahtar,
             'yield_strength_mpa': _sayi(kayit.get('yield_strength'), 1e-6),
             'density_kg_m3': _sayi(kayit.get('density')),
@@ -4897,17 +5102,21 @@ def _pc_varsayilan_kunyesi(data, kunye):
 #: ``rail_length`` BİLEREK YOKTUR — okuma yeri onu çözücüye bırakır, beyan
 #: da çözücü sabitinden (``DEFAULT_RAIL_LENGTH_M``) okunur.
 _SIXDOF_UC_VARSAYILANLARI = {
-    'body_diameter': (0.1, 'm', 'not_supplied'),
+    # 3.1.0 (T9): çapın 0,1 m ve boyun 2,0 m'lik kaynaksız yedeği SÖKÜLDÜ.
+    # Verilmezse adlı ret (``_SIXDOF_ZORUNLU_GOVDE``): uydurma gövdenin tepesi
+    # yayımlanmaz.
     'nose_length': (0.3, 'm', 'not_supplied'),
-    'body_length': (2.0, 'm', 'not_supplied'),
     'nose_type': ('ogive', None, 'not_supplied'),
     'fin_count': (4, 'count', 'not_supplied'),
     'fin_root_chord': (0.15, 'm', 'not_supplied'),
     'fin_tip_chord': (0.075, 'm', 'not_supplied'),
     'fin_span': (0.1, 'm', 'not_supplied'),
     'fin_sweep': (0.05, 'm', 'not_supplied'),
-    'dry_mass': (20.0, 'kg', 'not_supplied'),
-    'propellant_mass': (10.0, 'kg', 'not_supplied'),
+    # 3.1.0 (H9): kuru kütlenin 20 kg ve iticinin 10 kg'lık kaynaksız yedeği
+    # SÖKÜLDÜ. Verilmezse isteğin taşıdığı motorun hesaplanan kütlesi, o da
+    # yoksa adlı ret (``flight_vehicle.request_flight_masses``).
+    'dry_mass': (None, 'kg', 'not_supplied_solver_derives'),
+    'propellant_mass': (None, 'kg', 'not_supplied_solver_derives'),
     'cd0': (0.5, 'dimensionless', 'not_supplied'),
     'wind_speed': (0.0, 'm/s', 'not_supplied'),
     'wind_direction_deg': (0.0, 'deg', 'not_supplied'),
@@ -4916,6 +5125,10 @@ _SIXDOF_UC_VARSAYILANLARI = {
     'launch_altitude': (0.0, 'm', 'not_supplied'),
     't_max': (400.0, 's', 'not_supplied'),
 }
+
+#: 6-DOF ucunun ZORUNLU gövde ölçüleri. İkisi de sürüklemeyi, sönümü ve
+#: eylemsizliği belirler; istekte yoksa uçuş çözülmez (422 + alanın adı).
+_SIXDOF_ZORUNLU_GOVDE = ('body_diameter', 'body_length')
 
 #: Barrowman statik marjı — ve dolayısıyla ``stable`` HÜKMÜ — YALNIZ bu
 #: alanlardan hesaplanır (CN_alpha, x_cp, referans gövde çapı). Biri
@@ -4948,8 +5161,11 @@ _PARAMETRIK_UC_VARSAYILANLARI = {
     'combustion_type': ('infinite', None, 'not_supplied'),
     'fuel_type': ('htpb', None, 'not_supplied'),
     'param_steps': (20, 'count', 'not_supplied'),
-    'vehicle_mass_dry': (50, 'kg', 'not_supplied'),
-    'vehicle_diameter': (0.15, 'm', 'not_supplied'),
+    # 3.1.0 (G1): aracın kuru kütlesinin sunucu yedeği (50 kg) SÖKÜLDÜ;
+    # verilmezse noktanın kendi motoru uçar (``vehicle_mass_budget``,
+    # 'engine_only').
+    'vehicle_mass_dry': (None, 'kg', 'not_supplied_solver_derives'),
+    'vehicle_diameter': (None, 'm', 'not_supplied_solver_derives'),
     'launch_angle': (DEFAULT_LAUNCH_ANGLE_DEG, 'deg', 'not_supplied'),
     'launch_altitude': (0, 'm', 'not_supplied'),
 }
@@ -5122,15 +5338,20 @@ def _tank_basinci_kaynagi_kapisi(data, chamber_pressure_bar):
     """
     from hrma.engines.hybrid_rocket_engine import (
         TANK_PRESSURE_SOURCE_USER, resolve_tank_pressure_source,
-        tank_pressure_source_error, user_tank_pressure_error,
-        user_tank_pressure_state)
+        self_pressurised_tank_refusal, tank_pressure_source_error,
+        user_tank_pressure_error, user_tank_pressure_state)
     oksitleyici = data.get('oxidizer_type', 'n2o')
     kip, ret = resolve_tank_pressure_source(
         data.get('tank_pressure_source'), oksitleyici)
     if ret is not None:
         return jsonify(tank_pressure_source_error(ret).body()), 422
     if kip != TANK_PRESSURE_SOURCE_USER:
-        return None
+        # Kendinden basınçlı N₂O: tankın kendi basıncı odayı beslemiyorsa.
+        kayit = self_pressurised_tank_refusal(
+            chamber_pressure_bar, oksitleyici,
+            data.get('oxidizer_temp') or None, data.get('oxidizer_phase') or None)
+        return (None if kayit is None else
+                (jsonify(user_tank_pressure_error([kayit]).body()), 422))
     _durum, retler = user_tank_pressure_state(
         data.get('tank_pressure'), chamber_pressure_bar, oksitleyici,
         data.get('oxidizer_temp') or None,
@@ -5855,7 +6076,20 @@ _CALCULATE_TIP_KAPISI_ALANLARI = (
     'mass_flux_chamber',
     'pressure_drop',
     'initial_port_diameter',
+    # V310/HİBRİT-PLAKA: donanım girdileri (bantları motorda:
+    # ``hybrid_hardware_bands``, ``CLOSURE_JOINT_DEFAULTS``).
+    'closure_bolt_count',
+    'feed_line_wall_thickness_mm',
+    'valve_closure_time_ms',
+    'ignition_window_s',
 )
+
+
+#: V310/HİBRİT-PLAKA — ``HybridRocketEngine.set_hardware_inputs``e giden
+#: istek alanları. Cıvata adları katı ve sıvı sayfanınkilerdir.
+_HIBRIT_DONANIM_ALANLARI = (
+    'injector_material', 'plate_thickness_source', 'closure_bolt_size', 'closure_bolt_class', 'feed_line_wall_thickness_mm',
+    'valve_closure_time_ms', 'ignition_window_s')
 
 
 def _calculate_tip_kapisi(data):
@@ -6186,6 +6420,27 @@ def _hibrit_ucusa_giden_motor(motor_results, ucus_itkisi, tankta_kalan):
 #: aynı gövdenin ``status`` alanıdır ('validation_error' / 'invalid_input');
 #: ``error`` kullanıcı cümlesidir ve sözlük anahtarıyla birebir aynıdır.
 VALIDATION_FAILED_ERROR = 'Validation failed'
+
+
+def _damgala(sonuc, tur):
+    """Motor yanıtına ``validity`` ve ``identity`` blokları (H1-c, H1-d).
+
+    Kimlik HAM istek metninden alınır: uçlar ``request.json`` sözlüğünü
+    yerinde değiştirebiliyor (ör. öğretici varsayılanlar).
+    """
+    from hrma.utils import result_identity, result_validity
+    result_validity.stamp(sonuc, 'motor')
+    result_identity.attach_identity(sonuc, tur,
+                                    json.loads(request.get_data() or b'{}'))
+    return sonuc
+
+
+def _kimligi_isit():
+    from hrma.utils import result_identity
+    result_identity.warm_up()
+
+
+_kimligi_isit()
 
 
 @app.route('/calculate', methods=['POST'])
@@ -6695,7 +6950,9 @@ def calculate():
             data,
             positive=('vehicle_mass_dry', 'vehicle_diameter',
                       'vehicle_reference_area_m2', 'vehicle_length'),
-            non_negative=('drag_coefficient',),
+            # 3.1.0 (G1): gövde ve faydalı yük 0 olabilir, negatif olamaz.
+            non_negative=('drag_coefficient', 'airframe_mass_kg',
+                          'payload_mass_kg'),
         )
         _girdi_ihlalleri = _collect_unphysical_fields(
             data, positive=_girdi_pozitif, non_negative=_girdi_negatifsiz,
@@ -6737,8 +6994,8 @@ def calculate():
         # ``SAFETY_FACTOR_MIN``/``MAX`` sabitlerinden okunur (doktrin 4).
         #
         # KAPSAM: yalnız GÖNDERİLEN değer denetlenir. ``None``/``''``
-        # "vermedim" demektir ve o yol BİT-AYNI kalır (motor malzeme
-        # kaydındaki değeri kullanır, kardeş alanların sözleşmesiyle aynı).
+        # "vermedim" demektir; motor HRMA varsayılanını (2,5,
+        # ``SAFETY_FACTOR_DEFAULT``) kullanır ve kaynağını yanıtta söyler.
         _sf_ham = data.get('safety_factor', _MISSING)
         if _sf_ham is not _MISSING and _sf_ham not in (None, ''):
             _sf_red = None
@@ -7234,6 +7491,8 @@ def calculate():
             # görüyordu. ``None`` (alan gönderilmemiş) motorda 1'e çözülür, yani
             # bugünkü geçerli gövdeler bit-aynı kalır (çapa ile doğrulandı).
             port_count=data.get('port_count'),
+            # V310 G3: ekranda motora uygulanan port düzeni (yoksa None).
+            port_layout=_port_duzeni(data),
             # v2.6.27 parti 28: chug atalet kapıları — form kapıları
             # advanced.html'de, motor _feed_line_inertance_inputs ikiziyle
             # okur (uzunluk m, iç çap mm; bant dışı girdi _defaults_used
@@ -7244,6 +7503,8 @@ def calculate():
             feed_line_length_m=data.get('feed_line_length_m'),
             feed_line_inner_diameter_mm=data.get(
                 'feed_line_inner_diameter_mm'),
+            # V310: kapak cıvata sayısı uca hiç geçmiyordu; motor okuyordu.
+            closure_bolt_count=data.get('closure_bolt_count'),
             # v2.6.27 parti 33: enjektör Cd kapısı — kullanıcı 0,70
             # gönderirken yanıt 0,78 yazıyordu; kök EZME değil ULAŞMAMAydı
             # (design_injector spec['cd']'yi yalnız gaz-gaz dalında
@@ -7281,6 +7542,9 @@ def calculate():
             # Sözleşme: resolve_launch_site() çıktısı ya da en az
             # {'elevation_m'} / {'latitude_deg','longitude_deg'} taşıyan sözlük.
             launch_site=data.get('launch_site'),
+            # 3.1.0 A1: en yüksek tank sıcaklığı [K] ve tank başlığı.
+            max_tank_temperature_k=data.get('max_tank_temperature_k'),
+            tank_head_type=data.get('tank_head_type'),
             contraction_ratio=_uc_yedegi('contraction_ratio'),
             # v2.6.26 (P2 devri): enjektor plaka kalinligi ve ortam sicakligi
             # formda VARDI ama motora hic gecmiyordu.
@@ -7332,6 +7596,16 @@ def calculate():
             motor_name=data.get('motor_name', ''),
             motor_description=data.get('motor_description', '')
         )
+
+        # V310/HİBRİT-PLAKA: donanım girdileri (kapak cıvatası, hat cidarı,
+        # vana süresi, ateşleme penceresi). Alan yoksa ilgili blok beyan
+        # olarak kalır.
+        _donanim = {_ad: data.get(_ad) for _ad in _HIBRIT_DONANIM_ALANLARI}
+        # Takma ad ("stainless_steel") uçta çözülür; motor kayıt adını alır.
+        _donanim['injector_material'] = (
+            _injector_material_key(_donanim['injector_material'])
+            or _donanim['injector_material'])
+        engine.set_hardware_inputs(**_donanim)
 
         # Calculate motor geometry and performance
         # V301/E1: pintle ölçüleri KANON geometrinin tek çözücüsüne (devre)
@@ -7932,12 +8206,15 @@ def calculate():
         # ulasmiyordu (yalniz CAD malzeme listesine yaziliyordu). Artik secilen
         # malzemenin akma dayanimi ve yogunlugu plaka egilme gerilmesi,
         # emniyet katsayisi, gereken kalinlik ve plaka kutlesini uretir.
-        # Model: kenarindan tutturulmus dairesel plaka (Roark Tablo 11.2 durum
-        # 10b) + ASME PG-52 ligament verimi. Ayrinti: injector_design.py
+        # Model: kenari donebilen dairesel plaka (Roark Tablo 11.2 durum
+        # 10a) + ASME PG-52 ligament verimi. Ayrinti: injector_design.py
         # icindeki injector_plate_structural docstring'i.
         if isinstance(injector_results, dict):
             _inj_mat_name = data.get('injector_material')
-            if _inj_mat_name:
+            # V310: motor plakayı boyutlandırdıysa malzeme seçilmese de
+            # rapor vardır (ön kapağın malzemesiyle, künyeli).
+            if _inj_mat_name or _hibrit_motor_plakasi(
+                    {}, motor_results, None) is not None:
                 # ÖH Z5S / P10-A (P10B1-25): geçersiz hedef emniyet
                 # katsayısı ADLI 422'dir. Eskiden ``safety_factor=-1``
                 # HTTP 200 + 'analyzed' + required_safety_factor -1.0 +
@@ -7958,6 +8235,17 @@ def calculate():
                         }],
                     }), 422
                 injector_results['plate_structural'] = _plate
+                if isinstance(_plate.get('hole_pattern'), dict):
+                    # V310: ``plate_thickness`` plakanın etidir. İstekten
+                    # gelen sayı orifis boyuydu ve L/D onunla kuruldu; kendi
+                    # adıyla yanında durur.
+                    if injector_results.get('plate_thickness_earned') is True:
+                        injector_results['orifice_length_mm'] = \
+                            injector_results['plate_thickness']
+                    injector_results.update(
+                        plate_thickness=_plate['plate_thickness_mm'],
+                        plate_thickness_earned=True,
+                        plate_thickness_basis=_plate['plate_thickness_basis'])
                 for _pw in (_plate.get('warnings') or []):
                     injector_results.setdefault('warnings', []).append(_pw)
 
@@ -8224,13 +8512,20 @@ def calculate():
         try:
             from hrma.engines.hybrid_rocket_engine import (
                 apply_injector_to_dry_mass)
-            _m_enj = cad_designer._estimate_component_mass(
-                'injector', _hibrit_cad_girdisi(motor_results,
-                                                injector_results))
+            # Plaka kestirimi düşse de çizilen montaj tartılır (H8): ikisi
+            # ayrı adımdır, yoksa kuru kütle flanşsız kalır.
+            try:
+                _m_enj = cad_designer._estimate_component_mass(
+                    'injector', _hibrit_cad_girdisi(motor_results,
+                                                    injector_results))
+            except Exception as _plaka_hata:
+                _m_enj = None
+                print(f"injector plate not weighed: {_plaka_hata}")
             apply_injector_to_dry_mass(
                 motor_results, _m_enj,
                 'cad_visualization._estimate_component_mass(injector): the '
-                'same plate the CAD mass breakdown weighs')
+                'same plate the CAD mass breakdown weighs',
+                fuel_type=data.get('fuel_type', 'htpb'))
         except Exception as _enj_hata:
             print(f"injector dry-mass contribution not added: {_enj_hata}")
 
@@ -8529,6 +8824,22 @@ def calculate():
 
             # Calculate trajectory
             try:
+                # 3.1.0 (G1): motorundan hafif araç uçmaz. Ret yalnız bu
+                # bloğu kapatır; motor sonucu ve öteki bölümler etkilenmez.
+                if vehicle_spec['mass_budget']['status'] == 'rejected':
+                    raise _AracKutleReddi(
+                        vehicle_spec['mass_budget']['refusal'])
+                # Kütlesi ya da çapı bilinmeyen araç çözücünün sınıf
+                # varsayılanıyla (50 kg, 0,15 m) uçmaz.
+                if vehicle_spec['dry_mass'] is None \
+                        or vehicle_spec['diameter'] is None:
+                    raise _AracKutleReddi({
+                        'error': 'vehicle_mass_or_diameter_not_known',
+                        'message': (
+                            'No flight was solved: the engine result does '
+                            'not give the vehicle dry mass or its diameter. '
+                            'Enter the vehicle dry mass and the reference '
+                            'area.')})
                 # ÖH Z5S / S3 (P16B1-52) — DUVAR SAATİ BÜTÇESİ. Ölçüldü:
                 # ``parachute_area = 1e9`` tek isteği 180 s'te bitmedi ve
                 # süreç öldürülerek kesildi; aynı istek alansız 2,4 s.
@@ -8630,12 +8941,25 @@ def calculate():
                             'and the thrust curve are the motor\'s own. The '
                             'unburnt fuel grain (fuel_mass_loaded - '
                             'fuel_mass) flies as dry mass.')
+                    # 3.1.0 (G1): uçan aracın kütle dökümü sonucun içinde.
+                    trajectory_data['vehicle_mass_budget'] = \
+                        vehicle_spec['mass_budget']
+                    _dar = vehicle_spec['reference_conflict']
+                    if _dar is not None:
+                        trajectory_data['airframe_fit_conflicts'] = [_dar]
                     # P-6: yörünge VERİSİ her koşulda hesaplanır (sunum değil,
                     # sonuç); yalnız figürü include_plots'a bağlıdır.
                     trajectory_plot = (
                         trajectory_analyzer.create_trajectory_plots(
                             trajectory_data)
                         if include_plots else None)
+            except _AracKutleReddi as _kutle_exc:
+                trajectory_data = dict(_kutle_exc.govde)
+                trajectory_data['vehicle_mass_budget'] = \
+                    vehicle_spec['mass_budget']
+                if isinstance(motor_results, dict):
+                    trajectory_data['motor_data'] = motor_results
+                trajectory_plot = None
             except Exception as traj_error:
                 # ÖH D29 / app-api-uc a1 · OH-D17-29 — STDOUT DEĞİL LOGGER.
                 # ÖLÇÜLDÜ (``a1/once.json`` K9, taban 4c27fa51): bu satır
@@ -8785,6 +9109,17 @@ def calculate():
         # kalır — sağlıklı koşuda hiçbir alan eklenmez.
         _emniyet_uyarilarini_yayimla(results, validation_report,
                                      _emniyet_uyarilari)
+        # 3.1.0 (zorlama Z3): port akısı taşma sınırının üstündeyken durum
+        # satırı "normal" diyordu; uyarının kendisi tasarım uyarılarındadır.
+        if (isinstance(validation_report, dict)
+                and 'overall_status' in validation_report
+                and any(isinstance(_u, dict) and _u.get('code')
+                        == 'warn.hybrid.oxidizer_flux_flooding'
+                        for _u in motor_results.get('design_warnings') or [])):
+            from hrma.validation.validation_system import _w as _vs_w
+            validation_report['overall_status'] = _vs_w(
+                'status.critical', 'critical')
+            validation_report['validation_passed'] = False
         # ÖH D37 A2 hibrit · 7. tur (karar §28-25, Astra şartı) — UYARI
         # GEÇİŞİ: kırpılmış ve hedef debiyi tutmayan enjektör planı "geçti"
         # hükmü ALMAZ. Sınıf ``injector.target_flow_check``te; kayıt
@@ -8800,6 +9135,8 @@ def calculate():
         # sözleşmededir; iki yol aynı soruyu aynı dille cevaplasın diye.
         if structural_design_basis is not None:
             results['structural_design_basis'] = structural_design_basis
+        # 3.1.0 (G1): aracın kütle dökümü (yörünge istenmese de).
+        results['vehicle_mass_budget'] = vehicle_spec['mass_budget']
 
         # ÖH Z5S / S4 (P16B1-21): lüle kimliğinde SÖYLENECEK bir şey varsa
         # (harf büyüklüğü düzeltildi ya da boş değer varsayılana düştü)
@@ -8917,7 +9254,8 @@ def calculate():
 
         # Sanitize results to handle NaN and Infinity values
         try:
-            sanitized_results = sanitize_json_values(results)
+            sanitized_results = _damgala(sanitize_json_values(results),
+                                         'hybrid')
 
             # Test JSON serialization before returning
             test_json = json.dumps(sanitized_results, indent=2)
@@ -9185,6 +9523,8 @@ def quick_geometry():
             # görüyordu. ``None`` (alan gönderilmemiş) motorda 1'e çözülür, yani
             # bugünkü geçerli gövdeler bit-aynı kalır (çapa ile doğrulandı).
             port_count=data.get('port_count'),
+            # V310 G3: ekranda motora uygulanan port düzeni (yoksa None).
+            port_layout=_port_duzeni(data),
             thrust=data.get('thrust'),
             burn_time=data.get('burn_time'),
             total_impulse=data.get('total_impulse'),
@@ -9220,6 +9560,9 @@ def quick_geometry():
             # Sözleşme: resolve_launch_site() çıktısı ya da en az
             # {'elevation_m'} / {'latitude_deg','longitude_deg'} taşıyan sözlük.
             launch_site=data.get('launch_site'),
+            # 3.1.0 A1: en yüksek tank sıcaklığı [K] ve tank başlığı.
+            max_tank_temperature_k=data.get('max_tank_temperature_k'),
+            tank_head_type=data.get('tank_head_type'),
             contraction_ratio=input_guard.num(
                 data, 'contraction_ratio', default=0),
             # v2.6.26 (P2 devri): enjektor plaka kalinligi ve ortam sicakligi
@@ -9343,6 +9686,8 @@ def quick_geometry():
         return jsonify(_govde), 400
 
 
+from hrma.analysis.hybrid_port_layout import (  # noqa: E402
+    from_request as _port_duzeni)
 from hrma.engines.hybrid_rocket_engine import (  # noqa: E402
     GRAIN_RESIDUAL_WEB_DEFAULT_MM as _ARTIK_ET_VARSAYILAN_MM,
     GRAIN_ZERO_RESIDUAL_WEB_DECLARATION as _ARTIK_ET_IDEALIZASYON,
@@ -9633,6 +9978,27 @@ _HYBRID_TRANSIENT_NUMBER_FIELDS = {
 }
 
 
+def _non_finite_refusal(data):
+    """Gövdenin üst düzeyinde NaN ya da sonsuz sayı varsa adlı 400.
+
+    Tip kapısı NaN'ı sayı sayar; motor onunla ``expansion_ratio``, ``gamma``,
+    ``thrust_coefficient`` ve ``safety_factor``ta saniyeler süren bir çözüm
+    yapıp HTTP 200 yayımlıyordu (3.1.0, E11: N2O denetiminde 16 s, geçici
+    rejimde 6 s). ``/calculate`` aynı girdiyi reddeder.
+    """
+    fields = [{'field': key, 'reason': 'not_finite', 'value': str(value)}
+              for key, value in data.items()
+              if isinstance(value, float) and not math.isfinite(value)]
+    if not fields:
+        return None
+    return jsonify({
+        'status': 'invalid_input', 'error': VALIDATION_FAILED_ERROR,
+        'details': [f"'{f['field']}' must be a finite number; no motor was "
+                    'solved and no substitute value was assumed.'
+                    for f in fields],
+        'motor_type': 'hybrid', 'invalid_fields': fields}), 400
+
+
 @app.route('/api/transient-analysis', methods=['POST'])
 def transient_analysis():
     """Zaman-çözümlü iç balistik: gerçek Pc(t) ve F(t) eğrileri.
@@ -9665,6 +10031,9 @@ def transient_analysis():
                    **_HYBRID_TRANSIENT_NUMBER_FIELDS})
         if _tr_tip is not None:
             return jsonify(_tr_tip[0]), _tr_tip[1]
+        _tr_sonsuz = _non_finite_refusal(data)
+        if _tr_sonsuz is not None:
+            return _tr_sonsuz
 
         # ÖH D26 a3 (Fable-D21 ŞART, OH-D19-09 ikinci ayak): oda basıncı TEK
         # ÇAĞRIDAN okunur — dönen sayı çözücüye, biriken künye yanıta gider.
@@ -9977,6 +10346,8 @@ def transient_analysis():
             # görüyordu. ``None`` (alan gönderilmemiş) motorda 1'e çözülür, yani
             # bugünkü geçerli gövdeler bit-aynı kalır (çapa ile doğrulandı).
             port_count=data.get('port_count'),
+            # V310 G3: ekranda motora uygulanan port düzeni (yoksa None).
+            port_layout=_port_duzeni(data),
             residual_web_thickness=_artik_et_tr,
             thrust=data.get('thrust'),
             burn_time=data.get('burn_time'),
@@ -10074,7 +10445,8 @@ def transient_analysis():
             TANK_BLOWDOWN_N_STEPS as _TB_ADIM)
         _tr_ek = ({'n_steps': _TB_ADIM}
                   if data.get('feed_mode') == 'blowdown' else {})
-        solver = TransientBallistics(
+        from hrma.analysis.hybrid_port_layout import transient_solver
+        solver = transient_solver(
             engine,
             feed_mode=data.get('feed_mode', 'regulated'),
             tank_temperature=tank_temperature,
@@ -10150,6 +10522,273 @@ def transient_analysis():
     except Exception as e:
         traceback.print_exc()
         return jsonify({'status': 'error', 'error': str(e)}), 500
+
+
+#: ``/api/n2o-tank-check``: ekrandaki motorla kıyaslanan boşalma alanları ve
+#: bağıl eşik. Aynı gövde aynı motoru bit-aynı çözer; eşik yalnız JSON
+#: yuvarlamasına pay bırakır.
+_N2O_CHECK_IDENTITY_FIELDS = ('tank_volume_m3', 'burn_duration_s',
+                              'total_impulse_Ns')
+_N2O_CHECK_IDENTITY_RTOL = 1e-9
+
+
+def _n2o_check_engine(data, tank_temperature, names, c_star_efficiency,
+                      residual_web, cooling, notes):
+    """``/calculate`` gövdesinden aynı motoru kurar (yalnız boşalma için).
+
+    Alan okumaları ``/calculate``in kurucu çağrısıyla aynıdır. Enjektörün
+    pintle/eleman geometrisi geçmez: boşalma çözümü enjektörü tasarım
+    debisinden kalibre eder, o ölçüleri okumaz. Ayrışma olursa ucun kimlik
+    denetimi (``published_tank_blowdown``) sonucu yayımlamaz.
+    """
+    def fallback(field):
+        return _yedek_kunyesi(_CALCULATE_UC_VARSAYILANLARI, data, field, notes)
+
+    engine = HybridRocketEngine(
+        port_count=data.get('port_count'),
+        port_layout=_port_duzeni(data),
+        feed_line_length_m=data.get('feed_line_length_m'),
+        feed_line_inner_diameter_mm=data.get('feed_line_inner_diameter_mm'),
+        closure_bolt_count=data.get('closure_bolt_count'),
+        discharge_coefficient=data.get('discharge_coefficient'),
+        thrust=data.get('thrust'),
+        burn_time=data.get('burn_time'),
+        total_impulse=data.get('total_impulse'),
+        of_ratio=fallback('of_ratio'),
+        chamber_pressure=names['chamber_pressure'],
+        atmospheric_pressure=data.get('atmospheric_pressure',
+                                      _HYBRID_AMBIENT_DEFAULT_BAR),
+        chamber_temperature=data.get('chamber_temperature'),
+        gamma=data.get('gamma', 1.25),
+        gas_constant=data.get('gas_constant'),
+        l_star=fallback('l_star'),
+        expansion_ratio=fallback('expansion_ratio'),
+        nozzle_type=names['nozzle_type'],
+        thrust_coefficient=data.get('thrust_coefficient', 0),
+        regression_a=data.get('regression_a'),
+        regression_n=data.get('regression_n'),
+        fuel_density=data.get('fuel_density'),
+        combustion_type=data.get('combustion_type', 'infinite'),
+        chamber_diameter_input=fallback('chamber_diameter_input'),
+        residual_web_thickness=residual_web,
+        launch_site=data.get('launch_site'),
+        max_tank_temperature_k=data.get('max_tank_temperature_k'),
+        tank_head_type=data.get('tank_head_type'),
+        contraction_ratio=fallback('contraction_ratio'),
+        plate_thickness=_mm_to_m_optional(data.get('plate_thickness')),
+        ambient_temperature=data.get('ambient_temp'),
+        fuel_type=data.get('fuel_type', 'htpb'),
+        oxidizer_type=data.get('oxidizer_type', 'n2o'),
+        injector_type=data.get('injector_type', 'showerhead'),
+        initial_port_diameter=data.get('initial_port_diameter') or None,
+        initial_gox=data.get('mass_flux_chamber') or None,
+        chamber_material=names['chamber_material'],
+        wall_thickness=_mm_to_m_optional(data.get('wall_thickness')),
+        cooling_type=cooling,
+        safety_factor=data.get('safety_factor'),
+        chamber_length_override=_mm_to_m_optional(
+            data.get('chamber_length_override')),
+        nozzle_material=data.get('nozzle_material'),
+        tank_temperature=tank_temperature,
+        tank_pressure_source=data.get('tank_pressure_source'),
+        tank_pressure=data.get('tank_pressure'),
+        oxidizer_phase=data.get('oxidizer_phase') or None,
+        eta_c_star=c_star_efficiency)
+    hardware = {k: data.get(k) for k in _HIBRIT_DONANIM_ALANLARI}
+    hardware['injector_material'] = (
+        _injector_material_key(hardware['injector_material'])
+        or hardware['injector_material'])
+    engine.set_hardware_inputs(**hardware)
+    return engine
+
+
+def _n2o_check_mismatch(submitted, solved):
+    """Ekrandaki motor ile burada çözülenin ayrışan alanları (boş = aynı)."""
+    records = []
+    for field in _N2O_CHECK_IDENTITY_FIELDS:
+        theirs = input_guard.finite_number(submitted.get(field), None)
+        ours = input_guard.finite_number(solved.get(field), None)
+        if theirs is None or ours is None or abs(theirs - ours) > (
+                _N2O_CHECK_IDENTITY_RTOL * abs(ours)):
+            records.append({'field': 'published_tank_blowdown.' + field,
+                            'reason': 'differs_from_solved_motor',
+                            'submitted': theirs, 'solved': ours})
+    return records
+
+
+@app.route('/api/n2o-tank-check', methods=['POST'])
+def n2o_tank_check():
+    """N₂O tankının denge DIŞI boşalması — istek üzerine danışma hesabı.
+
+    Girdi: ``/calculate`` gövdesinin aynısı + isteğe bağlı
+      ``outlet_height_m``          çıkış ağzının tank dibinden yüksekliği
+                                   [m, vars. 0 = dipten çıkış]
+      ``published_tank_blowdown``  ekrandaki yanıtın ``tank_blowdown``
+                                   bloğundan ``tank_volume_m3``,
+                                   ``burn_duration_s``, ``total_impulse_Ns``;
+                                   gönderilirse burada çözülen motorla
+                                   kıyaslanır, ayrışırsa 409 ve sayı yok.
+
+    ``/calculate``e girmez: dört ayrı çözüm her hesaba ~3,7 s işlemci
+    ekliyordu (23 Aralık 2026 kararı; ölçüm
+    docs/scofield/raw/OH/V310/n2o-onarim). Manşet sayılar denge çözümünde
+    kalır; bu uç onları değiştirmez. Süre ``timing`` bloğunda ölçülüp verilir.
+    """
+    started = time.perf_counter()
+    defaults = []
+    try:
+        data = request.json or {}
+        refusal = _field_types.first_field_type_error(
+            data, {**_HYBRID_ENGINE_TEXT_FIELDS,
+                   **_HYBRID_TRANSIENT_NUMBER_FIELDS})
+        if refusal is not None:
+            return jsonify(refusal[0]), refusal[1]
+        if str(data.get('motor_type') or 'hybrid').strip().lower() != 'hybrid':
+            return jsonify({
+                'status': 'error', 'error': 'unsupported_motor_type',
+                'message': ('The N2O tank check runs on the hybrid motor '
+                            'only. Nothing was solved.'),
+                'invalid_fields': [{
+                    'field': 'motor_type',
+                    'value': _clip_echo(data.get('motor_type'), 40),
+                    'reason': 'not_solved_by_this_endpoint',
+                    'accepted_values': ['hybrid']}]}), 422
+        outlet = _request_number(data, 'outlet_height_m', 0.0)
+        if outlet < 0.0:
+            raise _RequestFieldError('outlet_height_m',
+                                     'must_not_be_negative', outlet)
+        published = data.get('published_tank_blowdown')
+        if published is not None and not isinstance(published, dict):
+            raise _RequestFieldError('published_tank_blowdown',
+                                     'not_an_object')
+
+        # Motor kapıları: ``/calculate`` ile aynı işlevler, aynı sıra.
+        valid, messages, fields = motor_validator.validate_motor_data_detailed(
+            data, 'hybrid')
+        if not valid:
+            return jsonify({
+                'status': 'validation_error', 'error': VALIDATION_FAILED_ERROR,
+                'details': messages, 'motor_type': 'hybrid',
+                'invalid_fields': fields}), 400
+        fields = _calculate_tip_kapisi(data)
+        if fields:
+            return jsonify({
+                'status': 'invalid_input', 'error': VALIDATION_FAILED_ERROR,
+                'details': [f['message'] for f in fields],
+                'motor_type': 'hybrid', 'invalid_fields': fields}), 422
+        refusal = _non_finite_refusal(data)
+        if refusal is not None:
+            return refusal
+        pressure = _pc_varsayilan_kunyesi(data, defaults)
+        refusal = (_reject_unread_canonical_fields(
+            data, uc='/api/n2o-tank-check')
+            or _tank_basinci_kaynagi_kapisi(data, pressure))
+        if refusal is not None:
+            return refusal
+        nozzle, nozzle_note = _resolve_nozzle_type(data.get('nozzle_type'))
+        if nozzle is None:
+            return _unresolved_nozzle_response(nozzle_note)
+        material = data.get('chamber_material') or None
+        key, material_note = _resolve_material_request(
+            material, 'chamber_material', HYBRID_CHAMBER_MATERIAL_DEFAULT)
+        if key is None:
+            return _unresolved_material_response(material_note)
+        refusal = _hibrit_malzeme_kimlik_reddi(data)
+        if refusal is not None:
+            return refusal
+        cooling, refusal = _hibrit_sogutma_secimi(data, kunye=defaults)
+        if refusal is not None:
+            return refusal
+        residual_web, refusal = _artik_et_kapisi(data, defaults)
+        if refusal is not None:
+            return refusal
+        efficiency, refusal = _hibrit_c_yildiz_verimi(data, defaults)
+        if refusal is not None:
+            return refusal
+
+        engine = _n2o_check_engine(
+            data, data.get('oxidizer_temp') or None,
+            {'chamber_pressure': pressure, 'nozzle_type': nozzle,
+             'chamber_material': key if material is not None else None},
+            efficiency['eta_engine'], residual_web, cooling, defaults)
+        with _motor_stdout_sessiz():
+            solved = engine.calculate()
+        motor_s = time.perf_counter() - started
+        blowdown = (solved or {}).get('tank_blowdown') or {}
+        answer = {
+            'status': 'not_evaluated', 'role': 'advisory',
+            'source': 'hrma/analysis/nitrous_feed_coupling.py',
+            'basis': None, 'warnings': [], 'nonequilibrium': None,
+            'motor': {k: blowdown.get(k) for k in _N2O_CHECK_IDENTITY_FIELDS},
+            'published_motor_status': (
+                'not_given' if published is None else 'same_motor')}
+        if defaults:
+            answer['defaults_applied'] = defaults
+
+        def finish(code=200):
+            total = time.perf_counter() - started
+            answer['timing'] = {
+                'elapsed_s': total, 'motor_solution_s': motor_s,
+                'tank_solution_s': total - motor_s,
+                'basis': 'wall clock measured on this server for this request'}
+            return jsonify(sanitize_json_values(answer)), code
+
+        if blowdown.get('status') != 'modelled':
+            answer['basis'] = blowdown.get('reason') or (
+                'this motor has no self-pressurised N2O tank solution')
+            answer['reason_code'] = 'no_self_pressurised_n2o_tank'
+            return finish()
+        if published is not None:
+            differing = _n2o_check_mismatch(published, blowdown)
+            if differing:
+                answer.update(
+                    status='rejected', error='motor_result_mismatch',
+                    published_motor_status='different_motor',
+                    message=('The motor solved from this request is not the '
+                             'motor on the page. Calculate the motor again, '
+                             'then run the tank check.'),
+                    invalid_fields=differing)
+                answer['basis'] = answer['message']
+                return finish(409)
+
+        from hrma.analysis.nitrous_feed_coupling import (
+            nonequilibrium_tank_block)
+        from hrma.analysis.hybrid_port_layout import transient_solver
+        from hrma.engines.hybrid_rocket_engine import (
+            OX_TANK_LD_RATIO, TANK_BLOWDOWN_N_STEPS,
+            TANK_FILL_FRACTION_DEFAULT)
+        temperature = float(blowdown['initial_temperature_K'])
+        ballistics = transient_solver(
+            engine, feed_mode='blowdown', tank_temperature=temperature,
+            liquid_fill_fraction=TANK_FILL_FRACTION_DEFAULT,
+            n_steps=TANK_BLOWDOWN_N_STEPS)
+        # Ağız, başlangıç sıvı yüzeyinin altında olmalı (dik silindir tank,
+        # ürünün boy/çap oranı ve doluluğu); üstündeyse sıvı hiç çıkmaz.
+        volume = float(blowdown['tank_volume_m3'])
+        surface = TANK_FILL_FRACTION_DEFAULT * OX_TANK_LD_RATIO * (
+            4.0 * volume / (math.pi * OX_TANK_LD_RATIO)) ** (1.0 / 3.0)
+        if outlet >= surface:
+            raise _RequestFieldError(
+                'outlet_height_m', 'above_initial_liquid_surface', outlet,
+                f'The liquid surface of this tank starts {surface:.4f} m '
+                'above the bottom; the outlet must sit below it.')
+        block = nonequilibrium_tank_block(ballistics, temperature,
+                                          outlet_height_m=outlet)
+        answer.update(status=block['status'], basis=block['basis'],
+                      warnings=block['warnings'], nonequilibrium=block)
+        return finish()
+    except _RequestFieldError as exc:
+        return _request_field_response(
+            exc, 'invalid_n2o_tank_check_input',
+            'The N2O tank check inputs are not usable. Fix the listed field; '
+            'nothing was solved.')
+    except _HibritZarfHatasi as exc:
+        return _grain_zarf_reddi(exc)
+    except ValueError as exc:
+        return jsonify({'status': 'error', 'error': str(exc)}), 400
+    except Exception as exc:
+        traceback.print_exc()
+        return jsonify({'status': 'error', 'error': str(exc)}), 500
 
 
 #: ``design_injector`` içinde SAYI olarak kullanılan düz spec alanları
@@ -10450,7 +11089,7 @@ def _toplam_impuls_ns(data):
 #: Gövde ölçüleri (boy, çap, burun, motor boyu) istemciden ALINMAZ: bu
 #: isteğin aracından eklenir (tek kaynak; uygunluk denetimi K4'te).
 _CALKANTI_6DOF_ALANLARI = ('motor_type', 'motor_sonucu', 'arac_duzeni',
-                           'tank_geometrileri', 'yontem')
+                           'tank_geometrileri', 'yontem', 'perde_dizileri')
 
 
 def _calkanti_6dof_tanklari(data, aero, aero_args):
@@ -10492,7 +11131,10 @@ def _calkanti_6dof_tanklari(data, aero, aero_args):
         yontem = blok.get('yontem') or _ca._sa.YONTEM_SECIMI_OTOMATIK
         k4 = _k4.slosh_tanklari(blok.get('motor_type'), blok.get('motor_sonucu'),
                                 arac_duzeni=duzen, tank_geometrileri=tg_k4,
-                                yontem=yontem)
+                                yontem=yontem,
+                                # V310/UZAY-ONARIM (kalem 4): tanka işlenen
+                                # halka perdeler; yoksa sonuç bit-aynı.
+                                perde_dizileri=blok.get('perde_dizileri'))
     except _ca.CalkantiArayuzHatasi as e:
         return _ret('calkanti.' + str(e.alan or ''), e.kod, str(e))
     except _k4.SloshMotorBaglantiHatasi as e:
@@ -10809,8 +11451,8 @@ def six_dof_analysis():
     """6-DOF rijit gövde uçuş analizi (Barrowman stabilite + weathercock).
 
     Girdi (JSON):
-      Araç: body_diameter, body_length, nose_length [m], nose_type,
-            dry_mass, propellant_mass [kg], cd0
+      Araç: body_diameter, body_length [m] (zorunlu), nose_length [m],
+            nose_type, dry_mass, propellant_mass [kg], cd0
       Kanat: fin_count, fin_root_chord, fin_tip_chord, fin_span,
              fin_sweep [m], fin_position (ops.)
       İtki: thrust [N] + burn_time [s] YA DA thrust_curve {time, thrust}
@@ -11123,12 +11765,32 @@ def six_dof_analysis():
         def _kanat(alan):
             return None if alan in _kural_alanlari else float(_6d(alan))
 
+        # 3.1.0 (T9): gövdenin çapı ve boyu varsayılmaz. Kütle de eksikse
+        # aynı yanıtta söylenir (kullanıcı ikinci ret için yeniden göndermez).
+        from hrma.analysis import flight_vehicle as _fv_k
+        _govde_eksik = [a for a in _SIXDOF_ZORUNLU_GOVDE if _bos_alan(a)]
+        if _govde_eksik:
+            _eksik = [(a, 'm') for a in _govde_eksik] + [
+                (a, 'kg') for a in _fv_k.request_flight_masses(data)['missing']]
+            return jsonify({
+                'status': 'error', 'error': 'missing_fields',
+                'missing_fields': [a for a, _b in _eksik],
+                'message': (
+                    'A flight needs the vehicle: '
+                    + ', '.join(f'{a} [{b}]' for a, b in _eksik)
+                    + ' was not sent. No size or mass was assumed; nothing '
+                    'was integrated.'),
+                'invalid_fields': [
+                    {'field': a, 'reason': 'missing_required', 'unit': b}
+                    for a, b in _eksik],
+            }), 422
+
         # V307/FS-UÇUŞ: kurucu argümanları adlı sözlükte (kanat öneri
         # araması aynı argümanlarla yalnız fin_span değiştirerek kurar).
         _aero_args = dict(
-            body_diameter=float(_6d('body_diameter')),
+            body_diameter=float(data['body_diameter']),
             nose_length=float(_6d('nose_length')),
-            body_length=float(_6d('body_length')),
+            body_length=float(data['body_length']),
             nose_type=_6d('nose_type'),
             fin_count=int(_6d('fin_count')),
             fin_root_chord=_kanat('fin_root_chord'),
@@ -11202,11 +11864,28 @@ def six_dof_analysis():
                 **({'defaults_applied': list(_6dof_kunye)}
                    if _6dof_kunye else {}),
             }), 422
+        # 3.1.0 (H9): kütle varsayılmaz (request_flight_masses).
+        _kutleler = _fv_k.request_flight_masses(data)
+        if _kutleler['missing']:
+            return jsonify({
+                'status': 'error', 'error': 'missing_fields',
+                'missing_fields': _kutleler['missing'],
+                'message': (
+                    'A flight needs the vehicle mass: '
+                    + ', '.join(_kutleler['missing']) + ' [kg] was not sent, '
+                    'and the request carries no computed engine '
+                    '(engine_flying_dry_mass_kg or mass_layout) to take it '
+                    'from. No mass was assumed; nothing was integrated.'),
+                'invalid_fields': [
+                    {'field': a, 'reason': 'missing_required', 'unit': 'kg'}
+                    for a in _kutleler['missing']],
+            }), 422
+        _6dof_kunye.extend(_kutleler['applied'])
         # V307/FS-UÇUŞ: çözücü argümanları adlı sözlükte (kanat önerisini
         # doğrulayan yeniden uçuş aynı argümanlarla, yalnız aero değişerek).
         _solver_args = dict(
-            dry_mass=float(_6d('dry_mass')),
-            propellant_mass=float(_6d('propellant_mass')),
+            dry_mass=_kutleler['dry_mass'],
+            propellant_mass=_kutleler['propellant_mass'],
             thrust_curve=data.get('thrust_curve'),
             thrust=data.get('thrust'),
             burn_time=data.get('burn_time'),
@@ -11237,6 +11916,22 @@ def six_dof_analysis():
             nozzle_exit_area=_ae_6d,
             thrust_reference_pressure=_pref_6d,
         )
+        # 3.1.0 UÇUŞ EKRANI (KARAR K10): sürükleme eğrisi seçeneği. Alan yoksa
+        # varsayılan uçar ve yanıt değişmez; tanınmayan ad reddedilir.
+        _egri = data.get('drag_curve')
+        if _egri is not None:
+            from hrma.analysis.six_dof_trajectory import DRAG_CURVES
+            if _egri not in DRAG_CURVES:
+                return jsonify({
+                    'status': 'error',
+                    'error': 'invalid_six_dof_input',
+                    'message': ('drag_curve must be one of '
+                                + ', '.join(DRAG_CURVES)
+                                + '. Nothing was integrated.'),
+                    'invalid_fields': [{'field': 'drag_curve',
+                                        'reason': 'not_in_allowed_set'}],
+                }), 422
+            _solver_args['drag_curve'] = _egri
         # --- V307/AĞIRLIK-MERKEZİ — BİLEŞENLERDEN AĞIRLIK MERKEZİ ----------
         # İstek türetilmiş gövdenin kütle yerleşimini taşıyorsa
         # (``airframe_resolved.mass_layout``; motor sayfası 6-DOF paneli ve
@@ -11246,6 +11941,18 @@ def six_dof_analysis():
         # x_cg_empty ÖNCELİKLİDİR: biri bile verildiyse yerleşim kullanılmaz
         # ve yol eskisiyle bit-aynıdır. Kurulamazsa adıyla ret.
         _cg_bilesen = None
+        # 3.1.0 (G1) — ARAÇ MOTORUNDAN HAFİF OLAMAZ (TEK KURAL:
+        # flight_vehicle.dry_mass_refusal). Alt sınır istekteki
+        # ``engine_flying_dry_mass_kg``dir; yoksa taşınan kütle yerleşiminin
+        # motor payı. İkisi de yoksa uç motoru bilmez, hüküm veremez.
+        _motor_kuru_ham = data.get(_fv_k.ENGINE_FLYING_DRY_FIELD)
+        if _motor_kuru_ham is None:
+            _motor_kuru_ham = _fv_k.layout_engine_dry_kg(
+                data.get('mass_layout'))
+        _kutle_reddi = _fv_k.dry_mass_refusal(
+            _solver_args['dry_mass'], _motor_kuru_ham, 'dry_mass')
+        if _kutle_reddi is not None:
+            return jsonify(_kutle_reddi), 422
         # V307/AĞIRLIK-MERKEZİ-2: faydalı yük (kütle + burundan istasyon)
         # yalnız bileşen ağırlık merkezinde bir yere konabilir; yerleşimsiz
         # ya da elle x_cg'li istekte sessizce yok sayılmaz, adıyla reddedilir.
@@ -11576,7 +12283,8 @@ def six_dof_analysis():
         # panelin kararlılık bölümü okur). ``thrust_to_weight_at_ignition``
         # aşağıdaki dürüstlük döngüsünde taşınır (tek yer).
         for _ray in ('rail_length_m', 'rail_length_source', 'rail_exit_time_s',
-                     'rail_exit_speed_m_s', 'rail_exit_alpha_deg'):
+                     'rail_exit_speed_m_s', 'rail_exit_alpha_deg',
+                     'rail_exit_altitude_m'):
             if _ray in res:
                 summary[_ray] = res[_ray]
 
@@ -11794,13 +12502,68 @@ def six_dof_analysis():
             'solver_wall_time_s': _elapsed}
         # V306/UÇUŞ-2: itki irtifa düzeltmesi ve α penceresi künyeleri
         # (``stability_basis`` deseni: hükmün dayanağı üst seviyede).
-        for _kunye_alani in ('thrust_altitude_compensation', 'alpha_window'):
+        for _kunye_alani in ('thrust_altitude_compensation', 'alpha_window',
+                             'nozzle_separation', 'supersonic_drag'):
             if _kunye_alani in res:
                 _govde_6dof[_kunye_alani] = res[_kunye_alani]
         # ÖH D27 / P16S1-02 — kardeş uçlarla AYNI ADLI beyan kanalı. Aynı
         # bilgi ``stability_basis.input_defaults_substituted``da da durur
         # (o alan bir sözleşmedir, kaldırılmadı); buradaki liste alan başına
         # birim + gerekçe + gerekçeli mesaj taşır.
+        # 3.1.0 UÇUŞ EKRANI: duruş, marj ve ivme serisi (``series`` ile aynı
+        # örnekler); uçan sürükleme eğrisi yalnız istekte adı verildiyse.
+        from hrma.ui_ucus import ucus_durumu
+        _govde_6dof['flight_state'] = ucus_durumu(solver, res, idx)
+        # 3.1.0 YÜK VE GÖVDE: çözülen uçuştan kesit yükleri ve dayanım.
+        # Yalnız istekte ``structural_loads`` varsa; yoksa yanıt aynıdır.
+        if isinstance(data.get('structural_loads'), dict):
+            from hrma.analysis.vehicle_loads import from_flight
+            _yuk_blogu = from_flight(
+                solver, res, data, data['structural_loads'])
+            if _yuk_blogu.get('invalid_fields'):
+                return jsonify({
+                    'status': 'error', 'error': 'invalid_structural_loads',
+                    'message': 'The structural load request is not valid.',
+                    'invalid_fields': _yuk_blogu['invalid_fields']}), 422
+            _govde_6dof['structural_loads'] = _yuk_blogu
+        # Yalnız istemcinin açıkça verdiği motor kütlesiyle: yerleşimin
+        # varlığı yanıta alan eklemez (ağırlık merkezi elle verilen istek
+        # yerleşimli de yerleşimsiz de aynı yanıtı alır).
+        _uc_kutle = _fv_k.flown_mass_block(
+            _solver_args['dry_mass'],
+            data.get(_fv_k.ENGINE_FLYING_DRY_FIELD) or _kutleler['engine_kg'],
+            data.get('payload_mass'))
+        if _uc_kutle is not None:
+            _govde_6dof['vehicle_mass'] = _uc_kutle
+        # 3.1.0 (G1): motor kütlesinin yayımlanan aralığında apoje bandı.
+        # Aynı gövde, kanat ve itki; yalnız motorun kütlesi (ve ağırlık
+        # merkezindeki payı) değişir. Bütçe dolarsa band yayımlanmaz.
+        _aralik = _fv_k.mass_range_input(data)
+        if _aralik is not None and summary.get('apogee') is not None:
+            def _band_uc_6d(delta_kg):
+                arg = dict(_solver_args,
+                           dry_mass=_solver_args['dry_mass'] + delta_kg)
+                if _cg_bilesen is not None:
+                    arg['x_cg_table'] = _fv_k.component_cg(
+                        _fv_k.layout_with_engine_delta(
+                            data.get('mass_layout'), delta_kg),
+                        aero.L, arg['dry_mass'], arg['propellant_mass'],
+                        payload_mass_kg=data.get('payload_mass'),
+                        payload_station_m=data.get('payload_station'))['table']
+                r = SixDOFTrajectory(aero=aero, **arg).solve(t_max=t_max)
+                return (float(r['apogee']) if r.get('lifted_off') is not False
+                        and r.get('apogee') is not None else None)
+            _d, _b = _butce_ile_kos(
+                lambda: _fv_k.apogee_band(
+                    _band_uc_6d, _solver_args['dry_mass'],
+                    summary['apogee'], _aralik),
+                _SIXDOF_WALL_CLOCK_BUDGET_S, 'sixdof-band')
+            _govde_6dof['apogee_band'] = (
+                _b if _d == 'ok' else
+                {'status': 'not_evaluated',
+                 'reason': 'time_budget' if _d == 'butce' else str(_b)[:200]})
+        if _egri is not None:
+            _govde_6dof['drag_curve'] = _egri
         if _6dof_kunye:
             _govde_6dof['defaults_applied'] = _6dof_kunye
         # V306/UÇUŞ NR-12 — İTİCİ GÖVDEYE SIĞIYOR MU (TEK İŞLEV). İstek
@@ -11838,6 +12601,28 @@ def six_dof_analysis():
             # V307/UÇUŞ-GÖVDE (kalem 6): doğrusal sınır aşıldıysa bağlaşık
             # koşunun tüm-uçuş sayıları yayımlanmaz (``calkanti.yayim``).
             _calkanti_yayim_kurali(summary, _govde_6dof['calkanti'])
+        # 3.1.0 (Z4/K7): Mach 2'nin üstünde eğri seçimi tepeyi belirgin
+        # değiştirir; tepe yayımlanıyorsa aynı uçuş neredeyse sabit
+        # katsayıyla da çözülür ve iki tepe birlikte verilir.
+        _sd = _govde_6dof.get('supersonic_drag')
+        if (_sd is not None and _egri is None
+                and summary.get('apogee') is not None):
+            _d, _b = _butce_ile_kos(
+                lambda: SixDOFTrajectory(
+                    aero=aero, **dict(_solver_args, drag_curve='plateau'),
+                    **({'slosh_tanks': _calkanti_k4['slosh_tanks']}
+                       if _calkanti_k4 is not None else {})
+                ).solve(t_max=t_max),
+                _SIXDOF_WALL_CLOCK_BUDGET_S, 'sixdof-sabit-cd')
+            _govde_6dof['supersonic_drag'] = dict(
+                _sd, constant_cd_apogee_m=(
+                    float(_b['apogee']) if _d == 'ok'
+                    and _b.get('apogee') is not None else None))
+            from hrma.analysis.trajectory_analysis import (
+                add_constant_cd_warning)
+            add_constant_cd_warning(summary.get('warnings'),
+                                    'warn.sixdof.constant_cd_apogee',
+                                    _govde_6dof['supersonic_drag'])
         # V307/FS-UÇUŞ — Fırlatma Sahası uçuş izi (yalnız istenirse).
         if _fs_inis is not None:
             # İniş çözücü iş parçacığında, aynı bütçede çözüldü (balistik ya
@@ -12579,6 +13364,81 @@ _GIMBAL_KEYS = (
 #:   analyze_gimbal_mount -> ['thrust_N', 'gimbal_angle_deg',
 #:                            'actuator_arm_m']
 _GIMBAL_REQUIRED = ('thrust_N', 'gimbal_angle_deg', 'actuator_arm_m')
+
+
+#: V310/A8 — ``/api/liner-life`` seçime bağlı çevrim girdileri: (istek alanı,
+#: ``liner_life.assess`` argümanı, SI çarpanı).
+_LINER_LIFE_OPTIONS = (
+    ('ignition_ramp_s', 'ramp_s', 1.0),
+    ('shutdown_ramp_s', 'shutdown_s', 1.0),
+    ('coolant_run_on_s', 'cooldown_s', 1.0),
+    ('cold_temperature_k', 'T_cold_K', 1.0),
+    ('channel_corner_radius_mm', 'corner_radius_m', 1e-3),
+)
+
+
+@app.route('/api/liner-life', methods=['POST'])
+def liner_life_analysis():
+    """Soğutmalı astarın iki satırlık hükmü: basınca dayanım + çevrim ömrü.
+
+    Girdi (JSON): ``motor_data`` = ``/calculate_liquid`` yanıtının kendisi;
+    isteğe bağlı ``required_cycles`` ve ``_LINER_LIFE_OPTIONS`` alanları.
+    Gönderilmeyen çevrim girdisi yanıtta ``assumptions`` altında adıyla ve
+    değeriyle döner. Süre: iki aday kesit + bant, birkaç saniye.
+    """
+    try:
+        data = request.json or {}
+        motor = data.get('motor_data')
+        if not isinstance(motor, dict):
+            return jsonify({
+                'status': 'error', 'error': 'incomplete_liner_life_input',
+                'message': 'The liquid engine result is required.',
+                'missing_fields': ['motor_data']}), 422
+        arg, hatali = {}, []
+        # Değer kapısı (``input_guard``): mantıksal değer sayı değildir, NaN
+        # ve sonsuz reddedilir, kesirli ateşleme sayısı sessizce kesilmez.
+        for alan, ad, carpan in _LINER_LIFE_OPTIONS:
+            try:
+                v = input_guard.num(data, alan)
+            except input_guard.InputError:
+                hatali.append(alan)
+                continue
+            if v is None:
+                continue
+            if v > 0.0:
+                arg[ad] = v * carpan
+            else:
+                hatali.append(alan)
+        try:
+            cevrim = input_guard.integer(data, 'required_cycles', lo=1)
+        except input_guard.InputError:
+            hatali.append('required_cycles')
+        else:
+            if cevrim is not None:
+                arg['required_cycles'] = cevrim
+        if hatali:
+            return jsonify({
+                'status': 'error', 'error': 'invalid_liner_life_input',
+                'message': 'These inputs must be positive numbers.',
+                'invalid_fields': hatali}), 422
+        from hrma.analysis import liner_life
+        from hrma.fea3d.plasticity3d import PlasticityError
+        try:
+            result = liner_life.assess(motor, **arg)
+        except PlasticityError as e:
+            result = {'status': 'not_converged', 'basis': str(e),
+                      'warnings': [], 'source': 'hrma.analysis.liner_life',
+                      'cycle_life': {'verdict': 'not_evaluated',
+                                     'reason': 'the cyclic solution did not '
+                                     'converge; no life is published',
+                                     'cycles_low': None, 'cycles_high': None}}
+        return jsonify(sanitize_json_values(result))
+    except (ValueError, KeyError) as e:
+        return jsonify({'status': 'error', 'error': 'liner_life_rejected',
+                        'message': str(e)}), 422
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
 
 
 @app.route('/api/gimbal-mount', methods=['POST'])
@@ -13366,7 +14226,7 @@ _REGEN_MARS_SAYI = (
     'channel_height', 'wall_thickness', 'wall_roughness')
 _REGEN_MARS_METIN = ('coolant', 'wall_material')
 _REGEN_MARS_MD_SAYI = ('chamber_diameter', 'chamber_length', 'mdot_total',
-                       'gas_cp', 'gas_viscosity', 'prandtl')
+                       'gas_cp', 'gas_viscosity', 'prandtl', 'c_star')
 _REGEN_MARS_METIN_AZAMI = 64
 
 
@@ -13409,7 +14269,8 @@ def _regen_motor_marsi_oku(ham):
         if not isinstance(md_ham, dict):
             raise ValueError("'engine_march.motor_data' must be an object")
         md_izinli = set(_REGEN_MARS_MD_SAYI) | {
-            'nozzle_type', 'carbon_deposit_context', 'gas_property_set'}
+            'nozzle_type', 'carbon_deposit_context', 'gas_property_set',
+            'film_coolant'}
         bilinmeyen = sorted(str(k) for k in md_ham if k not in md_izinli)
         if bilinmeyen:
             raise ValueError("'engine_march.motor_data' has unknown field(s): "
@@ -13448,6 +14309,38 @@ def _regen_motor_marsi_oku(ham):
                     "'engine_march.motor_data.gas_property_set' must be an "
                     'object of plain values (the engine block, unchanged)')
             md['gas_property_set'] = dict(gp)
+        if 'film_coolant' in md_ham:
+            # v3.1.0 A33: rejeneratif + film — marşın film girdisi (SI).
+            fc = md_ham['film_coolant']
+            _fc_sayi = ('mdot_kg_s', 'efficiency', 'inlet_temperature_k',
+                        'pressure_pa', 'upstream_area_m2')
+            # ``after_jacket``: film ceket çıkışındaki sıcaklıktan başlar
+            # (motorun kendi kaydı; bayraksız gönderilirse yok sayılır).
+            if not isinstance(fc, dict) or set(fc) - set(_fc_sayi) - {
+                    'fluid', 'after_jacket'} or not isinstance(
+                        fc.get('after_jacket', True), bool):
+                raise ValueError(
+                    "'engine_march.motor_data.film_coolant' must be the film "
+                    'block of the engine march inputs, unchanged')
+            if fc.get('fluid') not in ('rp1', 'Methane', 'ParaHydrogen'):
+                raise ValueError(
+                    "'engine_march.motor_data.film_coolant.fluid' is not a "
+                    'film coolant of the station march')
+            film = {'fluid': fc['fluid']}
+            if fc.get('after_jacket'):
+                film['after_jacket'] = True
+            for ad in _fc_sayi:
+                if ad == 'upstream_area_m2' and ad not in fc:
+                    continue
+                v = input_guard.num(fc, ad)
+                if v is None or v < 0.0 or (
+                        v == 0.0 and ad != 'upstream_area_m2') or (
+                        ad == 'efficiency' and v > 1.0):
+                    raise ValueError(
+                        f"'engine_march.motor_data.film_coolant.{ad}' must "
+                        'be a positive number')
+                film[ad] = v
+            md['film_coolant'] = film
         motor['motor_data'] = md
     return motor
 
@@ -14458,7 +15351,10 @@ def water_hammer_api():
       None ani kapanma); pipe_mawp_bar (ops.); delta_v_m_s (ops.);
       vapor_pressure_Pa (ops. — mutlak doygunluk basıncı [Pa]; verilmezse
       FLUID_PROPERTIES tablosundan, tabloda kayıt yoksa kolon-ayrılması
-      hükmü VERİLMEZ. OH-B2-02).
+      hükmü VERİLMEZ. OH-B2-02); valve_pressure_drop_bar (vana tam açık),
+      line_pressure_drop_bar, downstream_pressure_drop_bar (enjektör, ceket),
+      chamber_pressure_bar (ops., DÖRDÜ birden): yavaş kapanma artışı orifis
+      yasasıyla çözülür. Verilmezse tam Joukowsky artışı kalır.
 
     Yanıt 200: {'status':'success','water_hammer': WaterHammerAnalyzer.
       analyze()} — wave_speed, critical_closure_time, joukowsky/applied
@@ -14579,8 +15475,21 @@ def water_hammer_api():
                 }],
             }), 422
 
+        # E8 (23 Ara 2026) — yanıtın uyarısı kullanıcıdan bu dört düşümü
+        # istiyordu ama uç onları okumuyordu; gönderilse de tam Joukowsky
+        # artışı kalıyordu. Yarım takım sessizce yok sayılmaz.
+        dusumler = {ad: _json_float(data, ad) for ad in (
+            'valve_pressure_drop_bar', 'line_pressure_drop_bar',
+            'downstream_pressure_drop_bar', 'chamber_pressure_bar')}
+        eksik = [ad for ad, v in dusumler.items() if v is None]
+        if eksik and len(eksik) < len(dusumler):
+            raise ValueError(
+                'the valve closure model needs all four pressure terms; '
+                'missing: ' + ', '.join(eksik))
+
         result = WaterHammerAnalyzer().analyze(
             fluid=fluid,
+            **dusumler,
             vapor_pressure_Pa=_vp_ham,
             line_length_m=line_length_m,
             line_id_mm=line_id_mm,
@@ -15215,6 +16124,220 @@ def _kati_gecersiz_tane_hatasi(results, motor, cap_alani):
     ], 'invalid_grain_geometry')
 
 
+#: ``/calculate_solid``ın isteğe bağlı lüle girdileri. Adları çözücünün ÇIKTI
+#: alanlarından (``throat_diameter``, ``expansion_ratio``) bilerek ayrıdır:
+#: form o iki kutuyu hesaptan sonra doldurup istekte geri yollar, yani onları
+#: girdi saymak ikinci hesabı kullanıcının haberi olmadan sabitlerdi.
+SOLID_FIXED_THROAT_FIELD = 'fixed_throat_diameter_mm'
+SOLID_FIXED_EXPANSION_FIELD = 'fixed_expansion_ratio'
+_SOLID_DESIGN_TARGET_FIELDS = ('thrust', 'burn_time', 'target_thrust',
+                               'target_burn_time')
+
+
+def _solid_nozzle_refusal(code, message, *records):
+    return SolidDesignRejected(message, [
+        dict({'reason': code, 'motor_form': 'solid', 'message': message}, **r)
+        for r in records], code)
+
+
+def _solid_fixed_nozzle_inputs(data):
+    """Kullanıcının sabitlediği boğaz ve genişleme oranı; yoksa ``None``.
+
+    Boş alan (yok / ``null`` / ``''``) "girilmedi"dir ve yanıt bayt aynı
+    kalır. Boğaz girilince oda basıncı serbest kalır: ikisi tane verilmişken
+    tek denklemdir (rho*Ab*r(Pc)*c* = Pc*A_t), birlikte gönderilirse istek
+    aşırı belirlenmiştir ve iki alan da adıyla reddedilir. Aynı neden
+    itki/yanma süresi hedefleri için de geçerlidir.
+    """
+    def given(name):
+        return data.get(name) not in (None, '')
+
+    values = {}
+    for name, low in ((SOLID_FIXED_THROAT_FIELD, None),
+                      (SOLID_FIXED_EXPANSION_FIELD,
+                       float(SOLID_MIN_DESIGN_EXPANSION_RATIO))):
+        if not given(name):
+            continue
+        raw = data[name]
+        value = (raw if isinstance(raw, (int, float))
+                 and not isinstance(raw, bool) else None)
+        if value is None or not math.isfinite(value):
+            code = ('boolean_is_not_a_number' if isinstance(raw, bool)
+                    else 'not_a_number' if value is None else 'not_finite')
+        elif value <= 0.0 or (low is not None and value < low):
+            code = 'out_of_accepted_range'
+        else:
+            values[name] = float(value)
+            continue
+        accepted = ('greater than 0 mm' if low is None
+                    else f'at least {low:g}')
+        raise _solid_nozzle_refusal(
+            'fixed_nozzle_input_invalid', f'No design was published: {name} = '
+            f'{_kati_sayi_metni(raw)} cannot be used; it must be a number '
+            f'{accepted}, or empty to let the solver size it.',
+            {'field': name, 'reason': code, 'submitted': _clip_echo(raw, 60),
+             'accepted_range': [low if low is not None else 0.0, None],
+             'unit': 'mm' if low is None else None})
+    if not values:
+        return None
+    throat = values.get(SOLID_FIXED_THROAT_FIELD)
+    if throat is not None and given('chamber_pressure'):
+        raise _solid_nozzle_refusal(
+            'throat_and_chamber_pressure_overdetermined',
+            'No design was published: the throat diameter '
+            f'({SOLID_FIXED_THROAT_FIELD} = {throat:g} mm) and the chamber '
+            'pressure (chamber_pressure = '
+            f"{_kati_sayi_metni(data['chamber_pressure'])} bar) were both "
+            'given. For a given grain one fixes the other. Leave one of '
+            'them empty: with the throat given the solver finds the chamber '
+            'pressure; with the pressure given it sizes the throat.',
+            {'field': SOLID_FIXED_THROAT_FIELD, 'submitted': throat,
+             'unit': 'mm'},
+            {'field': 'chamber_pressure', 'unit': 'bar',
+             'submitted': _clip_echo(data['chamber_pressure'], 60)})
+    targets = [f for f in _SOLID_DESIGN_TARGET_FIELDS if given(f)]
+    if throat is not None and targets:
+        raise _solid_nozzle_refusal(
+            'throat_and_design_target_overdetermined',
+            'No design was published: the throat diameter '
+            f'({SOLID_FIXED_THROAT_FIELD} = {throat:g} mm) was given together '
+            f"with a design target ({', '.join(targets)}). With the grain "
+            'and the throat fixed, thrust and burn time are results. Remove '
+            'the target or the throat.',
+            {'field': SOLID_FIXED_THROAT_FIELD, 'submitted': throat,
+             'unit': 'mm'},
+            *[{'field': f, 'submitted': _clip_echo(data[f], 60)}
+              for f in targets])
+    return {'throat_mm': throat,
+            'expansion_ratio': values.get(SOLID_FIXED_EXPANSION_FIELD)}
+
+
+def _solid_pressure_for_throat(build, target_mm, grain_diameter_mm):
+    """Sabit boğazın denge oda basıncı.
+
+    ``build(bar)`` aynı motoru başka oda basıncıyla kurar. Boğaz, taneye
+    göre basınçla değişen ``_estimate_throat_diameter``dir (yanma boyunca en
+    büyük yüzeyde kütle dengesi); burada tersi çözülür. Yanma yasası parçalıysa
+    her parça ayrı taranır. Yasanın sıçradığı basınçta istenen boğaz iki
+    değerin arasında kalabilir: o zaman motor sınır basıncında tutunur
+    (çözücünün ``regime_boundary_hold`` davranışı) ve basınç o sınırdır.
+
+    Dönüş ``(basınç, durum, öteki_denge_basınçları)``.
+    """
+    from hrma.analysis.parametric_solid import (_bracketed_root,
+                                                _pressure_intervals)
+    from hrma.validation.motor_validation import FORM_LIMITS
+    low, high, unit = FORM_LIMITS['solid']['chamber_pressure']
+    if target_mm >= grain_diameter_mm:
+        raise _solid_nozzle_refusal(
+            'throat_not_inside_grain',
+            f'No design was published: the throat ({target_mm:g} mm) is not '
+            f'smaller than the grain outer diameter ({grain_diameter_mm:g} '
+            'mm), so there is no contraction ahead of it.',
+            {'field': SOLID_FIXED_THROAT_FIELD, 'submitted': target_mm,
+             'accepted_range': [0.0, grain_diameter_mm], 'unit': 'mm'})
+
+    def throat(pressure):
+        return float(build(pressure)._estimate_throat_diameter()) * 1000.0
+
+    spans, roots, holds = [], [], []
+    for a, b in _pressure_intervals(build(low), low, high):
+        at_a, at_b = throat(a), throat(b)
+        if (at_a - target_mm) * (at_b - target_mm) <= 0.0:
+            roots.append(float(_bracketed_root(throat, a, b, target_mm)))
+        if spans and min(spans[-1][3], at_a) < target_mm < max(
+                spans[-1][3], at_a):
+            holds.append((round(a, 9), spans[-1][3] > at_a))
+        spans.append((a, b, at_a, at_b))
+    # Azalan boğaz boşluğu (yanma hızı sınırda düşer) kararlı tutunmadır;
+    # artan sıçrama iki ayrı denge verir, sınırda tutunma yoktur.
+    stable = [p for p, falling in holds if falling]
+    if roots:
+        roots.sort()
+        return roots[0], 'solved', roots[1:]
+    if stable:
+        return stable[0], 'held_at_burn_law_boundary', []
+    sizes = [x for span in spans for x in span[2:]]
+    raise _solid_nozzle_refusal(
+        'throat_not_reachable',
+        f'No design was published: no chamber pressure between {low:g} and '
+        f'{high:g} {unit} gives this grain a {target_mm:g} mm throat; the '
+        f'throat it needs runs from {min(sizes):.3f} mm to {max(sizes):.3f} '
+        'mm there. Change the throat or the grain.',
+        {'field': SOLID_FIXED_THROAT_FIELD, 'submitted': target_mm,
+         'accepted_range': [min(sizes), max(sizes)], 'unit': 'mm',
+         'chamber_pressure_range_bar': [low, high]})
+
+
+def _publish_solid_fixed_nozzle(results, fixed):
+    """Sabitlenen/serbest kalan büyüklükleri yanıta yazar (alan yoksa hiçbir
+    şey değişmez) ve tasarım kuralını anlatan iki künyeyi girdiye çevirir."""
+    given, freed, basis = [], [], []
+    if fixed['throat_mm'] is not None:
+        given.append({'field': SOLID_FIXED_THROAT_FIELD,
+                      'quantity': 'throat_diameter', 'unit': 'mm',
+                      'value': fixed['throat_mm']})
+        freed.append({'quantity': 'chamber_pressure', 'unit': 'bar',
+                      'value': fixed['pressure_bar']})
+        basis.append('the throat is given, so the chamber pressure is free: '
+                     'it is solved from the mass balance rho*Ab*r(Pc)*c* = '
+                     'Pc*A_t at the largest burning area, and thrust follows '
+                     'from it')
+        sizing = results.get('throat_sizing')
+        if isinstance(sizing, dict):
+            sizing['basis'] = 'user input (fixed throat)'
+            sizing['basis_text'] = (
+                'The throat diameter was entered, not sized. The design '
+                'chamber pressure is the pressure at which this grain needs '
+                'exactly this throat at its largest burning area: '
+                'A_t = max_w rho_p*Ab(w)*r(Pc,w)*c*/(Pc*1e5), solved for Pc.')
+    if fixed['expansion_ratio'] is not None:
+        given.append({'field': SOLID_FIXED_EXPANSION_FIELD,
+                      'quantity': 'expansion_ratio', 'unit': None,
+                      'value': fixed['expansion_ratio']})
+        performance = ((results.get('nozzle_design') or {})
+                       .get('performance') or {})
+        freed.append({'quantity': 'exit_pressure', 'unit': 'bar',
+                      'value': performance.get('exit_pressure')})
+        basis.append('the expansion ratio is given, so the exit pressure is '
+                     'free: it no longer has to equal the ambient pressure, '
+                     'and thrust follows from it')
+        text = ('Entered by the user (exit area / effective throat area); '
+                'not optimised for the ambient pressure.')
+        for block in ((results.get('cad_design') or {}).get('nozzle_design'),
+                      results.get('nozzle_design')):
+            if isinstance(block, dict) and 'expansion_ratio_basis' in block:
+                block['expansion_ratio_basis'] = text
+    warnings = []
+    if fixed.get('state') == 'held_at_burn_law_boundary':
+        warnings.append({
+            'code': 'solid_fixed_nozzle.held_at_boundary',
+            'severity': 'warning',
+            'params': {'pressure_bar': round(fixed['pressure_bar'], 3)},
+            'fallback': (
+                'The burn-rate law of this propellant jumps at '
+                f"{fixed['pressure_bar']:.3f} bar and this throat falls in "
+                'the jump: the motor is held at that pressure.')})
+    if fixed.get('other_bar'):
+        others = ', '.join(f'{p:.3f}' for p in fixed['other_bar'])
+        warnings.append({
+            'code': 'solid_fixed_nozzle.several_pressures',
+            'severity': 'warning',
+            'params': {'pressure_bar': round(fixed['pressure_bar'], 3),
+                       'others_bar': others},
+            'fallback': (
+                'This throat balances at more than one chamber pressure: '
+                f"{fixed['pressure_bar']:.3f} bar (used, the lowest) and "
+                f'{others} bar.')})
+    results['fixed_nozzle'] = {
+        'status': 'ok', 'given': given, 'freed': freed,
+        'pressure_state': fixed.get('state'),
+        'other_chamber_pressures_bar': fixed.get('other_bar') or [],
+        'basis': '; '.join(basis), 'warnings': warnings,
+        'source': 'hrma/app.py _solid_pressure_for_throat; '
+                  'SolidRocketEngine.pin_throat_area, pin_expansion_ratio'}
+
+
 @app.route('/calculate_solid', methods=['POST'])
 def calculate_solid():
     """Katı motor hesabı.
@@ -15280,6 +16403,12 @@ def calculate_solid():
         def _dolu(ad):
             return data.get(ad) not in (None, '')
 
+        # 3.1.0 (E7): sabit boğaz / genişleme oranı girdisi. ``None`` ise
+        # aşağıdaki hiçbir satır davranış değiştirmez.
+        _sabit_lule = _solid_fixed_nozzle_inputs(data)
+        _bogaz_sabit = bool(_sabit_lule
+                            and _sabit_lule['throat_mm'] is not None)
+
         # --- V301/K-A (22 Eki, ana model kararı A) — İKİ ÇAP BİÇİMİ -------
         # ``outer_diameter`` gönderildiyse (sayfa her zaman gönderir) tane dış
         # çapı odur ve ``chamber_diameter`` DAİMA kasa iç çapı beyanıdır;
@@ -15320,7 +16449,7 @@ def calculate_solid():
 
         ogretici_mod = _form_bool_kapisi(data, 'use_tutorial_defaults', False)
         eksik_girdiler = []
-        if not _dolu('chamber_pressure'):
+        if not _dolu('chamber_pressure') and not _bogaz_sabit:
             eksik_girdiler.append('chamber_pressure')
         if not (any(_dolu(ad) for ad in YAKIT_KIMLIK_ANAHTARLARI)
                 or (_dolu('burn_rate_a') and _dolu('burn_rate_n'))):
@@ -15535,8 +16664,11 @@ def calculate_solid():
 
         chamber_pressure = data.get('chamber_pressure',
                                     OGRETICI_VARSAYILAN['chamber_pressure'])
-        _form_band_kapisi(chamber_pressure, 'solid', 'chamber_pressure',
-                          "Chamber pressure (bar)", sayi_zorunlu=True)
+        if _bogaz_sabit:  # basınç aşağıda çözülür; bu yalnız ön kurulum
+            chamber_pressure = OGRETICI_VARSAYILAN['chamber_pressure']
+        else:
+            _form_band_kapisi(chamber_pressure, 'solid', 'chamber_pressure',
+                              "Chamber pressure (bar)", sayi_zorunlu=True)
 
         # ÖH D30 / OH-D28-11 — TABLONUN KALANI DA GEZİLİR. Yukarıdaki üç
         # açık çağrı ``FORM_LIMITS['solid']``in beş satırından üçünü
@@ -15628,20 +16760,55 @@ def calculate_solid():
         # V301/K-A: kasa türetme biçiminde motor ``chamber_diameter``
         # anahtarını VAR ama boş görür (7c: "kasa HRMA'ya bırakıldı");
         # kurucu argümanı tane dış çapıdır. Öteki biçimlerde gövde aynen.
-        motor, burn_rate_sources = _build_solid_engine(
-            dict(data, chamber_diameter=None) if _kasa_turetilir else data,
-            grain_type=data.get('grain_type',
-                                OGRETICI_VARSAYILAN['grain_type']),
-            # V301/K-C2: alan gelmediyse kurucuya BOŞ dize gider; motor
-            # kimliği ön ayar/addan türetir, türetemezse uç varsayılanına
-            # (``SOLID_DEFAULT_PROPELLANT_TYPE``) düşer ve bunu
-            # ``propellant_type_source = 'endpoint default'`` ile beyan eder.
-            propellant_type=data.get('propellant_type', ''),
-            chamber_diameter=chamber_diameter,
-            grain_length=grain_length,
-            core_diameter=core_diameter,
-            chamber_pressure=chamber_pressure,
-        )
+        def _motoru_kur(_pc_bar):
+            _govde = (dict(data, chamber_pressure=_pc_bar) if _bogaz_sabit
+                      else data)
+            return _build_solid_engine(
+                dict(_govde, chamber_diameter=None) if _kasa_turetilir
+                else _govde,
+                grain_type=data.get('grain_type',
+                                    OGRETICI_VARSAYILAN['grain_type']),
+                # V301/K-C2: alan gelmediyse kurucuya BOŞ dize gider; motor
+                # kimliği ön ayar/addan türetir, türetemezse uç varsayılanına
+                # (``SOLID_DEFAULT_PROPELLANT_TYPE``) düşer ve bunu
+                # ``propellant_type_source = 'endpoint default'`` ile beyan
+                # eder.
+                propellant_type=data.get('propellant_type', ''),
+                chamber_diameter=chamber_diameter,
+                grain_length=grain_length,
+                core_diameter=core_diameter,
+                chamber_pressure=_pc_bar,
+            )
+
+        if _bogaz_sabit:
+            # Girdi retleri basınç aranmadan önce, adıyla (aşağıdaki kapının
+            # aynısı): geçersiz tanede ters çözüm anlamsızdır.
+            _on_motor = _motoru_kur(chamber_pressure)[0]
+            _on_motor._grain_geometry_key()
+            _girdi_reddi = _kati_reddedilen_girdi_hatasi(
+                getattr(_on_motor, 'rejected_inputs', None))
+            if _girdi_reddi is not None:
+                raise _girdi_reddi
+            if not _on_motor._design_throat_detail()['throat_area_m2'] > 0.0:
+                raise _kati_gecersiz_tane_hatasi(
+                    {}, _on_motor, 'outer_diameter' if _dis_cap_verildi
+                    else 'chamber_diameter')
+            (chamber_pressure, _sabit_lule['state'],
+             _sabit_lule['other_bar']) = _solid_pressure_for_throat(
+                lambda _pc_bar: _motoru_kur(_pc_bar)[0],
+                _sabit_lule['throat_mm'], _tane_cap_mm)
+            _sabit_lule['pressure_bar'] = chamber_pressure
+            data = dict(data, chamber_pressure=chamber_pressure)
+
+        motor, burn_rate_sources = _motoru_kur(chamber_pressure)
+        if _bogaz_sabit:
+            # Girilen çap işlenecek (geometrik) çaptır; motor etkin alanı
+            # sabitler (A_etkin = Cd * A_geometrik).
+            motor.pin_throat_area(
+                math.pi / 4.0 * (_sabit_lule['throat_mm'] / 1000.0) ** 2
+                * float(getattr(motor, 'discharge_coeff', 1.0) or 1.0))
+        if _sabit_lule and _sabit_lule['expansion_ratio'] is not None:
+            motor.pin_expansion_ratio(_sabit_lule['expansion_ratio'])
 
         # V301/K-A (KT-06/KT-13; ana model kararı 3): motorun aralık dışı /
         # okunamaz diye reddettiği alan varsa tasarım YAYIMLANMAZ (422).
@@ -15767,6 +16934,10 @@ def calculate_solid():
 
         # Sanitize results
         sanitized_results = sanitize_json_values(results)
+
+        # 3.1.0 (E7): sabitlenen ve serbest kalan büyüklükler.
+        if _sabit_lule:
+            _publish_solid_fixed_nozzle(sanitized_results, _sabit_lule)
 
         # v2.6.27 (A3): yanma hızı katsayılarının KAYNAĞI yanıtta durur.
         sanitized_results['burn_rate_inputs'] = burn_rate_sources
@@ -15997,9 +17168,13 @@ def calculate_solid():
                         'recommended_type': _kapak.get('recommended_type'),
                         'thickness_mm': _kapak.get('used_mm'),
                     },
+                    # Karar K5: katıda çizilen kapak çözücünün seçtiğidir
+                    # (``type`` alanı); öbür motorlarda düz kapak.
                     'cad_model': {
-                        'type': 'flat',
-                        'thickness_mm': _kapak.get('flat_mm'),
+                        'type': _kapak.get('type', 'flat'),
+                        'thickness_mm': (_kapak.get('thickness_mm')
+                                         if _kapak.get('type')
+                                         else _kapak.get('flat_mm')),
                     },
                     'source': ('structural_analysis.end_cap_analysis, read '
                                'through the same resolver the manufacturing '
@@ -16277,7 +17452,7 @@ def calculate_solid():
             solid_source_blocks(motor, sanitized_results)))
 
         print(f"[{trace_id}] calculate_solid.success")
-        return jsonify(sanitized_results)
+        return jsonify(_damgala(sanitized_results, 'solid'))
 
     except Exception as e:
         # D7: hata dalında da gövde yazılmaz. Yığın izi değişken DEĞERLERİ
@@ -16541,7 +17716,7 @@ def _sivi_enjektor_malzeme_secenekleri():
 app.jinja_env.globals['liquid_injector_material_options'] = \
     _sivi_enjektor_malzeme_secenekleri
 
-#: Delikli düz yüz plakası modeli (Roark 11.2 durum 10b + ASME PG-52)
+#: Delikli düz yüz plakası modeli (Roark 11.2 durum 10a + ASME PG-52)
 #: uygulanan sıvı devre tipleri. Diğerlerinde plaka delik geometrisi devre
 #: çözümünde YOKTUR (adlı ``not_analyzed``).
 SIVI_PLAKA_DELIKLI_TIPLER = ('impinging_doublet', 'impinging_triplet',
@@ -16565,22 +17740,18 @@ SIVI_PLAKA_TIP_DISI_NEDEN = {
         'drilled hole plan for this model'),
 }
 SIVI_PLAKA_BASIS = (
-    'Injector face plate, clamped circular plate (Roark Table 11.2 case 10b) '
-    'with ASME PG-52 ligament efficiency - the same function the hybrid page '
-    'uses (hrma.utils.injector_design.injector_plate_structural), evaluated '
-    'for TWO load cases: operating (the larger of the fuel and oxidizer '
-    'injector pressure drops, manifold pressure minus chamber pressure) and '
-    'start/shutdown (absolute manifold pressure minus the minimum ambient '
-    'pressure, vacuum; see load_cases_basis). Plate diameter: the chamber '
-    'diameter. Holes: '
-    'the fuel + oxidizer orifice plans of the injector circuit, all taken '
-    'at the LARGER of the two orifice diameters (conservative: lower '
-    'ligament efficiency). The liquid page has no plate thickness input, so '
-    'the plate is SIZED: the larger of the two required thicknesses for the '
-    'target safety factor (structural safety factor field; empty -> the '
-    'module default), raised to the next standard plate of the chamber wall '
-    'table, then checked at that thickness in both load cases. The verdict '
-    'is the lower of the two safety factors.')
+    'Injector face plate: circular plate with an edge that is free to rotate '
+    '(Roark Table 11.2 case 10a: the edge weld to the dome carries shear, not '
+    'the edge moment) with ASME PG-52 ligament efficiency on the drawn hole '
+    'pattern, evaluated for two load cases: operating (the larger of the fuel '
+    'and oxidizer injector pressure drops, manifold pressure minus chamber '
+    'pressure) and start/shutdown (absolute manifold pressure minus the '
+    'minimum ambient pressure, vacuum; see load_cases_basis). Plate diameter: '
+    'the chamber diameter. The liquid page has no plate thickness input, so '
+    'the plate is sized: the next standard plate above the larger of the two '
+    'required thicknesses for the target safety factor (structural safety '
+    'factor field; empty -> the module default). The verdict is the lower of '
+    'the two safety factors.')
 
 #: V307/PLAKA-MARŞ — enjektör plakasının iki yük durumu (sıvı + hibrit TEK
 #: tanım). Model kararı: ana model, 19 Kas 2026, Astra danışmasıyla (soru ve
@@ -16605,8 +17776,8 @@ INJECTOR_PLATE_AMBIENT_MIN_BASIS = (
     'in vacuum, which gives the largest pressure difference. HRMA choice; '
     'for a sea-level design it is 1.01325 bar more conservative.')
 INJECTOR_PLATE_LOAD_CASES_BASIS = (
-    'Two load cases on the injector face plate, the same clamped-plate '
-    'check for both. Operating (steady main stage): the face load is the '
+    'Two load cases on the injector face plate, the same plate check for '
+    'both. Operating (steady main stage): the face load is the '
     'injector pressure drop, P_f = dP_inj (Huzel & Huang, NASA SP-125, Ch. '
     'IV "Structural Loads", p. 129, Eq. 4-43). Start/shutdown, a quasi-'
     'static upper bound that EXCLUDES pressure surges: the manifold is at '
@@ -16629,9 +17800,9 @@ INJECTOR_PLATE_LOAD_CASES_BASIS = (
     'P_f = 4 P_p for that fill, not a universal factor); dynamic '
     'amplification; thermal stress; fatigue; reverse pressure difference '
     'during shutdown; the two-phase pressure history of N2O (NASA SP-8089 '
-    'sec. 2.2.1.6-7 p. 62, sec. 2.2.2 p. 63). The clamped edge, the '
-    'unsupported diameter (= chamber diameter) and the equivalent-pitch '
-    'ligament efficiency remain the stated approximations of this check.')
+    'sec. 2.2.1.6-7 p. 62, sec. 2.2.2 p. 63). The edge that is free to '
+    'rotate, the unsupported diameter (= chamber diameter) and the ligament '
+    'efficiency remain the stated approximations of this check.')
 INJECTOR_PLATE_LOAD_DEFINITIONS = {
     INJECTOR_PLATE_LOAD_OPERATING: (
         'operating: injector pressure drop dP_inj (SP-125 Eq. 4-43)'),
@@ -17268,7 +18439,7 @@ def _sivi_kapanis_reddi(engine, results, data):
             f'working engine, so '
             f'they are not published. Change the cycle, the propellants or '
             f'the operating point.')
-        return jsonify(sanitize_json_values({
+        govde = {
             'status': 'error',
             'error': 'turbopump_cycle_not_closed',
             'error_code': 'turbopump_cycle_not_closed',
@@ -17281,8 +18452,116 @@ def _sivi_kapanis_reddi(engine, results, data):
             } for kod_, w in zip(kodlar, secilen or [{}])],
             'cycle_not_modelled': list(cyc.get('not_modelled') or []),
             'infeasible_pumps': list(cyc.get('infeasible_pumps') or []),
+        }
+        if cevrim in ('electric_pump', 'expander_bleed') and secilen:
+            # V310/G2: bu çevrimlerin reddi eksik ya da kullanılamayan bir
+            # girdidir; alan adıyla işaretlenir ve iki dilde söylenir.
+            p = dict(secilen[0].get('params') or {})
+            eksik = [str(k) for k in (p.get('missing') or [])]
+            alanlar = [(k, 'not_supplied') for k in eksik]
+            if p.get('field'):
+                alanlar.append((str(p['field']), kodlar[0]))
+            govde['invalid_fields'] = [
+                {'field': k, 'reason': r, 'value': data.get(k)}
+                for k, r in alanlar] + govde['invalid_fields']
+            if eksik:
+                govde['missing_fields'] = eksik
+                p['missing'] = ', '.join(eksik)
+            govde['message_key'] = kodlar[0]
+            govde['message_params'] = p
+        elif secilen:
+            # Öteki çevrimlerde ekran nedeni kodun adıyla yazıyordu
+            # ("warn.cycle.expander_fuel_unsupported"); kodun iki dildeki
+            # cümlesi ve çözücünün sayıları gövdededir.
+            govde['message_key'] = kodlar[0]
+            govde['message_params'] = {
+                k: (float(f'{v:.4g}') if isinstance(v, float)
+                    and math.isfinite(v)
+                    else {'rp1': 'RP-1', 'lh2': 'LH2'}.get(v, v)
+                    if k == 'fuel' else v)
+                for k, v in (secilen[0].get('params') or {}).items()}
+        return jsonify(sanitize_json_values(govde)), 422
+
+    # (3b) Genişleticide türbini döndürecek yakıtın gerçek gaz verisi yok
+    # (MMH, UDMH ...): RP-1'le aynı ret. Çözücü yakıt adını tanımayınca
+    # 'not_modelled' dönüyor ve motor yayımlanıyordu.
+    if (getattr(engine, 'engine_cycle', None) in ('expander',
+                                                  'expander_bleed')
+            and cyc.get('status') == 'not_modelled'):
+        from hrma.engines.cycle_power_balance import COOLPROP_FLUID
+        yakit = str(getattr(engine, 'fuel_type', '') or '')
+        if yakit not in COOLPROP_FLUID:
+            kod = 'warn.cycle.expander_fuel_unsupported'
+            prm = {'fuel': {'rp1': 'RP-1'}.get(yakit, yakit.upper())}
+            return jsonify(sanitize_json_values({
+                'status': 'error',
+                'error': 'turbopump_cycle_not_closed',
+                'error_code': 'turbopump_cycle_not_closed',
+                'message': (
+                    'No design was published: the expander cycle cannot be '
+                    f"calculated with {prm['fuel']}; there is no real-gas "
+                    'data for the fuel vapour that would drive the turbine. '
+                    'Choose methane or hydrogen, or another cycle.'),
+                'message_key': kod, 'message_params': prm,
+                'invalid_fields': [{
+                    'field': 'engine_cycle', 'reason': kod,
+                    'value': engine.engine_cycle, 'params': prm}],
+                'cycle_not_modelled': ['turbine_inlet_state',
+                                       'power_balance'],
+            })), 422
+
+    # (4) Kapalı genişleticide ceket çözülemedi: türbini döndüren tek enerji
+    # ceketin topladığı ısıdır, o bilinmeden çevrim kurulmuş sayılmaz. Güç
+    # dengesi hiç sınanmadığı için motor (3)'ten geçip yayımlanıyordu
+    # (ölçüldü: LH2/LOX 60 bar, 2,5 MN ret, 3 MN "CALCULATED").
+    if (getattr(engine, 'engine_cycle', None) == 'expander'
+            and cyc.get('status') == 'withheld'):
+        from hrma.engines.liquid_rocket_engine import \
+            JACKET_CYCLE_NOT_CONVERGED_CODE
+        ccp = results.get('cooling_circuit_publication') or {}
+        if ccp.get('code') == JACKET_CYCLE_NOT_CONVERGED_CODE:
+            kod = 'warn.cycle.expander_jacket_not_settled'
+            cumle = ('No design was published: the cooling jacket and the '
+                     'expander cycle did not settle on one fuel pump '
+                     'pressure. Change the thrust, the chamber pressure or '
+                     'the cooling channel width.')
+        else:
+            kod = 'warn.cycle.expander_jacket_not_solved'
+            cumle = ('No design was published: the cooling jacket has no '
+                     'solution at this design point, and the turbine of an '
+                     'expander cycle runs only on the heat that jacket '
+                     'collects, so the pump and turbine power cannot be '
+                     'balanced. Lower the thrust, change the cooling channel '
+                     'width or choose another cycle.')
+        return jsonify(sanitize_json_values({
+            'status': 'error',
+            'error': 'turbopump_cycle_not_closed',
+            'error_code': 'turbopump_cycle_not_closed',
+            'message': cumle,
+            'message_key': kod,
+            'message_params': {},
+            'invalid_fields': [{
+                'field': 'engine_cycle', 'reason': kod, 'value': 'expander',
+                'params': {'jacket_code': ccp.get('code'),
+                           'jacket_numbers': ccp.get('numbers')},
+            }],
+            'cycle_not_modelled': ['turbine_inlet_state', 'power_balance'],
+            'cooling_circuit_reason': ccp.get('reason'),
         })), 422
     return None
+
+
+def _farki_gorunen_basinclar(kucuk, buyuk, yaz, en_az, en_cok=9):
+    """İki basıncı, farkları ekranda görünene kadar basamak artırarak yuvarlar.
+
+    Sınıra yakın lülede ret cümlesi "0,405 bar çıkış basıncı, 0,405 bar
+    ayrılma basıncının altında" diyordu: hüküm doğru, okunan sayılar aynıydı.
+    """
+    for basamak in range(en_az, en_cok + 1):
+        a, b = yaz(kucuk, basamak), yaz(buyuk, basamak)
+        if a != b:
+            break
+    return a, b
 
 
 def _sivi_ayrilan_lule_reddi(kayit):
@@ -17295,10 +18574,13 @@ def _sivi_ayrilan_lule_reddi(kayit):
     """
     eps = kayit.get('expansion_ratio')
     eps_max = kayit.get('max_attached_expansion_ratio_2dp')
+    cikis, esik = _farki_gorunen_basinclar(
+        float(kayit['exit_pressure_bar']),
+        float(kayit['separation_pressure_bar']), round, 3)
     params = {
         'eps': eps,
-        'pe_bar': round(float(kayit['exit_pressure_bar']), 3),
-        'sep_bar': round(float(kayit['separation_pressure_bar']), 3),
+        'pe_bar': cikis,
+        'sep_bar': esik,
         'ratio': kayit.get('separation_pressure_ratio'),
         'pc_bar': kayit.get('chamber_pressure_bar'),
         'eps_max': eps_max,
@@ -17307,18 +18589,19 @@ def _sivi_ayrilan_lule_reddi(kayit):
         # V307/SIVI-ORTAM: tasarım ortamı deniz seviyesi değil (irtifa ya da
         # girilen basınç); ret o ortamın basıncıyla ve adıyla kurulur.
         # Basınçlar dört anlamlı basamakla yazılır (irtifada eşik küçüktür).
-        def _dort(x):
-            return float(f'{float(x):.4g}')
-        params.update(
-            pe_bar=_dort(kayit['exit_pressure_bar']),
-            sep_bar=_dort(kayit['separation_pressure_bar']),
-            pa_bar=_dort(kayit['ambient_pressure_bar']))
+        def _anlamli(x, basamak=4):
+            return float(f'{float(x):.{basamak}g}')
+        cikis, esik = _farki_gorunen_basinclar(
+            kayit['exit_pressure_bar'], kayit['separation_pressure_bar'],
+            _anlamli, 4)
+        params.update(pe_bar=cikis, sep_bar=esik,
+                      pa_bar=_anlamli(kayit['ambient_pressure_bar']))
         if eps_max is not None:
             anahtar = 'err.liquid.fixed_nozzle_separated_design_ambient'
             mesaj = (
                 f'Expansion ratio {eps:g} gives an exit pressure of '
-                f"{params['pe_bar']:g} bar, below the separation pressure "
-                f"{params['sep_bar']:g} bar at the design ambient pressure "
+                f"{params['pe_bar']:.10g} bar, below the separation pressure "
+                f"{params['sep_bar']:.10g} bar at the design ambient pressure "
                 f"{params['pa_bar']:g} bar ({params['ratio']:g} x ambient, "
                 'Summerfield criterion): the flow separates in this nozzle '
                 'at the design ambient, so the engine cannot be sized there '
@@ -17333,8 +18616,8 @@ def _sivi_ayrilan_lule_reddi(kayit):
                 'err.liquid.fixed_nozzle_separated_design_ambient_no_max')
             mesaj = (
                 f'Expansion ratio {eps:g} gives an exit pressure of '
-                f"{params['pe_bar']:g} bar, below the separation pressure "
-                f"{params['sep_bar']:g} bar at the design ambient pressure "
+                f"{params['pe_bar']:.10g} bar, below the separation pressure "
+                f"{params['sep_bar']:.10g} bar at the design ambient pressure "
                 f"{params['pa_bar']:g} bar ({params['ratio']:g} x ambient, "
                 'Summerfield criterion): the flow separates in this nozzle '
                 'at the design ambient. No attached expansion ratio could '
@@ -17344,8 +18627,8 @@ def _sivi_ayrilan_lule_reddi(kayit):
         anahtar = 'err.liquid.fixed_nozzle_separated'
         mesaj = (
             f'Expansion ratio {eps:g} gives an exit pressure of '
-            f"{params['pe_bar']:g} bar at sea level, below the separation "
-            f"pressure {params['sep_bar']:g} bar ({params['ratio']:g} x "
+            f"{params['pe_bar']:.10g} bar at sea level, below the separation "
+            f"pressure {params['sep_bar']:.10g} bar ({params['ratio']:g} x "
             'ambient, Summerfield criterion): the flow separates in this '
             'nozzle, so the engine cannot be sized at this design point with '
             f"attached-flow relations. At P_c = {params['pc_bar']:g} bar the "
@@ -17358,8 +18641,8 @@ def _sivi_ayrilan_lule_reddi(kayit):
         anahtar = 'err.liquid.fixed_nozzle_separated_no_max'
         mesaj = (
             f'Expansion ratio {eps:g} gives an exit pressure of '
-            f"{params['pe_bar']:g} bar at sea level, below the separation "
-            f"pressure {params['sep_bar']:g} bar ({params['ratio']:g} x "
+            f"{params['pe_bar']:.10g} bar at sea level, below the separation "
+            f"pressure {params['sep_bar']:.10g} bar ({params['ratio']:g} x "
             'ambient, Summerfield criterion): the flow separates in this '
             'nozzle, so the engine cannot be sized at this design point. No '
             'attached expansion ratio could be solved at this chamber '
@@ -18111,6 +19394,14 @@ def calculate_liquid():
                 geo = liquid_results_to_motor_geometry(sanitized_results)
                 sanitized_results['motor_geometry'] = \
                     sanitize_json_values(geo)
+                # H3: CAD'in çizdiği baş taraf ve birleşimler motor
+                # kütlesinde değildir; kütlesi ayrıca yayımlanır. Soğutucu
+                # manifoldu ve yakıt girişi nozul konturunu ister; bu yüzden
+                # ``motor_geometry`` kurulduktan sonra.
+                engine.declare_drawn_head_end_mass(sanitized_results)
+                # V310/T28: çizilen kapağın eti yanıttaki gövdeye yazıldı;
+                # kesit de aynı gövdeden çizilir.
+                geo = sanitized_results['motor_geometry']
                 try:
                     sanitized_results.setdefault('plots', {})['motor'] = \
                         create_improved_motor_cross_section(
@@ -18286,7 +19577,7 @@ def calculate_liquid():
         apply_jacket_publication_gate(sanitized_results)
 
         print(f"[{trace_id}] calculate_liquid.success")
-        return jsonify(sanitized_results)
+        return jsonify(_damgala(sanitized_results, 'liquid'))
 
     except Exception as e:
         # D7: hata dalında da gövde yazılmaz (bkz. /calculate_solid notu).
@@ -18515,6 +19806,15 @@ def solid_monte_carlo():
             getattr(motor, 'rejected_inputs', None))
         if _mc_girdi_reddi is not None:
             return _kati_tasarim_reddi(_mc_girdi_reddi)
+        # E7 (3.1.0): sabit genişleme oranı /calculate_solid ile aynı okumadan;
+        # nominal ve örnekler aynı nozulla koşar. Boğaz girdisi basınçla
+        # birlikte gelirse aynı adlı ret (bu uç tasarım basıncını ister).
+        try:
+            _mc_lule = _solid_fixed_nozzle_inputs(data)
+        except SolidDesignRejected as _mc_lule_reddi:
+            return _kati_tasarim_reddi(_mc_lule_reddi)
+        if _mc_lule and _mc_lule['expansion_ratio'] is not None:
+            motor.pin_expansion_ratio(_mc_lule['expansion_ratio'])
         # KT-21: işlenmiş (geometrik) ve etkin (Cd'li) boğaz motorun KENDİ
         # beyanından (``throat_sizing`` ile aynı işlev) — örneklemeden önce.
         try:
@@ -18820,7 +20120,10 @@ def export_tank_cad():
         return send_file(
             detach_file(zip_file_path),
             as_attachment=True,
-            download_name=f'propellant_tanks_cad_{datetime.now().strftime("%Y%m%d_%H%M%S")}.zip',
+            download_name=(
+                _export_project_name(data, tank_data, default='HRMA')
+                + '_tanks_cad_'
+                + datetime.now().strftime('%Y%m%d_%H%M%S') + '.zip'),
             mimetype='application/zip'
         )
 
@@ -18896,6 +20199,13 @@ def _motor_cad_zip_response(geo, motor_type, default_name, results=None):
     # kapalıysa paket yazılmaz (karar §28-21 (i)).
     # ÖH V3 CAD A2 · H1 — paket STEP + STL içerir; tane kesiti çizilemiyorsa
     # paket yazılmaz (eskiden STEP reddi STL-yalnız bir pakete dönerdi).
+    if motor_type == 'solid':
+        # Katıda enjektör yoktur. CAD çekirdeği kurulu değilken eski ağ üretici
+        # gövdeye karışmış enjektör panelini parça sanıp çiziyordu (3.1.0).
+        from hrma.export.cad_visualization import INJECTOR_EVIDENCE_KEYS
+        geo, results = (
+            {k: v for k, v in x.items() if k not in INJECTOR_EVIDENCE_KEYS}
+            if isinstance(x, dict) else x for x in (geo, results))
     kesit = _reject_grain_section(
         geo, f'CAD package ({motor_type}: manufacturing STEP + STL)')
     if kesit is not None:
@@ -18917,8 +20227,18 @@ def _motor_cad_zip_response(geo, motor_type, default_name, results=None):
     # "LENGTH NOT RECONCILED"). Yalnız OKUNAN alanlar kopyaya eklenir;
     # geometri alanlarına dokunulmaz.
     geo = _carry_published_cad_claims(geo, results)
-    name = safe_name(geo.get('motor_name'), default=default_name)
+    # CV-8: plan astarı, yalıtımı ve malzemeleri yayımlanan bloklardan okur;
+    # ``*_results_to_motor_geometry`` onları taşımaz ve aynı motorun paketi
+    # ``/api/export-step``ten az parça çizerdi. Ölçüler ``geo``nundur (metre),
+    # bloklar sonucun kendisinden gelir.
+    if isinstance(results, dict):
+        geo = {**results, **{k: v for k, v in geo.items()
+                             if not (isinstance(v, dict)
+                                     and isinstance(results.get(k), dict))}}
+    name = _export_project_name(request.get_json(silent=True), geo,
+                                default=default_name)
     arc = {}
+    paket, stl_rapor = None, None
     #: ÖH D17 / OH-D16-02 — üretici -> ret gerekçesi (adıyla, tek dizeye
     #: ezilmeden). Boş paket hâlinde 422 gövdesine olduğu gibi taşınır.
     basarisiz = {}
@@ -18930,6 +20250,7 @@ def _motor_cad_zip_response(geo, motor_type, default_name, results=None):
     try:
         from hrma.export.step_export import generate_step_assembly
         step_files = generate_step_assembly(geo, motor_type=motor_type)
+        paket = step_files.bundle
         for key, path in step_files.items():
             arc[f'step/{name}_{key}.step'] = path
         manifest.append(f'STEP: {len(step_files)} files (AP214, mm)')
@@ -18953,11 +20274,11 @@ def _motor_cad_zip_response(geo, motor_type, default_name, results=None):
             basarisiz['stl'] = str(cad_data['error'])
             manifest.append(f"STL: FAILED ({cad_data['error']})")
         meshes = cad_data.get('assembly_meshes') or []
-        skip = {'solid': {'Injector'}, 'liquid': {'Fuel Grain'}}.get(motor_type, set())
-        meshes = [(n, m) for n, m in meshes if n not in skip]
         stl_files = cad_designer.export_stl_files(meshes) if meshes else []
+        if meshes:
+            paket, stl_rapor = paket or meshes.bundle, meshes.stl_report
         for p in stl_files:
-            arc[safe_arcname('stl', os.path.basename(p))] = p
+            arc[safe_arcname('stl', f'{name}_{os.path.basename(p)}')] = p
         manifest.append(f'STL: {len(stl_files)} files (mm, 3D printing/CAM)')
     except Exception as e:
         manifest.append(f'STL: FAILED ({e})')
@@ -18986,7 +20307,12 @@ def _motor_cad_zip_response(geo, motor_type, default_name, results=None):
             'manifest': manifest,
         }), 422
 
-    buf = _zip_files(arc, readme_text='\n'.join(manifest) + '\n')
+    metin, ekler = (_cad_package_texts(name, paket, results or geo,
+                                       stl_report=stl_rapor,
+                                       step_schema='AP214')
+                    if paket is not None else ('', {}))
+    buf = _zip_files(arc, text_map=ekler, readme_text=(
+        metin + '\n' if metin else '') + '\n'.join(manifest) + '\n')
     # ÖH D21 / P9B2-14: STEP/STL çalışma dizinleri HEMEN silinir.
     from hrma.export.export_workspace import cleanup_paths
     cleanup_paths(*arc.values())
@@ -19047,6 +20373,10 @@ def export_solid_motor_cad():
         red = _reject_unphysical_export_geometry(results)
         if red is not None:
             return red
+        gecersiz = _reject_invalid_result(results, 'cad_package',
+                                          'Solid motor CAD package')
+        if gecersiz is not None:
+            return gecersiz
         geo = solid_results_to_motor_geometry(results)
         return _motor_cad_zip_response(geo, 'solid', 'HRMA_SOLID',
                                        results=results)
@@ -19091,6 +20421,10 @@ def export_liquid_cad():
         red = _reject_unphysical_export_geometry(results)
         if red is not None:
             return red
+        gecersiz = _reject_invalid_result(results, 'cad_package',
+                                          'Liquid engine CAD package')
+        if gecersiz is not None:
+            return gecersiz
         geo = liquid_results_to_motor_geometry(results)
         return _motor_cad_zip_response(geo, 'liquid', 'HRMA_LIQUID',
                                        results=results)
@@ -19159,6 +20493,19 @@ def parametric_analysis():
         # Bkz. ``PARAMETRIC_WIRED_PARAMS``. Bağlı olmayan ad ile koşulan bir
         # tarama, N tane BİREBİR AYNI motorun taramasıdır ve grafiğe o adın
         # başlığıyla basılır. Sayı üretilmeden, tarama başlamadan reddedilir.
+        if sweep_param in PARAMETRIC_WHOLE_NUMBER_PARAMS:
+            return jsonify({
+                'status': 'invalid_input',
+                'error': 'unwired_sweep_parameter',
+                'field': 'param_type',
+                'reason': 'not_a_continuous_input',
+                'value': sweep_param,
+                'message': (
+                    f"'{sweep_param}' is a whole number, so it cannot be swept "
+                    'in even steps. Every point already uses the value of the '
+                    'motor. No points were computed.'),
+                'accepted_parameters': sorted(PARAMETRIC_WIRED_PARAMS),
+            }), 422
         if sweep_param not in PARAMETRIC_WIRED_PARAMS:
             return jsonify({
                 'status': 'invalid_input',
@@ -19248,7 +20595,12 @@ def parametric_analysis():
         # varsayılana düşer.
         _budget_raw = data.get('time_budget_s')
         if _budget_raw is None or _budget_raw == '':
-            _budget_raw = PARAMETRIC_TIME_BUDGET_DEFAULT_S
+            # 3.1.0 (G1): uçuşlu taramada her nokta tam bir /calculate'tir
+            # (ölçüldü: örnek hibrit, boşta 12 s işlemci); verilmeyen bütçe
+            # orada üst sınırdır. İstemcinin gönderdiği bütçe geçerlidir.
+            _budget_raw = (PARAMETRIC_TIME_BUDGET_MAX_S
+                           if data.get('include_trajectory', False)
+                           else PARAMETRIC_TIME_BUDGET_DEFAULT_S)
         try:
             time_budget_s = float(_budget_raw)
         except (TypeError, ValueError):
@@ -19540,12 +20892,12 @@ def parametric_analysis():
         if _cs_verim_reddi_par is not None:
             return _cs_verim_reddi_par
 
-        _yorunge_yedegi = None
         if data.get('include_trajectory', False):
-            _yorunge_yedegi = {
-                _ad: _par(_ad)
-                for _ad in ('vehicle_mass_dry', 'vehicle_diameter',
-                            'launch_angle', 'launch_altitude')}
+            # Değerleri noktanın /calculate gövdesi taşır; burada yalnız
+            # verilmeyenler ``defaults_applied``da beyan edilir.
+            for _ad in ('vehicle_mass_dry', 'vehicle_diameter',
+                        'launch_angle', 'launch_altitude'):
+                _par(_ad)
 
         # V301/H-PANEL (NK-57): UÇ NOKTALAR ÖNCE. ÖLÇÜLDÜ (örnek hibrit,
         # O/F 1,5-4,0, 10 adım): 30 s'lik bütçe 9. noktada doldu ve 4,0
@@ -19603,6 +20955,9 @@ def parametric_analysis():
                 # düşen her alan ``defaults_applied``a girer (aynı sayı 20
                 # nokta için 20 kez beyan edilmez).
                 engine = HybridRocketEngine(
+                    # V310 G3: tarama, ekrandaki motorun tanesiyle koşar.
+                    port_count=current_params.get('port_count'),
+                    port_layout=_port_duzeni(current_params),
                     thrust=current_params.get('thrust'),
                     burn_time=current_params.get('burn_time'),
                     total_impulse=current_params.get('total_impulse'),
@@ -19653,6 +21008,19 @@ def parametric_analysis():
 
                 # Calculate results
                 motor_results = engine.calculate()
+                # H1-c: yakınsamayan nokta eğriye girmez; öteki çözülemeyen
+                # noktalar gibi adıyla ``failed_points``e yazılır.
+                _nokta_karari = _result_validity.gate(motor_results, 'sweep')
+                if not _nokta_karari:
+                    failed_points.append({
+                        'sweep_value': float(value),
+                        'sweep_index': int(_ham_i),
+                        'sweep_parameter': sweep_param,
+                        'reason': _nokta_karari.refusal()['error'] + ': '
+                                  + _nokta_karari.record['basis'][:160],
+                        'stage': 'validity',
+                    })
+                    continue
                 _par_son_giris_beyani = motor_results.get(
                     'oxidizer_inlet_state')
                 
@@ -19674,39 +21042,36 @@ def parametric_analysis():
                 
                 # Calculate trajectory if requested
                 if data.get('include_trajectory', False):
-                    # V306/UÇUŞ-FEA (ek kalem 6): NOKTA BAŞINA taze analizör.
-                    # Uçuş itkisi (eğri, çıkış alanı, tankta kalan itici)
-                    # noktanın kendi motorundandır; istek düzeyindeki tek
-                    # nesne bir noktanın eğrisini eğrisi olmayan sonrakine
-                    # taşırdı (durum sızıntısı, P4B3-28 ailesi).
-                    _tarama_analizoru = TrajectoryAnalyzer()
-                    # ÖH D27 / P16S1-02: dört yörünge alanı da tek kaynaktan
-                    # (``_yorunge_yedegi``, tarama öncesi çözüldü) gelir.
-                    _tarama_analizoru.set_vehicle_parameters(
-                        mass_dry=_yorunge_yedegi['vehicle_mass_dry'],
-                        diameter=_yorunge_yedegi['vehicle_diameter']
-                    )
-
-                    launch_params = {
-                        'launch_angle': _yorunge_yedegi['launch_angle'],
-                        'launch_altitude': _yorunge_yedegi['launch_altitude']
-                    }
-
-                    # V306/UÇUŞ-FEA (ek kalem 6): /calculate ile AYNI uçuş
-                    # kuralı. Önceki hâlinde ham motor sözlüğü uçuyordu:
-                    # teslim impuls bütçesi (boşalma çözümü) manşet ``isp``
-                    # ile çeliştiği için çözücü her noktayı reddediyordu
-                    # (ölçüldü: 3/3 nokta TrajectoryInputError, yanıt 422).
-                    _ucus_itkisi_n, _tankta_kalan_n = \
-                        _hibrit_ucus_itkisini_bagla(_tarama_analizoru,
-                                                    motor_results)
-                    trajectory_data = _tarama_analizoru.calculate_trajectory(
-                        _hibrit_ucusa_giden_motor(
-                            motor_results, _ucus_itkisi_n, _tankta_kalan_n),
-                        launch_params)
-                    point_result['max_altitude'] = trajectory_data['performance']['trajectory_metrics']['max_altitude']
-                    point_result['max_velocity'] = trajectory_data['performance']['trajectory_metrics']['max_velocity']
-                    point_result['total_flight_time'] = trajectory_data['performance']['trajectory_metrics']['total_flight_time']
+                    # 3.1.0 (G1): noktanın uçuşu /calculate'in KENDİSİDİR.
+                    # Taramanın motor çözümü tankı, yalıtımı ve nozul
+                    # boğaz parçasını boyutlandırmaz (ölçüldü: örnek hibrit,
+                    # 30 bar: tarama 31,5 kg ⟷ /calculate 55,1 kg); o
+                    # kütleyle uçan nokta aynı tasarıma iki apoje yazardı.
+                    # Kütle bütçesi, gövde çapı ve ret de oradan gelir.
+                    with app.test_request_context(
+                            '/calculate', method='POST', json=dict(
+                                current_params, **{sweep_param: float(value)},
+                                motor_type='hybrid', calculate_trajectory=True,
+                                include_plots=False)):
+                        _nokta_y = app.make_response(calculate())
+                    _nokta_y = _nokta_y.get_json(silent=True) or {}
+                    _nokta_u = _nokta_y.get('trajectory') or {}
+                    _nokta_b = _nokta_y.get('vehicle_mass_budget') or {}
+                    _olcu = ((_nokta_u.get('performance') or {})
+                             .get('trajectory_metrics') or {})
+                    point_result['vehicle_mass_status'] = _nokta_b.get('status')
+                    point_result['vehicle_dry_mass_kg'] = \
+                        _nokta_b.get('dry_mass_kg')
+                    for _ad in ('max_altitude', 'max_velocity',
+                                'total_flight_time'):
+                        point_result[_ad] = _olcu.get(_ad)
+                    if _olcu.get('max_altitude') is None:
+                        _r = _nokta_u if _nokta_u.get('error') else _nokta_y
+                        point_result['flight_refusal'] = {
+                            k: _r[k] for k in (
+                                'error', 'message', 'message_params',
+                                'minimum_dry_mass_kg') if k in _r} or {
+                                    'error': 'trajectory_not_computed'}
                 
                 results.append(point_result)
                 _nokta_sirasi[id(point_result)] = _ham_i
@@ -19948,13 +21313,15 @@ def create_parametric_plot(results, sweep_param, sweep_values=None):
 
     def _seri(anahtar):
         b = _bolen[anahtar]
+
+        def _olcekli(v):
+            # Uçmayan nokta (reddedilen araç) BOŞLUKTUR, sıfır değil.
+            return v if v is None or b == 1.0 else v / b
         if not _tum_eksen:
-            return [r[anahtar] / b if b != 1.0 else r[anahtar]
-                    for r in results]
+            return [_olcekli(r[anahtar]) for r in results]
         harita = {int(r['sweep_index']): r for r in results
                   if 'sweep_index' in r}
-        return [(harita[i][anahtar] / b if b != 1.0 else harita[i][anahtar])
-                if i in harita else None
+        return [_olcekli(harita[i][anahtar]) if i in harita else None
                 for i in range(len(sweep_values))]
 
     # Extract data
@@ -20588,7 +21955,9 @@ def advanced_analysis():
                         # (hybrid_rocket_engine.py:2512-2516) kesirleri
                         # ZATEN geçiriyor; iki yol aynı motora iki farklı
                         # ışıma kompozisyonu uygulayamaz.
-                        'x_H2O', 'x_CO2'):
+                        'x_H2O', 'x_CO2',
+                        # V310/T19: motorun Bartz zincirinin c_p, μ, Pr'si
+                        'gas_cp', 'gas_viscosity', 'prandtl'):
                 if ht_kaynak.get(key) in (None, ''):
                     continue
                 try:
@@ -22089,6 +23458,20 @@ def flight_vehicle():
                                                     'object')
             if _fv_tip is not None:
                 return jsonify(_fv_tip[0]), _fv_tip[1]
+            gecersiz = _reject_invalid_result(results, 'flight',
+                                              'Flight vehicle')
+            if gecersiz is not None:
+                # 3.1.0: adlı neden genel redden önce söylenir. Soğutma devresi
+                # çözülmeyen motorda "geçerliliği bilinmiyor, yeniden hesapla"
+                # demek yanlış yönlendirir: yeniden hesap aynı sonucu verir.
+                try:
+                    adli_ret = fv.vehicle_build_refusal(
+                        motor_type, results, fv.normalize(motor_type, results))
+                except Exception:   # araç kurulamadı: genel ret geçerli kalır
+                    adli_ret = None
+                if adli_ret is not None:
+                    return jsonify(sanitize_json_values(adli_ret)), 422
+                return gecersiz
             # ÖH D20 / P12aB4-09 — ÖLÇÜLDÜ (capa_once.json B1): köprü
             # (flight_handoff.js:70) gövdeye kullanıcının motor adını
             # koyuyordu ama bu kol alanı HİÇ okumuyordu; 'Berke Deneme
@@ -22103,7 +23486,8 @@ def flight_vehicle():
                     'error': "'motor_name' must be a string when present",
                     'field': 'motor_name',
                 }), 400
-            vehicle = fv.normalize(motor_type, results, motor_name=motor_name)
+            vehicle = fv.normalize(motor_type, results, motor_name=motor_name,
+                                   assembly=True)
             # V306/UÇUŞ-3 (SIVI-SOĞUTMA DEVİR): motor kütlesi yayımlanmadıysa
             # araç kurulmaz (adlı 422; yedek kütle yok).
             # 3.0.6 ana model (9 Kas, SIVI-CEKET-A DEVİR 1): bu adlı ret genel
@@ -22179,7 +23563,8 @@ def flight_vehicle():
             vehicle = fv.normalize(
                 motor_type, results,
                 motor_name=(doc.get('name') if isinstance(doc, dict) else None) or name,
-                source='project')
+                source='project', assembly=True)
+            fv.apply_project_masses(vehicle, doc)
             _kutle_reddi = fv.vehicle_build_refusal(motor_type, results, vehicle)
             if _kutle_reddi is not None:
                 _kutle_reddi.update(source='project', project=name)
@@ -22262,7 +23647,8 @@ def flight_vehicle():
             vehicle = fv.normalize(
                 motor_type, results,
                 motor_name=(_ad or file_name[:-len(projects.FILE_EXT)]),
-                source='file')
+                source='file', assembly=True)
+            fv.apply_project_masses(vehicle, doc)
             _kutle_reddi = fv.vehicle_build_refusal(motor_type, results, vehicle)
             if _kutle_reddi is not None:
                 _kutle_reddi.update(source='file', file_name=file_name)
@@ -22536,6 +23922,10 @@ def export_eng_file():
         birimsiz = _reject_unresolved_export_units(motor_data)
         if birimsiz is not None:
             return birimsiz
+        gecersiz = _reject_invalid_result(motor_data, 'eng',
+                                          'OpenRocket .eng file')
+        if gecersiz is not None:
+            return gecersiz
 
         # Generate .eng file content
         # ÖH D17 / P9B3-11: zarf-kütle ayrışması makine-okur taşınır
@@ -22850,6 +24240,40 @@ def _reject_unexportable_geometry(motor_data):
     if problem is None:
         return None
     return jsonify(problem), 422
+
+
+#: Hiç geçerlilik kaydı taşımayan gövdeye (3.0.7 ve öncesinin sonucu, elle
+#: kurulmuş istek) uygulanan eylem. 'mark': çıktı bugünkü gibi verilir,
+#: yanıt ``X-HRMA-Validity`` başlığıyla damgalanır. 'block': 422. Sayfaların
+#: gönderdiği gövdeler kayıt taşır; bu sözcük yalnız kayıtsız olanı bağlar.
+_KAYITSIZ_SONUC_EYLEMI = 'mark'
+
+
+def _reject_invalid_result(result, consumer, product, also=()):
+    """Geçerlilik kapısı (H1-c): ``(yanıt, 422)`` ya da ``None``.
+
+    Katı motor "yanma bitti ama bazı adımlar toleransı tutmadı" sonucunu HTTP
+    200 ile yayımlıyor; o sonuçtan imalat dosyası üretilmez. Kod:
+    ``design_not_converged`` / ``design_out_of_validity`` /
+    ``design_not_evaluated``; tanı alanları ``validity`` içinde.
+    """
+    karar = _result_validity.gate(result, consumer,
+                                  unrecorded=_KAYITSIZ_SONUC_EYLEMI,
+                                  also=also)
+    govde = karar.refusal(product)
+    if govde is not None:
+        return jsonify(sanitize_json_values(govde)), 422
+    if karar.marked:
+        from flask import after_this_request
+        # Başlık latin-1 ve tek satır olmak zorunda.
+        damga = ' '.join(karar.banner().split())[:200]
+        damga = damga.encode('ascii', 'replace').decode('ascii')
+
+        @after_this_request
+        def _damgayi_yaz(yanit):
+            yanit.headers['X-HRMA-Validity'] = damga
+            return yanit
+    return None
 
 
 def _reject_nonfinite_export_geometry(motor_data):
@@ -23225,6 +24649,50 @@ def _step_length_units(paths):
     return units
 
 
+def _export_data_refusal(exc):
+    """CAD girdisi eksikse ``(yanıt, 422)``, başka hatada ``None``.
+
+    STL de STEP ile aynı katılardan çıkar; yayımlanmayan ölçüyü adıyla
+    söyleyen ret sunucu arızası değildir. Modül ithal edilmez (OCC): yalnız
+    zaten yüklüyse okunur."""
+    se = sys.modules.get('hrma.export.step_export')
+    if se is None or not isinstance(exc, se.StepExportDataError):
+        return None
+    return jsonify({'status': 'error', 'error': 'incomplete_export_inputs',
+                    'message': str(exc),
+                    'invalid_fields': list(exc.invalid_fields)}), 422
+
+
+def _export_project_name(body, motor_data, default=None):
+    """İndirilen dosyaların baş adı: proje adı, yoksa motor adı.
+
+    İstek gövdesinde ``project_name`` varsa (kayıtlı projenin adı) o, yoksa
+    ``motor_data.motor_name`` kullanılır; ikisi de süzgeçten geçer."""
+    for ad in ((body or {}).get('project_name'),
+               (motor_data or {}).get('motor_name')):
+        if isinstance(ad, str) and ad.strip():
+            return safe_name(ad)
+    return safe_name(None, default=default) if default else safe_name(None)
+
+
+def _cad_package_texts(name, bundle, motor_data, stl_report=None,
+                       step_schema=None, lang=None):
+    """Paketin yazılı ekleri: ``(README metni, {arşiv adı: içerik})``.
+
+    README TR + EN (``lang='tr'``: yalnız Türkçe); parça listesi CSV + JSON. Hepsi dosyaların kurulduğu
+    katılardan okunur (``bom_export``)."""
+    from hrma.export.bom_export import (
+        package_readme, parts_list, parts_list_csv, parts_list_json)
+    from hrma.export.cad_visualization import pressure_parts_without_sf
+    liste = parts_list(bundle, motor_data)
+    metin = package_readme(
+        liste, stl_report=stl_report, step_schema=step_schema,
+        unverified=pressure_parts_without_sf(bundle.plan, motor_data),
+        notes=[(n, n) for n in bundle.notes], lang=lang)
+    return metin, {f'{name}_parts_list.csv': parts_list_csv(liste),
+                   f'{name}_parts_list.json': parts_list_json(liste)}
+
+
 def _step_readme_text(paths):
     """STEP paketinin README'si — parça listesi ve birim satırı ÖLÇÜLÜR.
 
@@ -23260,7 +24728,7 @@ def _step_readme_text(paths):
     return '\n'.join(lines) + '\n'
 
 
-def _stl_readme_text(paths):
+def _stl_readme_text(paths, stl_report=None, prefix=''):
     """STL paketinin README'si — birim İDDİA ETMEZ, ölçülen değeri yazar.
 
     A1 ölçümü: metin 'Units: millimetres.' ve 'Watertight closed-profile
@@ -23275,11 +24743,19 @@ def _stl_readme_text(paths):
     olduğunu görebilir. Metreden mm'ye çevirmek üretici tarafın
     (``hrma/export/cad_visualization.py``) işidir; orası mm'ye geçtiğinde bu
     metin kendiliğinden doğru sayıyı gösterir, burada değişiklik gerekmez.
+
+    ``prefix`` arşivdeki adların proje öneki: README dosyayı indirilen
+    adıyla söyler.
     """
+    dusen = (stl_report or {}).get('motor_assembly', {}).get('not_written')
     lines = [
         'HRMA STL export',
-        'Revolve solids generated from solver geometry.',
-        'motor_assembly.stl = combined single-file model.',
+        'Solids generated from solver geometry.',
+        (f'{prefix}motor_assembly.stl = all parts united into one closed '
+         'body.'
+         if not dusen else
+         f'The combined {prefix}motor_assembly.stl was NOT written: '
+         f'{dusen}.'),
         'The STL format carries no unit declaration, so none is claimed '
         'here.',
         'Measured properties of the files in this archive:',
@@ -23303,7 +24779,7 @@ def _stl_readme_text(paths):
             lines.append(
                 '  {name}: bounding box {x:.4g} x {y:.4g} x {z:.4g} '
                 '(file units), watertight={wt}'.format(
-                    name=os.path.basename(path),
+                    name=prefix + os.path.basename(path),
                     x=float(extents[0]), y=float(extents[1]),
                     z=float(extents[2]),
                     wt='yes' if watertight else 'no'))
@@ -23505,6 +24981,26 @@ def _declare_drawing_units(motor_data):
     return normalised
 
 
+def _drawing_language(body):
+    """Çizimin ve paket README'sinin dili: ``(dil, ret yanıtı)``.
+
+    ``lang`` yoksa ``(None, None)``: belgeler eskisi gibi iki dillidir.
+    Listede olmayan dil adıyla 422 alır."""
+    from hrma.export.rapor_sozluk import DILLER
+    try:
+        return input_guard.choice(body or {}, 'lang', DILLER,
+                                  default=None), None
+    except input_guard.InputError as hata:
+        return None, (jsonify({
+            'status': 'error', 'error': 'invalid_input',
+            'message': ('The document language is not supported: %s. No file '
+                        'was generated.' % hata),
+            'invalid_fields': [{
+                'field': 'lang', 'reason': 'unsupported_language',
+                'submitted': str((body or {}).get('lang'))[:40],
+                'accepted_values': list(DILLER)}]}), 422)
+
+
 @app.route('/api/export-dxf', methods=['POST'])
 def export_dxf():
     """2D imalat çizimi (DXF): iç akış konturu + kamara + grain profili.
@@ -23516,6 +25012,9 @@ def export_dxf():
     try:
         from hrma.export.drawing_generator import (
             DrawingGeometryError, generate_dxf)
+        dil, dil_reddi = _drawing_language(request.json)
+        if dil_reddi is not None:
+            return dil_reddi
         motor_data = (request.json or {}).get('motor_data', {})
         # A4 kapısı: sonlu olmayan geometriden imalat çizimi üretilmez.
         # Kapı HAM girdide çalışır — birim çözümü sonlu olmayanı gizlemesin.
@@ -23535,6 +25034,10 @@ def export_dxf():
         birimsiz = _reject_unresolved_export_units(motor_data)
         if birimsiz is not None:
             return birimsiz
+        gecersiz = _reject_invalid_result(motor_data, 'dxf',
+                                          'DXF manufacturing drawing')
+        if gecersiz is not None:
+            return gecersiz
         # ÖH V3 CAD A2 · H1 — çizilemeyen tane kesiti çizime girmez.
         kesit = _reject_grain_section(motor_data, 'DXF manufacturing drawing')
         if kesit is not None:
@@ -23552,8 +25055,8 @@ def export_dxf():
             return kontur
         # H4-2: birim burada, TEK yerde çözülür ve beyan edilir.
         motor_data = _declare_drawing_units(motor_data)
-        path = generate_dxf(motor_data)
-        name = safe_name(motor_data.get('motor_name'))
+        path = generate_dxf(motor_data, lang=dil)
+        name = _export_project_name(request.json, motor_data)
         # ÖH D21 / P9B2-14: dosya belleğe alınır ve çalışma dizini GÖNDERMEDEN
         # ÖNCE silinir (kullanıcıya inen baytlar birebir aynı).
         from hrma.export.export_workspace import detach_file
@@ -23587,6 +25090,9 @@ def export_drawings_pdf():
         from hrma.export.drawing_generator import (
             DrawingGeometryError, DrawingRendererUnavailable,
             generate_drawing_pdf)
+        dil, dil_reddi = _drawing_language(request.json)
+        if dil_reddi is not None:
+            return dil_reddi
         motor_data = (request.json or {}).get('motor_data', {})
         # A4 kapısı: sonlu olmayan geometriden çizim paketi üretilmez.
         rejected = _reject_unexportable_geometry(motor_data)
@@ -23605,6 +25111,10 @@ def export_drawings_pdf():
         birimsiz = _reject_unresolved_export_units(motor_data)
         if birimsiz is not None:
             return birimsiz
+        gecersiz = _reject_invalid_result(motor_data, 'drawings_pdf',
+                                          'Technical drawing PDF')
+        if gecersiz is not None:
+            return gecersiz
         # ÖH V3 CAD A2 · H1 — teknik çizim de taneyi dairesel port olarak
         # çizer; çizilemeyen kesit sessizce boruya dönmez.
         kesit = _reject_grain_section(motor_data, 'Technical drawing PDF')
@@ -23625,7 +25135,7 @@ def export_drawings_pdf():
             return kontur
         # H4-2: birim burada, TEK yerde çözülür ve beyan edilir.
         motor_data = _declare_drawing_units(motor_data)
-        path = generate_drawing_pdf(motor_data)
+        path = generate_drawing_pdf(motor_data, lang=dil)
         name = safe_name(motor_data.get('motor_name'))
         # ÖH D21 / P9B2-14: dosya belleğe alınır ve çalışma dizini GÖNDERMEDEN
         # ÖNCE silinir (kullanıcıya inen baytlar birebir aynı).
@@ -23698,6 +25208,10 @@ def export_step_files():
         birimsiz = _reject_unresolved_export_units(motor_data)
         if birimsiz is not None:
             return birimsiz
+        gecersiz = _reject_invalid_result(motor_data, 'step',
+                                          'Manufacturing STEP')
+        if gecersiz is not None:
+            return gecersiz
         # ÖH V3 CAD A1 · H5 — İMALAT EMNİYET KAPISI (karar §28-21 (i)):
         # SF < 1 / eksik / sayısal değil / geçerlilik dışı / cidarla
         # eşleşmeyen basınç taşıyan parça için imalat STEP'i yazılmaz.
@@ -23762,10 +25276,13 @@ def export_step_files():
                 'message': str(e),
                 'invalid_fields': _alanlar,
             }), 422
-        name = safe_name(motor_data.get('motor_name'))
+        name = _export_project_name(request.json, motor_data)
         arc = {f'{name}_{k}.step': p for k, p in files.items()}
-        # A1: birim satırı artık üretilen dosyanın başlığından OKUNUYOR.
-        buf = _zip_files(arc, readme_text=_step_readme_text(files.values()))
+        # A1: birim satırı üretilen dosyanın başlığından OKUNUR.
+        metin, ekler = _cad_package_texts(name, files.bundle, motor_data,
+                                          step_schema='AP214')
+        buf = _zip_files(arc, text_map=ekler, readme_text=metin + '\n'
+                         + _step_readme_text(files.values()))
         # ÖH D21 / P9B2-14: ZIP artık BELLEKTE; STEP çalışma dizininin
         # yanıt gönderilene kadar durmasına gerek yok, HEMEN silinir.
         from hrma.export.export_workspace import cleanup_paths
@@ -23865,6 +25382,10 @@ def export_stl_zip():
         birimsiz = _reject_unresolved_export_units(motor_data)
         if birimsiz is not None:
             return birimsiz
+        gecersiz = _reject_invalid_result(motor_data, 'stl',
+                                          'STL package')
+        if gecersiz is not None:
+            return gecersiz
         # ÖH V3 CAD A2 · H1 — STL paketi de çizilemeyen kesiti boru yazmaz.
         kesit = _reject_grain_section(motor_data, 'STL package')
         if kesit is not None:
@@ -23897,12 +25418,18 @@ def export_stl_zip():
         if not stl_files:
             return jsonify({'status': 'error',
                             'error': 'STL generation failed'}), 500
-        name = safe_name(motor_data.get('motor_name'))
-        arc = {os.path.basename(p): p for p in stl_files}
+        name = _export_project_name(request.json, motor_data)
+        arc = {f'{name}_{os.path.basename(p)}': p for p in stl_files}
+        paket = cad_data['assembly_meshes']
+        metin, ekler = (_cad_package_texts(name, paket.bundle, motor_data,
+                                           stl_report=paket.stl_report)
+                        if paket.bundle is not None else ('', {}))
         # A1: birim ve su-sızdırmazlık iddiası kaldırıldı; metin artık
         # üretilen mesh'in ÖLÇÜLEN sınırlayıcı kutusunu ve gerçek
         # ``is_watertight`` değerini yazıyor.
-        buf = _zip_files(arc, readme_text=_stl_readme_text(stl_files))
+        buf = _zip_files(arc, text_map=ekler, readme_text=(
+            metin + '\n' if metin else '')
+            + _stl_readme_text(stl_files, paket.stl_report, f'{name}_'))
         # ÖH D21 / P9B2-14: 'hrma_stl_' çalışma dizini HEMEN silinir.
         from hrma.export.export_workspace import cleanup_paths
         cleanup_paths(*stl_files)
@@ -23910,6 +25437,9 @@ def export_stl_zip():
                          download_name=f'{name}_STL_package.zip',
                          mimetype='application/zip')
     except Exception as e:
+        red = _export_data_refusal(e)
+        if red is not None:
+            return red
         traceback.print_exc()
         return jsonify({'status': 'error', 'error': str(e)}), 500
 
@@ -24006,6 +25536,9 @@ def export_complete_zip():
     olarak raporlanır (paket sessizce eksilmez).
     """
     try:
+        dil, dil_reddi = _drawing_language(request.json)
+        if dil_reddi is not None:
+            return dil_reddi
         motor_data = (request.json or {}).get('motor_data', {})
         # A4 kapısı: paketin İÇİNDEKİ her üretici aynı geometriyi okuyor;
         # kapı en dışta bir kez kurulur.
@@ -24032,6 +25565,10 @@ def export_complete_zip():
         birimsiz = _reject_unresolved_export_units(motor_data)
         if birimsiz is not None:
             return birimsiz
+        gecersiz = _reject_invalid_result(motor_data, 'cad_package',
+                                          'Complete package')
+        if gecersiz is not None:
+            return gecersiz
         # V301/HİBRİT-DIŞA (kalem 2, 28 Eki) — PAKETİN .eng'i SAYFANIN .eng
         # DÜĞMESİYLE AYNI KAYNAKTAN. ÖLÇÜLDÜ (docs/scofield/raw/OH/V301/
         # hibrit-disa/olcum/sivi_paket_once.json): sıvı sayfa paketi
@@ -24092,9 +25629,10 @@ def export_complete_zip():
             motor_data, 'Complete design package (STEP + STL + DXF + PDF)')
         if kontur is not None:
             return kontur
-        name = safe_name(motor_data.get('motor_name'))
+        name = _export_project_name(request.json, motor_data)
         arc = {}
         manifest = []
+        ekler, stl_raporu = {}, {}
 
         basarisiz = {}
 
@@ -24124,19 +25662,21 @@ def export_complete_zip():
             if not yollar:
                 raise ValueError('the assembly generator returned no solid, '
                                  'so no STL file was written')
+            stl_raporu.update(getattr(cad_data['assembly_meshes'],
+                                      'stl_report', None) or {})
             for p in yollar:
-                arc[safe_arcname('stl', os.path.basename(p))] = p
+                arc[safe_arcname('stl', f'{name}_{os.path.basename(p)}')] = p
                 cizilen['stl'].add(
                     os.path.splitext(os.path.basename(p))[0].lower())
 
         def add_dxf():
             from hrma.export.drawing_generator import generate_dxf
-            arc[f'drawings/{name}_profile.dxf'] = generate_dxf(motor_data)
+            arc[f'drawings/{name}_profile.dxf'] = generate_dxf(motor_data, lang=dil)
 
         def add_drawpdf():
             from hrma.export.drawing_generator import generate_drawing_pdf
             arc[f'drawings/{name}_technical_drawings.pdf'] = \
-                generate_drawing_pdf(motor_data)
+                generate_drawing_pdf(motor_data, lang=dil)
 
         def add_step():
             from hrma.export.step_export import generate_step_assembly
@@ -24144,6 +25684,10 @@ def export_complete_zip():
             # AYNEN geçer; gelmezse üreticinin kendi sözleşmesi işler.
             _f = (generate_step_assembly(motor_data, motor_type=step_mt)
                   if step_mt else generate_step_assembly(motor_data))
+            metin, listeler = _cad_package_texts(
+                name, _f.bundle, motor_data, stl_report=stl_raporu or None,
+                step_schema='AP214', lang=dil)
+            ekler.update({f'{name}_README.txt': metin, **listeler})
             for k, p in _f.items():
                 arc[f'step/{name}_{k}.step'] = p
                 cizilen['step'].add(str(k).lower())
@@ -24267,6 +25811,14 @@ def export_complete_zip():
         if eng_holder.get('content'):
             text_map[safe_arcname('openrocket', f'{name}.eng')] = \
                 eng_holder['content']
+        text_map.update(ekler)
+        if dil == 'tr':
+            # MANIFEST.txt'nin "[FAILED] parça: neden" satırlarını ekran
+            # okur, o dosya değişmez; aynı liste README'ye Türkçe yazılır.
+            from hrma.export.bom_export import package_contents_tr
+            oku = f'{name}_README.txt'
+            text_map[oku] = text_map.get(oku, '') + package_contents_tr(
+                manifest, basarisiz, len(solver_warnings))
         buf = _zip_files(arc, text_map=text_map)
         # ÖH D21 / P9B2-14: paket BELLEKTE kuruldu; beş üreticinin açtığı
         # çalışma dizinleri (stl/dxf/drawings/step) HEMEN silinir.
@@ -24341,6 +25893,10 @@ def export_cad_files():
         birimsiz = _reject_unresolved_export_units(motor_data)
         if birimsiz is not None:
             return birimsiz
+        gecersiz = _reject_invalid_result(motor_data, 'stl',
+                                          'CAD export (STL)')
+        if gecersiz is not None:
+            return gecersiz
         # ÖH V3 CAD A2 · H1 — STL bağlantıları da çizilemeyen kesiti boru
         # olarak yazmaz.
         kesit = _reject_grain_section(motor_data, 'CAD export (STL)')
@@ -24418,6 +25974,9 @@ def export_cad_files():
         })
         
     except Exception as e:
+        red = _export_data_refusal(e)
+        if red is not None:
+            return red
         return jsonify({'status': 'error', 'error': str(e)}), 500
 
 @app.route('/api/export-openrocket', methods=['POST'])
@@ -24435,6 +25994,10 @@ def export_openrocket_files():
         red = _reject_nonfinite_export_geometry(motor_data)
         if red is not None:
             return red
+        gecersiz = _reject_invalid_result(motor_data, 'eng',
+                                          'OpenRocket package')
+        if gecersiz is not None:
+            return gecersiz
 
         # Generate motor file (.eng format)
         # ÖH D17 / P9B3-11: zarf-kütle ayrışması makine-okur olarak taşınır
@@ -24480,7 +26043,9 @@ def export_openrocket_files():
         })
 
     except Exception as e:
-        red = _openrocket_data_rejection(e)
+        # CAD girdisi eksikse adlı 422 (STL, STEP ve STL paketi uçlarıyla aynı
+        # ret); yakalanmayınca bu uç ham 500 veriyordu (E2, 23 Ara 2026).
+        red = _export_data_refusal(e) or _openrocket_data_rejection(e)
         if red is not None:
             return red
         return jsonify({'status': 'error', 'error': str(e)}), 500
@@ -24580,6 +26145,10 @@ def generate_complete_design_package():
         red = _reject_nonfinite_export_geometry(motor_data)
         if red is not None:
             return red
+        gecersiz = _reject_invalid_result(motor_data, 'cad_package',
+                                          'Complete design package')
+        if gecersiz is not None:
+            return gecersiz
         if package_options.get('include_cad', True):
             red = _reject_unexportable_geometry(motor_data)
             if red is not None:
@@ -24911,7 +26480,9 @@ def generate_complete_design_package():
         })
 
     except Exception as e:
-        red = _openrocket_data_rejection(e)
+        # CAD girdisi eksikse adlı 422 (STL, STEP ve STL paketi uçlarıyla aynı
+        # ret); yakalanmayınca bu uç ham 500 veriyordu (E2, 23 Ara 2026).
+        red = _export_data_refusal(e) or _openrocket_data_rejection(e)
         if red is not None:
             return red
         return jsonify({'status': 'error', 'error': str(e)}), 500
@@ -25175,6 +26746,10 @@ def export_simulation_file():
         red = _reject_nonfinite_export_geometry(motor_data)
         if red is not None:
             return red
+        gecersiz = _reject_invalid_result(motor_data, 'flight',
+                                          'OpenRocket simulation file')
+        if gecersiz is not None:
+            return gecersiz
 
         # Generate simulation file
         simulation_content = openrocket_exporter.create_simulation_file(motor_data, rocket_data)
@@ -25657,6 +27232,10 @@ def export_stl():
         birimsiz = _reject_unresolved_export_units(motor_data)
         if birimsiz is not None:
             return birimsiz
+        gecersiz = _reject_invalid_result(ham_motor_data, 'stl',
+                                          'STL file')
+        if gecersiz is not None:
+            return gecersiz
 
         # ÖH V3 CAD A2 · H1 — tek STL de çizilemeyen kesiti boru yazmaz.
         kesit = _reject_grain_section(ham_motor_data, 'STL file')
@@ -25682,6 +27261,19 @@ def export_stl():
             }), 500
 
         stl_files = cad_designer.export_stl_files(cad_data['assembly_meshes'])
+        # Kapalı birleşik gövde yoksa bir parçanın dosyası "motor" diye
+        # verilmez; parçalar ``/api/export-stl-zip``tedir.
+        dusen = (getattr(cad_data['assembly_meshes'], 'stl_report', None)
+                 or {}).get('motor_assembly', {}).get('not_written')
+        if dusen:
+            from hrma.export.export_workspace import cleanup_paths
+            cleanup_paths(*stl_files)
+            return jsonify({
+                'status': 'combined_stl_not_available',
+                'error': ('The parts could not be united into one closed '
+                          f'body ({dusen}). Download the STL package for the '
+                          'separate part files.'),
+            }), 422
         if not stl_files:
             return jsonify({
                 'status': 'stl_write_failed',
@@ -25742,6 +27334,9 @@ def export_stl():
         )
 
     except Exception as e:
+        red = _export_data_refusal(e)
+        if red is not None:
+            return red
         traceback.print_exc()
         return jsonify({
             'status': 'failed',
@@ -27204,6 +28799,23 @@ def regression_analysis():
         motor_data = data.get('motor_data', {})
 
         # ÖH Z5S / S1 (P16B1-24): iç içe gövde tipi + alan tipi kapısı.
+        # V310 H8: port düzeni olan motorda port çapı hidrolik çaptır; bu
+        # çözüm N daire portu yürütür ve vagon tekerinde 49 yerine 66 mm
+        # veriyordu. Sayı yerine adlı ret.
+        _tane = motor_data.get('grain_design') if isinstance(
+            motor_data, dict) else None
+        if isinstance(_tane, dict) and _tane.get(
+                'grain_type') == 'port_layout':
+            return jsonify({
+                'status': 'error', 'error': 'port_layout_not_supported',
+                'message': ('This analysis follows round ports only and is '
+                            'not computed for a selected fuel port layout. '
+                            'The motor result already carries the burn of '
+                            'every port.'),
+                'invalid_fields': [{'field': 'grain_design.grain_type',
+                                    'reason': 'port_layout_not_supported'}],
+            }), 422
+
         sorun, motor_data, verilmedi = _regression_input_problem(motor_data)
         if sorun is not None:
             # ÖH D15: RET gövdesi de "hangi alan verilmedi sayıldı"yı
@@ -27834,6 +29446,20 @@ def trajectory_analysis():
                            'send thrust and burn_time explicitly.'),
             }), 422
 
+        # 3.1.0 (G1) — ARAÇ MOTORUNDAN HAFİF OLAMAZ (TEK KURAL:
+        # flight_vehicle.dry_mass_refusal). İstemci motorun uçan kuru
+        # kütlesini (tank kabuğu ve yanmayan itici dahil; ``final_mass`` ile
+        # aynı kapsam) ``engine_flying_dry_mass_kg`` ile taşır; alan yoksa uç
+        # motoru bilmez ve hüküm veremez.
+        from hrma.analysis import flight_vehicle as _fv_d
+        _motor_kuru = _request_number(data, _fv_d.ENGINE_FLYING_DRY_FIELD,
+                                      positive=True)
+        _kutle_reddi = _fv_d.dry_mass_refusal(final_mass, _motor_kuru,
+                                              'final_mass')
+        if _kutle_reddi is not None:
+            return jsonify(_kutle_reddi), 422
+        _motor_capi = _request_number(data, 'engine_od_m', positive=True)
+
         # Create trajectory analyzer
         trajectory_analyzer = TrajectoryAnalyzer()
         if _egri_ham is not None:
@@ -28076,6 +29702,19 @@ def trajectory_analysis():
         _parasut_deger, _parasut_kusur = _parasut_girdi_kapisi(data)
         _bant_disi.extend(_parasut_kusur)
         launch_params.update(_parasut_deger)
+        # 3.1.0 (Z4/K12) — RAY BOYU ÇÖZÜCÜYE GİDER. Alan sayı olarak
+        # okunuyor ama ``launch_params``a konmuyordu: 1 m, 6 m ve boş aynı
+        # tepeyi veriyor, yanıt "launch_rail_length was not supplied"
+        # diyordu (60° atışta 6 m raya göre +%5,5, 1 m raya göre +%14).
+        # Boşsa ray modellenmez ve yanıt bunu söyler (değişmedi).
+        _ray_boyu = _request_number(data, 'launch_rail_length')
+        if _ray_boyu is not None:
+            if _ray_boyu > 0.0:
+                launch_params['launch_rail_length'] = _ray_boyu
+            else:
+                _bant_disi.append({
+                    'field': 'launch_rail_length', 'unit': 'm',
+                    'reason': 'must_be_positive', 'value': _ray_boyu})
         if _bant_disi:
             return jsonify({
                 'status': 'error',
@@ -28179,6 +29818,59 @@ def trajectory_analysis():
                 'total_impulse': motor_data['total_impulse']
             }
         }
+        # 3.1.0 (G1): referans kesit motorun en geniş parçasından dar ise
+        # adıyla söylenir (düzlemsel model kesiti yalnız sürüklemede kullanır,
+        # uçuş durmaz; 6-DOF gövde geometrisini reddeder).
+        _uc_kutle = _fv_d.flown_mass_block(final_mass, _motor_kuru,
+                                           data.get('payload_mass_kg'))
+        if _uc_kutle is not None:
+            govde['vehicle_mass'] = _uc_kutle
+        _dar = _fv_d.reference_area_conflict(reference_area, _motor_capi)
+        if _dar is not None:
+            govde['airframe_fit_conflicts'] = [_dar]
+        # 3.1.0 (G1): motor kütlesinin yayımlanan aralığında apoje bandı.
+        _aralik = _fv_d.mass_range_input(data)
+        def _band_uc(delta_kg, egri=None):
+            ta = TrajectoryAnalyzer()
+            ta.drag_curve = egri
+            if _egri_ham is not None:
+                ta.set_thrust_curve(_egri_ham)
+            if _ae_ham is not None:
+                ta.set_nozzle_exit(_ae_ham, _pref_ham)
+            ta.set_vehicle_parameters(
+                mass_dry=final_mass + delta_kg,
+                diameter=np.sqrt(4 * reference_area / np.pi),
+                drag_coefficient=drag_coefficient)
+            lp = {k: v for k, v in launch_params.items()
+                  if k not in _parasut_deger}
+            lp.update(initial_mass=initial_mass + delta_kg,
+                      final_mass=final_mass + delta_kg)
+            # İtici kütlesi ayrı bir isteğin kurduğu gibi iki kütlenin
+            # farkıdır (uyarlamalı çözücü son basamağa duyarlıdır).
+            mp = lp['initial_mass'] - lp['final_mass']
+            r = ta.calculate_trajectory(dict(
+                motor_data, propellant_mass_total=mp,
+                mass_flow_rate=(mp / burn_time if burn_time > 0
+                                else motor_data['mass_flow_rate'])), lp)
+            fd = r.get('flight_status') or {}
+            return (float(r['performance']['trajectory_metrics']
+                          ['max_altitude'])
+                    if fd.get('lifted_off') and fd.get('apogee_reached')
+                    else None)
+        if _aralik is not None and not _kalkis_yok:
+            govde['apogee_band'] = _fv_d.apogee_band(
+                _band_uc, final_mass,
+                results['performance']['trajectory_metrics']['max_altitude'],
+                _aralik)
+        # 3.1.0 (Z4/K7): Mach 2 üstünde iki tepe birlikte (6-DOF ucuyla aynı).
+        _sd = govde['trajectory_data'].get('supersonic_drag')
+        if _sd is not None and not _kalkis_yok:
+            _sd['constant_cd_apogee_m'] = _band_uc(0.0, 'plateau')
+            from hrma.analysis.trajectory_analysis import (
+                add_constant_cd_warning)
+            add_constant_cd_warning(
+                govde['trajectory_data'].get('warnings'),
+                'warn.trajectory.constant_cd_apogee', _sd)
         # Açık ``null``/``""`` gönderilen alanlar "verilmedi" sayıldı ve
         # belgelenmiş varsayılana düşüldü — sessiz kalmaz. Sağlıklı yolun
         # gövdesi BİT-AYNI: alan yalnız gerçekten düşüş olduğunda eklenir.
@@ -30352,10 +32044,40 @@ def analyze_structural_safety():
         # B4: kullanıcının GERÇEK cidarı ve tasarım emniyet katsayısı artık
         # geçiyor. Verilmezse ikisi de None kalır ve modül eski boyutlandırma
         # davranışını sürdürür — ama sonuç 'verify' sayılmaz (aşağıdaki kapı).
+        # V310/A11 + G6 (K6 kuralı, KARARLAR.md): 1,5 tasarım payı ile
+        # kullanıcının akma katsayısı ÇARPILMAZ, büyük olan geçer
+        # (NASA-STD-5012C / AIAA S-080A katsayıyı MEOP'a uygular). Katı ve
+        # hibrit motor kasasını böyle boyutlar.
+        _tasarim_payi = STRUCTURAL_DESIGN_PRESSURE_FACTOR
+        _hedef_kaynagi = ('user_supplied' if design_safety_factor is not None
+                          else 'materials_database_default')
+        if str(data.get('motor_type') or '').strip().lower() == 'hybrid':
+            # H8: hibrit motor da tek katsayı kullanır; aynı işlev.
+            # T4: hedef verilmezse HRMA varsayılanı (2,5) geçer.
+            from hrma.engines.hybrid_rocket_engine import (
+                safety_factor_source, structural_design_margin)
+            _hedef_kaynagi = safety_factor_source(design_safety_factor)
+            _tasarim_payi, design_safety_factor = structural_design_margin(
+                design_safety_factor)
+        elif design_safety_factor:
+            _tasarim_payi = max(1.0, _tasarim_payi / design_safety_factor)
+        if str(data.get('motor_type') or '').strip().lower() == 'hybrid':
+            # H3: sekme motorun cidarını tekrar eder; imalat tabanı da aynı.
+            from hrma.engines.hybrid_rocket_engine import (
+                WALL_THICKNESS_SIZED_MIN_M)
+            structural_analyzer.chamber_minimum_thickness_m = (
+                WALL_THICKNESS_SIZED_MIN_M)
+            # T18: motorla aynı kapak — besleme basıncı ve aynı taban.
+            structural_analyzer.head_minimum_thickness_m = (
+                WALL_THICKNESS_SIZED_MIN_M)
+            _p_kapak = input_guard.num(data, 'head_pressure_bar', lo=0.0,
+                                       unit='bar')
+            if _p_kapak:
+                motor_data['head_pressure_bar'] = _p_kapak
         structural_results = structural_analyzer.analyze_structure(
             motor_data=motor_data,
             material=material,
-            design_pressure_factor=1.5,
+            design_pressure_factor=_tasarim_payi,
             design_safety_factor=design_safety_factor,
             actual_wall_thickness=actual_wall_thickness,
             actual_throat_thickness=actual_throat_thickness,
@@ -30380,9 +32102,7 @@ def analyze_structural_safety():
         # --- KAPI 3: kazanılmamış hüküm yayımlanmaz ----------------------
         design_basis = _withhold_unearned_structural_verdict(
             structural_results, thermal_input_supplied)
-        design_basis['design_safety_factor_source'] = (
-            'user_supplied' if design_safety_factor is not None
-            else 'materials_database_default')
+        design_basis['design_safety_factor_source'] = _hedef_kaynagi
         # V306/GÜVERTE-HATA (kalem 1): termal yol koşmadıysa dayanımın hangi
         # sıcaklıkta okunduğu adıyla (sayı yukarıdaki tek varsayılandır).
         _gv_ta = structural_results.get('thermal_analysis')
@@ -30717,6 +32437,9 @@ _THERMAL_SUPPLIED_WALL_FIELDS = ('wall_temperature_hot',
 _THERMAL_OPTIONAL_GAS_POSITIVE_FIELDS = (
     'throat_diameter', 'throat_area', 'c_star', 'gamma', 'molecular_weight',
     'gas_constant', 'coolant_specific_heat_J_kgK',
+    # V310/T19: motorun Bartz zincirinin gaz özellikleri (ısı modülünün
+    # 1. öncelik yolu; gönderilmezse eski türetim, bit-aynı).
+    'gas_cp', 'gas_viscosity', 'prandtl',
 )
 #: Işıyan tür mol kesirleri (0 ≤ x ≤ 1).
 _THERMAL_MOLE_FRACTION_FIELDS = ('x_H2O', 'x_CO2')
@@ -31140,6 +32863,7 @@ def analyze_thermal_safety():
                     # varsayılanı, sha_esit=True). Beyanın kendisi yanlış
                     # olduğu için burada susmak seçenek değildi.
                     'x_H2O', 'x_CO2',
+                    'gas_cp', 'gas_viscosity', 'prandtl',   # V310/T19
                     'gamma', 'molecular_weight', 'gas_constant', 'c_star'):
             if data.get(key) not in (None, ''):
                 motor_data[key] = float(data[key])
@@ -31731,6 +33455,7 @@ def analyze_wall_profile():
         # İsteğe bağlı sayısal alanlar: verilirse geçir (0/boş = "kullanma")
         optional_numeric = (
             'gamma', 'molecular_weight', 'gas_constant', 'c_star',
+            'gas_cp', 'gas_viscosity', 'prandtl',   # V310/T19: motorun kümesi
             'throat_diameter', 'exit_diameter', 'expansion_ratio',
             'throat_radius_curvature', 'coolant_side_coefficient',
         )
@@ -32483,7 +34208,7 @@ def _fea_motor_istasyon_kiyasi(motor_results, sonuc):
             and set(manset_belirleyen) <= set(ayni)),
         'basis': (
             'Same-wall comparison: the FEA mesh carries the chamber wall '
-            '(material and thickness) along the whole contour, so it is '
+            '(material and thickness) in the cylinder, so it is '
             'compared with the motor stations that evaluate that wall (the '
             'chamber cylinder stations, when the chamber extension is '
             'meshed). The motor nozzle station is a separate nozzle part '
@@ -32610,6 +34335,9 @@ from hrma.fea.bridge import (                              # noqa: E402
     NOT_MODELLED_TERMAL_GERILME_ONEKI as _FEA_TERMAL_GERILME_ONEKI,
     NOT_MODELLED_ISIL_YUK_ONEKI as _FEA_ISIL_YUK_ONEKI,
     NOT_MODELLED_IKI_KATMAN as _FEA_IKI_KATMAN_NOT_MODELLED,
+    NOT_MODELLED_PX_IZANTROPIK as _FEA_PX_IZANTROPIK,
+    NOT_MODELLED_PX_SABIT as _FEA_PX_SABIT,
+    YUK_DAGILIMI_IZANTROPIK as _FEA_YUK_IZANTROPIK,
     hukum_geri_cekme_beyani as _fea_hukum_geri_cekme_beyani,
 )
 
@@ -32765,6 +34493,12 @@ def _fea_iki_katman_girdileri(motor_results):
     T_cold = T_hot - dT_l
     E_l, nu_l, al_l, k_l = mats['liner']
     E_c, nu_c, al_c, k_c = mats['closeout']
+    from hrma.analysis.closeout_wall import closeout_thickness_mm
+
+    def _kabuk_yerel_m(r_gaz_m):
+        # SAYI/K13: kabuk çizildiği gibi yerel yarıçapla iner.
+        return closeout_thickness_mm(
+            kabuk, float(r_gaz_m) * 1000.0 + t_l + h) / 1000.0
     katmanlar = [
         CidarKatmani('liner', Material(E_l, nu_l, y_l * 1e6,
                                        astar.get('material') or k_l),
@@ -32780,6 +34514,7 @@ def _fea_iki_katman_girdileri(motor_results):
     ]
     return {
         'katmanlar': katmanlar, 'p_sogutucu_pa': p_co * _PA,
+        'kabuk_yerel_m': _kabuk_yerel_m,
         'T_ref_K': float(ROOM_TEMPERATURE_K),
         'motor_katmanlari': {'liner': astar, 'closeout': kabuk},
         'sicaklik': {'liner_hot_K': T_hot, 'liner_cold_K': T_cold,
@@ -32792,6 +34527,41 @@ def _fea_iki_katman_girdileri(motor_results):
         'kanal': {'n_channels': int(round(n_ch)), 'channel_width_m': w_ch,
                   'channel_depth_m': h / 1000.0},
     }, None
+
+
+#: SAYI/K11 — aynı cidara iki hüküm yazılmaz: motor hesabı ile FEA'nın
+#: katman katsayılarının KÜÇÜĞÜ, motorun kendi hedefiyle karşılaştırılır.
+FEA_TEK_HUKUM_BASIS = (
+    'one verdict for the two-layer wall: for every judged layer the lower of '
+    'the engine safety factor and the FEA primary (pressure) factor is '
+    'compared with the design target of the engine (safety_factor input), '
+    'and the layer with the smallest margin is named. Thermal stress is '
+    'secondary: it is reported by the shakedown factor and the cycle life, '
+    'not by this verdict')
+
+
+def _fea_tek_katman_hukmu(katmanlar, motor_katmanlari):
+    """İki katmanlı cidarın TEK hükmü (motor sayfası ile FEA paneli aynı)."""
+    from hrma.engines.liquid_rocket_engine import LiquidRocketEngine
+    adaylar = []
+    for k in katmanlar:
+        rec = motor_katmanlari.get(k['role']) or {}
+        sf_m, sf_f = rec.get('safety_factor'), k['primary']['safety_factor']
+        hedef = rec.get('safety_factor_target')
+        if not k['judged'] or not hedef or sf_m is None or sf_f is None:
+            continue
+        sf = min(float(sf_m), float(sf_f))
+        adaylar.append((sf / float(hedef), {
+            'role': k['role'], 'target': float(hedef), 'safety_factor': sf,
+            'source': 'engine' if sf_m <= sf_f else 'fea',
+            'engine_safety_factor': float(sf_m),
+            'fea_safety_factor': float(sf_f),
+            'verdict': LiquidRocketEngine._wall_layer_verdict(
+                sf, hedef, rec.get('verdict') == 'withheld'),
+            'cycle_life_verdict': (rec.get('cycle_life') or {}).get(
+                'verdict'),
+            'basis': FEA_TEK_HUKUM_BASIS}))
+    return min(adaylar, key=lambda q: q[0])[1] if adaylar else None
 
 
 def _fea_iki_katman_yanitina_uygula(fea, sonuc, motor_results, n_axial0,
@@ -32831,7 +34601,9 @@ def _fea_iki_katman_yanitina_uygula(fea, sonuc, motor_results, n_axial0,
             gaz['contour'], girdi['katmanlar'], gaz['pressure_load'],
             girdi['p_sogutucu_pa'], girdi['T_ref_K'], politika,
             n_axial0=n_axial0, max_rounds=rounds_izinli,
-            max_elems=FEA_MAX_ELEMS)
+            max_elems=FEA_MAX_ELEMS,
+            dis_katman_t=[girdi['kabuk_yerel_m'](p[1])
+                          for p in gaz['contour']])
     except (ValueError, RuntimeError) as exc:
         fea['two_layer'] = {'solved': False, 'missing': [],
                             'reason': f'{type(exc).__name__}: {exc}'}
@@ -33016,6 +34788,7 @@ def _fea_iki_katman_yanitina_uygula(fea, sonuc, motor_results, n_axial0,
             '4-27 keeps them), the manifold end-ring loads, creep and '
             'low-cycle fatigue.'),
     }
+    iki['single_verdict'] = _fea_tek_katman_hukmu(katmanlar, mk)
     fea['two_layer'] = iki
     meta = fea.get('meta') or {}
     hukum = _copy.deepcopy(eski_hukum)
@@ -33043,8 +34816,12 @@ def _fea_iki_katman_yanitina_uygula(fea, sonuc, motor_results, n_axial0,
                                        'yuk_ozeti': cz['yuk_ozeti']}
     nm = meta.get('not_modelled')
     if isinstance(nm, list):
+        # Köprünün P(x) cümlesi kabuk yükünedir; burada çözülen gaz yüküdür.
+        izantropik = ((gaz.get('load_model') or {}).get('distribution')
+                      == _FEA_YUK_IZANTROPIK)
         meta['not_modelled'] = [
-            m for m in nm if not (isinstance(m, str) and (
+            _FEA_PX_IZANTROPIK if izantropik and m == _FEA_PX_SABIT else m
+            for m in nm if not (isinstance(m, str) and (
                 m.startswith(_FEA_TERMAL_GERILME_ONEKI)
                 or m.startswith(_FEA_ISIL_YUK_ONEKI)))
         ] + [_FEA_IKI_KATMAN_NOT_MODELLED]
@@ -33069,9 +34846,9 @@ def _fea_iki_katman_yanitina_uygula(fea, sonuc, motor_results, n_axial0,
             'modelled (temperature envelope)'),
         'beyan': (
             'Both numbers judge the same two-layer wall with different '
-            'models: the engine checks the liner between two lands (NASA '
-            'SP-125 Eq. 4-27 bending + Eq. 4-31 through-liner thermal '
-            'stress) and the closeout for the FULL coolant-pressure hoop '
+            'models: the engine checks the liner for the pressure membrane '
+            'and channel bending stress and the closeout for the FULL '
+            'coolant-pressure hoop '
             '(unbonded); this run bonds liner and closeout through the ribs '
             '(axisymmetric, circumferentially averaged) and adds the liner-'
             'closeout expansion mismatch as secondary stress. The lower '
@@ -33173,6 +34950,10 @@ def api_fea_structural():
                         'No mesh and no field were produced.'),
             'checked_fields': ['motor_results', 'motor', 'results'],
         }), 400
+    gecersiz = _reject_invalid_result(motor_results, 'fea',
+                                      'Structural FEA')
+    if gecersiz is not None:
+        return gecersiz
 
     from hrma.fea import bridge as fea_bridge
     from hrma.fea.structural_axisym import (
@@ -33408,9 +35189,19 @@ def api_fea_structural():
     if isinstance(inputs.get('two_layer_closeout'), dict):
         _fea_iki_katman_yanitina_uygula(fea, sonuc, motor_results,
                                         n_axial0, rounds_izinli)
-    fea['nozzle_wall'] = _fea_lule_cidari_beyani(
-        motor_results, sonuc.get('engine_layout'),
-        (fea.get('scalars') or {}).get('wall_thickness_m'))
+    # V310/G6: nozul CAD planının çizdiği cidarı taşır (köprünün künyesi);
+    # plan okunamadıysa eski tek et sürer ve beyan farkı gösterir.
+    _nozul = (((sonuc.get('meta') or {}).get('girdiler') or {})
+              .get('nozul_cidari') or {})
+    if _nozul.get('source') == 'assembly_plan':
+        fea['nozzle_wall'] = {
+            'resolved': True, 'same': True, 'cad_source': 'assembly_plan',
+            'fea_thickness_m': _nozul['wall_m'],
+            'cad_thickness_m': _nozul['wall_m'], 'part': _nozul['part']}
+    else:
+        fea['nozzle_wall'] = _fea_lule_cidari_beyani(
+            motor_results, sonuc.get('engine_layout'), _nozul.get(
+                'wall_m', (fea.get('scalars') or {}).get('wall_thickness_m')))
     return jsonify({'status': 'success', 'fea': sanitize_json_values(fea)})
 
 
@@ -33655,6 +35446,10 @@ def api_fea_thermal():
                         'No mesh and no temperature field were produced.'),
             'checked_fields': ['motor_results', 'motor', 'results'],
         }), 400
+    gecersiz = _reject_invalid_result(motor_results, 'fea',
+                                      'Thermal FEA')
+    if gecersiz is not None:
+        return gecersiz
 
     # --- ÖH D28 a2 / P16B3-23 · ORTAM SICAKLIĞI KAPISI -------------------
     # ÖLÇÜLDÜ (taban ``7cd08bcc``, ``a2/kapi_ast.json``): bu ucun gövdesinde
@@ -34472,6 +36267,10 @@ CFD_RESOLUTION_LEVELS = {
 }
 CFD_DEFAULT_RESOLUTION = 'coarse'
 
+#: Kökü bulunamayan geri basınçlı koşunun deneme yürüyüşü [yineleme]; alan bu
+#: sürede bozulursa (hrma.cfd_validity.unphysical) bütçenin kalanı harcanmaz.
+CFD_WALK_PROBE_ITERS = 2000
+
 #: Seviye başına ÖLÇÜLEN en kötü duvar-saati [s].
 #: Panel bu sayıyı kullanıcıya "bu koşu ne kadar sürebilir" diye gösterebilir;
 #: uydurma bir ilerleme çubuğu ÜRETİLMEZ (sahte animasyon yasağı).
@@ -35017,19 +36816,26 @@ def _cfd_pick_contour(data):
 def _cfd_build_grid(points_m, ni, nj):
     """Yayımlanmış kontur (Nx2, METRE) → eksenel simetrik ızgara.
 
-    ÖRNEKLEME SÖZLEŞMESİ: duvar polilinesi ni+1 DÜZGÜN z istasyonuna
-    doğrusal ara değerle yeniden örneklenir (``grid_axisym.build_nozzle_grid``
-    ile aynı kural; oradaki sürüm milimetre alır, yayımlanan blok metre
-    taşıdığı için birim çevirisi yapılmaz ve kontur METRE olarak geçirilir).
+    ÖRNEKLEME SÖZLEŞMESİ (SAYI 10): ni+1 istasyon, konturun boğaz noktası
+    zorunlu istasyon, iki yanı düzgün aralıklı; en küçük düğüm yarıçapı
+    konturunkine bit-aynıdır. 3B sahne aynı kuralı kullanır
+    (``motor_viz3d.js`` ``cfdReproThroatNodeR``; bekçi
+    tests/test_viz3d_cfd_alan.py). Kontur METRE olarak geçirilir.
     Döner: ``(AxisymGrid, z_nodes [m], r_nodes [m])`` — düğüm dizileri
     çağırana da lazımdır (boğaz istasyonu ve daralma oranı onlardan ölçülür).
     Bekçi bu yardımcıyı doğrudan çağırır — uç ile test aynı ızgarayı kurar,
     ayrılma bloğu bit-tutarlılığı ancak böyle ölçülebilir.
     """
-    from hrma.cfd.grid_axisym import build_grid_from_wall
+    from hrma.cfd.grid_axisym import build_grid_from_wall, nozzle_axial_stations
     pts = np.asarray(points_m, dtype=float)
-    z_nodes = np.linspace(float(pts[0, 0]), float(pts[-1, 0]), int(ni) + 1)
-    r_nodes = np.interp(z_nodes, pts[:, 0], pts[:, 1])
+    # Boğaz düğümü zorunlu istasyon; duvar kontur noktalarından geçen düzgün (C2)
+    # eğridir. Kırık çizgide boğaz duvar basıncı ağla oturmaz (ölçüldü, C1 kulvarı).
+    # Gerçek köşeli kontur (dönüş > C2_MAX_TURN_DEG) kırık çizgiyle örneklenir.
+    try:
+        z_nodes, r_nodes = nozzle_axial_stations(pts[:, 0], pts[:, 1], int(ni),
+                                                 wall_curve='c2')
+    except ValueError:
+        z_nodes, r_nodes = nozzle_axial_stations(pts[:, 0], pts[:, 1], int(ni))
     return build_grid_from_wall(z_nodes, r_nodes, int(nj)), z_nodes, r_nodes
 
 
@@ -35359,7 +37165,10 @@ def _cfd_bartz_comparison(sonuc, transport, r_throat_m, i_bogaz, termal):
     r_w = np.asarray(blok['wall_r_m'], dtype=float)
     T_w = np.asarray(blok['wall_temperature_K'], dtype=float)
     mdot = float(sonuc['mass_flow_in_kg_s'])
-    A_t = float(sonuc['throat']['area_m2'])
+    # 3.1.0: alan konturun en dar kesitinden. Boğaz YANINDAKİ hücre sütununun
+    # yarıçapı ~%1 büyüktür; c* aynı oranda (alanda %1,3-2,0) yüksek çıkıyordu.
+    r_t_cfd = float(sonuc['throat']['minimum_radius_m'])
+    A_t = math.pi * r_t_cfd ** 2
     P0 = float(sonuc['inputs']['P0_Pa'])
     T0 = float(sonuc['inputs']['T0_K'])
     gamma = float(sonuc['inputs']['gamma'])
@@ -35383,7 +37192,6 @@ def _cfd_bartz_comparison(sonuc, transport, r_throat_m, i_bogaz, termal):
         P0, T0, gaz, mdot)
     D_t = float(bogaz['throat_diameter'])
     rc_over_dt = float(bogaz['rc_over_dt'])
-    r_t_cfd = float(sonuc['throat']['radius_m'])
 
     # BOĞAZ İNDİSİ: ``i_bogaz`` ucun kendi DÜĞÜM tabanlı boğazıdır (yeniden
     # örneklenmiş r_nodes'un argmin'i — daralma oranı ve ön-uçuş kapısı da
@@ -35804,6 +37612,16 @@ def api_cfd_nozzle():
     if not isinstance(data, dict):
         data = {}
 
+    # H1-c: kontur bir motor sonucunun İÇİNDEN okunacaksa o sonucun
+    # geçerliliği de okunur. Panel yalnız ``nozzle_contour.points`` yolluyor;
+    # o gövdede kayıt yoktur, sayfa tarafı ayrıca bağlanmalıdır.
+    for _motor_alani in ('motor_results', 'motor', 'results'):
+        if isinstance(data.get(_motor_alani), dict):
+            gecersiz = _reject_invalid_result(data[_motor_alani], 'cfd',
+                                              'Nozzle CFD')
+            if gecersiz is not None:
+                return gecersiz
+
     # --- GİRDİ SÖZLEŞMESİ ------------------------------------------------
     # Eksik alanların HEPSİ birden bildirilir (panel tek turda düzeltsin);
     # bozuk/bant dışı değer ilk hatada 400 ile döner.
@@ -35941,6 +37759,12 @@ def api_cfd_nozzle():
         if data.get('Pb_Pa') not in (None, ''):
             Pb = _cfd_required_float(
                 data, 'Pb_Pa', '', minimum=0.0, strict=False)
+            if Pb >= sayisal['P0_Pa']:
+                raise _CfdInputError(
+                    'Pb_Pa',
+                    "'Pb_Pa' must be below 'P0_Pa': with a back pressure at "
+                    f"or above the chamber pressure ({Pb:g} >= "
+                    f"{sayisal['P0_Pa']:g} Pa) the nozzle does not discharge.")
 
         # İsteğe bağlı Summerfield k'sı. Bant SABİTLERİ köprüden İTHAL edilir
         # (ikinci tanım yazılmaz); denetim burada YAPILIR çünkü bant dışı bir
@@ -36017,7 +37841,7 @@ def api_cfd_nozzle():
                 f"runtime is published in the response); got {seviye!r}.")
         ni, nj = CFD_RESOLUTION_LEVELS[seviye]
 
-        # Izgara: yayımlanan kontur ni+1 düzgün istasyona yeniden örneklenir.
+        # Izgara: yayımlanan kontur, boğaz noktası zorunlu ni+1 istasyonda.
         try:
             grid, z_nodes, r_nodes = _cfd_build_grid(kontur_pts, ni, nj)
         except ValueError as e:
@@ -36123,6 +37947,7 @@ def api_cfd_nozzle():
                 },
             }), 400
 
+    sok_yolu_nedeni = None
     try:
         if duvar_cozumlu:
             # ÖH D20 / OH-D16-04 — DUVAR-ÇÖZÜMLÜ IZGARA (opt-in).
@@ -36140,14 +37965,46 @@ def api_cfd_nozzle():
                 viscous=viskoz_opts, y_plus_target=y_plus_hedef,
                 return_grid=True)
         else:
-            sonuc = solve_steady_axisym(
-                grid,
-                P0=sayisal['P0_Pa'], T0=sayisal['T0_K'],
-                gamma=sayisal['gamma'], R=sayisal['R_J_per_kgK'], Pb=Pb,
-                max_iters=etkin_tavan,
-                # Viskoz kapalıyken bu ikisi None'dır ve çözücü bugünkü Euler
-                # yolunu BİT-ÖZDEŞ koşar (§11.3 sözleşmesi).
-                viscous=viskoz_opts, y_plus_target=y_plus_hedef)
+            # Sürtünmesiz koşu C++ kökünden başlar: aynı ayrık denklem, aynı
+            # hüküm ölçütleri; soğuk başlangıç 120x24'te bütçeyi bitiriyordu.
+            # Çekirdek yoksa ya da kök bulunamazsa soğuk başlangıç (None);
+            # hangisi olduğu ``inputs.initial_state``te yazar. Bütçe kısılmışsa
+            # yürüyüş kullanıcınındır, başlangıç değişmez.
+            baslangic = sonuc = None
+            gaz = dict(P0=sayisal['P0_Pa'], T0=sayisal['T0_K'],
+                       gamma=sayisal['gamma'], R=sayisal['R_J_per_kgK'])
+            serbest = viskoz_opts is None and etkin_tavan == iter_ust
+            if serbest and Pb is not None:
+                # Geri basınç şoku nozulun içine çekiyorsa yürüyüş oturmuyor;
+                # ayrı yol (hrma/cfd_shock.py). None: nozul içinde şok yok.
+                from hrma.cfd_shock import OneDimensionalRefused, solve_shocked
+                try:
+                    sonuc = solve_shocked(grid, Pb=Pb, **gaz)
+                except OneDimensionalRefused as e:
+                    # Dolu akış yolu sürer; hükmü çıkıştaki şok sınırı ve
+                    # toplam basınç denetimi verir, neden yanıtta yazar.
+                    sok_yolu_nedeni = str(e)
+            if serbest and sonuc is None:
+                from hrma.cfd_section_mach import converged_start
+                baslangic = converged_start(grid, Pb=Pb, **gaz)
+            if serbest and sonuc is None and baslangic is None \
+                    and Pb is not None:
+                # Kök yoksa soğuk yürüyüş kısa bir denemeyle başlar: alan
+                # bozulduysa bütçe harcanmaz, bozuk alan reddiyle döner.
+                from hrma.cfd_validity import unphysical
+                deneme = solve_steady_axisym(
+                    grid, Pb=Pb, max_iters=CFD_WALK_PROBE_ITERS, **gaz)
+                if unphysical(deneme):
+                    sonuc = deneme
+            if sonuc is None:
+                sonuc = solve_steady_axisym(
+                    grid,
+                    P0=sayisal['P0_Pa'], T0=sayisal['T0_K'],
+                    gamma=sayisal['gamma'], R=sayisal['R_J_per_kgK'], Pb=Pb,
+                    max_iters=etkin_tavan, initial_state=baslangic,
+                    # Viskoz kapalıyken bu ikisi None'dır ve çözücü bugünkü Euler
+                    # yolunu BİT-ÖZDEŞ koşar (§11.3 sözleşmesi).
+                    viscous=viskoz_opts, y_plus_target=y_plus_hedef)
     except Exception as e:
         traceback.print_exc()
         return jsonify({
@@ -36162,9 +38019,18 @@ def api_cfd_nozzle():
     # Blok köprüden AYNEN taşınır (tek kaynak). Köprü kendi sözleşmesini
     # ihlal eden bir sonuca (ıraksamış alan, bozuk eksen) hüküm VERMEZ ve
     # ValueError yükseltir; bu red 500'e çevrilmez, BEYAN edilerek geçilir.
+    #
+    # Sürtünmesiz koşuda ayrılmayı belirleyen, nozulun dışındaki basınçtır:
+    # geri basınç verildiyse odur. Yalnız ortam basıncı okununca 30 bar'lık
+    # hibrit örnek 6 bar geri basınçta "ayrılmıyor, çıkışta Mach 2,63"
+    # diyordu (ÖLÇÜLDÜ, 25 Ara 2026). ``result_validity`` de ikisinin
+    # büyüğüne bakar.
+    dis_basinc = sayisal['P_ambient_Pa']
+    if viskoz_opts is None and Pb is not None:
+        dis_basinc = max(dis_basinc, Pb)
     try:
         ayrilma = _cfd_separation_fn()(
-            sonuc, sayisal['P_ambient_Pa'], separation_factor=sep_faktor)
+            sonuc, dis_basinc, separation_factor=sep_faktor)
     except ValueError as e:
         ayrilma = {
             'applicable': False,
@@ -36548,6 +38414,10 @@ def api_cfd_nozzle():
         },
         'field': field,
         'separation': ayrilma,
+        # Geri basınçla nozul içine giren şok (hrma/cfd_shock.py); yoksa None.
+        'internal_shock': sonuc.get('internal_shock'),
+        # 1B hesap bu konturda kurulamadıysa nedeni: "şok yok" demek değildir.
+        'internal_shock_not_evaluated': sok_yolu_nedeni,
         'viscous': (
             _cfd_viscous_block(sonuc, grid, viskoz_transport, viskoz_opts,
                                r_nodes[i_bogaz], i_bogaz, seviye)
@@ -36595,8 +38465,11 @@ def api_cfd_nozzle():
             'default_resolution': CFD_DEFAULT_RESOLUTION,
             '_basis': (
                 'H-type structured axisymmetric grid built from the published '
-                'contour: the wall polyline is resampled onto ni+1 uniform '
-                'axial stations by linear interpolation and the radial '
+                'contour: ni+1 axial stations, evenly spaced on each side of '
+                'the contour throat point, which is always a station; the '
+                'wall is a smooth (C2) curve through the contour points, or '
+                'straight segments where the contour has a real corner; the '
+                'radial '
                 'distribution is uniform from axis to wall (stage 1 of the '
                 'CFD design document). Resolution levels are a whitelist, not '
                 'a free number; "worst_case_s" is the MEASURED wall clock of '
@@ -36644,6 +38517,13 @@ def api_cfd_nozzle():
         # viskoz tablo, Euler → Euler tablosu); seçim TEK yerde.
         'runtime_basis': _cfd_runtime_basis(seviye, arka_uc, viskoz_opts),
     }
+    # Kullanıcı kapıları (SK-3, SK-4): yalnız YENİ alan ekler; süresi
+    # ``runtime_s``in dışındadır, ``resolution_statement.runtime_s``te yazar.
+    from hrma.cfd_validity import attach as _cfd_kapilarini_ekle
+    _cfd_kapilarini_ekle(
+        cfd, sonuc, grid=grid, contour=kontur_pts,
+        throat_radius_m=float(np.min(kontur_pts[:, 1])),
+        ambient_pressure_pa=sayisal['P_ambient_Pa'], back_pressure_pa=Pb)
     return jsonify({'status': 'success', 'cfd': sanitize_json_values(cfd)})
 
 
@@ -36707,6 +38587,15 @@ def get_chemical_species():
         #
         # TANINMAYAN ad (``'peynir'``) 404 KALIR: o gerçekten "bulunamadı"dır
         # ve ``test_d17_app_api_a1`` o yolu ölçüyor.
+        if species_name is not None and not isinstance(species_name, str):
+            # 3.1.0 (CI fuzz, 23 Ara 2026): iç içe sözlük HTTP 500 veriyordu.
+            return jsonify({
+                'status': 'error',
+                'error': 'invalid_input',
+                'message': 'species_name must be text.',
+                'invalid_fields': [{'field': 'species_name',
+                                    'reason': 'not_a_string'}],
+            }), 422
         if species_name is None or (isinstance(species_name, str)
                                     and not species_name.strip()):
             return jsonify({
@@ -38700,6 +40589,13 @@ def export_pdf_report(report_type):
         _ic_blok = _reject_non_object_blocks(motor_data, 'motor_data')
         if _ic_blok is not None:
             return _ic_blok
+        # Kayıt çoğu sayfada ``analysis_results``tadır: katı ve sıvı sayfası
+        # ``motor_data``yı rapor için seçtiği alanlardan kurar.
+        gecersiz = _reject_invalid_result(motor_data, 'pdf_report',
+                                          'PDF report',
+                                          also=(analysis_results,))
+        if gecersiz is not None:
+            return gecersiz
 
         # Dalga 2: rapor bölümleri motor sonuçlarındaki GERÇEK analizlerle
         # beslenir (heat_transfer_analysis + structural_analysis + istekle
@@ -38794,6 +40690,14 @@ def export_pdf_report(report_type):
         # Generate different types of reports
         # (Tür kapısından sonra ``else`` dalına YALNIZ ``'complete'``
         #  ulaşır — kabul edilen küme ``PDF_REPORT_TYPES``tir.)
+        # Grafik kaynağı: eski sayfa figürlerini 'charts' ile taşır (değişmedi);
+        # yeni arayüz chart_source='server' der, figürler aynı yanıttan burada
+        # kurulur (hrma/export/report_charts.py).
+        if data.get('chart_source') == 'server' and report_type != 'summary':
+            from hrma.export.report_charts import report_figures
+            charts = report_figures(
+                analysis_results or motor_data,
+                str(motor_data.get('motor_type') or ''), _rapor_dili)
         if report_type == 'summary':
             pdf_bytes = pdf_generator.generate_quick_summary_report(motor_data, analysis_results)
             filename = f"motor_summary_{safe_motor_name}.pdf"
@@ -38842,8 +40746,24 @@ def export_chart_as_pdf():
             _ct_red = _field_types.input_error_body('chart_title', _ct_exc)
             return jsonify(_ct_red[0]), _ct_red[1]
         motor_name = data.get('motor_name', 'unnamed')
-        
-        pdf_generator = PDFReportGenerator()
+
+        # A24: belge dili ve geçerlilik damgası. ``lang`` yoksa İngilizce
+        # (rapor ucuyla aynı varsayılan); ``motor_result`` yoksa belge
+        # "değerlendirilmedi" der. Eski istemciler aynen çalışır.
+        from hrma.export import rapor_sozluk as _rapor_sozluk
+        try:
+            _grafik_dili = input_guard.choice(
+                data, 'lang', _rapor_sozluk.DILLER,
+                default=_rapor_sozluk.VARSAYILAN_DIL)
+        except input_guard.InputError as _dil_exc:
+            _dil_red = _field_types.input_error_body('lang', _dil_exc)
+            return jsonify(_dil_red[0]), _dil_red[1]
+        motor_result = data.get('motor_result')
+        if motor_result is not None and not isinstance(motor_result, dict):
+            _mr_red = _field_types.first_field_type_error(
+                data, {'motor_result': 'object'})
+            return jsonify(_mr_red[0]), _mr_red[1]
+        pdf_generator = PDFReportGenerator(lang=_grafik_dili)
         
         # Convert chart to image
         chart_image = pdf_generator.export_plotly_chart_to_image(chart_json)
@@ -38866,7 +40786,7 @@ def export_chart_as_pdf():
         # motorun raporu. Grafik dışa aktarımı artık NE OLDUĞUNU söyleyen
         # kendi belgesini üretir (ÖK: uydurma yapılandırma tablosu yok).
         pdf_bytes = pdf_generator.generate_chart_only_report(
-            chart_image, chart_title, motor_name
+            chart_image, chart_title, motor_name, motor_result=motor_result
         )
         
         pdf_buffer = io.BytesIO(pdf_bytes)
@@ -38936,168 +40856,6 @@ def _cad_ozellik_listesi(component_details, iz_sayisi):
     return ozellikler
 
 
-@app.route('/api/detailed-cad/<motor_type>', methods=['POST'])
-def generate_detailed_cad(motor_type):
-    """Generate detailed engineering CAD visualization.
-
-    ÖH Z5S / S7 — bu uçta İKİ kusur ölçüldü (28 Ağustos 2026, bu ağaçta):
-
-    * **P16B4-18 (RFC 8259 dışı gövde).** ``chamber_diameter=NaN`` isteği
-      HTTP 200 döndü ve yanıtın ``dimensions`` bloğuna ÇIPLAK ``NaN``
-      belirteci yazıldı (``{"chamber_diameter": NaN, ...}``). Bu JSON
-      değildir: tarayıcıda ``response.json()`` ``SyntaxError`` atar, panel
-      sessizce boş kalır. Depoda ``sanitize_json_values`` VAR ve
-      ``/api/export-complete-zip`` onu kullanıyordu; bu uç kullanmıyordu.
-    * **Kapısızlık (P16B4-01 ile aynı sınıf).** BOŞ gövde 200 + 155.858 B
-      döndürüyordu: üreticinin kendi yedek ölçüleri (Ø100 x 200 mm kamara,
-      Ø50 mm boğaz) kullanıcının motoruymuş gibi çiziliyordu.
-
-    Bu uç gövdeyi DÜZ okur (``data['chamber_diameter']``; sarmalayıcı
-    ``motor_data`` yoktur — ``liquid.html`` düz sözlük yollar), bu yüzden
-    geometri kapısı isteğin kendisine uygulanır.
-    """
-    try:
-        from hrma.export.cad_visualization import DetailedCADGenerator
-
-        data = request.json
-        # Kapı ÜRETİCİDEN ÖNCE: aile sözleşmesiyle aynı (422 +
-        # missing_export_geometry / invalid_export_geometry + alan adı).
-        red = _reject_unexportable_geometry(data)
-        if red is not None:
-            return red
-
-        cad_generator = DetailedCADGenerator()
-
-        # ÖH D22 / defter OH-D19-03 — ÜRETİCİNİN ADLI REDDİ 422'YE ÇEVRİLİR.
-        #
-        # ``DetailedCADGenerator`` artık yayımlanmamış bir ölçü için sayı
-        # uydurmuyor (ölçüldü: boş gövde Ø100 x 200 mm'lik uydurma bir motor
-        # çiziyordu); ölçüyü ADIYLA reddediyor. Bu bir sunucu hatası DEĞİL,
-        # bir GİRDİ hükmüdür — kapının kendi sözleşmesiyle (422 +
-        # ``invalid_fields`` + alan adı) aynı biçimde bildirilir, 500 ile
-        # değil. Bu ucun kapısı ``_reject_unexportable_geometry`` birincil
-        # ölçüleri sorar; üreticinin ek olarak ihtiyaç duyduğu alan (ör.
-        # ``nozzle_length``) buradan görünür hâle gelir.
-        try:
-            if motor_type == 'liquid':
-                result = cad_generator.generate_liquid_motor_cad(data)
-            elif motor_type == 'solid':
-                result = cad_generator.generate_solid_motor_cad(data)
-            else:
-                result = None
-        except ValueError as _red:
-            _metin = str(_red)
-            _alan = _metin.split('_not_available', 1)[0] if \
-                '_not_available' in _metin else None
-            if _alan is None:
-                raise
-            return jsonify({
-                'status': 'error',
-                'error': 'missing_export_geometry',
-                'message': _metin,
-                'invalid_fields': [{'field': _alan,
-                                    'reason': 'not_published'}],
-            }), 422
-
-        if motor_type not in ('liquid', 'solid'):
-            return jsonify({
-                'status': 'error',
-                'error': f'Unknown motor type: {motor_type}'
-            }), 400
-
-        # ÖH D16/kati (P16B4-06) — BOŞ ÇİZİMİ 'success' DİYE YAYIMLAMA.
-        #
-        # ÖLÇÜLDÜ (docs/scofield/raw/OH/D16/kati/a1/once.json, P16B4-06):
-        # ``/api/detailed-cad/solid`` beş FARKLI motor için (Ø80 x 300 mm ⟷
-        # Ø250 x 1500 mm, 40 ⟷ 120 bar, apcp ⟷ kndx) 8.939 baytlık
-        # BAYT-AYNI yanıt döndürüyordu (aynı sha256); yalnız grain_type
-        # değişince 5 bayt oynuyordu. Kök sebep uç değil ÜRETİCİ:
-        # ``cad_visualization.generate_solid_motor_cad`` bir TASLAKtır —
-        # gövdesinde "Will implement grain patterns, inhibitor, case
-        # details" yazar ve alt grafik iskeletini boş döndürür. Ölçüm:
-        # üretilen figürün iz (trace) sayısı 0, ``dimensions`` anahtarı hiç
-        # yok. Yanıt buna rağmen ``status: 'success'`` ve "Detailed
-        # engineering visualization with cross-section view" diyordu.
-        #
-        # FAIL-CLOSED: gövdede GERÇEKTEN geometri yoksa uç hüküm
-        # KAZANMAMIŞTIR ve çizim yayımlanmaz. Kapı motor tipine göre değil
-        # ÖLÇÜME göre çalışır: üretici bu tipi ilerde gerçekten çizmeye
-        # başlarsa kapı kendiliğinden açılır, burada ikinci bir liste
-        # bakımı gerekmez.
-        try:
-            _iz_sayisi = len(json.loads(result['plot_json']).get('data') or [])
-        except Exception:
-            _iz_sayisi = 0
-        # ÖH D19 (defter P9B1-22) — ÜRETİCİ ARTIK KENDİ DURUMUNU SÖYLÜYOR.
-        # Kapı ölçümde kalır (üretici çizmeye başlarsa kendiliğinden açılır),
-        # ama üretici adlı bir ret beyan ettiyse O GEREKÇE taşınır: hüküm
-        # tüketicinin çıkarımı değil üreticinin sözü olur.
-        _uretici_reddi = result.get('error') if isinstance(result, dict) else None
-        if _iz_sayisi == 0 or _uretici_reddi:
-            return jsonify({
-                'status': 'error',
-                'error': 'cad_not_modelled',
-                'motor_type': motor_type,
-                'trace_count': _iz_sayisi,
-                'generator_error': _uretici_reddi,
-                'message': (
-                    result.get('error_message') or
-                    f'The detailed CAD generator produced no geometry for '
-                    f'motor type {motor_type!r} (0 plot traces). This '
-                    f'endpoint does not publish an empty drawing as a '
-                    f'successful engineering CAD view.'),
-            }), 501
-
-        # NaN/Inf -> null (aile sözleşmesi). Kapı geçildiği için buraya sonlu
-        # olmayan GİRDİ artık gelmez; yine de üreticinin türettiği bir sayı
-        # sonsuza kaçarsa gövde geçerli JSON kalır.
-        return jsonify(sanitize_json_values({
-            'status': 'success',
-            'cad_data': result['plot_json'],
-            'component_details': result['component_details'],
-            'dimensions': result.get('dimensions', {}),
-            # Çizilen iz sayısı ÖLÇÜMDÜR ve yayımlanır: aşağıdaki 'features'
-            # listesi üreticinin sabit iddiasıdır, bu sayı ise gerçekten ne
-            # üretildiğinin denetlenebilir karşılığıdır.
-            'trace_count': _iz_sayisi,
-            'design_info': {
-                'title': f'Engineering CAD: {motor_type.title()} Motor',
-                'description': 'Detailed engineering visualization with cross-section view',
-                # ÖH D30 / app-api-uc a1 · P7B4-13 — LİSTE SABİT DEĞİL,
-                # ÜRETİLENDEN TÜRETİLİR. ÖLÇÜLDÜ (``a1/once.json`` /
-                # ``sonra.json`` K10, taban ``ab7cf68b``,
-                # ``/api/detailed-cad/liquid`` 200): ``component_details``
-                # bloklarının tamamı *"NOT AVAILABLE - not produced by this
-                # analysis run"* iken (enjektör ``hole_count``, soğutma
-                # ``channel_count``, malzemeler, Isp) yanıt yine de
-                # 'Injector hole patterns' ve 'Cooling channel layout'
-                # ÇİZİLDİĞİNİ iddia ediyordu; aynı liste katı motorda da
-                # değişmeden dönüyordu. İddia artık verisi olana kurulur
-                # (doktrin 1: kazanılmamış hüküm yayımlanmaz) ve neye
-                # dayandığı ``features_basis`` ile söylenir.
-                'features': _cad_ozellik_listesi(
-                    result.get('component_details'), _iz_sayisi),
-                'features_basis': (
-                    'Each entry is claimed only when the matching '
-                    'component_details block carries real data from this '
-                    'run; blocks marked NOT AVAILABLE are not listed.'),
-            }
-        }))
-
-    except Exception as e:
-        return jsonify({
-            'status': 'error',
-            'error': f'CAD generation failed: {str(e)}'
-        }), 500
-
-# ============================================================================
-# Dalga 4A — Akış / Kinetik / Doğrulama / İş kuyruğu uç noktaları (2026-07-14)
-# Mimari: docs/ANALIZ_PLATFORM_PLANI.md — sahte CFD/kinetik yerine hızlı
-# gerçekçi modeller; UI seviyeleri Fast Screening / Engineering / High-Fidelity.
-# ============================================================================
-
-# /api/flow-analysis'in kabul ettiği seviyeler (High-Fidelity kinetik zinciri
-# /api/kinetic-efficiency üzerinden yürür; akış modeli quasi-1D kalır)
 FLOW_FIDELITY_LEVELS = ('fast', 'engineering')
 
 
@@ -40751,6 +42509,26 @@ def uncertainty_analysis():
                         'input. Provide the motor form fields in "inputs".'),
             'missing_fields': ['inputs'],
         }), 422
+
+    # E7 (3.1.0): katı belirsizlik fabrikası sabit boğaz / genişleme oranı
+    # girdisini okumuyor; yutulsaydı dağılım 40 bar varsayılanındaki BAŞKA
+    # bir motorun olurdu (ölçüldü: kanıt n2o-oneri-kati-girdi/OKU.md).
+    _uq_lule = [f for f in (SOLID_FIXED_THROAT_FIELD,
+                            SOLID_FIXED_EXPANSION_FIELD)
+                if isinstance(inputs, dict) and inputs.get(f) not in (None, '')]
+    if str(data.get('motor_type') or '').strip().lower() == 'solid' \
+            and _uq_lule:
+        return jsonify({
+            'status': 'error', 'error': 'fixed_nozzle_not_read_here',
+            'message': ('The uncertainty analysis does not read the fixed '
+                        'throat or expansion ratio inputs yet: '
+                        + ', '.join(_uq_lule) + '. Send the chamber pressure '
+                        'the solver found for this throat instead. Nothing '
+                        'was sampled.'),
+            'invalid_fields': [{'field': f, 'reason': 'field_not_read',
+                                'use_instead': 'chamber_pressure'
+                                if f == SOLID_FIXED_THROAT_FIELD else None}
+                               for f in _uq_lule]}), 422
 
     try:
         # ÖH D23 a2 / P13B4-12: ham ``int()`` alanı adıyla anmadan

@@ -7,6 +7,35 @@ karşılığı, bugünkü çözücüyle dondurulan dört referans alandır. Her 
 evre bu dosyalara karşı `np.array_equal` verir — "Euler yolu hâlâ yeşil"
 ifadesi davranışsal değil **bit düzeyinde** olur.
 
+## MERTEBE 2 EKLENDİ — zorlama sınaması, kulvar Z5 (26 Aralık 2026)
+
+Sınır kapanışının varsayılanı 3.1.0'da mertebe 2 oldu (kulvar C1). Eski dört
+referans mertebe 1'de donduruldu; bekçi onları yeni varsayılanla koşup
+kıyasladığı için macOS'ta 6 test kırmızıydı. **Kod değil referans bayattı.**
+
+- Eski dört dosya **değişmedi** ve artık adıyla `boundary_order=1`i kilitler
+  (`EULER_REFERANS_VAKALARI`). Ölçüldü: dördü de bugünkü çözücüyle bit bit aynı
+  (yineleme sayısı ve debi dahil).
+- Ürünün varsayılanı için aynı dört vaka `_m2` adıyla ayrıca donduruldu
+  (`EULER_REFERANS_VAKALARI_M2`; künyede `boundary_order: 2`).
+
+Mertebe 2'nin doğru yönde olduğunun ölçüsü, kesin çözüme uzaklıktır (izantropik
+akışta p₀ = P₀; şok yeri 1B'den, kesin değer 209,859 mm):
+
+| Vaka | p₀ hatası (hacim ağırlıklı L2), mertebe 1 → 2 | en kötü hücre p₀/P₀ | şok yeri [mm] |
+|---|---|---|---|
+| izantropik 60×12 | %0,156 → %0,090 | 0,9927 → 0,9980 | |
+| izantropik 120×24 | %0,049 → %0,023 | 0,9965 → 0,9994 | |
+| şoklu 60×12 (şoktan önce) | %0,071 → %0,053 | 0,9968 → 0,9987 | 209,915 → 209,860 |
+| şoklu 120×24 (şoktan önce) | %0,022 → %0,014 | 0,9985 → 0,9997 | 210,232 → 210,220 |
+
+"Şoktan önce": 1B şokun üç istasyon önüne kadarki hücreler.
+
+Üretici: `tools/cfd_referans_dondur.py --vaka <ad>_m2` (temiz ağaç). Araç artık
+hükmü yargılanmamış (`not_evaluated`) alanı gerekçesiyle dondurur, ölçülmüş
+başarısızlığı yine reddeder. `Pb=None` türev dosyası yalnız mertebe 1
+durumlarından kuruludur.
+
 ## YENİDEN DONDURULDU — ÖH D37 A3a cfd-kok-a (24 Eylül 2026, commit `3f1d9e1e`)
 
 Euler çekirdeği bilerek değişti (kanıt paketi

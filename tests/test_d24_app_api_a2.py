@@ -62,6 +62,12 @@ IYI_GEOMETRI = {
     # bu iki alanı da ister; kapı ÖH D18 / P16B4-21'de kurulmuştur.
     'propellant_mass': 2.5,
     'total_impulse': 50000.0,
+    # 3.1.0: STL, STEP ve çizim aynı CAD planından çıkar; plan cidarı ister ve
+    # yayımlanmamışsa tahmin etmez (build123d kurulu makinede 422); imalat
+    # kapısı da çizilen cidarın emniyetini ister. Elle, ince cidar, 6061-T6
+    # akma 276 MPa: 2,0 MPa x 50 mm / 3 mm = 33,3 MPa; 276 / 33,3 = 8,28.
+    'structural_analysis': {'chamber_analysis': {
+        'wall_thickness_used_mm': 3.0, 'safety_factor_total': 8.28}},
 }
 
 

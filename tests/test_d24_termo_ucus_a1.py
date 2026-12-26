@@ -219,7 +219,13 @@ class TestSupersonikKararlilik:
             f"takla yeniden başladı: {r['end_reason']!r}")
         assert math.isfinite(r['apogee']) and r['apogee'] > 10000.0
         assert r['max_mach'] > 2.8
-        assert r['max_alpha_deg'] < 5.0
+        # 3.1.0 (Z4/K2): en büyük α artık ray çıkışındaki açıyı da içerir;
+        # süpersonik bölgede (hız > %10) α küçük kalır.
+        assert r['max_alpha_deg'] == pytest.approx(
+            r['rail_exit_alpha_deg'], rel=0.05)
+        hizli = (r['time'] > 1.0) & (r['time'] < r['apogee_time']) \
+            & (r['speed'] > 0.1 * r['max_speed'])
+        assert r['alpha_deg'][hizli].max() < 5.0
         assert r['stable'] is True
 
     def test_ESKI_2B_carpanla_AYNI_arac_takla_atiyor(self):

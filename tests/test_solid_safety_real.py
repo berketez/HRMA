@@ -519,8 +519,19 @@ class TestOverridesActuallyApply:
                 chamber_diameter=100, grain_length=500, core_diameter=30,
                 chamber_pressure=40,
                 burn_rate_a=0.005).calculate_thrust_curve()
+        # 3.1.0 (zorlama Z1 K3): gazın odada kalış süresi 2 ms'nin altında;
+        # iki fazlı kayıp pencerenin dışında sıfır sayılıyordu, artık 2 ms
+        # kenarında tutulur. Oran elle: Hermsen çapı ve Stokes oranı.
+        from hrma.engines.solid_rocket_engine import (
+            SOLID_CONDENSED_MASS_FRACTION)
+        beta = SOLID_CONDENSED_MASS_FRACTION['apcp']
+        d_t = 2.0 * np.sqrt(float(legacy_curve['throat_area']) / np.pi)
+        cap_um = 3.6304 * (d_t / 0.0254) ** 0.2932 * (1.0 - np.exp(
+            -0.0008163 * (100.0 * beta / 101.96) * 40.0 * 14.503773773 * 2.0))
+        stokes = (cap_um / 5.0) ** 2 * 0.10 / d_t
+        kayip = 0.12 * beta * 2.0 * stokes / (1.0 + stokes)
         assert float(np.max(legacy_curve['thrust'])) == pytest.approx(
-            10941.14, abs=1.0)
+            10941.14 * (1.0 - kayip), abs=1.0)
 
 
 # ---------------------------------------------------------------------------

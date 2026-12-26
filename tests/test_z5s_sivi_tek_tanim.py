@@ -722,41 +722,25 @@ class TestP15B1MarsKarsiligi:
                 f'{ust_ad} yok — marş karşılığı yine yalnız alt blokta')
             assert tp[ust_ad] == pytest.approx(sm[mars_ad], rel=1e-12)
 
-    def test_takma_adlar_bulk_zincirinde_kaldi(self, gg10):
-        """BİLİNÇLİ KİLİT (ÖK-14): çıplak takma adlar bugün toplu Bartz
-        zincirini taşır; marş karşılığı onların yerine SESSİZCE geçmedi."""
+    def test_takma_adlar_marsi_tasir_toplu_kestirim_ayri(self, gg10):
+        """3.1.0 (Z1): üç takma ad da marşın sayısıdır; toplu Bartz kestirimi
+        ``cooling_system.*_bulk_estimate`` adıyla durur ve ayrışır."""
         _, sonuc = gg10
-        tp = sonuc['thermal_protection']
+        tp, cs = sonuc['thermal_protection'], sonuc['cooling_system']
         bulk = tp['channel_circuit_reconciliation']['bulk_chain']
-        assert tp['heat_flux'] == pytest.approx(
-            bulk['peak_heat_flux_MW_m2'], rel=1e-12)
-        # L-B (v3.0.1, SV-05 karar 5): çıkış sıcaklığı takma adı artık
-        # MARŞI taşır (tek yayımlanan çıkış); toplu değer tanı alanında.
-        assert tp['coolant_exit_temperature'] == pytest.approx(
-            tp['station_march']['coolant_exit_temperature_K'], rel=1e-12)
-        assert tp['coolant_exit_temperature_bulk_estimate_K'] == \
-            pytest.approx(bulk['coolant_exit_temperature_K'], rel=1e-12)
-        assert tp['pressure_drop'] == pytest.approx(
-            bulk['pressure_drop_bar'], rel=1e-12)
-
-    def test_iki_kume_ayri_adla_yasiyor(self, gg10):
-        """İki çözüm aynı adı paylaşmaz; ayrıştıkları ölçülebilir olmalı."""
-        _, sonuc = gg10
-        tp = sonuc['thermal_protection']
-        for cıplak, ust_ad, _ in self.MARS_UCLULERI:
-            assert cıplak != ust_ad
-            if cıplak == 'coolant_exit_temperature':
-                # L-B (v3.0.1, SV-05 karar 5): bu çift BİLEREK aynı sayıya
-                # indi (tek yayımlanan çıkış = marş); ayrışan toplu değer
-                # artık coolant_exit_temperature_bulk_estimate_K adını taşır.
-                assert tp[cıplak] == pytest.approx(tp[ust_ad], rel=1e-12)
-                assert tp['coolant_exit_temperature_bulk_estimate_K'] != \
-                    pytest.approx(tp[ust_ad], rel=1e-6)
-                continue
-            assert tp[cıplak] != pytest.approx(tp[ust_ad], rel=1e-6), (
-                f'{cıplak} ile {ust_ad} aynı sayıya indi — iki zincir tek '
-                'kaynağa mı düştü? O gün bu bekçi yeni sözleşmeye göre '
-                'güncellenir (ÖK-14 protokolü)')
+        for takma, ust_ad, _ in self.MARS_UCLULERI:
+            assert tp[takma] == pytest.approx(tp[ust_ad], rel=1e-9), takma
+        toplu = {
+            'heat_flux': (cs['peak_heat_flux_bulk_estimate'] / 1e3,
+                          bulk['peak_heat_flux_MW_m2']),
+            'coolant_exit_temperature': (
+                tp['coolant_exit_temperature_bulk_estimate_K'],
+                bulk['coolant_exit_temperature_K']),
+            'pressure_drop': (cs['cooling_pressure_drop_bulk_estimate'],
+                              bulk['pressure_drop_bar'])}
+        for takma, (tani, kume) in toplu.items():
+            assert tani == pytest.approx(kume, rel=1e-12), takma
+            assert tp[takma] != pytest.approx(tani, rel=1e-6), takma
 
     def test_mars_skalerleri_kunyeli(self, gg10):
         """Beyansız sayı yasak."""

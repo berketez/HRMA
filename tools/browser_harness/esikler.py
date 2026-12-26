@@ -324,12 +324,17 @@ ROZET_IMZALARI = {
     # yazılıdır: dil eklenince kural tek yerde durur.
     # =====================================================================
     'cfd_yakinsama_hukmu': {
-        'varyantlar': ('CONVERGED', 'YAKINSADI', 'YAKINSAMADI'),
+        # Üçüncü hâl (3.1.0): çözücü ``converged=None`` verince panel
+        # "yargılanmadı" der (Berke 15 Eyl 2026, üç durumlu hüküm).
+        'varyantlar': ('CONVERGED', 'YAKINSADI', 'YAKINSAMADI',
+                       'CONVERGENCE NOT JUDGED', 'YAKINSAMA YARGILANMADI'),
         'sozluk_anahtarlari': ('panel.cfd.badgeConverged',
-                               'panel.cfd.badgeNotConverged'),
+                               'panel.cfd.badgeNotConverged',
+                               'panel.cfd.badgeConvergenceNotJudged'),
         'kaynak_dosyalar': ('hrma/static/js/panels/cfd_panel.js',),
         'gerekce': ('GENİŞ imza: çözücünün yakınsama BEYANI ekranda mı? '
-                    'Hangi hâlin çıktığı (yakınsadı/yakınsamadı) tasarım '
+                    'Hangi hâlin çıktığı (yakınsadı, yakınsamadı ya da '
+                    'yargılanmadı) tasarım '
                     'noktasının fiziğidir ve hükme girmez — beyanın '
                     'YOKLUĞU arayüz kusurudur.'),
     },

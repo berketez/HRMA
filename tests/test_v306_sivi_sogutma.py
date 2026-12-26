@@ -206,9 +206,12 @@ def test_rl10_basinc_tukenmesi_adiyla(client, monkeypatch):
     ayrılan sabit lüle olarak adlı retle döner (kalem 5); ayrılmayan ε 10
     ile ceket artık çözülüyor (kalem 4: başlangıç derinliğinde tükenmede
     derinlik büyür). Basınç tükenmesinin ADLI yolu derinlik büyütmesi
-    kapatılarak (``REGEN_MARCH_SIZING_MAX_ITER`` = 0) aynı motorda sınanır."""
+    kapatılarak (``REGEN_MARCH_SIZING_MAX_ITER`` = 0) aynı motorda sınanır.
+    3.1.0: kanal boş bırakılınca program çözülen kesiti kendi seçer; tükenme
+    ancak kullanıcının dar kanalıyla (20 x 0,9 mm) kurulur."""
     from hrma.engines import liquid_rocket_engine as lre
-    g = dict(_govde('L4', 'rl10-b'), nozzle_expansion_ratio=10)
+    g = dict(_govde('L4', 'rl10-b'), nozzle_expansion_ratio=10,
+             cooling_channels=20, cooling_channel_width=0.9)
     monkeypatch.setattr(lre, 'REGEN_MARCH_SIZING_MAX_ITER', 0)
     r = client.post('/calculate_liquid', json=g, headers=HEADERS)
     assert r.status_code == 200, r.get_data()[:300]
@@ -234,18 +237,18 @@ def test_rl10_l4_ayrilan_lule_reddi_ve_ayrilmayan_lulede_ceket(client):
 
 
 # ---------------------------------------------------------------------------
-# M-SIVI-22 — film soğutma marşa girmez: konumla beyan
+# M-SIVI-22 — v3.1.0 A33 ÇEVİRİSİ: film marşa düzeltilmiş T_aw ile girer
 # ---------------------------------------------------------------------------
-def test_film_marsa_girmedigi_konumla_beyan(client):
+def test_film_marsa_duzeltilmis_taw_ile_girer(client):
     js = hesap(client, 'l4_film5')
     fb = js['thermal_protection']['station_march']['film_cooling']
-    assert fb['applied_to_station_march'] is False
-    tepe = fb['peak_hot_wall_from_injector_face_mm']
-    kaplanan = fb['film_covered_length_from_injector_face_mm']
-    assert fb['peak_inside_film_covered_length'] is (tepe <= kaplanan)
-    beklenen = ('warn.liquid.film_not_in_station_march_peak_covered'
-                if tepe <= kaplanan else 'warn.liquid.film_not_in_station_march')
-    assert beklenen in kodlar(js)
+    assert fb['applied_to_station_march'] is True
+    alt, ust = fb['peak_hot_wall_band_K']
+    # %5 film, verimin kötü ucunda (0,25) boğaza varmadan tükenir: o uçta tepe
+    # filmsiz cidardır (ölçüldü 26 Ara 2026: ikisi de 1087,2 K).
+    assert alt < fb['peak_hot_wall_K'] < ust <= fb[
+        'peak_hot_wall_without_film_K']
+    assert not any('film_not_in_station_march' in k for k in kodlar(js))
 
 
 # ---------------------------------------------------------------------------

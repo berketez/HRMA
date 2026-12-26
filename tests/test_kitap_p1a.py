@@ -578,11 +578,16 @@ class TestFormBaglantisi:
         assert j['motor']['chamber_temperature'] == m.T_c
 
     def test_calculate_sivi_yolu_ve_273K(self, _istemci):
-        kod_s, sivi = _post(_istemci, '/calculate', _form_govdesi())
+        # 3.1.0: 273,15 K'de N2O'nun doyma basıncı 31,3 bar (NIST); 30 bar
+        # odayı besleyemez ve uç reddeder. Üç koşu da 25 bar odada.
+        kod_s, sivi = _post(_istemci, '/calculate',
+                            _form_govdesi(chamber_pressure=25))
         kod_g, gaz = _post(_istemci, '/calculate',
-                           _form_govdesi(oxidizer_phase='gas'))
+                           _form_govdesi(chamber_pressure=25,
+                                         oxidizer_phase='gas'))
         kod_t, soguk = _post(_istemci, '/calculate',
-                             _form_govdesi(oxidizer_temp=273.15))
+                             _form_govdesi(chamber_pressure=25,
+                                           oxidizer_temp=273.15))
         assert (kod_s, kod_g, kod_t) == (200, 200, 200)
         bs = sivi['motor']['oxidizer_inlet_state']
         bt = soguk['motor']['oxidizer_inlet_state']

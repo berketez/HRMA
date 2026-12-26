@@ -509,11 +509,22 @@ def _beklenen_renk(sf, hedef):
 
 @node_gerekli
 def test_k5_iki_gereken_cidar_ve_farkin_nedeni(kati):
+    """3.1.0: sekmenin ayrı basınç payı kalktı (katsayı 1), iki gereken cidar
+    aynıdır ve neden satırı basılmaz. Satır, payı 1,5 olan eski (3.0.x)
+    yanıtta hâlâ yazılır."""
     motor, yuk = kati
     yanit, html = _yapisal_render(motor, yuk)
-    gor = SG._gorunur(html)
     ca = yanit['structural_analysis']['chamber_analysis']
     dp = yanit['structural_analysis']['design_parameters']
+    assert dp['design_pressure_factor'] == 1.0
+    assert ca['minimum_thickness'] == pytest.approx(
+        motor['structural_analysis']['case_analysis'][
+            'wall_thickness_hoop_required_mm'], rel=1e-9)
+    assert 'Why the two required walls differ' not in SG._gorunur(html)
+    dp['design_pressure'], dp['design_pressure_factor'] = \
+        1.5 * dp['design_pressure'], 1.5
+    gor = SG._gorunur(SG._node('solid', motor, ['structural'], data={
+        'structural': yanit})['structural']['html'])
     # Sayılar değişmedi: sekmenin gereken cidarı ve motorun gereken cidarı.
     assert ('Minimum required %.2f mm' % ca['minimum_thickness']) in gor
     m_ca = motor['structural_analysis']['case_analysis']
@@ -528,15 +539,17 @@ def test_k5_iki_gereken_cidar_ve_farkin_nedeni(kati):
 
 
 @node_gerekli
-@pytest.mark.parametrize('ek', [None, {'safety_factor': 5.0,
-                                       'wall_thickness': 0.0046}])
+@pytest.mark.parametrize('ek', [None, {'safety_factor': 5.0}])
 def test_k6_renk_istasyon_hukmuyle_ayni_tabanda(kati, ek):
     """Renk eşiği bu koşumun tasarım hedefi: hedefin altındaki katsayı yeşil,
     hedefi tutan katsayı turuncu basılmaz (malzeme kaydı 4,0 eşik değil).
-    İkinci vaka: hedef 5,0 ve 4,6 mm cidar — çember EK'sı 4 ile 5 arasında
-    (malzeme eşiğine göre yeşil, hedefe göre turuncu)."""
+    İkinci vaka: hedef 5,0 ve EK 2,5'in istediği cidarın 1,8 katı — çember
+    EK'sı 4 ile 5 arasında (malzeme eşiğine göre yeşil, hedefe göre turuncu)."""
     motor, yuk = kati
     yuk = dict(yuk, **(ek or {}))
+    if ek:
+        yuk['wall_thickness'] = 1.8e-3 * motor['structural_analysis'][
+            'case_analysis']['wall_thickness_hoop_required_mm']
     yanit, html = _yapisal_render(motor, yuk)
     sa = yanit['structural_analysis']
     hedef = sa['safety_analysis']['design_target_assessment'][

@@ -23,6 +23,7 @@ import io
 import math
 import os
 import re
+import sys
 import tempfile
 
 import pytest
@@ -132,8 +133,11 @@ def test_f17_varsayilan_kanal_sayisi_sigma_sinirinin_kendisi():
 
 def test_f17_motor_ve_regen_ayni_geometride_ayni_hukum():
     """İkinci kopya kırmızı: RegenCooling'in kendi uyarısı motorun n_max'ı ile
-    birebir aynı sınırda açılır (n_max sığar, n_max + 1 sığmaz)."""
-    from hrma.analysis.regen_cooling import RegenCooling
+    aynı ölçütte açılır. 3.1.0 (Z1): HRMA'nın kanal araması ikinci kaburgayı
+    (1,0 mm) da dener; kaburga verilmeyen güverte koşusu o sınıra dek "sığmaz"
+    demez, bir fazlasında der."""
+    from hrma.analysis.channel_sizing import LANDS_M
+    from hrma.analysis.regen_cooling import RegenCooling, channel_fit_limit
     m = _motor(fuel_type='methane')
     t, _ = m._channel_base_wall_thickness()
     n_max = m._cooling_channel_geometry()[0]
@@ -153,7 +157,12 @@ def test_f17_motor_ve_regen_ayni_geometride_ayni_hukum():
 
     fit, uyari = geometri_uyarisi(n_max)
     assert fit['n_max'] == n_max and fit['fits'] and not uyari
-    fit, uyari = geometri_uyarisi(n_max + 1)
+    n_dar = channel_fit_limit(float(m.d_t) / 2.0, t, 3e-3,
+                              LANDS_M[-1])['n_max']
+    assert n_dar > n_max
+    fit, uyari = geometri_uyarisi(n_dar)
+    assert fit['fits'] and not uyari
+    fit, uyari = geometri_uyarisi(n_dar + 1)
     assert not fit['fits'] and len(uyari) == 1
     assert str(n_max) in uyari[0]
 
@@ -431,9 +440,18 @@ def test_cp_yayimlanir_ve_toplu_dt_onu_kullanir():
 # a1/sart3/mutasyon_sart3.json (her biri kendi ters mutasyonuyla KIRMIZI,
 # md5 eşit).
 # =========================================================================
+#: Marşı kuran modül (``_KurulanRegen``).
+MOTOR = 'hrma.engines.liquid_rocket_engine'
+
+
 class _KurulanRegen:
     """``RegenCooling`` casusu: marşın GERÇEKTEN kurduğu nesne (kurulum
-    reddedilirse de denenen cidar kaydedilir; ``kurulan`` yalnız başarılı)."""
+    reddedilirse de denenen cidar kaydedilir; ``kurulan`` yalnız başarılı).
+
+    ``kurulan`` yalnız motorun kurduklarıdır. Sıcak cidar bandı (3.1.0,
+    ``hot_wall_correlation_band``) yayımlanan marşı girdisinden iki kez daha
+    kurar; girdide seçilen kaburga yoktur (ısı ve basınç hesabına girmez), o
+    nesnelerin sığma hükmü yayımlanmaz."""
 
     def __init__(self, monkeypatch):
         import hrma.analysis.regen_cooling as rcmod
@@ -446,7 +464,8 @@ class _KurulanRegen:
             def __init__(self, *a, **kw):
                 deneme.append(kw.get('wall_thickness'))
                 super().__init__(*a, **kw)
-                kayit.append(self)
+                if sys._getframe(1).f_globals['__name__'] == MOTOR:
+                    kayit.append(self)
         monkeypatch.setattr(rcmod, 'RegenCooling', Casus)
 
 
@@ -621,11 +640,11 @@ def test_s2_kunye_imalat_tabani_baglayinca_bunu_soyler(istemci):
     # L-B (v3.0.1, SV-05): RP-1 rejeneratifte 2 mm cidarda istasyon marşı
     # tepe cidarı erime üstünde çözüyor -> yapı hükmü geri çekilir ve
     # safety_factor_basis tanı metnine döner. Kipe göre kurulan cümle
-    # GEÇERLİLİK İÇİ koşumda sınanır: film tipi (1B cidar çözücüsü yok,
-    # hüküm beyanlı hedef sıcaklıkta). Kalınlık ve gereksinim zarfı
-    # soğutma tipinden bağımsızdır.
+    # GEÇERLİLİK İÇİ koşumda sınanır: ablatif (arkasındaki kabuğun sıcaklığı
+    # çözülmez, hüküm beyanlı hedefte). 3.1.0'da film tipi de çözülüyor.
+    # Kalınlık ve gereksinim zarfı soğutma tipinden bağımsızdır.
     d = _sivi(istemci, chamber_pressure=30, mixture_ratio=2.2,
-              cooling_type='film_cooling', film_cooling_percent=5.0)
+              cooling_type='ablative', max_wall_temp=800)
     cs = d['structural_analysis']['chamber_structure']
     assert cs['design_mode'] == 'size'
     assert cs['model_validity_limit_exceeded'] is False
@@ -666,13 +685,16 @@ def _ornek_govdesi():
 
 @pytest.fixture(scope='module')
 def ornek_marssiz(istemci):
-    """L-B (v3.0.1, SV-05): ÖRNEK'in film tipli hâli. RP-1 rejeneratif
+    """L-B (v3.0.1, SV-05): ÖRNEK'in ablatif hâli. RP-1 rejeneratif
     örnekte istasyon marşı 2 mm cidarı 2876,6 K çözüyor (erime üstü) ve
     yapı hükmü geri çekiliyor; GEÇERLİLİK İÇİ referans gereken bekçiler
-    (FEA hedefi, imalat tabanı cümlesi) aynı geometriyi film tipinde koşar
-    (1B cidar çözücüsü yok, hüküm beyanlı 800 K hedefte)."""
+    (FEA hedefi, imalat tabanı cümlesi) aynı geometriyi ablatif tipte koşar
+    (kabuk sıcaklığı çözülmez, hüküm beyanlı 800 K hedefte)."""
     g = _ornek_govdesi()
-    g.update(cooling_type='film_cooling', film_cooling_percent=5.0)
+    # 3.1.0 (23 Ara): film tipinde gaz yüzü sıcaklığı artık çözülüyor
+    # (NASA SP-125 Eş. 4-34) ve bu motorda sınırın üstünde; geçerlilik içi
+    # ikiz ablatif tiptir (kabuk sıcaklığı beyanlı hedefte, sayılar aynı).
+    g.update(cooling_type='ablative')
     # V301/T-ÇAPA-D: ÖRNEK kulvarı (5fa435893) örnek sıvıyı CuCrZr + kullanıcı
     # cidarı 1 mm ile yeniden kurdu; bu fikstürün bekçileri (Ş2 FEA hedefi,
     # Ş5 imalat tabanı) HRMA'nın BOYUTLANDIRDIĞI cidarın fiziğini ölçer ve
@@ -1062,16 +1084,29 @@ def test_s6_a3_film_sogutmada_sigmayan_n_kritik(istemci):
     assert uy[0]['params']['n'] == 80
 
 
-def test_s6_a4_step_kunyesi_derinligi_yayimlanan_derinlik(istemci):
+@pytest.mark.parametrize('ek, derin', [
+    # Hız hedefi girilince kanal aranmaz; dört kanalda derinlik 2 mm
+    # başlangıcının üstüne çıkar (eski vaka).
+    ({'coolant_velocity_target': 40}, True),
+    # 4c9f12313: hedef girilmezse HRMA derinliği cidar sınırına göre seçer;
+    # derinlik 2 mm'nin iki yanına da düşebilir.
+    ({}, False)])
+def test_s6_a4_step_kunyesi_derinligi_yayimlanan_derinlik(istemci, ek, derin):
     """A4: derinliğin OTO-boyutlandığı vakada (kullanıcı N = 4) STEP
     künyesindeki h, yayımlanan channel_height_mm'dir (sabit 2,00 değil)."""
     from hrma.export.step_export import _cooling_channel_note
-    d = _sivi(istemci, cooling_channels=4)
+    d = _sivi(istemci, cooling_channels=4, **ek)
     cs = d['cooling_system']
+    h = cs['channel_height_mm']
     assert cs['channel_height_auto_sized'] is True
-    assert cs['channel_height_mm'] > 2.0 + 1e-6
+    # Vaka kapıyı sınıyor: künyenin basamağında (0,01 mm) 2,00'den ayrı.
+    assert abs(h - 2.0) >= 0.01 and (h > 2.0 or not derin), h
+    # Derinlik gerçekten çözülen kanalın: hız = ṁ / (N·ρ·w·h).
+    kesit = 4 * cs['channel_width_mm'] * h * 1e-6
+    assert cs['coolant_flow_rate'] / (kesit * cs['coolant_velocity']) == \
+        pytest.approx(d['fuel_density'], rel=1e-9)
     notu = _cooling_channel_note(d)
-    assert 'h=%.2f mm)' % cs['channel_height_mm'] in notu, notu
+    assert 'n=4, ' in notu and 'h=%.2f mm)' % h in notu, notu
 
 
 # L-B (v3.0.1, SV-08): film tipinde ceket yok (channel_count_fit None);

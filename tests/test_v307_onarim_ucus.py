@@ -80,8 +80,9 @@ def test_takla_bos_alfa_penceresi_sifir_degil(client):
     assert kod == 200, d
     s = d['summary']
     assert s['static_margin_full'] < 0 and s['static_margin_empty'] < 0
-    # Uçuş α penceresine (t > 1 s) girmeden bitti: ölçüm yok.
-    assert s['max_alpha_deg'] is None
+    # 3.1.0 (Z4/K2): pencere ray çıkışında başlar; araç 1 s dolmadan takla
+    # atsa da açı ölçülmüştür ve sınırın üstündedir.
+    assert s['max_alpha_deg'] > 15.0
     assert s['apogee'] is None
     assert s['flight_verdict']['stability'] in (
         'not_evaluated', 'static_margin_at_or_below_1_cal')
@@ -284,7 +285,7 @@ def test_kuru_kutle_metinleri_iki_dilde_ve_yardim_tanimi():
     for k in ('sixdof.dryMassEngineOnly', 'sixdof.dryMassLedgerAbove', 'sixdof.dryMassFlown',
               'sixdof.dryMassFlownResidual', 'sixdof.dryMassSeededHasPayload'):
         assert I18N_C.count("'" + k + "':") == 2, k
-    assert 'NOT including the mass entered in Payload Mass' in I18N_C
+    assert 'not including the mass entered in Payload Mass' in I18N_C
     assert 'Faydalı Yük Kütlesi alanına girilen kütle bu alana dahil değildir (koşu onu ayrıca ekler)' in I18N_C
     # Fırlatma Sahası yardım metni 6-DOF alanıyla ilişkiyi söyler (iki dil).
     assert 'that sum is the Dry Mass field of the motor page 6-DOF panel' in I18N_LS

@@ -243,7 +243,8 @@ def test_convergence_flag_false_when_solver_fails(monkeypatch):
     eng = SolidRocketEngine(
         grain_type='bates', propellant_type='apcp', chamber_diameter=100,
         grain_length=500, core_diameter=_CEKIRDEK_MM, chamber_pressure=40,
-        burn_rate_a=0.005, burn_rate_n=0.9)
+        # 3.1.0 (Z1 K4): 0,005 hızı 100 mm/s tavanına dayıyordu (artık ret).
+        burn_rate_a=0.0015, burn_rate_n=0.9)
     curve = eng.calculate_thrust_curve(dt=0.01)
     assert curve['convergence_achieved'] is False, (
         "Yakınsamayan basınç çözümü hâlâ 'başarılı' diye dönüyor "
@@ -271,7 +272,8 @@ def test_exponent_ge_one_is_flagged():
     eng = SolidRocketEngine(
         grain_type='bates', propellant_type='apcp', chamber_diameter=100,
         grain_length=100, core_diameter=70, chamber_pressure=40,
-        burn_rate_a=0.005, burn_rate_n=1.0)
+        # 3.1.0 (Z1 K4): 0,005 hızı 100 mm/s tavanına dayıyordu (artık ret).
+        burn_rate_a=0.0015, burn_rate_n=1.0)
     warns = eng.calculate_performance()['warnings']
     assert 'warn.solid.burn_rate_exponent_ge_one' in _codes(warns)
     assert _params_of(warns, 'warn.solid.burn_rate_exponent_ge_one')['n'] == 1.0

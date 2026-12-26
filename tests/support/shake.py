@@ -37,6 +37,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
+from tests.support.kimlik import kimliksiz
+
 HEADERS = {'Host': '127.0.0.1:8080'}
 
 
@@ -430,7 +432,10 @@ def run(client, endpoint: str, baseline_payload: Dict[str, Any],
         resp = client.post(endpoint, json=payload, headers=HEADERS)
         if resp.status_code != 200:
             return None, resp.status_code
-        return dict(leaves(resp.get_json())), 200
+        # 3.1.0: sonuç kimliği girdinin ÖZETİDİR, her alanla değişir; sayılırsa
+        # hiçbir alan ölü çıkmaz (E2, 23 Ara 2026: /calculate_solid'de 23
+        # beyanlı ölü alan "canlı" görünüyordu). Tek yardımcı: ``kimlik.py``.
+        return dict(leaves(kimliksiz(resp.get_json()))), 200
 
     baseline, status = call(baseline_payload)
     if baseline is None:

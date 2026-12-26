@@ -138,10 +138,11 @@ def port_radius_sampler_from_polygon(coords) -> Callable[[np.ndarray],
     """
     pts = np.asarray(coords, dtype=float)
     if pts.ndim != 2 or pts.shape[1] != 2 or pts.shape[0] < 3:
-        raise ValueError("Port çokgeni (n, 2) biçiminde ve en az 3 noktalı "
-                         "olmalı.")
+        raise ValueError("The port polygon must have the shape (n, 2) with "
+                         "at least 3 points.")
     if not np.all(np.isfinite(pts)):
-        raise ValueError("Port çokgeni sonlu olmayan koordinat içeriyor.")
+        raise ValueError(("The port polygon contains a non-finite "
+                          "coordinate."))
     # Kapalı halka: son nokta ilkini tekrarlamıyorsa kapat.
     if not np.allclose(pts[0], pts[-1]):
         pts = np.vstack([pts, pts[0]])
@@ -168,10 +169,11 @@ def port_radius_sampler_from_polygon(coords) -> Callable[[np.ndarray],
         if np.any(~np.isfinite(r)) or np.any(r <= 0.0):
             kotu = th[~np.isfinite(r) | (r <= 0.0)]
             raise ValueError(
-                "Port sınırı bazı açılarda orijin ışınıyla kesişmiyor "
-                f"(örn. θ = {float(kotu[0]):.6f} rad): kesit orijine göre "
-                "yıldız-şekilli değil ya da orijin port dışında. Bu üretici "
-                "yalnız tek değerli r(θ) sınırları destekler.")
+                "At some angles the port boundary does not intersect the "
+                f"ray from the origin (e.g. θ = {float(kotu[0]):.6f} rad): the section is "
+                "not star-shaped about the origin or the origin is outside "
+                "the port. This generator supports only single-valued r(θ) "
+                "boundaries.")
         return r if np.ndim(thetas) else float(r[0])
 
     return sampler
@@ -182,13 +184,13 @@ def _resolve_inner_radius(r_inner, thetas: np.ndarray) -> np.ndarray:
     if callable(r_inner):
         r = np.asarray(r_inner(thetas), dtype=float)
         if r.shape != thetas.shape:
-            raise ValueError("r_inner çağrılabiliri istasyon sayısı kadar "
-                             "değer döndürmeli.")
+            raise ValueError("The r_inner callable must return as many "
+                             "values as there are stations.")
     else:
         r = np.full_like(thetas, float(r_inner))
     if not np.all(np.isfinite(r)) or np.any(r <= 0.0):
-        raise ValueError("İç (port) yarıçapı her istasyonda sonlu ve kesin "
-                         "pozitif olmalı.")
+        raise ValueError("The inner (port) radius must be finite and "
+                         "strictly positive at every station.")
     return r
 
 
@@ -220,14 +222,14 @@ def build_grain_section_mesh(r_inner: Union[float, Callable],
     """
     if not isinstance(symmetry_fraction, (int, np.integer)) \
             or symmetry_fraction < 1:
-        raise ValueError("symmetry_fraction >= 1 tam sayı olmalı.")
+        raise ValueError("symmetry_fraction must be an integer >= 1.")
     if not isinstance(n_theta, (int, np.integer)) or n_theta < 1:
-        raise ValueError("n_theta >= 1 tam sayı olmalı.")
+        raise ValueError("n_theta must be an integer >= 1.")
     if not isinstance(n_radial, (int, np.integer)) or n_radial < 1:
-        raise ValueError("n_radial >= 1 tam sayı olmalı.")
+        raise ValueError("n_radial must be an integer >= 1.")
     r_outer = float(r_outer)
     if not np.isfinite(r_outer) or r_outer <= 0.0:
-        raise ValueError("r_outer sonlu ve kesin pozitif olmalı.")
+        raise ValueError("r_outer must be finite and strictly positive.")
 
     full = (symmetry_fraction == 1)
     min_theta = MIN_THETA_DIVISIONS_FULL if full else MIN_THETA_DIVISIONS_WEDGE
@@ -245,8 +247,8 @@ def build_grain_section_mesh(r_inner: Union[float, Callable],
         # sayısal olarak da aynı olmalı — değilse sınır tek değerli değildir.
         if not np.isclose(r_in[0], r_in[-1], rtol=1e-9, atol=0.0):
             raise ValueError(
-                "Tam halkada r_iç(θ₀) ile r_iç(θ₀ + 2π) uyuşmuyor: port "
-                "sınırı kapalı/tek değerli değil.")
+                "In the full ring r_inner(θ₀) does not match r_inner(θ₀ + "
+                "2π): the port boundary is not closed/single-valued.")
         r_in[-1] = r_in[0]
 
     # Negatif web denetimi: port sınırı hiçbir istasyonda dış yarıçapa
@@ -254,10 +256,9 @@ def build_grain_section_mesh(r_inner: Union[float, Callable],
     if np.any(r_in >= r_outer):
         i_kotu = int(np.argmax(r_in))
         raise ValueError(
-            "Negatif/sıfır web: port yarıçapı "
-            f"({float(r_in[i_kotu]):.6f} m @ θ = {float(thetas[i_kotu]):.4f} "
-            f"rad) tane dış yarıçapını ({r_outer:.6f} m) aşıyor ya da ona "
-            "dayanıyor. Geometri fiziksel değil; mesh üretilmez.")
+            f"Negative/zero web: the port radius ({float(r_in[i_kotu]):.6f} m @ θ = {float(thetas[i_kotu]):.4f} rad) "
+            f"exceeds or touches the grain outer radius ({r_outer:.6f} m). The "
+            "geometry is not physical; no mesh is produced.")
 
     # Düğümler: node(i, j) = [r_iç(θ_i) + (j/n_radial)(r_dış − r_iç(θ_i))]·ê_r(θ_i)
     frac = np.arange(n_radial + 1) / n_radial                  # (n_radial+1,)
@@ -294,23 +295,23 @@ def build_grain_section_mesh(r_inner: Union[float, Callable],
     if full:
         sym_start = np.empty(0, dtype=np.int64)
         sym_end = np.empty(0, dtype=np.int64)
-        simetri_beyani = ("tam halka (N = 1): simetri kenarı yok, seam "
-                         "düğümleri birleştirildi")
+        simetri_beyani = ("full ring (N = 1): no symmetry edge, the seam "
+                          "nodes were merged")
     else:
         sym_start = node_index_grid[0, :].copy()
         sym_end = node_index_grid[-1, :].copy()
         simetri_beyani = (
-            f"1/{symmetry_fraction} dilim: θ = {float(thetas[0]):.6f} ve "
-            f"θ = {float(thetas[-1]):.6f} rad radyal kenarları AYNA SİMETRİ "
-            "DÜZLEMİ varsayılır (kayar mesnet çözücüde uygulanır); çağıran "
-            "bu açıların kesitin gerçek ayna düzlemleri olduğunu garanti "
-            "etmelidir")
+            f"1/{symmetry_fraction} slice: the radial edges θ = {float(thetas[0]):.6f} and θ = {float(thetas[-1]):.6f} rad are "
+            "assumed to be MIRROR SYMMETRY PLANES (roller support applied "
+            "in the solver); the caller must make sure that these angles "
+            "are real mirror planes of the section")
 
     meta = {
         "_source": "hrma.fea.mesh_planar.build_grain_section_mesh",
-        "_basis": ("çevresel istasyon × radyal katman yapısal quad; iç sınır "
-                   "r_iç(θ) örneklemesi, dış sınır sabit yarıçap; köşe "
-                   "Jacobian denetimi mesh_axisym ile ortak"),
+        "_basis": ("circumferential stations × radial layers, structured "
+                   "quad; inner boundary sampled from r_inner(θ), outer "
+                   "boundary with constant radius; the corner Jacobian "
+                   "check is shared with mesh_axisym"),
         "symmetry_fraction": int(symmetry_fraction),
         "simetri": simetri_beyani,
         "n_theta_istenen": n_theta_requested,

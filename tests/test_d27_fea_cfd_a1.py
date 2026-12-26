@@ -52,6 +52,8 @@ import pytest
 
 from hrma.fea import mesh_axisym as MA
 from hrma.fea import structural_axisym as SA
+from tests.fea.tek_et_araci import tek_etli_yol
+from tests.support.sayi_kahinleri import eski_htpb_cifti
 
 
 def _sessiz(fn, *a, **k):
@@ -63,6 +65,15 @@ def _sessiz(fn, *a, **k):
 # ---------------------------------------------------------------------------
 # Fikstürler
 # ---------------------------------------------------------------------------
+@pytest.fixture(scope='module', autouse=True)
+def _tek_etli_yol():
+    """Çapalar motorun tek cidarının nozul boyunca sürdüğü yolda ölçüldü
+    (3.0.x; bugün planın gövdesi çizilemediğinde sürülen yedek yol). Çizilen
+    gövdeli yolun sınaması bağımsız ağla: tests/fea/test_v310_nozul_govdesi.py."""
+    with tek_etli_yol():
+        yield
+
+
 #: D26 a2'nin sentetik kontur ailesi — ürünün ``sample_nozzle_inner_contour``
 #: sözleşmesiyle birebir yapıda (kosinüs konverjan 27 + Rao yayı 14 + koni 1).
 def kontur_42(rc=0.0624, rt=0.0165, re=0.0466, yari_aci_deg=15.0,
@@ -127,9 +138,18 @@ def motorlar():
             # yakınsama bandı. Bu iki alanla köprü girdisi (cidar
             # 0,013127827075655596 m, kontur toplamı 1,1219162663557958)
             # H-termal öncesi c7776576f ağacının isteğiyle BİT-AYNI (ölçüldü).
+            # E8 (23 Ara), SAYI 1 (karar K1): yedinci koşul gerileme çiftidir.
+            # Yeni HTPB çifti odayı büyütüp taneyi kısaltır (min SF 38,45 →
+            # 34,44); çapanın konusu FEA yakınsama bandı olduğundan ölçüm
+            # geometrisi eski çiftle kurulur. Yeni çiftin motoru ayrıca
+            # ``hibrit_yeni_cift`` ile bağımsız ağa karşı sınanır.
+            **eski_htpb_cifti(),
             'combustion_efficiency': 100.0,
             'wall_thickness': 13.127827075655596}),
     }
+    istek['hibrit_yeni_cift'] = (istek['hibrit'][0], {
+        k: v for k, v in istek['hibrit'][1].items()
+        if k not in eski_htpb_cifti()})
     cikti = {}
     for ad, (yol, yuk) in istek.items():
         veri = _sessiz(c.post, yol, json=yuk).get_json() or {}
@@ -345,7 +365,7 @@ class TestD27IcKoseTabaniVarsayilan:
 
     def test_HAM_OTELEME_dejenerasyonu_TABAN_ACIKKEN_DOGMUYOR(self):
         """tol=0'da ValueError atan tur, taban açıkken sorunsuz kurulur."""
-        with pytest.raises(ValueError, match='ters dönmüş|dejenere'):
+        with pytest.raises(ValueError, match='ters dönmüş|dejenere|inverted or degenerate'):
             MA.build_wall_mesh(V_KONTUR, V_T, 64, 4,
                                outer_curvature_floor=0.0,
                                inner_kink_tol_rad=0.0)
@@ -452,9 +472,13 @@ class TestD27UrunSayilariYenidenCapalandi:
         akma = self._akma_pa(motorlar['kati']['girdi'])
         turetilmis = akma / k['scl_lineerlestirme']['hukum_paydasi_pa']
         assert k['min_safety_factor'] == pytest.approx(turetilmis, rel=1e-12)
-        assert turetilmis == pytest.approx(2.61171, abs=5e-4), (
-            f'katı min SF {turetilmis} — V3.0.6 KATI-KALAN çapası 2,61171')
+        # 3.1.0 (H6, 24 Ara 2026): donmuş sayı kalktı. BATES hedefi %10 → %1
+        # (dafa802ea) motorun boğazını, dolayısıyla konturu oynattı: 2,61171
+        # → 2,61082. Çapa artık aynı gövdede CANLI bağımsız ağdır, payı eski
+        # donmuş sayının payıyla aynı büyüklükte (%0,1; ölçülen %0,04).
         teyit = self._sabit_ag_kotumser(motorlar['kati']['girdi'])
+        assert turetilmis == pytest.approx(teyit, rel=1e-3), (
+            f'katı min SF {turetilmis} ⟷ sabit 1024×16 ağ {teyit}')
         assert abs(turetilmis - teyit) / teyit < SA.DEFAULT_REFINE_TOL, (
             f'ürün {turetilmis} ⟷ sabit ağ {teyit}: bağımsız teyit tutmuyor')
         # Hüküm VERİLİYOR: kip oranı kısıt-yeri eşiğinin altında (doğru
@@ -505,6 +529,22 @@ class TestD27UrunSayilariYenidenCapalandi:
         teyit = self._sabit_ag_kotumser(motorlar['hibrit']['girdi'])
         assert abs(yeni - teyit) / teyit < SA.DEFAULT_REFINE_TOL, (
             f'ürün {yeni} ⟷ sabit ağ {teyit}: bağımsız teyit tutmuyor')
+
+    def test_HIBRIT_yeni_ciftle_de_bagimsiz_agla_tutar(self, motorlar):
+        """3.1.0'ın HTPB çiftiyle (SAYI 1) aynı motor: donmuş sayı yok,
+        ürün sabit 1024×16 ağın iki kipli kötümseriyle kıyaslanır.
+
+        Cidar aynı, oda çapı büyüdüğü için çember gerilmesi (∝ r) artar ve
+        emniyet eski çiftin altında kalır."""
+        yeni, eski = motorlar['hibrit_yeni_cift'], motorlar['hibrit']
+        sf = float(yeni['kopru']['min_safety_factor'])
+        teyit = self._sabit_ag_kotumser(yeni['girdi'])
+        assert abs(sf - teyit) / teyit < SA.DEFAULT_REFINE_TOL, (
+            f'ürün {sf} ⟷ sabit ağ {teyit}: bağımsız teyit tutmuyor')
+        assert yeni['girdi']['thickness_m'] == eski['girdi']['thickness_m']
+        assert yeni['motor']['chamber_diameter'] > \
+            eski['motor']['chamber_diameter']
+        assert sf < float(eski['kopru']['min_safety_factor'])
 
 
 # ===========================================================================
@@ -594,3 +634,47 @@ class TestD27Beyan:
         assert 'sapma_ust_sinir_m' in b
         assert 'taban_saglandi' in b
         assert 'Williams' in b
+
+
+# ===========================================================================
+# 9) 3.1.0 — ÜRÜN YOLU: nozulda çizilen gövde (H6, 24 Ara 2026)
+# ===========================================================================
+class TestV310CizilenGovdeyleAyniMotor:
+    """Aynı hibrit bugün 34,44 değil 16,7 veriyor: fark YERDEN gelir.
+
+    Bu motorda kullanıcı hazneye 13,13 mm cidar yazdı; tek etli yol aynı
+    cidarı nozula da sürüyordu. Çizilen nozul gövdesi 7,5 mm'dir ve en küçük
+    emniyet oraya geçer. Hazne silindirinin emniyeti iki yolda aynıdır."""
+
+    def test_hazne_ayni_en_kucuk_nozula_gecer(self, motorlar):
+        from hrma.fea import bridge, nozzle_wall
+        eski = motorlar['hibrit_yeni_cift']['kopru']
+        md = motorlar['hibrit_yeni_cift']['motor']
+        yedek = bridge.drawn_nozzle_wall
+        bridge.drawn_nozzle_wall = nozzle_wall.drawn_nozzle_wall
+        try:
+            yeni = _sessiz(bridge.run_structural_from_motor, md,
+                           axial_fix='on_govde')
+        finally:
+            bridge.drawn_nozzle_wall = yedek
+        h = yeni['meta']['hukum']
+        assert h['verildi'] is True, h['geri_cekme_gerekceleri']
+        n = yeni['meta']['girdiler']['nozul_cidari']
+        assert n['part'] == 'H10' and n['wall_m'] < yeni['inputs'][
+            'thickness_m']
+        # en yüklü kesit nozulda, birleşim bandının dışında
+        assert h['scl_lineerlestirme']['P_L_Pb_maks_z_m'] > 0
+
+        def hazne_sf(k, son):
+            """Hazne ortasında elle ve ağda 1,5·P_m (von Mises zar)."""
+            r = k['result']
+            z = np.asarray(k['mesh']['nodes'])[np.asarray(
+                k['refinement'].mesh.node_index_grid)[:, 0], 0]
+            i = (z > 0.6 * son) & (z < 0.4 * son)
+            return float(r.scl_P_m[i].max())
+        L = -yeni['inputs']['chamber_extension_m']
+        a, b = hazne_sf(eski, L), hazne_sf(yeni, L)
+        # z_max kipi (eski) ⟷ ön gövde (yeni): itki silindirden geçer
+        assert b == pytest.approx(a, rel=0.05)
+        akma = float(yeni['inputs']['material'].yield_strength)
+        assert akma / (1.5 * b) > 1.5 * yeni['min_safety_factor']

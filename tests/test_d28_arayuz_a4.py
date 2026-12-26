@@ -265,10 +265,18 @@ class TestB402SafetyFactor:
             r'hoop_safety_factor\s*=\s*yield_for_design\s*/\s*hoop_stress', u)
         assert "derating['derated_yield_strength']" in u
 
-    def test_olculen_oran_sayfada_yaziyor(self):
+    def test_basinc_payi_kurali_sayfada_yaziyor(self):
+        """3.1.0: 1,5 basınç payı ile hedef katsayı ÇARPILMAZ, büyük olan geçer.
+
+        Sayfadaki eski örnek (el hesabı 13,33, çözücü 2,81: 4,75 kat) ikisinin
+        çarpıldığı sürümün ölçümüydü; kural değişince örnek yanlış kaldı ve
+        kaldırıldı. Bekçi yeni kuralı ve katsayının akmaya göre olduğunu arar.
+        """
         s82 = bolum(yorumsuz(metin(FX)), 'structural-analysis',
                     'trajectory-analysis')
-        assert '4.75' in s82, 'olculen sapma sayfada adiyla durmali'
+        assert '4.75' not in s82, 'eski carpim kuralinin ornegi geri gelmis'
+        assert 'not multiplied, the larger one governs' in s82
+        assert 'published safety factor is on yield' in s82
 
 
 # ======================================================================

@@ -230,14 +230,16 @@ class TestMachDragModel:
         assert cd_peak > self.ta._drag_coefficient_mach(3.0)
 
     def test_supersonic_decays_toward_plateau(self):
-        """Supersonikte Cd tepeden ~1.05*Cd0 platosuna doğru azalır."""
+        """Supersonikte Cd azalır; Mach 5'te yayımlanmış araçların bandında."""
         cd_15 = self.ta._drag_coefficient_mach(1.5)
         cd_30 = self.ta._drag_coefficient_mach(3.0)
         cd_50 = self.ta._drag_coefficient_mach(5.0)
         assert cd_15 > cd_30 > cd_50, "supersonik Cd Mach ile azalmalı"
-        # Yüksek-supersonik plato ~1.05*Cd0 üstünde kalmalı (dalga sürüklemesi)
-        assert cd_50 > 0.5 * 1.0
-        assert cd_50 < 0.75  # tepenin altında
+        # 3.1.0: C_D(5)/C_D(2) yayımlanmış uçlar arasında (Aerobee 150A
+        # süzülme 0,2140/0,4324; Apache itkili 0,423/0,607). Eskiden burada
+        # 1,05·Cd0 platosu bekleniyordu.
+        cd_20 = self.ta._drag_coefficient_mach(2.0)
+        assert 0.2140 / 0.4324 < cd_50 / cd_20 < 0.423 / 0.607
 
     def test_cd_continuous(self):
         """Cd(M) bant sınırlarında sürekli olmalı (sıçrama yok)."""

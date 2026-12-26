@@ -81,6 +81,7 @@
             "design_summary.key_dimensions.overall_length_with_closure_mm",
             "component_sizing.component_dimensions.overall_length",
             "component_sizing.not_in_engine_dry_mass",
+            "component_sizing.component_masses", "component_sizing.engine_total",
             "oxidizer_flow", "fuel_flow", "mass_flow_ledger.status",
             "detailed_feed_system.valve_feedline.oxidizer_line.viscosity_Pa_s",
             "detailed_feed_system.valve_feedline.oxidizer_line.viscosity_source",
@@ -94,6 +95,8 @@
             "propellant_tanks.oxidizer_tank.dimensions.diameter",
             "propellant_tanks.oxidizer_tank.dimensions.length",
             "propellant_tanks.oxidizer_tank.dimensions.volume",
+            "propellant_tanks.oxidizer_tank.dimensions.head_type",
+            "propellant_tanks.oxidizer_tank.dimensions.profile_rz_mm",
             "propellant_tanks.oxidizer_tank.pressure_vessel.wall_thickness_used_mm",
             "propellant_tanks.oxidizer_tank.pressure_vessel.head_thickness_available_mm",
             "propellant_tanks.oxidizer_tank.propellant_data.density",
@@ -108,6 +111,8 @@
             "propellant_tanks.fuel_tank.dimensions.diameter",
             "propellant_tanks.fuel_tank.dimensions.length",
             "propellant_tanks.fuel_tank.dimensions.volume",
+            "propellant_tanks.fuel_tank.dimensions.head_type",
+            "propellant_tanks.fuel_tank.dimensions.profile_rz_mm",
             "propellant_tanks.fuel_tank.pressure_vessel.wall_thickness_used_mm",
             "propellant_tanks.fuel_tank.pressure_vessel.head_thickness_available_mm",
             "propellant_tanks.fuel_tank.propellant_data.density",
@@ -131,7 +136,9 @@
             "motor.oxidizer_inlet_state.oxidizer",
             "motor.design_summary.key_dimensions.dry_mass_basis",
             "motor.design_summary.key_dimensions.dry_mass_estimate_kg",
+            "motor.design_summary.key_dimensions.oxidizer_tank_shell_mass_kg",
             "motor.design_summary.key_dimensions.total_motor_length_with_caps_mm",
+            "motor.structural_analysis.weight_analysis.drawn_assembly",
             "motor.structural_analysis.chamber_analysis.diameter",
             "motor.structural_analysis.chamber_analysis.inner_diameter_mm",
             "motor.structural_analysis.chamber_analysis.wall_thickness_mm",
@@ -141,6 +148,7 @@
             "motor.oxidizer_tank_slosh.tank_diameter_m",
             "motor.oxidizer_tank_slosh.tank_length_m",
             "motor.oxidizer_tank_slosh.tank_volume_m3",
+            "motor.oxidizer_tank_slosh.head_type",
             "motor.oxidizer_tank_slosh.liquid_density_kg_m3",
             "motor.oxidizer_tank_slosh.liquid_fill_fraction",
             "motor.oxidizer_tank_slosh.liquid_mass_kg",
@@ -162,7 +170,7 @@
     // CALKANTI_KAYNAK_YOLLARI_SONU
     /* Kayıttaki bloğun biçim sürümü; Fırlatma Sahası başka sürümü OKUMAZ
      * (rijit uçar, nedeni yazılır). Yol listesi değişirse artırılır. */
-    var CALKANTI_KAYNAK_SURUMU = 1;
+    var CALKANTI_KAYNAK_SURUMU = 2;
 
     /* Motor sonucunun çalkantı izdüşümü (motor türünün yol listesi). Yol
      * kaynakta yoksa hedefte de yoktur (uydurma alan yok); yaprak ya da
@@ -608,7 +616,8 @@
     /* V306/SIVI-KÜTLE: araç kaleminin sözlük yüklenmemişken yedek adı
      * (sözlükteki EN metnin aynısı; ham anahtar ekrana çıkmasın). */
     var ARAC_KALEMI_EN = {
-        controls_avionics: 'controls / avionics (controller box, harness, sensors)'
+        controls_avionics: 'controls / avionics (controller box, harness, sensors)',
+        pressurant_bottle: 'pressurant bottle and gas'
     };
     function inertLedgerText(vehicle, fieldKg) {
         if (!vehicle || !pozitif(vehicle.engine_inert_mass)) return '';
@@ -695,10 +704,10 @@
      *            yayımladığı impuls uçandan farklıysa ikisi nedeniyle yazılır
      * Dönüş: grafik çizilsin mi (kalkış yoksa false) ve kalkış yok metni. */
     var KAYNAK_ANAHTARI = {
-        motor_regulated: ['sixdof.srcMotorRegulated', 'ENGINE CURVE (regulated feed)'],
+        motor_regulated: ['sixdof.srcMotorRegulated', 'Engine curve (regulated feed)'],
         motor_blowdown: ['sixdof.srcMotorBlowdown', 'ENGINE CURVE (N2O tank blowdown)'],
-        motor_thrust_curve: ['sixdof.srcMotorCurve', 'ENGINE THRUST CURVE'],
-        motor_constant: ['sixdof.srcMotorConstant', 'ENGINE THRUST (constant)']
+        motor_thrust_curve: ['sixdof.srcMotorCurve', 'Engine thrust curve'],
+        motor_constant: ['sixdof.srcMotorConstant', 'Engine thrust (constant)']
     };
     /* V306/UÇUŞ-3 (M-SIVI-3) — YAZILAN KÜTLELER MOTORUN İTİCİSİYLE ÇELİŞİRSE.
      * Sıvı yörünge yanma süresini (İlk − Son Kütle) / ṁ ile türetir; iki
@@ -709,7 +718,8 @@
      * hesaplanmaz, verilenler karşılaştırılır. Dönüş: [metin, 'warn'] ya da null. */
     function propellantBudgetLine(flownKg, engineKg, mdot) {
         if (!pozitif(flownKg) || !pozitif(engineKg) || !pozitif(mdot)) return null;
-        if (Math.abs(flownKg - engineKg) < MASS_FIELD_TOL_KG) return null;
+        /* iki alanın farkı: her biri ayrı yuvarlanır, pay iki katıdır */
+        if (Math.abs(flownKg - engineKg) < 2 * MASS_FIELD_TOL_KG + 1e-9) return null;
         return [trf_('flight.traj.propBudgetDiffers',
             { flown: sayiYaz(flownKg, 3), engine: sayiYaz(engineKg, 3),
               tb: sayiYaz(flownKg / mdot, 2), tbe: sayiYaz(engineKg / mdot, 2) },
@@ -734,6 +744,7 @@
         var satirlar = (Array.isArray(onSatirlar) ? onSatirlar : []).filter(function (x) {
             return Array.isArray(x) && typeof x[0] === 'string' && x[0];
         });
+        satirlar = satirlar.concat(vehicleMassLines(d));
         var td = (d && d.trajectory_data) || {};
         if (d.plot_withheld_because === 'no_liftoff') {
             var tw = d.no_liftoff && d.no_liftoff.thrust_to_weight_at_ignition;
@@ -807,7 +818,110 @@
         return sonuc;
     }
 
+    /* ------------------------------------------------------------------
+     * 3.1.0 (G1) — MOTORUN KÜTLESİ UÇUŞ İSTEĞİNE EKLENİR (TEK YER).
+     * İki uçuş ucu "araç motorundan hafif olamaz" hükmünü
+     * (flight_vehicle.dry_mass_refusal) ve sıvıda apoje bandını istekteki
+     * motor kütlesinden verir. Gövdeleri dört ayrı yer kurduğu için (üç motor
+     * sayfası ve 6-DOF paneli; uçuş ekranı da onların kurallarını kullanır)
+     * alanlar burada, isteğin çıkışında eklenir. Sayı üretilmez: hepsi aynı
+     * hesabın araç şemasındandır. Sayfanın motoru uçmuyorsa (dosyadan motor,
+     * elle itki: 6-DOF gövdesinde engine_od_m yoktur) hiçbir şey eklenmez. */
+    function engineMassFields(vehicle) {
+        if (!vehicle || !pozitif(vehicle.engine_inert_mass)) return {};
+        var kalan = vehicle.flight_thrust && vehicle.flight_thrust.propellant_residual_kg;
+        var o = { engine_flying_dry_mass_kg: vehicle.engine_inert_mass
+            + (pozitif(kalan) ? kalan : 0) };
+        if (vehicle.engine_dry_mass_range) o.engine_dry_mass_range = vehicle.engine_dry_mass_range;
+        if (pozitif(vehicle.engine_od_m)) o.engine_od_m = vehicle.engine_od_m;
+        return o;
+    }
+    function ucusIstegi(yol, govde, vehicle) {
+        if (yol === '/api/six-dof-analysis' && !pozitif(govde.engine_od_m)) return govde;
+        var ek = engineMassFields(vehicle);
+        if (yol === '/api/trajectory-analysis') {
+            /* yalnız yük eklenen araç da gövdesizdir; uç bunu ayırt eder */
+            var y = document.getElementById('sd_payload_m') || document.getElementById('payload_mass');
+            var yuk = y ? parseFloat(y.value) : NaN;
+            if (pozitif(yuk)) ek.payload_mass_kg = yuk;
+        }
+        return Object.assign(ek, govde);
+    }
+    if (typeof window.fetch === 'function' && !window.fetch.hrmaMotorKutlesi) {
+        var asilFetch = window.fetch;
+        window.fetch = function (u, s) {
+            var yol = (typeof u === 'string') ? u.split('?')[0] : '';
+            var sonuc = window.currentResults;
+            if ((yol !== '/api/trajectory-analysis' && yol !== '/api/six-dof-analysis')
+                    || !s || typeof s.body !== 'string' || !sonuc) {
+                return asilFetch.apply(window, arguments);
+            }
+            return Promise.resolve(vehicleReady(sonuc)).then(function (v) {
+                var ek = v ? ucusIstegi(yol, JSON.parse(s.body), v) : null;
+                return ek ? Object.assign({}, s, { body: JSON.stringify(ek) }) : s;
+            }).catch(function () { return s; }).then(function (s2) {
+                return asilFetch.call(window, u, s2);
+            });
+        };
+        window.fetch.hrmaMotorKutlesi = true;
+    }
+
+    /* Uçan aracın kütlesi ve sıvıda apoje bandı: üç sayfanın uçuş künyesi. */
+    function vehicleMassLines(d) {
+        var TF = trf_;   /* sözlük tarayıcısının tanıdığı ad */
+        var satir = [], k = d && d.vehicle_mass, b = d && d.apogee_band;
+        if (k && k.status === 'engine_only') {
+            satir.push([TF('arac.engineOnlyNote', { s: sayiYaz(k.flown_dry_mass_kg, 2) },
+                'Engine only, no airframe: {s} kg. Enter the airframe mass to fly your rocket.'), 'warn']);
+        }
+        (Array.isArray(d && d.airframe_fit_conflicts) ? d.airframe_fit_conflicts : []).forEach(function (c) {
+            if (c && c.reason === 'reference_narrower_than_engine') {
+                satir.push([TF('arac.referenceNarrow',
+                    { d: sayiYaz(c.body_diameter_m * 1000, 0), m: sayiYaz(c.engine_od_m * 1000, 0) },
+                    'The reference area gives a {d} mm body; the widest part of the engine is {m} mm. The drag is lower than that of a body that holds the engine.'), 'warn']);
+            }
+        });
+        if (b && b.status === 'ok') {
+            satir.push([TF('arac.apogeeBand',
+                { lo: sayiYaz(b.low_m / 1000, 1), hi: sayiYaz(b.high_m / 1000, 1),
+                  n: sayiYaz(b.nominal_m / 1000, 1),
+                  m0: sayiYaz(b.engine_dry_mass_range_kg[0], 1), m1: sayiYaz(b.engine_dry_mass_range_kg[1], 1) },
+                'Apogee {n} km; {lo} to {hi} km over the published engine mass range ({m0} to {m1} kg).'), '']);
+        }
+        return satir;
+    }
+
+    /* Katı ve sıvı yörünge paneli: araç kuru kütlesi = motor (tankı dahil) +
+     * gövde + faydalı yük; kalkış = kuru + itici. Toplamı program yazar.
+     * 3.1.0 öncesi projede (ya da elle) toplam girildiyse o kalır, gövde ya da
+     * yük yazılınca toplam yine hesaplanır. Dönüş: kuru kütle [kg] | null. */
+    function seedVehicleMass(engineKg, propellantKg, vehicle) {
+        var al = function (id) { return document.getElementById(id); };
+        var oku = function (id) { var e = al(id), v = e ? parseFloat(e.value) : NaN; return pozitif(v) ? v : 0; };
+        var son = al('traj_final_mass'), ilk = al('traj_initial_mass');
+        var ek = oku('airframe_mass') + oku('payload_mass');
+        if (ek > 0) [son, ilk].forEach(function (e) { if (e) delete e.dataset.userOverride; });
+        var kuru = seedField(son, pozitif(engineKg) ? engineKg + ek : null, 3, 'kg');
+        seedField(ilk, (pozitif(kuru) && pozitif(propellantKg)) ? kuru + propellantKg : null, 3, 'kg');
+        renderInertLedger(son, vehicle);
+        /* referans kesit: motoru (ve tankı) taşıyan türetilmiş gövde */
+        var kesit = al('traj_ref_area');
+        var cap = ((vehicle || {}).airframe_resolved || {}).body_diameter_m;
+        if (kesit && pozitif(cap) && kesit.dataset.userOverride !== 'true') {
+            kesit.value = (Math.PI / 4 * cap * cap).toFixed(5);
+        }
+        var sd = al('sd_dry_m');
+        if (sd && !sd.readOnly && sd.dataset.userOverride !== 'true' && pozitif(engineKg)) {
+            /* 6-DOF panelinde faydalı yük kendi alanındadır (yeriyle) */
+            sd.value = (engineKg + ek - (oku('sd_payload_m') > 0 ? oku('payload_mass') : 0)).toFixed(3);
+        }
+        return kuru;
+    }
+
     window.FlightHandoff = {
+        seedVehicleMass: seedVehicleMass,
+        engineMassFields: engineMassFields,
+        vehicleMassLines: vehicleMassLines,
         resolveName: resolveName,
         isUserEdit: isUserEdit,
         vehicleRefusalText: vehicleRefusalText,

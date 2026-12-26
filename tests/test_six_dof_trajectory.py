@@ -168,8 +168,17 @@ class TestWindResponse:
         assert x_at_apogee > 0.0
 
     def test_alpha_bounded_for_stable_rocket(self, flight_with_wind):
-        """10 m/s yan rüzgârda kararlı araç α'yı sınırlı tutmalı."""
-        assert flight_with_wind['max_alpha_deg'] < 15.0
+        """10 m/s yan rüzgârda kararlı araç α'yı sınırlı tutmalı.
+
+        3.1.0 (Z4/K2): en büyük α ray çıkışını da içerir; oradaki değer
+        kapalı biçimdir (atan(rüzgâr / çıkış hızı)) ve sonra sönmelidir.
+        """
+        f = flight_with_wind
+        cikis = np.degrees(np.arctan2(10.0, f['rail_exit_speed_m_s']))
+        assert f['max_alpha_deg'] == pytest.approx(cikis, rel=0.02)
+        sonra = (f['time'] > 1.0) & (f['time'] < f['apogee_time']) \
+            & (f['speed'] > 0.1 * f['max_speed'])
+        assert f['alpha_deg'][sonra].max() < 0.6 * cikis
 
     def test_wind_direction_isotropy(self):
         """Dik atışta fizik rüzgâr yönünden bağımsız olmalı (izotropi).

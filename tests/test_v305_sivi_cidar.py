@@ -595,18 +595,24 @@ class TestToplamImpuls:
 
 
 def test_astar_hedef_altinda_iken_fea_satiri_yigin_sf_gorur(client):
-    """CuCrZr 5 mm astar, Pc 50 bar: marş koşar, astar motor hükmü 'fail'
-    (SF < 1, geçerlilik içinde). FEA dış kabuğu çözer; köprünün katman
-    hükümleri yığının en küçük tasarım SF'sini ASTARDAN verir ve panel satırı
-    bu sayıyı görür (yeşil 'converged' basılmaz)."""
+    """Astar 4'lük hedefin altında (geçerlilik içinde): FEA dış kabuğu çözer;
+    köprünün katman hükümleri yığının en küçük tasarım SF'sini ASTARDAN verir
+    ve panel satırı bu sayıyı görür (yeşil 'converged' basılmaz).
+
+    3.1.0 (Z1): kurumsuz cidarda 5 mm CuCrZr astar 50 bar'da malzemenin
+    geçerlilik sınırını aşıyor ve hüküm tutuluyordu; vaka 35 bar, %14 film."""
     from hrma.fea import bridge
-    # V306/SIVI-CEKET-B kalem 5 (ana model 9 Kas): 50 bar'da gövdenin ε 20'si
-    # deniz seviyesinde ayrılır (ayrılmayan en büyük ε 15,97), uç adlı retle
-    # döner. Bu düğümün iddiası astar katmanıdır; lüle ayrılmayan ε 12 ile.
-    m = _sivi(client, chamber_material='cucrzr', chamber_wall_thickness=5,
-              chamber_pressure=50, nozzle_expansion_ratio=12)
+    from tests.test_v310_sayi_sivi_k7 import ORNEK
+    m = _sivi(client, **dict(
+        ORNEK, chamber_pressure=35, nozzle_expansion_ratio=5.3,
+        contraction_ratio=6, injector_pressure_drop=14,
+        film_cooling_percent=14, chamber_wall_thickness=0.7,
+        cooling_channel_width=0.9, max_wall_temp=735,
+        turbine_expansion_ratio=3, turbine_inlet_pressure=39,
+        safety_factor=4))
     astar = _katmanlar(m)[0]
-    assert astar['verdict'] == 'fail', astar['verdict']
+    assert astar['verdict'] == 'below_target', astar['verdict']
+    assert astar['safety_factor'] < 4.0
     fea = _sessiz(bridge.run_structural_from_motor, m)
     h = fea['meta']['hukum']
     kh = h['katman_hukumleri']

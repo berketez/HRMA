@@ -39,8 +39,14 @@
    "oxidizer_density": 785.1,
    "oxidizer_viscosity": 6.817e-05,
    "oxidizer_temp": 293.15,
+   "max_tank_temperature_k": "",
+   "tank_head_type": "",
    "feed_line_length_m": "",
    "feed_line_inner_diameter_mm": "",
+   "closure_bolt_count": "",
+   "feed_line_wall_thickness_mm": "",
+   "valve_closure_time_ms": "",
+   "ignition_window_s": "",
    "of_ratio": 6,
    "injector_type": "showerhead",
    "discharge_coefficient": "",
@@ -55,10 +61,12 @@
    "traj_alt_start": 0,
    "traj_alt_end": 10000,
    "traj_points": 20,
-   "initial_mass": 40,
-   "final_mass": 25,
+   "airframe_mass": 7.2,
+   "payload_mass": 5,
+   "final_mass": 56.19,
+   "initial_mass": 71.19,
    "drag_coefficient": 0.5,
-   "reference_area": 17671,
+   "reference_area": 37669,
    "launch_angle": 90,
    "wind_speed": 0,
    "launch_altitude": 0,
@@ -71,19 +79,25 @@
    "fea_metric": "aspect_ratio",
    "fea_t_ambient": 293.15,
    "fea_t_show_mesh": true,
+   "safety_factor": 2.5,
    "viz_ds_dch": "500",
    "viz_ds_lstar": "500",
    "viz_ds_eps": "500",
    "viz_slider": "0"
   },
   "dynamic": {
+   "field_sources": {
+    "plate_thickness": "project_file",
+    "chamber_material": "project_file",
+    "safety_factor": "project_file"
+   },
    "flight": {
     "format": 1,
     "sixdof": {
      "format": 1,
      "fields": {
-      "sd_body_d": "0.218",
-      "sd_body_l": "1.94",
+      "sd_body_d": "0.219",
+      "sd_body_l": "1.97",
       "sd_nose_l": "0.50",
       "sd_nose_type": "ogive",
       "sd_fin_count": "4",
@@ -92,10 +106,10 @@
       "sd_fin_span": "",
       "sd_fin_sweep": "",
       "sd_fin_pos": "",
-      "sd_dry_m": "25.00",
+      "sd_dry_m": "51.19",
       "sd_prop_m": "13.307",
-      "sd_payload_m": "",
-      "sd_payload_x": "",
+      "sd_payload_m": "5.0",
+      "sd_payload_x": "0.4",
       "sd_cd0": "0.50",
       "sd_wind": "5",
       "sd_wind_dir": "0",
@@ -105,7 +119,10 @@
       "sd_thrust": "2577.1",
       "sd_burn": "10.41"
      },
-     "user_typed": [],
+     "user_typed": [
+      "sd_payload_m",
+      "sd_payload_x"
+     ],
      "mass_mode": "simple",
      "components": [],
      "thrust_source": "auto",
@@ -137,9 +154,9 @@
   "chamber_pressure_bar": 30,
   "total_impulse_Ns": 26838.56337344453,
   "isp_basis": "sea_level",
-  "computed_with_version": "3.0.7"
+  "computed_with_version": "3.1.0"
  },
- "app_version": "3.0.7",
+ "app_version": "3.1.0",
  "created_at": "2026-10-14T14:51:51",
- "updated_at": "2026-11-20T09:49:33"
+ "updated_at": "2026-12-26T13:32:02"
 }

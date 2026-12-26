@@ -158,6 +158,12 @@ def test_b_mars_motor_kanal_geometrisi_ayni(urun, ad):
                   if k.coolant_inlet_pressure / 1e5 == pytest.approx(
                       p_yay, rel=1e-12)]
     assert yayimlanan
+    # Motor, cidar bandı için aynı girdilerle başka marşlar da kurar; onlara
+    # kaburga verilmez (yalnız sığma cümlesine girer). Yayımlanan marş,
+    # sığma bloğunun kaburgasını taşıyandır.
+    yayimlanan = [k for k in yayimlanan if k.land_width * 1e3
+                  == pytest.approx(fit['land_width_mm'], rel=1e-12)]
+    assert yayimlanan
     rc = yayimlanan[-1]
     assert rc.coolant == 'rp1'
     assert rc.n_channels == cs['cooling_channels'] == fit['n_used']
@@ -327,11 +333,12 @@ def test_f_butce_ceket_kalemi_tek_sayi_ve_toplamda(urun):
     assert dr['regen_jacket_drop_status'] == 'computed'
     ceket = dr['fuel_line']['regen_jacket']
     # V306/SIVI-CEKET (K5_KARAR EK4): RP-1 ceketinde kalem istasyon marşının
-    # ΔP'sidir (tek sayı); toplu Bartz kestirimi cooling_system'de tanı
-    # değeri olarak kalır ve bütçeye girmez.
+    # ΔP'sidir (tek sayı). 3.1.0 (Z1): cooling_system de o sayıyı yayımlar;
+    # toplu Bartz kestirimi adıyla durur ve bütçeye girmez.
     assert ceket == j['thermal_protection']['station_march'][
         'coolant_pressure_drop_bar']
-    assert ceket != cs['cooling_pressure_drop']
+    assert ceket == cs['cooling_pressure_drop']
+    assert ceket != cs['cooling_pressure_drop_bulk_estimate']
     assert 'regen_jacket' not in dr['oxidizer_line']
     kalemler = ('tank_outlet', 'main_valve', 'filters', 'feed_lines',
                 'injector', 'regen_jacket')

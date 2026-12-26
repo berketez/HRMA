@@ -273,6 +273,15 @@ def _mk_warning(code, severity='warning', **params):
     return {'code': code, 'params': params, 'severity': severity}
 
 
+def add_constant_cd_warning(warnings, code, block):
+    """İkinci tepeyi (``supersonic_drag.constant_cd_apogee_m``) uyarı listesini
+    basan bütün sayfalara taşır (3.1.0, Z4/K7)."""
+    apogee = block.get('constant_cd_apogee_m')
+    if apogee is not None and isinstance(warnings, list):
+        warnings.append(_mk_warning(code, 'info',
+                                    apogee_km=round(apogee / 1000.0, 2)))
+
+
 def _finite_or_none(value) -> Optional[float]:
     """Sonlu bir float ise değeri, değilse None döndürür (sessiz yedek YOK)."""
     if value is None:
@@ -285,7 +294,8 @@ def _finite_or_none(value) -> Optional[float]:
 
 
 def thrust_altitude_compensation_block(nozzle_exit_area, reference_pressure_pa,
-                                       site_pressure_pa=None) -> Dict:
+                                       site_pressure_pa=None,
+                                       nozzle_flow=None) -> Dict:
     """İtkinin irtifa düzeltmesi künyesi — İKİ ÇÖZÜCÜNÜN TEK TANIMI.
 
     V306/UÇUŞ-2 (M-SIVI-18, M-HIBRIT-34): düzlemsel çözücü bu bloğu
@@ -344,6 +354,22 @@ def thrust_altitude_compensation_block(nozzle_exit_area, reference_pressure_pa,
         blok['site_pressure_pa'] = float(site_pressure_pa)
         blok['site_pressure_above_reference'] = bool(
             float(site_pressure_pa) > float(reference_pressure_pa))
+    if nozzle_flow is not None:
+        # 3.1.0 (Z4/K1): ayrılan lüle; künye uçan modeli anlatır.
+        blok['nozzle_separation_modelled'] = True
+        blok['vacuum_thrust_increment_n'] = float(
+            nozzle_flow.F_vac[0] - nozzle_flow.F[0])
+        blok['site_pressure_above_reference'] = False
+        blok['basis'] = (
+            'separated nozzle: the engine\'s own truncated-nozzle thrust at '
+            'the local ambient pressure; attached: F(h) = F_vac - P_amb(h) * '
+            'A_e with the engine\'s own vacuum thrust (Sutton & Biblarz, '
+            'Rocket Propulsion Elements, Ch. 3 and 5)')
+        blok['validity'] = (
+            'separation is re-evaluated at every altitude with the '
+            'Summerfield criterion (exit pressure below %g x ambient). Side '
+            'loads during separated operation are not modelled.'
+            % nozzle_flow.k)
     return blok
 
 
@@ -442,6 +468,169 @@ def normalize_thrust_curve(thrust_curve):
     return t, F, impulse
 
 
+class NozzleFlowThrust:
+    """Ayrılan lülede uçuş itkisi F(t, p_a): iki çözücünün TEK tanımı (3.1.0).
+
+    KUSUR (3.0.x'te de vardı): lüle yerde ayrılıyorsa motorun itki eğrisi
+    kesilmiş lülenin itkisidir. Çözücüler ona tam çıkış alanının basınç
+    terimini ekliyordu (F_ref + (p_ref − p_a)·A_e) ve uzaydaki itki motorun
+    kendi vakum itkisini aşıyordu: ε 25 / 40 / 60'ta vakum impulsu +%9 / +%23
+    / +%43, apoje +%12–15.
+
+    Burada her eğri noktası motorun kendi C_F modeliyle değerlendirilir
+    (Sutton & Biblarz 9. bs. Denk. 3-30, Böl. 3 ve 5; Summerfield ölçütü):
+
+        ayrık  (p_e < k·p_a):  F = K·[λ·C_m(r) + ε_s·(r − p_a/p_c)],
+                               r = k·p_a/p_c, ε_s = ε(r)
+        yapışık:               F = F_vak − p_a·A_e
+
+    K motorun yayımladığı itkiden çözülür (verimler, boğaz alanı ve aşınması
+    içindedir), bu yüzden p_a = p_ref'te F motorun eğrisidir. Referansta
+    ayrık noktada F_vak = K·(λ·C_m(p_e/p_c) + ε·p_e/p_c), yani motorun kendi
+    vakum itkisi; referansta yapışık noktada F_vak = F_ref + p_ref·A_e
+    (değişmedi). Ayrılma her çağrıda o anki ortam basıncıyla yeniden sınanır.
+    Yapışma anında F, motorun lüle verimini basınç terimine de uygulaması
+    kadar (birkaç bin / yüzde bir) aşağı atlar.
+    """
+
+    def __init__(self, t, thrust, flow, exit_area_m2, reference_pressure_pa):
+        def _red(reason, detail):
+            raise TrajectoryInputError(
+                'Yörünge çözücüsü geçersiz lüle akışı verisiyle çağrıldı: '
+                + detail, problems=[{'field': 'thrust_curve.nozzle_flow',
+                                     'reason': reason}])
+        try:
+            pc = np.asarray(flow['chamber_pressure_pa'], dtype=float)
+            g, eps, k, lam = (float(flow[a]) for a in (
+                'gamma', 'expansion_ratio', 'separation_pressure_ratio',
+                'momentum_factor'))
+        except (TypeError, ValueError, KeyError):
+            _red('not_a_nozzle_flow', 'nozzle_flow alanları eksik ya da sayı '
+                 'değil')
+        t = np.asarray(t, dtype=float)
+        F = np.asarray(thrust, dtype=float)
+        if pc.ndim == 1 and pc.size == t.size - 1:
+            pc = np.insert(pc, 0, pc[0])     # normalize_thrust_curve kuralı
+        if pc.shape != t.shape:
+            _red('length_mismatch', 'chamber_pressure_pa eğriyle aynı '
+                 'uzunlukta olmalı')
+        if not (np.all(np.isfinite(pc)) and np.all(pc >= 0.0)
+                and 1.0 < g < 2.0 and 1.0 < eps < 1e4 and 0.0 < k < 1.0
+                and 0.0 < lam <= 1.5):
+            _red('out_of_range', 'nozzle_flow değerleri tanım aralığının '
+                 'dışında')
+        self.t, self.F, self.pc = t, F, pc
+        self.g, self.k, self.lam = g, k, lam
+        self.ae = float(exit_area_m2)
+        self.p_ref = float(reference_pressure_pa)
+        self._c = 2.0 * g * g / (g - 1.0) * (2.0 / (g + 1.0)) ** (
+            (g + 1.0) / (g - 1.0))
+        self._sonik = (2.0 / (g + 1.0)) ** (g / (g - 1.0))
+        lo, hi = 1e-12, self._sonik         # ε(r) r ile azalır
+        for _ in range(200):
+            r = (lo * hi) ** 0.5
+            lo, hi = (r, hi) if self._eps(r) > eps else (lo, r)
+        r_e = (lo * hi) ** 0.5
+        self.exit_pressure_ratio = r_e
+        self.pe = r_e * pc
+        vak = lam * self._cm(r_e) + eps * r_e
+        self.K = np.zeros_like(F)
+        self.F_vac = np.zeros_like(F)
+        for i in np.nonzero((F > 0.0) & (pc > 0.0))[0]:
+            q = self.p_ref / pc[i]
+            ayrik = self.pe[i] < k * self.p_ref
+            cf = self._cf_ayrik(q) if ayrik else vak - eps * q
+            if not cf > 0.0:
+                _red('no_positive_thrust_coefficient',
+                     'itki pozitifken C_F pozitif değil')
+            self.K[i] = F[i] / cf
+            self.F_vac[i] = (self.K[i] * vak if ayrik
+                             else F[i] + self.p_ref * self.ae)
+
+    def _cm(self, r):
+        return (self._c * (1.0 - r ** ((self.g - 1.0) / self.g))) ** 0.5
+
+    def _eps(self, r):
+        g = self.g
+        m2 = (r ** (-(g - 1.0) / g) - 1.0) * 2.0 / (g - 1.0)
+        if m2 <= 1.0:
+            return 1.0
+        return ((2.0 / (g + 1.0) * (1.0 + (g - 1.0) / 2.0 * m2))
+                ** ((g + 1.0) / (2.0 * (g - 1.0))) / m2 ** 0.5)
+
+    def _cf_ayrik(self, q):
+        r = min(self.k * q, self._sonik)
+        return self.lam * self._cm(r) + self._eps(r) * (r - q)
+
+    def _nokta(self, i, p_a):
+        if not self.K[i] > 0.0:
+            return float(self.F[i])
+        if self.pe[i] < self.k * p_a:
+            return float(self.K[i] * self._cf_ayrik(p_a / self.pc[i]))
+        return float(self.F_vac[i] - p_a * self.ae)
+
+    def _aralik(self, t):
+        i = int(np.searchsorted(self.t, t, side='right')) - 1
+        i = min(max(i, 0), self.t.size - 2)
+        w = (t - self.t[i]) / (self.t[i + 1] - self.t[i])
+        return i, min(max(float(w), 0.0), 1.0)
+
+    def __call__(self, t, p_a):
+        """İtki [N]; eğri noktaları arasında doğrusal."""
+        i, w = self._aralik(t)
+        return (1.0 - w) * self._nokta(i, p_a) + w * self._nokta(i + 1, p_a)
+
+    def separated(self, t, p_a):
+        """O anda ve o ortam basıncında akış ayrık mı (Summerfield)."""
+        i, w = self._aralik(t)
+        pe = (1.0 - w) * self.pe[i] + w * self.pe[i + 1]
+        return bool(pe > 0.0 and pe < self.k * p_a)
+
+    def vacuum_impulse_ns(self):
+        return float(_trapezoid(self.F_vac, self.t))
+
+    def flight_block(self, t, pressure_pa, altitude_m, t_burn):
+        """Uçuş boyunca ayrılma özeti (çözülmüş yörünge örneklerinden)."""
+        yanan = [j for j in range(len(t)) if t[j] < t_burn]
+        ayrik = [self.separated(float(t[j]), float(pressure_pa[j]))
+                 for j in yanan]
+        son = max((j for j, a in zip(yanan, ayrik) if a), default=None)
+        yapisti = son is not None and son + 1 < len(t) \
+            and t[son + 1] < t_burn
+        return {
+            'separated_at_liftoff': bool(ayrik and ayrik[0]),
+            'attached_from_time_s': (float(t[son + 1]) if yapisti else None),
+            'attached_from_altitude_m': (float(altitude_m[son + 1])
+                                         if yapisti else None),
+            'separated_until_burnout': bool(son is not None and not yapisti),
+            'separation_pressure_ratio': self.k,
+            'vacuum_impulse_ns': self.vacuum_impulse_ns(),
+            'basis': (
+                'the nozzle is over-expanded at launch and its flow separates '
+                '(Summerfield: exit pressure below %g x ambient). While '
+                'separated, thrust follows the engine\'s own truncated-nozzle '
+                'model at the local ambient pressure; once attached, F = '
+                'F_vac - p_a * A_e with the engine\'s own vacuum thrust. '
+                'Separation is re-evaluated at every altitude; side loads are '
+                'not modelled.' % self.k),
+        }
+
+
+def nozzle_flow_thrust(thrust_curve, curve, exit_area_m2,
+                       reference_pressure_pa):
+    """``thrust_curve['nozzle_flow']`` varsa ``NozzleFlowThrust``, yoksa None.
+
+    ``curve`` ``normalize_thrust_curve`` çıktısıdır. Çıkış alanı bilinmiyorsa
+    irtifa düzeltmesi zaten yapılmaz (None; çözücü bunu beyan eder).
+    """
+    flow = (thrust_curve.get('nozzle_flow')
+            if isinstance(thrust_curve, dict) else None)
+    if flow is None or exit_area_m2 is None or curve is None:
+        return None
+    return NozzleFlowThrust(curve[0], curve[1], flow, exit_area_m2,
+                            reference_pressure_pa)
+
+
 class TrajectoryAnalyzer:
     """Complete trajectory analysis for hybrid rocket motors"""
 
@@ -475,6 +664,8 @@ class TrajectoryAnalyzer:
         # NOT: drag_coefficient artık SUBSONIK referans Cd0 olarak kullanılır.
         # Gerçek Cd Mach sayısına göre _drag_coefficient_mach() ile ölçeklenir.
         self.drag_coefficient = 0.5
+        # Mach 2 üstü eğrisi; None → six_dof_trajectory.DRAG_CURVE_DEFAULT
+        self.drag_curve = None
         self.vehicle_length = 2.0  # m
 
         # --- Kurtarma sistemi (F080) ------------------------------------
@@ -497,6 +688,7 @@ class TrajectoryAnalyzer:
         # karşılığıdır — açık bir API'dir, motor sözlüğünden sessizce
         # kazılmaz (``/calculate`` yolunun davranışı değişmez).
         self._thrust_curve = None
+        self._thrust_curve_input = None
 
         # --- İTKİNİN İRTİFA TELAFİSİ (ÖH D18 / P4B3-22) ------------------
         # F(h) = F_ref + (P_ref − P_amb(h))·A_e  (Sutton & Biblarz, "Rocket
@@ -561,6 +753,7 @@ class TrajectoryAnalyzer:
             Dikdörtgen profilin sabit ``m_p/t_b`` debisi bir eğride
             yanlıştır: tepe anında gerçekte üç kat yakıt akar.
         """
+        self._thrust_curve_input = thrust_curve
         if thrust_curve is None:
             self._thrust_curve = None
             return
@@ -692,6 +885,13 @@ class TrajectoryAnalyzer:
         """
         cd0 = self.drag_coefficient
         m = max(float(mach), 0.0)
+        # V310/UZAY-ONARIM (kalem 5): Mach 2'nin üstü 6-DOF ile TEK tanımdan
+        # (yayımlanmış roketlerin düşüşü; kaynaklar orada). Altı aynı.
+        from hrma.analysis import six_dof_trajectory as _sdt
+        egri = self.drag_curve or _sdt.DRAG_CURVE_DEFAULT
+        if (egri == _sdt.DRAG_CURVE_PUBLISHED
+                and m > _sdt.CD_DECAY_FROM_MACH):
+            return _sdt.drag_coefficient_mach(m, cd0, egri)
 
         # Bant oranları (subsonik Cd0'a göre çarpan)
         TRANSONIC_PEAK = 1.5   # transonik tepe çarpanı (Hoerner/OpenRocket)
@@ -1205,6 +1405,17 @@ class TrajectoryAnalyzer:
             self.warnings.append(_mk_warning(
                 'warn.trajectory.thrust_not_altitude_compensated', 'warning'))
 
+        # 3.1.0 (Z4/K1): lüle yerde ayrılıyorsa itki motorun kendi akış
+        # modelinden (``NozzleFlowThrust``); ayrılmayan motorda None ve yol
+        # bit aynı.
+        _p_ref_ucus = (
+            float(self._atm_full(launch_altitude)[1])
+            if self.thrust_reference_pressure is None
+            else self.thrust_reference_pressure)
+        self._nozzle_flow = nozzle_flow_thrust(
+            self._thrust_curve_input, egri, self.nozzle_exit_area,
+            _p_ref_ucus)
+
         # Phase 1: Powered flight (motor burning)
         powered_flight = self._calculate_powered_flight(
             thrust, burn_time, total_mass_loaded, propellant_mass,
@@ -1290,7 +1501,8 @@ class TrajectoryAnalyzer:
                     (float(self._atm_full(launch_altitude)[1])
                      if self.thrust_reference_pressure is None
                      else self.thrust_reference_pressure),
-                    float(self._atm_full(launch_altitude)[1]))
+                    float(self._atm_full(launch_altitude)[1]),
+                    self._nozzle_flow)
                 if self.nozzle_exit_area is not None else
                 dict(thrust_altitude_compensation_block(None, None),
                      reference_pressure_pa=self.thrust_reference_pressure)),
@@ -1389,6 +1601,28 @@ class TrajectoryAnalyzer:
                     'flatten the peak and change the flight.'),
             }
 
+        from hrma.analysis import six_dof_trajectory as _sdt
+        _sd = _sdt.supersonic_drag_block(
+            self._max_mach(trajectory_data, wind_vec), self.drag_curve)
+        if _sd is not None:
+            result['supersonic_drag'] = _sd
+            if _sd['curve'] == _sdt.DRAG_CURVE_PUBLISHED:
+                self.warnings.append(_mk_warning(
+                    'warn.trajectory.drag_above_mach2', 'info',
+                    max_mach=round(_sd['max_mach'], 2),
+                    spread_percent=round(100.0 * _sdt.CD_DECAY_SPREAD)))
+        if self._nozzle_flow is not None:
+            _z = powered_flight['position_z']
+            result['nozzle_separation'] = self._nozzle_flow.flight_block(
+                powered_flight['time'],
+                [self._atm_full(float(h))[1] for h in _z],
+                [float(h) - ground_level for h in _z], burn_time)
+            _sep = result['nozzle_separation']
+            if _sep['separated_at_liftoff']:
+                self.warnings.append(_mk_warning(
+                    'warn.trajectory.nozzle_separated_at_launch', 'warning',
+                    attached_from_altitude_m=_sep['attached_from_altitude_m']))
+
         # Fırlatma sahası uygulandıysa çözümün hangi konumda yapıldığı
         # sonuçla birlikte döner (rapor/UI bunu gösterir); saha yoksa anahtar
         # eklenmez ve çıktı sözleşmesi eskisiyle birebir aynı kalır.
@@ -1399,6 +1633,16 @@ class TrajectoryAnalyzer:
         if self.warnings:
             result['warnings'] = list(self.warnings)
         return result
+
+    def _max_mach(self, trajectory: Dict, wind_vec) -> Optional[float]:
+        """Uçuşun en büyük Mach sayısı (havaya göre hız / yerel ses hızı)."""
+        v = np.hypot(np.asarray(trajectory['velocity_x']) - wind_vec[0],
+                     np.asarray(trajectory['velocity_z']) - wind_vec[1])
+        if not v.size:
+            return None
+        return float(max(
+            vk / self._atm_full(float(h))[3]
+            for vk, h in zip(v, np.asarray(trajectory['altitude']))))
 
     def _recovery_summary(self, powered: Dict, coasting: Dict, descent: Dict,
                           trajectory: Dict) -> Dict:
@@ -1609,6 +1853,9 @@ class TrajectoryAnalyzer:
                 # sözleşme (``_pressure_at(self.launch_altitude)``).
                 _p_ref_telafi = float(self._atm_full(launch_altitude)[1])
 
+        _lule = (getattr(self, '_nozzle_flow', None)
+                 if thrust_curve is not None else None)
+
         def powered_flight_dynamics(t, y):
             """Dynamics during powered flight"""
             x, z, vx, vz, mass = y
@@ -1642,7 +1889,10 @@ class TrajectoryAnalyzer:
             # ṁ ortam basıncından BAĞIMSIZDIR (kardeş 6-DOF ile aynı
             # doktrin: yalnız itki değişir), bu yüzden yukarıdaki mdot'a
             # dokunulmaz.
-            if _ae_telafi is not None and thrust_current > 0.0:
+            if _lule is not None and thrust_current > 0.0:
+                thrust_current = max(
+                    _lule(t, self._atm_full(altitude)[1]), 0.0)
+            elif _ae_telafi is not None and thrust_current > 0.0:
                 _p_amb = self._atm_full(altitude)[1]
                 thrust_current = thrust_current + (_p_ref_telafi
                                                    - _p_amb) * _ae_telafi
@@ -1758,6 +2008,20 @@ class TrajectoryAnalyzer:
                 k = int(beyond[0])
                 rail_exit_time = float(sol.t[k])
                 rail_exit_velocity = float(np.hypot(sol.y[2][k], sol.y[3][k]))
+                if k > 0:
+                    # 3.1.0 (Z4/K12): ızgara 0,02 s; rayı aşan ilk örnek ray
+                    # ucundan metrelerce ötede ve daha hızlı olabilir. Ray
+                    # ucuna sabit ivmeyle (v² yolla doğrusal) inilir; 6-DOF
+                    # okumasıyla (``rail_exit_state``) aynı kural.
+                    v0 = float(np.hypot(sol.y[2][k - 1], sol.y[3][k - 1]))
+                    f = (rail_length - s_hist[k - 1]) / (s_hist[k]
+                                                         - s_hist[k - 1])
+                    v1 = rail_exit_velocity
+                    rail_exit_velocity = float(np.sqrt(
+                        v0 ** 2 + f * (v1 ** 2 - v0 ** 2)))
+                    rail_exit_time = float(
+                        sol.t[k - 1] + (sol.t[k] - sol.t[k - 1]) * f
+                        * (v0 + v1) / (v0 + rail_exit_velocity))
 
         # YANMA-SONU (burnout) ÖRNEKLEME — v2.6.2 fizik denetimi (bulgu F028).
         #

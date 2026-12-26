@@ -181,7 +181,15 @@
            duran, kullanıcının attığı) sonuç nesnesi. Sayfadan ayrılırken
            `window.currentResults` bundan farklıysa son hesap KAYDEDİLMEMİŞTİR. */
         savedResults: null,
+        /* 3.1.0 — açılan projede olup bu sayfada karşılığı bulunmayan alanlar
+           (yeni sıvı ekranında yüklenen tank gibi) ve uçuş kaydının yalnız
+           yeni ekrana ait parçaları. Kaydederken aynen geri yazılır: eski
+           sayfada kaydetmek başka ekranda girileni silmez. */
+        carriedFields: {},
+        carriedFlight: {},
     };
+    /* Uçuş kaydında bu sayfanın tanımadığı, yeni uçuş ekranının yazdığı adlar */
+    var NEW_FLIGHT_KEYS = ['yuk', 'yorunge', 'launch_site_altitude_m'];
 
     // ÖH D21 / P12aB4-23 — `escapeHtml` KALDIRILDI. Ölçüldü: dosyada tek
     // geçişi kendi tanım satırıydı (0 çağrı). Bu dosya bütün DOM'u
@@ -285,6 +293,25 @@
             }
         }
         return fields;
+    }
+
+    // 3.1.0 (H9) — ALANIN KÖKENİ DE KAYDEDİLİR. Sayfa bir değerin kimden
+    // geldiğini alanın damgasında tutar (data-hrma-source: user |
+    // project_file) ve hesap ucuna bununla beyan eder: kullanıcının yazdığı
+    // plaka kalınlığı plakanın etidir (doğrulama), beyansız kalınlık yalnız
+    // orifis boyudur. Kayıt damgayı taşımıyordu; proje yeniden açılınca beyan
+    // düşüyor ve plaka başka kalınlıkla boyutlanıyordu. Şema:
+    // ``inputs.dynamic.field_sources`` {alan kimliği: köken}. Eski sürüm bu
+    // ağacı okumadan geçer; kaydı olmayan eski proje eski kuralla açılır.
+    function serializeFieldSources(fields) {
+        var out = {};
+        Object.keys(fields || {}).forEach(function (id) {
+            var el = document.getElementById(id);
+            var k = el && el.dataset ? el.dataset.hrmaSource : null;
+            if (fields[id] === '') return;     // boş alan gönderilmez, kökeni de yok
+            if (k === 'user' || k === 'project_file') out[id] = k;
+        });
+        return Object.keys(out).length ? out : null;
     }
 
     // Hibrit özel yakıt bileşimi satırları (class tabanlı, id'siz)
@@ -504,13 +531,28 @@
 
     function buildPayload(name) {
         var inputs = { fields: serializeFields() };
+        Object.keys(state.carriedFields).forEach(function (id) {
+            if (!(id in inputs.fields) && !document.getElementById(id)) {
+                inputs.fields[id] = state.carriedFields[id];
+            }
+        });
         var rows = serializeCompositionRows();
         if (rows) inputs.dynamic = { composition_rows: rows };
+        var kokenler = serializeFieldSources(inputs.fields);
+        if (kokenler) {
+            inputs.dynamic = inputs.dynamic || {};
+            inputs.dynamic.field_sources = kokenler;
+        }
         var ucus = null;
         try { ucus = serializeFlightSetup(); } catch (e) { ucus = null; }
         if (ucus) {
             inputs.dynamic = inputs.dynamic || {};
             inputs.dynamic.flight = ucus;
+            NEW_FLIGHT_KEYS.forEach(function (ad) {
+                if (state.carriedFlight[ad] !== undefined && ucus[ad] === undefined) {
+                    ucus[ad] = state.carriedFlight[ad];
+                }
+            });
         }
         var ui = serializeUiState();
         if (ui) inputs.ui_state = ui;
@@ -607,6 +649,24 @@
         return n;
     }
 
+    // 3.1.0 (H9): kayıtta OLMAYAN köken kapılı girdi (ör. önceki projede elle
+    // yazılan cidar kalınlığı) sayfa varsayılanına döner ve damgasını bırakır;
+    // yoksa açılan projeye önceki projenin değeri kullanıcı beyanı diye girerdi.
+    function resetUnsavedSourcedInputs(fields) {
+        var kayit = fields || {};
+        var nodes = document.querySelectorAll('input[id][data-hrma-source-gate="1"]');
+        for (var i = 0; i < nodes.length; i++) {
+            var el = nodes[i];
+            if (Object.prototype.hasOwnProperty.call(kayit, el.id)
+                || !el.dataset.hrmaSource) continue;
+            if ((el.getAttribute('type') || '').toLowerCase() === 'checkbox') {
+                el.checked = el.defaultChecked;
+            } else { el.value = el.defaultValue; }
+            dispatchFieldEvents(el);
+            delete el.dataset.hrmaSource;
+        }
+    }
+
     // V301/HİBRİT-DIŞA (28 Eki, S1 veri kaybı) — GERİ YÜKLEME SIRADAN
     // BAĞIMSIZ. ÖLÇÜLDÜ (docs/scofield/raw/OH/V301/hibrit-disa/olcum/
     // gidis_donus_*_once.json): /api/projects/load yanıtı Flask jsonify ile
@@ -625,8 +685,13 @@
     // değerine konur — kaydedilen değer kullanıcının kendi değeridir.
     // Hiçbir turda öğesi bulunamayan alan "atlandı" sayılır (yapı kuran bir
     // seçicinin sonradan yarattığı alan artık atlanmaz).
-    function restoreFields(fields) {
+    // ``sources``: kayıttaki kökenler (serializeFieldSources). Sayfanın damga
+    // dinleyicileri alanı yazan olay sırasında ``state.fieldSources``tan okur;
+    // kaydı olmayan alan 'project_file' damgası alır (3.1.0 öncesi kural).
+    function restoreFields(fields, sources) {
+        state.fieldSources = (sources && typeof sources === 'object') ? sources : {};
         try { resetUnsavedSelects(fields); } catch (e) { /* DOM yoksa */ }
+        try { resetUnsavedSourcedInputs(fields); } catch (e) { /* DOM yoksa */ }
         var kayit = fields || {};
         var ids = Object.keys(kayit);
         function oge(id) {
@@ -672,7 +737,12 @@
             if (el && !ayni(el, kayit[id])) yaz(el, kayit[id], false);
         });
         var skipped = 0;
-        ids.forEach(function (id) { if (!oge(id)) skipped += 1; });
+        state.carriedFields = {};
+        ids.forEach(function (id) {
+            if (oge(id)) return;
+            skipped += 1;
+            state.carriedFields[id] = kayit[id];
+        });
         return skipped;
     }
 
@@ -754,11 +824,13 @@
             var descEl0 = document.getElementById('motor_description');
             if (descEl0) descEl0.value = state.description;
             restoreUiState(inputs.ui_state);
-            var skipped = restoreFields(inputs.fields);
+            var skipped = restoreFields(inputs.fields,
+                inputs.dynamic && inputs.dynamic.field_sources);
             if (inputs.dynamic && inputs.dynamic.composition_rows) {
                 restoreCompositionRows(inputs.dynamic.composition_rows);
             }
             restoreDockOverrides(inputs.dock_overrides);
+            state.carriedFlight = Object.assign({}, (inputs.dynamic && inputs.dynamic.flight) || {});
             try {
                 ucusKurulumuVar = restoreFlightSetup(inputs.dynamic && inputs.dynamic.flight);
             } catch (e) { console.error('HRMA project: flight setup restore failed:', e); }
@@ -775,7 +847,7 @@
             } catch (e) { /* eski tarayıcı — sessiz */ }
             if (skipped > 0) {
                 toast(TF('proj.loadedWithSkips', { n: skipped },
-                    '{n} saved field(s) have no matching input on this page and were skipped.'),
+                    '{n} saved field(s) have no matching input on this page; they stay in the project when you save.'),
                     'warn');
             }
             if (!ucusKurulumuVar && document.getElementById('sixDofPanel')) {
@@ -1306,12 +1378,12 @@
         // davranış; uydurma etiket yok). Eşleme bilerek bu gövdenin İÇİNDE:
         // bekçiler (test_d35_kabuk_2_a1) fonksiyon gövdesini söküp koşar.
         var tipEtiketi = {
-            liquid: T('proj.typeLiquid', 'LIQUID'),
-            solid: T('proj.typeSolid', 'SOLID'),
-            hybrid: T('proj.typeHybrid', 'HYBRID')
+            liquid: T('proj.typeLiquid', 'Liquid'),
+            solid: T('proj.typeSolid', 'Solid'),
+            hybrid: T('proj.typeHybrid', 'Hybrid')
         };
         typeBadge.textContent = corrupt
-            ? T('proj.corrupt', 'CORRUPT')
+            ? T('proj.corrupt', 'Corrupt')
             : (Object.prototype.hasOwnProperty.call(tipEtiketi, p.motor_type)
                 ? tipEtiketi[p.motor_type]
                 : String(p.motor_type || '?').toUpperCase());
@@ -1665,9 +1737,9 @@
             // DV-LIQUID (ÖH D37 A1b): projectRow rozetiyle AYNI kural —
             // tanınan tip sözlük etiketi, tanınmayan ham makine değeri.
             var tipEtiketi = {
-                liquid: T('proj.typeLiquid', 'LIQUID'),
-                solid: T('proj.typeSolid', 'SOLID'),
-                hybrid: T('proj.typeHybrid', 'HYBRID')
+                liquid: T('proj.typeLiquid', 'Liquid'),
+                solid: T('proj.typeSolid', 'Solid'),
+                hybrid: T('proj.typeHybrid', 'Hybrid')
             };
             tipEl.textContent = ' [' + (Object.prototype.hasOwnProperty.call(
                     tipEtiketi, p.motor_type)
@@ -1719,9 +1791,9 @@
             kKutu.className = 'aux-link';
             kKutu.style.cssText = 'cursor:default; text-transform:none;';
             var kTipEtiketi = {
-                liquid: T('proj.typeLiquid', 'LIQUID'),
-                solid: T('proj.typeSolid', 'SOLID'),
-                hybrid: T('proj.typeHybrid', 'HYBRID')
+                liquid: T('proj.typeLiquid', 'Liquid'),
+                solid: T('proj.typeSolid', 'Solid'),
+                hybrid: T('proj.typeHybrid', 'Hybrid')
             };
             var kTip = Object.prototype.hasOwnProperty.call(kTipEtiketi, kaydedilmemis.motor_type)
                 ? kTipEtiketi[kaydedilmemis.motor_type] : '?';
@@ -1830,6 +1902,7 @@
         // Test / hata ayıklama kancaları (saf yardımcılar)
         _validName: validName,
         _buildPayload: buildPayload,
+        _applyProject: applyProject,
         _state: state,
     };
 })();

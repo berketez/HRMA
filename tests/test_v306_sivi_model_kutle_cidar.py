@@ -142,18 +142,22 @@ def test_iki_katman_degismedi_tek_kaynak(ornek):
 
 
 # ---------------------------------------------------------------- kalem 4
-def test_plaka_yoksa_motor_ve_cad_tartmaz(ornek):
+def test_malzeme_secilmeyen_plaka_montajdan_tartilir(ornek):
+    # Y7: malzeme seçilmeyince plakayı yalnız tam montaj boyutlandırır (L01);
+    # motor onu oradan tartar, "tartılmadı" satırı düşer.
     cs = ornek['component_sizing']
     cm = cs['component_masses']
-    assert cm['injector_assembly'] is None
-    kayit = [k for k in cs['not_weighed'] if k['key'] == 'injector_assembly']
-    assert len(kayit) == 1 and 'Roark' in kayit[0]['basis']
+    l01 = [p for p in cs['head_end_drawn']['parts'] if p['id'] == 'L01']
+    assert len(l01) == 1 and cm['injector_assembly'] == l01[0]['mass_kg'] > 0
+    assert cs['not_weighed'] == [] and 'L01' in cs['mass_method']['injector']
     # Uçuş aracı kalemi DEĞİL: araç listesine girmez.
     assert [k['key'] for k in cs['not_in_engine_dry_mass']] == [
         'controls_avionics']
     assert _cad(ornek)['injector_mass'] == 0.0
     parca = sum(cm[k] for k in ('combustion_chamber', 'nozzle_assembly',
-                                'turbopump_assembly', 'feed_system'))
+                                'turbopump_assembly', 'feed_system',
+                                'gimbal_assembly', 'injector_assembly',
+                                'head_end_assembly'))
     assert cm['total_dry_mass'] == pytest.approx(parca, rel=1e-12)
     assert ornek['engine_mass_estimate'] == cm['total_dry_mass']
 
@@ -168,15 +172,15 @@ def test_plaka_boyutlaninca_motor_cad_ve_plaka_ayni_sayi(ornek_plaka):
                                                     rel=1e-6)
     assert _cad(ornek_plaka)['injector_mass'] == pytest.approx(
         ps['plate_mass_kg'], rel=1e-12)
-    # Bağımsız: ρ·(π·a² − n·π·(d/2)²)·t.
+    # V310: net hacim (havşa, ateşleyici ağzı, galeri) plakanın kaydında;
+    # OCC katısıyla kıyaslandı (V310/hibrit-plaka/occ.txt, fark 5e-15).
     from hrma.data.materials_db import get_material
     rho = get_material(ps['material_key'])['density']
-    a = ps['plate_diameter_mm'] / 2000.0
-    n = ps['n_holes']
-    dh = ps['hole_diameter_mm'] / 1000.0
-    t = ps['plate_thickness_mm'] / 1000.0
-    beklenen = rho * (math.pi * a * a - n * math.pi * (dh / 2) ** 2) * t
-    assert cm['injector_assembly'] == pytest.approx(beklenen, rel=1e-9)
+    a = ps['plate_diameter_mm'] / 2.0
+    dolu = math.pi * a * a * ps['plate_thickness_mm']
+    assert 0.5 * dolu < ps['plate_volume_mm3'] < dolu
+    assert cm['injector_assembly'] == pytest.approx(
+        rho * ps['plate_volume_mm3'] * 1e-9, rel=1e-9)
     assert ornek_plaka['component_sizing']['not_weighed'] == []
     g0 = 9.80665
     assert ornek_plaka['thrust_to_weight'] == pytest.approx(
@@ -194,7 +198,9 @@ def test_isinimsal_cidar_cozulur(radyatif):
     cool = radyatif['cooling_system']
     rad = radyatif['thermal_protection']['passive_thermal_protection'][
         'radiation_equilibrium']
-    assert cool['wall_temperature_solved_K'] == rad['T_wall_eq_K']
+    # v3.1.0 A33: hüküm en sıcak istasyonla (boğaz) verilir.
+    assert cool['wall_temperature_solved_K'] == \
+        cool['radiative_throat']['wall_temperature_k'] > rad['T_wall_eq_K']
     assert cool['wall_temperature_solved_status'] == 'SOLVED'
     assert 'radiation equilibrium' in cool['wall_temperature_solved_source']
     # Hedef 800 K, denge ~2745 K: limit hükmü çözülen sayıyla.
@@ -211,13 +217,15 @@ def test_isinimsal_cidar_cozulur(radyatif):
 def test_ablatif_hedefsiz_gecerlilik_etiketi(ablatif_hedefsiz):
     cool = ablatif_hedefsiz['cooling_system']
     v = cool['wall_temperature_validity']
-    assert v['status'] == 'ASSUMED_NOT_SOLVED'
-    assert v['temperature_source'] == 'cooling_type_default'
-    assert v['temperature_K'] == LRE.WALL_TEMP_DEFAULT_K['ablative']
+    # v3.1.0 A33: kabuğun kaynaksız varsayılan sıcaklığı hükme girmez.
+    assert v['status'] == LRE.WALL_LIMIT_NOT_EVALUATED
+    assert v['temperature_source'] is None and v['temperature_K'] is None
     assert cool['wall_temperature_solved_K'] is None
+    assert ablatif_hedefsiz['structural_analysis']['chamber_structure'][
+        'hoop_safety_factor'] is None
     kodlar = [w.get('code') for w in ablatif_hedefsiz.get('input_warnings')
               or [] if isinstance(w, dict)]
-    assert kodlar.count('warn.liquid.wall_temperature_assumed_default') == 1
+    assert 'warn.liquid.wall_temperature_assumed_default' not in kodlar
 
 
 def test_rejeneratifte_etiket_ve_uyari_yok(ornek):
@@ -246,9 +254,18 @@ import subprocess  # noqa: E402
 NODE = shutil.which('node')
 
 
+#: Dökülme yerinde erimenin AŞILDIĞI motor. 4c9f12313'ten beri HRMA boş
+#: bırakılan kanalı bu hükmü de tutacak biçimde seçiyor (örnek O/F 2,1'de
+#: uyarı kalmadı, doğrusu bu); sınanan şey uyarının bir kez yazılması olduğu
+#: için kanal kullanıcınındır: 3 mm genişlik ve 40 m/s hız hedefi (3.0.7'nin
+#: kanalı). O/F 2,3: dökülme 1441 K ölçüldü, CuCrZr 1349 K'de erir.
+DOKULEN_MOTOR = {'mixture_ratio': 2.3, 'cooling_channel_width': 3.0,
+                 'coolant_velocity_target': 40.0}
+
+
 @pytest.fixture(scope='module')
 def of21(client):
-    return _sivi(client, mixture_ratio=2.1)
+    return _sivi(client, **DOKULEN_MOTOR)
 
 
 def _js_blok(kaynak, bas):
@@ -283,16 +300,39 @@ def _derin(results):
     return json.loads(out.stdout)
 
 
-def test_dokulme_olgusu_kodlu_tek_uyari(of21):
+def test_cidar_hukmu_kodlu_tek_uyari(of21):
+    """Marşın düz metin hükmü kodlu uyarıya yükselir; olgu bir kez yazılır.
+
+    3.1.0 (Z1): hüküm kurumsuz cidardandır; "dökülmüş birikim" uyarısı kalktı.
+    """
+    secim = of21['cooling_system']['channel_selection']
+    assert secim['status'] == 'velocity_target_is_yours'
+    KODLAR = ('warn.liquid.solved_wall_above_melting',
+              'warn.liquid.solved_wall_above_allowable')
     kodlu = [w for w in of21['input_warnings'] if isinstance(w, dict)
-             and w.get('code') == 'warn.liquid.deposit_spall_above_melting']
-    assert len(kodlu) == 1
+             and w.get('code') in KODLAR]
+    assert len(kodlu) == 1 and kodlu[0]['severity'] == 'critical'
     march = of21['thermal_protection']['station_march']
-    yk = [k for k in march['promoted_warnings']
-          if k['code'] == 'warn.liquid.deposit_spall_above_melting']
+    yk = [k for k in march['promoted_warnings'] if k['code'] in KODLAR]
     assert len(yk) == 1
     assert yk[0]['params'] == kodlu[0]['params']
     assert yk[0]['text'] in march['warnings']   # kart kaydı korunur
+    assert not [w for w in of21['input_warnings'] if 'deposit' in w['code']]
+
+
+def test_bos_kanalda_eksik_sicaklik_yazilir(client):
+    """50 bar, O/F 2,3, filmsiz: hiçbir kanal cidarı izinin altında tutmaz.
+    HRMA en yakın kanalı seçer ve eksiği kelvinle yazar."""
+    s = _sivi(client, mixture_ratio=2.3, cooling_channel_width=None,
+              chamber_pressure=50, film_cooling_percent=0,
+              nozzle_expansion_ratio=8)
+    secim = s['cooling_system']['channel_selection']
+    assert secim['status'] == 'closest'
+    eksik = {q['item']: q for q in secim['missing']}
+    assert eksik['hot_wall_K']['missing'] == pytest.approx(
+        secim['result']['hot_wall_K'] - secim['targets']['hot_wall_K'])
+    assert 'warn.liquid.channel_hot_wall_short' in {
+        w.get('code') for w in s['input_warnings'] if isinstance(w, dict)}
 
 
 @pytest.mark.skipif(NODE is None, reason='node yok')
@@ -301,9 +341,10 @@ def test_liste_yukseltilen_mars_metnini_tekrar_basmaz(of21):
     yk = {k['text'] for k in of21['thermal_protection']['station_march'][
         'promoted_warnings']}
     assert not [w for w in derin if isinstance(w, str) and w in yk]
-    # Yükseltilmeyen marş notları (ör. KARBON BİRİKİMİ beyanı) kalır.
-    assert any(isinstance(w, str) and w.startswith('CARBON DEPOSIT')
-               for w in derin)
+    # Yükseltilmeyen marş notları (ör. özellik tablosu aralığı) kalır.
+    kalan = [w for w in of21['thermal_protection']['station_march']['warnings']
+             if w not in yk]
+    assert kalan and all(w in derin for w in kalan)
 
 
 def test_kart_yukseltilen_hukmu_kodlu_cumleyle_basar():

@@ -327,20 +327,20 @@
     function marjAltBandi(sm) {
         if (sm < 0) {
             return { color: COLORS.red, label: T('sixdof.bandUnstableNeg',
-                'UNSTABLE — centre of pressure ahead of the centre of gravity') };
+                'Unstable — centre of pressure ahead of the centre of gravity') };
         }
         return { color: COLORS.red, label: TF('sixdof.bandMarginal',
-            { lim: fmt(STATIC_MARGIN_MIN_CAL, 0) }, 'MARGINAL (0 to {lim} calibre)') };
+            { lim: fmt(STATIC_MARGIN_MIN_CAL, 0) }, 'Marginal (0 to {lim} calibre)') };
     }
     function marginBand(sm) {
-        if (!isFinite(sm)) return { color: COLORS.red, label: T('sixdof.bandUnknown', 'CG/CP UNKNOWN') };
+        if (!isFinite(sm)) return { color: COLORS.red, label: T('sixdof.bandUnknown', 'CG/CP unknown') };
         if (sm <= STATIC_MARGIN_MIN_CAL) return marjAltBandi(sm);
-        if (sm <= 2.0) return { color: COLORS.green, label: T('sixdof.bandStable', 'STABLE') };
+        if (sm <= 2.0) return { color: COLORS.green, label: T('sixdof.bandStable', 'Stable') };
         if (sm <= 3.0) {
             return { color: COLORS.yellow,
-                     label: T('sixdof.bandSlightlyOver', 'STABLE (SLIGHTLY OVERSTABLE)') };
+                     label: T('sixdof.bandSlightlyOver', 'Stable (slightly overstable)') };
         }
-        return { color: COLORS.orange, label: T('sixdof.bandOverstable', 'OVERSTABLE') };
+        return { color: COLORS.orange, label: T('sixdof.bandOverstable', 'Overstable') };
     }
 
     // V306/UÇUŞ-2: dolu/boş marj ÇİFTİNİN tek bandı. Kararsızlık en küçük
@@ -1134,7 +1134,7 @@
             '; border-radius:6px; padding:4px 10px; font-family:var(--hd-mono); ' +
             'font-size:0.78rem; display:inline-block;">' +
             TF('sixdof.staticMargin', { full: fmt(smFull, 2), empty: fmt(smEmpty, 2) },
-               'STATIC MARGIN {full} cal (full) / {empty} cal (empty)') + ' — ' + bd.label +
+               'Static margin {full} cal (full) / {empty} cal (empty)') + ' — ' + bd.label +
             (cg.estimated
                 ? ' | ' + T('sixdof.cgEstimated',
                     'CG estimated (0.55 L / 0.50 L) — switch to Component mode '
@@ -1180,9 +1180,27 @@
     // Mod geçişi (Simple / Component) — localStorage ile hatırlanır
     // ------------------------------------------------------------------
 
+    // Bileşen kipi kuru ve itici kütle kutularına kendi toplamını yazar
+    // (updateLive). Basit kipe dönünce kutular girişten önceki değerlerini
+    // geri alır; yoksa toplam (yük ve kalan itici dahil) kuru kütle sanılıp
+    // yük ikinci kez eklenirdi (ölçüldü: örnek hibrit 57,9 -> 64,6 kg).
+    // Yeni uçuş ekranı (ucus/kose.js kutleKipi) tabloda yapılan değişikliği
+    // de taşımak için dönüşü kendisi yazar: toplamdan yük ve kalan itici
+    // düşülür. İkisi birlikte yükü iki kez düşürürdü.
+    let basitKipKutulari = null;
+
     function setMode(mode, persist) {
         const oncekiKip = massMode;
         massMode = mode === 'component' ? 'component' : 'simple';
+        if (oncekiKip !== massMode) {
+            const kutular = ['sd_dry_m', 'sd_prop_m'].map($).filter(Boolean);
+            if (massMode === 'component') {
+                basitKipKutulari = kutular.map(function (el) { return [el, el.value]; });
+            } else if (basitKipKutulari && !cfg.hostWritesTotals) {
+                basitKipKutulari.forEach(function (c) { c[0].value = c[1]; });
+                basitKipKutulari = null;
+            }
+        }
         // M7-UCUS-18: Basit kipten bileşen kipine geçişte tablo motordan
         // (düzenlenmediyse); Kuru Kütle / Faydalı Yük alanları o an Basit
         // kipin değerleridir.
@@ -1390,13 +1408,13 @@
         const check = validateAll(!hasCurve && !hasConst);
         if (!check.ok) {
             status.textContent = T('sixdof.fixInputs',
-                'ERROR: fix the highlighted inputs before running.');
+                'Error: fix the highlighted inputs before running.');
             return;
         }
 
         runBtn.disabled = true;
         badges.innerHTML = '';
-        status.textContent = T('sixdof.integrating', 'INTEGRATING 6-DOF FLIGHT…');
+        status.textContent = T('sixdof.integrating', 'Integrating 6-DOF flight…');
 
         let g = readGeometry();
         const payload = {
@@ -1509,6 +1527,19 @@
             payload.nozzle_exit_area = Number(ucusItkisi.nozzle_exit_area_m2);
             if (Number(ucusItkisi.thrust_reference_pressure_pa) > 0) {
                 payload.thrust_reference_pressure = Number(ucusItkisi.thrust_reference_pressure_pa);
+            }
+            // 3.1.0 (Z4/K1): nozulu yerde ayrılan motorda aracın eğrisi akış
+            // verisini taşır; yalnız uçan eğri o eğriyse eklenir (Zaman
+            // Çözümlü ya da başka bir eğriye başka motorun akışı konmaz).
+            const aracEgrisi = ucusItkisi.thrust_curve || {};
+            const ucanEgri = payload.thrust_curve;
+            if (aracEgrisi.nozzle_flow && ucanEgri && !ucanEgri.nozzle_flow
+                    && Array.isArray(ucanEgri.time)
+                    && ucanEgri.time.length === aracEgrisi.time.length
+                    && ucanEgri.time[ucanEgri.time.length - 1]
+                        === aracEgrisi.time[aracEgrisi.time.length - 1]) {
+                payload.thrust_curve = Object.assign({}, ucanEgri,
+                    { nozzle_flow: aracEgrisi.nozzle_flow });
             }
         }
 
@@ -1666,7 +1697,7 @@
             status.textContent = '';
         } catch (err) {
             status.textContent = TF('common.errorPrefix', { message: err.message },
-                                    'ERROR: {message}');
+                                    'Error: {message}');
         } finally {
             runBtn.disabled = false;
         }
@@ -1748,7 +1779,7 @@
 
     async function onMotorFileChosen(file) {
         if (!window.HRMAImportUI) return;
-        setMotorStatus(T('sixdof.importingMotor', 'IMPORTING MOTOR FILE…'));
+        setMotorStatus(T('sixdof.importingMotor', 'Importing motor file…'));
         try {
             // Dosya OKUNMADAN önce boyut tavanı (sunucudan; V3 güvenlik 5. tur)
             window.HRMAImportUI.assertUploadSize('motor_file', file.size);
@@ -1795,6 +1826,8 @@
             const el = $(ORK_FIELD_MAP[key]);
             if (!el) return;
             el.value = v;
+            // dosyadaki kanat, önceki koşunun kural damgasıyla ezilmesin
+            if (el.dataset) delete el.dataset.finRule;
             applied += 1;
         });
         if (aero && typeof aero.nose_type === 'string' && aero.nose_type) {
@@ -1907,7 +1940,7 @@
 
     async function onOrkFileChosen(file) {
         if (!window.HRMAImportUI) return;
-        setOrkStatus(T('sixdof.orkImporting', 'IMPORTING .ORK FILE…'));
+        setOrkStatus(T('sixdof.orkImporting', 'Importing .ORK file…'));
         try {
             const data = await window.HRMAImportUI.postOrk(file);
             orkFileName = file.name;
@@ -2059,6 +2092,14 @@
         const qFloor = (qSer && qWin && fin(qWin.dynamic_pressure_floor_pa))
             ? qWin.dynamic_pressure_floor_pa : null;
 
+        // 3.1.0 (Z4/K2): pencere ray çıkışında başlar (yayımlanan
+        // `min_time_s`); hız ve q kesirleri yalnız en büyük q'dan sonra eler.
+        // Eski yanıtta alanlar yoktur: sabit süreye düşülür.
+        const tQ = (qWin && fin(qWin.peak_dynamic_pressure_time_s))
+            ? qWin.peak_dynamic_pressure_time_s : null;
+        const tBas = (tQ !== null && fin(qWin.min_time_s))
+            ? qWin.min_time_s : ALPHA_VALID_MIN_TIME_S;
+
         const xIn = [], yIn = [], xOut = [], yOut = [];
         let peakIn = null, peakOut = null;
         for (let i = 0; i < t.length; i++) {
@@ -2066,7 +2107,9 @@
             const fast = fin(v[i]) ? v[i] > vFloor : false;
             const dense = (qFloor === null) ? true
                 : (fin(qSer[i]) ? qSer[i] > qFloor : false);
-            const ok = t[i] > ALPHA_VALID_MIN_TIME_S && fast && dense && t[i] < tApogee;
+            const ok = t[i] < tApogee && (tQ === null
+                ? t[i] > tBas && fast && dense
+                : t[i] >= tBas && (t[i] <= tQ || (fast && dense)));
             if (ok) {
                 xIn.push(t[i]); yIn.push(a[i]);
                 if (peakIn === null || a[i] > peakIn) peakIn = a[i];
@@ -2156,7 +2199,7 @@
         let note = null;
         if (xOut.length) {
             const top = layout.yaxis.range ? layout.yaxis.range[1] : null;
-            note = 'q > 0: t > ' + ALPHA_VALID_MIN_TIME_S + ' s ∧ v > '
+            note = 'q > 0: t > ' + (tQ === null ? tBas : notSayi(tBas, 2)) + ' s ∧ v > '
                 + Math.round(ALPHA_VALID_SPEED_FRACTION * 100) + '% v_max'
                 + ((qFloor === null) ? ''
                    : ' ∧ q > ' + notSayi(qWin.dynamic_pressure_fraction * 100, 0) + '% q_max')
@@ -2208,7 +2251,7 @@
                 pct: notSayi(ayrisma.rel * 100, 2) },
                 'Dashed line α_max = {badge}° (full solver solution) differs from the '
                 + 'highest point of the drawn curve, {peak}° (series drawn here), by '
-                + '{pct} %: the dashed line is NOT a point of the drawn curve.');
+                + '{pct} %: the dashed line is not a point of the drawn curve.');
             note = note ? (note + '\n' + metin) : metin;
             layout.annotations.push({
                 xref: 'paper', yref: 'paper', x: 0, y: -0.46,
@@ -2407,7 +2450,7 @@
         if (fark < -TOL_KG) {
             ekle(TF('flight.inertLedgerBelow',
                 { value: sayiEkran(alanKg, 3), diff: sayiEkran(-fark, 3) },
-                'This field {value} kg is {diff} kg BELOW the engine flying inert mass: a vehicle cannot weigh less than its engine.'));
+                'This field {value} kg is {diff} kg below the engine flying inert mass: a vehicle cannot weigh less than its engine.'));
             uyari = true;
         } else if (fark <= TOL_KG) {
             ekle(TF('sixdof.dryMassEngineOnly', { value: sayiEkran(alanKg, 3) },
@@ -2443,7 +2486,11 @@
                 && tohum.satir.some(function (r) { return r[0] === 'sd_dry_m' && r[3] === null; })
                 && kuruEl && kuruEl.dataset && kuruEl.dataset.userOverride !== 'true'
                 && kuruEl.dataset.tohumDegeri === String(kuruEl.value));
-            if (tohumlu) {
+            // 3.1.0 (G1): tohum faydalı yükü zaten düştüyse (advanced.html
+            // trajAraciEsitle) alan yükü içermez; uyarı yalnız içeriyorsa.
+            const trajToplam = parseFloat(($('final_mass') || {}).value);
+            const yukDusuldu = Math.abs(trajToplam - alanKg - yukKg) <= 0.01;
+            if (tohumlu && !yukDusuldu) {
                 ekle(T('sixdof.dryMassSeededHasPayload',
                     'This field was filled from the trajectory panel Final Mass, which already contains the payload: with the Payload fields filled the payload is counted twice. Subtract it from this field or empty the Payload fields.'));
                 uyari = true;
@@ -2501,10 +2548,10 @@
     // aynı tabloyu kendi içinde taşır — node bekçisi bloğu tek başına koşar).
     function bitisEtiketi(kod) {
         const TABLO = {
-            ground: ['sixdof.endGround', 'GROUND IMPACT'],
-            tumble_detected: ['sixdof.endTumble', 'TUMBLE'],
-            time_limit: ['sixdof.endTimeLimit', 'INTEGRATION TIME LIMIT'],
-            solver_failed: ['sixdof.endSolverFailed', 'SOLVER DID NOT CONVERGE'],
+            ground: ['sixdof.endGround', 'Ground impact'],
+            tumble_detected: ['sixdof.endTumble', 'Tumble'],
+            time_limit: ['sixdof.endTimeLimit', 'Integration time limit'],
+            solver_failed: ['sixdof.endSolverFailed', 'Solver did not converge'],
         };
         const e = TABLO[kod];
         return e ? T(e[0], e[1]) : '—';
@@ -2639,45 +2686,45 @@
                 { neden: bagliPencere
                     ? T('sixdof.coupledReasonWindow', 'there is a slosh-induced instability window in the burn')
                     : T('sixdof.coupledReasonLimit', 'the slosh amplitude passed the linear validity limit') },
-                'COUPLED RUN OUTSIDE VALIDITY — {neden}, and the time from which the coupled run is invalid is not known, so the whole coupled run is treated as outside validity; its apogee, speed, angle of attack, drift and stability verdict are not reported'),
+                'Coupled run outside validity — {neden}, and the time from which the coupled run is invalid is not known, so the whole coupled run is treated as outside validity; its apogee, speed, angle of attack, drift and stability verdict are not reported'),
                 'err');
         } else if (bagliPencere) {
             html = badge(TF('sixdof.coupledWindow', { t: bagliSinirT },
-                'SLOSH-INDUCED INSTABILITY WINDOW IN THE BURN (from t = {t} s) — whether the slosh amplitude passes the linear limit depends on the initial disturbance, so the coupled run after that time is outside validity; apogee, speed, angle of attack, drift and the stability verdict of the coupled run are not reported'),
+                'Slosh-induced instability window in the burn (from t = {t} s) — whether the slosh amplitude passes the linear limit depends on the initial disturbance, so the coupled run after that time is outside validity; apogee, speed, angle of attack, drift and the stability verdict of the coupled run are not reported'),
                 'err');
         } else if (bagliSinirAsti) {
             html = badge(TF('sixdof.coupledInvalid',
                 { t: bagliSinirT },
-                'COUPLED MODEL PASSED THE LINEAR VALIDITY LIMIT AT t = {t} s — the trajectory estimate after that time is invalid; apogee, speed, angle of attack, drift and the stability verdict of the coupled run are not reported'),
+                'Coupled model passed the linear validity limit at t = {t} s — the trajectory estimate after that time is invalid; apogee, speed, angle of attack, drift and the stability verdict of the coupled run are not reported'),
                 'err');
         } else if (fv && fv.flight === 'no_liftoff') {
             html = badge(TF('sixdof.verdictNoLiftoff',
                 { tw: fx(s.thrust_to_weight_at_ignition, 2) || '—' },
-                'NO LIFTOFF — thrust-to-weight at ignition {tw}: the vehicle does not leave the pad; no apogee and no stability verdict'),
+                'No liftoff — thrust-to-weight at ignition {tw}: the vehicle does not leave the pad; no apogee and no stability verdict'),
                 'err');
         } else if (fv && fv.flight === 'ground_impact_under_power') {
             html = badge(TF('sixdof.verdictGroundUnderPower',
                 { t: fvT || '—', tb: fvTb || '—', v: fvV || '—' },
-                'GROUND IMPACT UNDER POWER at t = {t} s (burn {tb} s, {v} m/s): the flight failed; no stability verdict'),
+                'Ground impact under power at t = {t} s (burn {tb} s, {v} m/s): the flight failed; no stability verdict'),
                 'err');
         } else if (fv && fv.flight === 'ground_impact_before_apogee') {
             html = badge(TF('sixdof.verdictGroundBeforeApogee',
                 { t: fvT || '—', v: fvV || '—' },
-                'GROUND IMPACT BEFORE APOGEE at t = {t} s ({v} m/s): the flight failed; no stability verdict'),
+                'Ground impact before apogee at t = {t} s ({v} m/s): the flight failed; no stability verdict'),
                 'err');
         } else if (fv && fv.flight === 'tumble') {
             html = badge(T('sixdof.verdictTumble',
-                'TUMBLE — the body rate passed the tumble threshold while climbing; no apogee and no stability verdict'),
+                'Tumble — the body rate passed the tumble threshold while climbing; no apogee and no stability verdict'),
                 'err');
         } else if (numOf(s.stable) === null && typeof s.stable !== 'boolean') {
             html = badge(T('sixdof.stabilityNotEvaluated',
-                           'STABILITY NOT EVALUATED'), 'warn');
+                           'Stability not evaluated'), 'warn');
         } else if (s.stable) {
             html = badge(smUst !== null && smUst > 3
-                ? T('sixdof.bandStable', 'STABLE') + ' — ' + T('sixdof.bandOverstable', 'OVERSTABLE')
+                ? T('sixdof.bandStable', 'Stable') + ' — ' + T('sixdof.bandOverstable', 'Overstable')
                 : (smUst !== null && smUst > 2
-                    ? T('sixdof.bandSlightlyOver', 'STABLE (SLIGHTLY OVERSTABLE)')
-                    : T('sixdof.bandStable', 'STABLE')), 'ok');
+                    ? T('sixdof.bandSlightlyOver', 'Stable (slightly overstable)')
+                    : T('sixdof.bandStable', 'Stable')), 'ok');
         } else if (fv && fv.stability === 'alpha_above_linear_limit') {
             const alphaPen = (typeof data !== 'undefined' && data && data.alpha_window)
                 ? data.alpha_window : null;
@@ -2691,7 +2738,7 @@
             html = badge(TF('sixdof.verdictAlphaLimit',
                 { a: fx(s.max_alpha_deg, 1) || '—',
                   lim: fx(alphaPen && alphaPen.linear_limit_deg, 0) || '—' },
-                'UNSTABLE — angle of attack {a} deg in the atmosphere is above the {lim} deg linear-aerodynamics limit')
+                'Unstable — angle of attack {a} deg in the atmosphere is above the {lim} deg linear-aerodynamics limit')
                 + ((smF !== null && smE !== null)
                     ? ' — ' + ((rayV !== null && rayA !== null)
                         ? TF('sixdof.verdictAlphaRailCause',
@@ -2703,9 +2750,9 @@
                 'err');
         } else if (fv && fv.stability === 'static_margin_at_or_below_1_cal') {
             html = badge(T('sixdof.verdictMarginLow',
-                'UNSTABLE — static margin at or below 1 calibre'), 'err');
+                'Unstable — static margin at or below 1 calibre'), 'err');
         } else {
-            html = badge(T('sixdof.unstable', 'UNSTABLE'), 'err');
+            html = badge(T('sixdof.unstable', 'Unstable'), 'err');
         }
 
         const apKm = fx(numOf(s.apogee) === null ? null : s.apogee / 1000, 2);
@@ -2724,7 +2771,7 @@
             // rozette (sürüm notundaki apoje ekrandan doğrulanabilsin; katı
             // panelinde çalkantı alt bölümünün metre satırı yok).
             html += badge(TF('sixdof.badgeApogee', { km: apKm, m: fx(s.apogee, 1), t: apT },
-                             'APOGEE {km} km ({m} m) @ {t} s') + apDatum, 'info');
+                             'Apogee {km} km ({m} m) @ {t} s') + apDatum, 'info');
             const apElev = numOf(s.launch_site_elevation_m);
             const apMsl = numOf(s.apogee_msl_m);
             if (s.apogee_datum === 'above_launch_site'
@@ -2737,7 +2784,7 @@
                 // içinde kalır; datum SUNUCUDAN gelir (`apogee_datum`).
                 html += badge(TF('sixdof.badgeApogeeMsl',
                                  { m: fx(apElev, 0), km: fx(apMsl / 1000, 2) },
-                                 'SITE {m} m ASL \u2192 APOGEE {km} km MSL'),
+                                 'Site {m} m ASL \u2192 apogee {km} km MSL'),
                               'info');
             }
         } else if (s.lifted_off === false) {
@@ -2757,11 +2804,11 @@
             // V307/ONARIM-UÇUŞ (M7-UCUS-5/16): negatif statik marjda apoje
             // TEK kuralla yayımlanmaz (six_dof_trajectory.solve); neden adıyla.
             html += badge(T('sixdof.apogeeNegativeMargin',
-                            'APOGEE NOT REPORTED — negative static margin: the centre of pressure is ahead of the centre of gravity, the vehicle turns away from its flight path and the highest point of the run is not an apogee'),
+                            'Apogee not reported — negative static margin: the centre of pressure is ahead of the centre of gravity, the vehicle turns away from its flight path and the highest point of the run is not an apogee'),
                           'err');
         } else if (!bagliGecersiz) {
             html += badge(T('sixdof.apogeeNotReported',
-                            'APOGEE NOT REPORTED — the integration ended before '
+                            'Apogee not reported — the integration ended before '
                             + 'a peak was found'), 'warn');
         }
         // V307/ONARIM2-UÇUŞ-PANEL (M7-UCUS-4 a, ORTAK istemci kuralı 3):
@@ -2798,7 +2845,7 @@
             const railSrc = s.rail_length_source === 'supplied'
                 ? T('sixdof.railSupplied', 'supplied')
                 : T('sixdof.railDefault', 'calculation default, not a measurement');
-            html += badge(T('sixdof.railLength', 'LAUNCH RAIL') + ' '
+            html += badge(T('sixdof.railLength', 'Launch rail') + ' '
                           + fx(railM, 2) + ' m (' + railSrc + ')',
                           s.rail_length_source === 'supplied' ? 'info' : 'warn');
         }
@@ -2812,12 +2859,12 @@
         if (rayGecerli && fx(s.rail_exit_speed_m_s, 1) !== null) {
             html += badge(TF('sixdof.badgeRailExit',
                 { v: fx(s.rail_exit_speed_m_s, 1), t: fx(rayT, 3) },
-                'RAIL EXIT {v} m/s @ t = {t} s'), 'info');
+                'Rail exit {v} m/s @ t = {t} s'), 'info');
         }
         if (fx(s.thrust_to_weight_at_ignition, 2) !== null) {
             html += badge(TF('sixdof.badgeThrustWeight',
                 { tw: fx(s.thrust_to_weight_at_ignition, 2) },
-                'THRUST/WEIGHT AT IGNITION {tw}'), 'info');
+                'Thrust/weight at ignition {tw}'), 'info');
         }
 
         // ÖH D15 / P11B5-09 — BÜYÜKLÜK KAPISI YOK.
@@ -2842,14 +2889,14 @@
         if (maxSpeed !== null) {
             // V306/UÇUŞ (dil): ham alan adı değil, etiket (EN/TR).
             html += badge(TF('sixdof.badgeMaxSpeed', { v: rozetSayi(maxSpeed, 1) },
-                             'MAX SPEED {v} m/s')
+                             'Max speed {v} m/s')
                 + (nonPhysical
                     ? ' = ' + rozetSayi(maxSpeed / C_LIGHT_M_S, 3) + ' c' : ''),
                 nonPhysical ? 'err' : 'info');
         }
         const mach = fx(s.max_mach, 2);
         if (mach !== null) {
-            html += badge(TF('sixdof.badgeMaxMach', { m: mach }, 'MAX MACH {m}'),
+            html += badge(TF('sixdof.badgeMaxMach', { m: mach }, 'Max Mach {m}'),
                           nonPhysical ? 'err' : 'info');
         }
         const alpha = fx(s.max_alpha_deg, 1);
@@ -2857,7 +2904,7 @@
             // V306/UÇUŞ-2 (M-KATI-25): hükme giren α yalnız q > %1 q_max
             // bölgesindedir; havasız bölgedeki α ayrı ve bilgi amaçlı.
             const alphaDusukQ = fx(s.max_alpha_low_q_deg, 1);
-            html += badge(TF('sixdof.badgeMaxAlpha', { a: alpha }, 'MAX α {a} deg')
+            html += badge(TF('sixdof.badgeMaxAlpha', { a: alpha }, 'Max α {a} deg')
                 + ((alphaDusukQ !== null && s.max_alpha_low_q_deg > s.max_alpha_deg)
                     ? ' · ' + TF('sixdof.alphaLowQ', { a: alphaDusukQ },
                         'above the atmosphere (q < 1% q_max): {a} deg, information only')
@@ -2876,7 +2923,7 @@
         const yatayUzaklik = fx(s.lateral_drift_at_end, 0);
         if (yatayUzaklik !== null) {
             html += badge(TF('sixdof.badgeHorizDist', { m: yatayUzaklik },
-                'HORIZONTAL DISTANCE AT FLIGHT END {m} m (end of the ground track)'), 'info');
+                'Horizontal distance at flight end {m} m (end of the ground track)'), 'info');
         }
         // NASA amatör roket pratiği: hedef 1.5-2 kalibre; >3 aşırı-stabil
         // (rüzgâra dönme + irtifa kaybı) — 2026-07-15 GPT-5.6 çapraz kontrol önerisi
@@ -2890,7 +2937,7 @@
             // kararlılık niteleyicisi hüküm rozetinde (tek hüküm kümesi).
             html += badge(TF('sixdof.badgeMargin',
                              { full: rozetSayi(smFull, 2), empty: rozetSayi(smEmpty, 2) },
-                             'MARGIN {full} / {empty} cal'), smKind);
+                             'Margin {full} / {empty} cal'), smKind);
         }
         // V307/AĞIRLIK-MERKEZİ: ağırlık merkezi bileşenlerden kurulduysa
         // (uç künyesi x_cg_source = components) kaynağı ve sayısı rozette.
@@ -2903,7 +2950,7 @@
                 'Placement (HRMA choice): engine dry mass at mid engine length; liquid tank structure at mid tank; propellant as a liquid column settled on the aft tank bottom (the same fill model as the slosh model), reserve and residual propellant in their tank; hybrid fuel grain and solid propellant at mid engine; dry mass the engine does not publish spread along the body (centre at L/2). Enter the centre of gravity yourself (Component mode) to override.'))
                 + '">' + badge(TF('sixdof.badgeCgComponents',
                              { full: rozetSayi(s.x_cg_full, 3), empty: rozetSayi(s.x_cg_empty, 3) },
-                             'CG FROM COMPONENTS (declared placement) {full} / {empty} m'), 'info') + '</span>';
+                             'CG from components (declared placement) {full} / {empty} m'), 'info') + '</span>';
         }
         const cnAlpha = fx(s.cn_alpha, 2);
         const xCp = fx(s.x_cp, 3);
@@ -2927,7 +2974,7 @@
                 html += badge(TF('sixdof.propellantDoesNotFit', {
                     need: rozetSayi(c.propellant_volume_m3, 3),
                     have: icHacim === null ? '—' : rozetSayi(icHacim, 3) },
-                    'PROPELLANT DOES NOT FIT: tanks {need} m³ > body {have} m³'), 'err');
+                    'Propellant does not fit: tanks {need} m³ > body {have} m³'), 'err');
             });
         // V301/H-PANEL (NK-14): rozet itkinin NEREDEN geldiğini de söyler.
         // V306/UÇUŞ-2 (M-HIBRIT-1): "HESAPLANAN EĞRİ" her durumda aynıydı;
@@ -2935,12 +2982,12 @@
         // motorun eğrisi, sıvının sabit itkisi, Zaman Çözümlü, motor dosyası,
         // form) ve uçan toplam impuls yazılır.
         const KAYNAK_ETIKETI = {
-            motor_regulated: ['sixdof.srcMotorRegulated', 'ENGINE CURVE (regulated feed)'],
-            motor_blowdown: ['sixdof.srcMotorBlowdown', 'ENGINE CURVE (N₂O tank blowdown)'],
-            motor_thrust_curve: ['sixdof.srcMotorCurve', 'ENGINE THRUST CURVE'],
-            motor_constant: ['sixdof.srcMotorConstant', 'ENGINE THRUST (constant)'],
-            transient: ['sixdof.srcTransientBadge', 'TIME-RESOLVED PANEL CURVE'],
-            imported: ['sixdof.srcImportedBadge', 'MOTOR FILE'],
+            motor_regulated: ['sixdof.srcMotorRegulated', 'Engine curve (regulated feed)'],
+            motor_blowdown: ['sixdof.srcMotorBlowdown', 'Engine curve (N₂O tank blowdown)'],
+            motor_thrust_curve: ['sixdof.srcMotorCurve', 'Engine thrust curve'],
+            motor_constant: ['sixdof.srcMotorConstant', 'Engine thrust (constant)'],
+            transient: ['sixdof.srcTransientBadge', 'Time-resolved panel curve'],
+            imported: ['sixdof.srcImportedBadge', 'Motor file'],
         };
         const kaynakKodu = sayfaMotoru && sayfaMotoru.curve_source;
         const kaynakEt = kaynakKodu && KAYNAK_ETIKETI[kaynakKodu];
@@ -2964,12 +3011,12 @@
                 : TF('sixdof.impulseMotorPublished', { m: rozetSayi(motorImp, 0) },
                     'the engine publishes {m} N·s'));
         }
-        html += badge(T('sixdof.thrustBadge', 'THRUST') + ': '
+        html += badge(T('sixdof.thrustBadge', 'Thrust') + ': '
             + (kaynakEt ? T(kaynakEt[0], kaynakEt[1])
-               : (usedCurve ? T('sixdof.computedCurve', 'COMPUTED CURVE')
-                            : T('sixdof.constantThrust', 'CONSTANT')))
+               : (usedCurve ? T('sixdof.computedCurve', 'Computed curve')
+                            : T('sixdof.constantThrust', 'Constant')))
             + ((sayfaMotoru && kaynakKodu !== 'imported')
-                ? ' — ' + T('sixdof.fromPageCalc', 'PAGE CALCULATION') : '')
+                ? ' — ' + T('sixdof.fromPageCalc', 'Page calculation') : '')
             + (impulsMetni !== null ? ' · ∫F dt = ' + impulsMetni + ' N·s' : '')
             + impulsFarki, 'info');
         // V306/UÇUŞ-2 (M-SIVI-18, M-HIBRIT-34): itkinin irtifa düzeltmesi
@@ -2981,7 +3028,7 @@
                 { ae: fx(telafi.nozzle_exit_area_m2 * 1e4, 2) || '—',
                   p: fx(telafi.reference_pressure_pa, 0) || '—',
                   dv: fx(telafi.vacuum_thrust_increment_n, 1) || '—' },
-                'THRUST CORRECTED FOR ALTITUDE: F(h) = F_ref + (p_ref − p_a)·A_e, A_e = {ae} cm², p_ref = {p} Pa, +{dv} N in vacuum'),
+                'Thrust corrected for altitude: F(h) = F_ref + (p_ref − p_a)·A_e, A_e = {ae} cm², p_ref = {p} Pa, +{dv} N in vacuum'),
                 'info');
             if (telafi.site_pressure_above_reference === true) {
                 html += badge(T('sixdof.altCompBelowRef',
@@ -2990,7 +3037,7 @@
             }
         } else if (telafi && telafi.modelled === false) {
             html += badge(T('sixdof.altCompOff',
-                'THRUST NOT CORRECTED FOR ALTITUDE: this thrust source has no nozzle exit area, so thrust stays at its reference value and does not rise with altitude'),
+                'Thrust not corrected for altitude: this thrust source has no nozzle exit area, so thrust stays at its reference value and does not rise with altitude'),
                 'warn');
         }
         // V301/H-PANEL (NK-14): araç kuru kütlesi motorun kendi kuru
@@ -3001,23 +3048,23 @@
             html += badge(TF('sixdof.dryBelowMotor',
                 { arac: rozetSayi(aracKuru, 2),
                   motor: rozetSayi(sayfaMotoru.motor_dry_mass, 2) },
-                'IMPOSSIBLE MASS BUDGET: vehicle dry mass {arac} kg < the motor\'s own dry mass {motor} kg'),
+                'Impossible mass budget: vehicle dry mass {arac} kg < the motor\'s own dry mass {motor} kg'),
                 'err');
         }
         // V306/UÇUŞ-2 (M-SIVI-25): bitiş nedeni ham kod ('GROUND') değil,
         // ekranın dilinde. Yere çarpma / takla / kalkış yok hüküm rozetinde
         // zaten yazıyor; burada yalnız kalanlar.
         const BITIS = {
-            ground: ['sixdof.endGround', 'GROUND IMPACT'],
-            tumble_detected: ['sixdof.endTumble', 'TUMBLE'],
-            time_limit: ['sixdof.endTimeLimit', 'INTEGRATION TIME LIMIT'],
-            solver_failed: ['sixdof.endSolverFailed', 'SOLVER DID NOT CONVERGE'],
+            ground: ['sixdof.endGround', 'Ground impact'],
+            tumble_detected: ['sixdof.endTumble', 'Tumble'],
+            time_limit: ['sixdof.endTimeLimit', 'Integration time limit'],
+            solver_failed: ['sixdof.endSolverFailed', 'Solver did not converge'],
         };
         if (s.end_reason && s.end_reason !== 'apogee'
                 && !(fv && ['no_liftoff', 'ground_impact_under_power',
                             'ground_impact_before_apogee', 'tumble'].indexOf(fv.flight) !== -1)) {
             const bitis = BITIS[s.end_reason];
-            html += badge(T('transient.badgeEnd', 'END') + ': '
+            html += badge(T('transient.badgeEnd', 'End') + ': '
                 + (bitis ? T(bitis[0], bitis[1]) : '—'), 'warn');
         }
         // V306/UÇUŞ-2 (M-HIBRIT-34): ucun uyarıları ekrana iner (eskiden
@@ -3085,7 +3132,7 @@
                 ? T('sixdof.chartAlt', 'Altitude & Mach vs Time (launch to apogee)')
                 : (bagliGecersizBaslik(data)
                    || (T('sixdof.sAltitude', 'Altitude [m]') + ' & Mach — '
-                       + T('transient.badgeEnd', 'END') + ': '
+                       + T('transient.badgeEnd', 'End') + ': '
                        + bitisEtiketi(s.end_reason))),
             xaxis: { title: T('common.axis.timeS2', 'Time [s]') },
             yaxis: { title: T('sixdof.sAltitude', 'Altitude [m]'), rangemode: 'tozero' },

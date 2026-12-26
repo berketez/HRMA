@@ -78,6 +78,12 @@ SOK_COZUCU = dict(P0=LULE_P0, T0=LULE_T0, gamma=LULE_GAMMA, R=LULE_R,
 #: (tol_res=1e-5) DEĞİL, vakanın kendi sözleşmesi (2e-6) kullanılır: ölçüldü,
 #: ikisi de yakınsıyor (1e-5 ile 24899 iter / 12,9 s), ama regresyon
 #: sözleşmesinde ızgara TEK değişken kalsın diye vaka ayarı korunur.
+#:
+#: SINIR MERTEBESİ (26 Ara 2026). Bu dört referans ``boundary_order`` seçeneği
+#: gelmeden (24 Eyl) donduruldu; o günkü davranış bugünkü ``boundary_order=1``dir
+#: ve bit bit aynıdır. Ürünün varsayılanı 3.1.0'da 2 oldu: onun referansları
+#: ``EULER_REFERANS_VAKALARI_M2``dedir. Mertebe vakanın AYRI anahtarıdır, çünkü
+#: eski künyelerin ``cozucu`` sözlüğünde yoktur ve dosyalar değiştirilmez.
 EULER_REFERANS_VAKALARI = {
     'izantropik_60x12': {'ni': 60, 'nj': 12, 'cozucu': IZANTROPIK_COZUCU},
     'izantropik_120x24': {'ni': LULE_NI, 'nj': LULE_NJ,
@@ -85,6 +91,13 @@ EULER_REFERANS_VAKALARI = {
     'sok_60x12': {'ni': 60, 'nj': 12, 'cozucu': SOK_COZUCU},
     'sok_120x24': {'ni': LULE_NI, 'nj': LULE_NJ, 'cozucu': SOK_COZUCU},
 }
+for _vaka in EULER_REFERANS_VAKALARI.values():
+    _vaka['boundary_order'] = 1
+
+#: Ürünün varsayılan sınır mertebesi (2) için aynı dört vaka; künye adı ``_m2``.
+EULER_REFERANS_VAKALARI_M2 = {
+    f'{_ad}_m2': dict(_vaka, boundary_order=2)
+    for _ad, _vaka in EULER_REFERANS_VAKALARI.items()}
 
 
 def lule_duvar_yaricapi(z):
@@ -108,7 +121,7 @@ def lule_gridi(ni, nj):
 
 
 def euler_referans_coz(kunye):
-    """EULER_REFERANS_VAKALARI[kunye] vakasını koşar: (grid, sonuç).
+    """Adı verilen referans vakasını (iki mertebeden biri) koşar: (grid, sonuç).
 
     Kurulumun TEK gerçeklemesi burasıdır: fikstürler, dondurma betiği ve
     bit-özdeşlik bekçisi aynı çağrıdan geçer; ayrı kurulum yazan bir
@@ -116,9 +129,10 @@ def euler_referans_coz(kunye):
     """
     from hrma.cfd.steady import solve_steady_axisym
 
-    vaka = EULER_REFERANS_VAKALARI[kunye]
+    vaka = {**EULER_REFERANS_VAKALARI, **EULER_REFERANS_VAKALARI_M2}[kunye]
     grid = lule_gridi(vaka['ni'], vaka['nj'])
-    return grid, solve_steady_axisym(grid, **vaka['cozucu'])
+    return grid, solve_steady_axisym(
+        grid, boundary_order=vaka['boundary_order'], **vaka['cozucu'])
 
 
 @pytest.fixture(scope='session')
@@ -129,7 +143,8 @@ def lule_cozumu():
     (tasarım belgesi basamak 4). ÖLÇÜLDÜ (M4 Max, 2026-08-15): 8972
     iterasyon, ~15 s; kalıntı 6,9e-12'ye indi. Ayarlar IZANTROPIK_COZUCU'da.
     """
-    return euler_referans_coz('izantropik_120x24')
+    # Ürünün varsayılan sınır mertebesi: doğrulama bekçileri onu ölçer.
+    return euler_referans_coz('izantropik_120x24_m2')
 
 
 @pytest.fixture(scope='session')
@@ -145,4 +160,4 @@ def sok_cozumu():
     iterde kalıntı 3,4e-7 — inişte ama test bütçesi bunu beklemez; beyanlı).
     Ayarlar SOK_COZUCU'da.
     """
-    return euler_referans_coz('sok_120x24')
+    return euler_referans_coz('sok_120x24_m2')

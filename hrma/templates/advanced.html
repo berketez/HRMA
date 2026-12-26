@@ -905,6 +905,10 @@
                     return isFinite(v) ? v : null;
                 }
                 var mi = n('initial_mass'), mf = n('final_mass');
+                // 3.1.0 (G1): 6-DOF panelinde faydalı yük kendi alanındaysa
+                // (yeriyle) tohum onu taşımaz: aynı yük iki kez uçmaz.
+                var yuk = n('payload_mass');
+                if (mf !== null && yuk > 0 && n('sd_payload_m') > 0) { mf -= yuk; mi = (mi === null) ? null : mi - yuk; }
                 var areaMm2 = n('reference_area');
                 // Alın kesiti → eşdeğer gövde çapı. Yörünge çözücüsü
                 // sürüklemeyi bu ALANDAN hesapladığı için 6-DOF'un gövde
@@ -1245,7 +1249,7 @@
 <body>
     <!-- Navigation Bar -->
     <div class="navbar">
-        <h1 data-i18n="adv.txt.motorAnalysisHybridPropellant">MOTOR ANALYSIS - Hybrid Propellant</h1>
+        <h1 data-i18n="adv.txt.motorAnalysisHybridPropellant">Motor analysis - Hybrid Propellant</h1>
         <div class="nav-links">
             <a href="/" data-i18n="adv.nav.home">Home</a>
             <a href="/hybrid" class="active" data-i18n="adv.nav.hybrid">Hybrid</a>
@@ -1404,7 +1408,7 @@
                             </div>
                         </label>
                         <input type="number" id="burn_time" value="10" step="0.1" min="{{ hybrid_input_limits.burn_time[0] }}" max="{{ hybrid_input_limits.burn_time[1] }}">
-                        <div class="help-text" data-i18n="adv.help.totalMotorBurnDuration">Total motor burn duration</div>
+                        <div class="help-text" data-i18n="adv.help.totalMotorBurnDuration">Total motor burn time</div>
                     </div>
                 </div>
                 <div class="help-text" style="margin-top: 10px; background: #e7f3ff; padding: 10px; border-radius: 4px;">
@@ -1428,7 +1432,7 @@
                         <label for="thrust_impulse"><span data-i18n="adv.label.thrustN">Thrust (N)</span> <span class="unit" data-i18n="adv.unit.optionalLeaveEmptyAuto">thrust or burn time required</span>
                             <div class="tooltip">
                                 <div class="tooltip-icon">?</div>
-                                <span class="tooltip-text" data-i18n="adv.tip.thrustImpulse">Design-point thrust, in N. In total-impulse mode give this OR the burn time: the other is solved from total impulse = thrust × burn time. If both are empty the run is rejected by name; HRMA does not pick an 'optimal' thrust. Accepted range 10-1000000 N.</span>
+                                <span class="tooltip-text" data-i18n="adv.tip.thrustImpulse">Design-point thrust, in N. In total-impulse mode give this or the burn time: the other is solved from total impulse = thrust × burn time. If both are empty the run is rejected by name; HRMA does not pick an 'optimal' thrust. Accepted range 10-1000000 N.</span>
                             </div>
                         </label>
                         <input type="number" id="thrust_impulse" placeholder="solved from I = F × burn time" min="{{ hybrid_input_limits.thrust[0] }}" max="{{ hybrid_input_limits.thrust[1] }}" step="10" data-i18n-placeholder="adv.ph.autoCalculated">
@@ -1438,7 +1442,7 @@
                         <label for="burn_time_impulse"><span data-i18n="adv.label.burnTimeS">Burn Time (s)</span> <span class="unit" data-i18n="adv.unit.optionalLeaveEmptyAuto">thrust or burn time required</span>
                             <div class="tooltip">
                                 <div class="tooltip-icon">?</div>
-                                <span class="tooltip-text" data-i18n="adv.tip.burnTimeImpulse">Design burn time, in s. In total-impulse mode give this OR the thrust: the other is solved from total impulse = thrust × burn time. If both are empty the run is rejected by name. Form range 1-300 s.</span>
+                                <span class="tooltip-text" data-i18n="adv.tip.burnTimeImpulse">Design burn time, in s. In total-impulse mode give this or the thrust: the other is solved from total impulse = thrust × burn time. If both are empty the run is rejected by name. Form range 1-300 s.</span>
                             </div>
                         </label>
                         <input type="number" id="burn_time_impulse" placeholder="solved from I = F × burn time" min="1" max="300" step="0.1" data-i18n-placeholder="adv.ph.autoCalculated">
@@ -1446,7 +1450,7 @@
                     </div>
                 </div>
                 <div class="help-text" style="margin-top: 10px; background: rgba(255, 140, 51, 0.10); padding: 10px; border-radius: 4px;">
-                    <strong data-i18n="adv.txt.mode">Mode:</strong> <span data-i18n="adv.txt.specifyTotalImpulseNS">Specify the total impulse (N·s) and thrust OR burn time; the missing one is solved from total impulse = thrust × burn time. Total impulse alone is rejected: HRMA does not choose a thrust for you.</span>
+                    <strong data-i18n="adv.txt.mode">Mode:</strong> <span data-i18n="adv.txt.specifyTotalImpulseNS">Specify the total impulse (N·s) and thrust or burn time; the missing one is solved from total impulse = thrust × burn time. Total impulse alone is rejected: HRMA does not choose a thrust for you.</span>
                 </div>
             </div>
                 <!-- v2.6.27 (A6, Ayberk madde 1): O/F Ratio alanı BURADAYDI.
@@ -1457,7 +1461,7 @@
                         <span data-i18n="adv.label.chamberPressureBar">Chamber Pressure (bar)</span> <span class="unit" data-i18n="adv.unit.absolute">absolute</span>
                         <div class="tooltip">
                             <div class="tooltip-icon">?</div>
-                            <span class="tooltip-text" data-i18n="adv.tip.chamberPressureBar">Design chamber pressure, in bar. It sets the nozzle expansion and C_F, the throat area for the requested thrust, the equilibrium combustion (c*, flame temperature) and the wall and closure sizing. Required: if it is left empty the calculation is not sent and the field is named. Accepted range 1-500 bar.</span>
+                            <span class="tooltip-text" data-i18n="adv.tip.chamberPressureBar">Design chamber pressure, in bar. It sets the nozzle expansion and C_F, the throat area for the requested thrust, the equilibrium combustion (c*, flame temperature) and the wall and closure sizing. Required: if it is left empty the calculation is not sent and the field is named. Accepted range 5-200 bar.</span>
                         </div>
                     </label>
                     <input type="number" id="chamber_pressure" value="20" step="0.1" min="{{ hybrid_input_limits.chamber_pressure[0] }}" max="{{ hybrid_input_limits.chamber_pressure[1] }}" onchange="validatePressures()">
@@ -1629,7 +1633,7 @@
                         <span data-i18n="adv.label.chamberDiameterMm">Chamber Diameter (mm)</span> <span class="unit" data-i18n="adv.unit.0Auto2">0=auto</span>
                         <div class="tooltip">
                             <div class="tooltip-icon">?</div>
-                            <span class="tooltip-text" data-i18n="adv.tip.chamberDiameterMm">Inner diameter of the combustion chamber, equal to the fuel grain outer diameter (liner/insulation is not modelled). Left at 0, HRMA sizes the grain to the end-of-burn ports: one port: final port diameter + 2 x residual web; N ports: single ring of final ports touching each other and the wall, final port x (1 + 1/sin(180°/N)) + 2 x residual web. A diameter you enter is kept; if the final ports do not fit in it the request is rejected with the minimum diameter, and the unburned fuel left outside the ports is reported.</span>
+                            <span class="tooltip-text" data-i18n="adv.tip.chamberDiameterMm">Inner diameter of the combustion chamber, equal to the fuel grain outer diameter (no liner around the grain). Left at 0, HRMA sizes the grain to the end-of-burn ports: one port: final port diameter + 2 x residual web; N ports: single ring of final ports touching each other and the wall, final port x (1 + 1/sin(180°/N)) + 2 x residual web. A diameter you enter is kept; if the final ports do not fit in it the request is rejected with the minimum diameter, and the unburned fuel left outside the ports is reported.</span>
                         </div>
                     </label>
                     <input type="number" id="chamber_diameter_input" step="0.1" min="0" data-i18n-placeholder="adv.ph.serverDefaultApplies" placeholder="server default applies (declared)">
@@ -1690,7 +1694,7 @@
                  yazar (renderDataSourceLines): yakıt yoğunluğu ve regresyon
                  çifti hesapla belli olur, /calculate data_sources bloğundan
                  gelir; hesap koşmadan kaynak İDDİA EDİLMEZ. -->
-            <div class="data-source-line" id="fuel_data_source" data-i18n="adv.ds.fuelPending">Data source: stated by the server after CALCULATE (the fuel density and regression pair this run used, with their references).</div>
+            <div class="data-source-line" id="fuel_data_source" data-i18n="adv.ds.fuelPending">Data source: stated by the server after Calculate (the fuel density and regression pair this run used, with their references).</div>
             <div class="form-grid">
                 <div class="form-group">
                     <label for="fuel_type">
@@ -1759,11 +1763,11 @@
                         <span data-i18n="adv.label.regressionRateCoefficient">Regression Rate Coefficient (a)</span> <span class="unit" data-i18n="adv.unit.mSKgM">m/s/(kg/m²·s)ⁿ</span>
                         <div class="tooltip">
                             <div class="tooltip-icon">?</div>
-                            <span class="tooltip-text" data-i18n="adv.tip.regressionRateCoefficient">Coefficient a of the regression law r = a·G_ox^n (SI: r in m/s, G_ox in kg/m²·s). HRMA's hybrid solver uses the OXIDIZER mass flux G_ox = ṁ_ox/A_port, the same basis the HRMA catalogue pairs are fitted on, so enter a pair fitted against G_ox. It sets the fuel regression rate and through it the fuel flow, grain length and port growth. Empty: the selected fuel's catalogue value is used. Field range 0.000001-0.01.</span>
+                            <span class="tooltip-text" data-i18n="adv.tip.regressionRateCoefficient">Coefficient a of the regression law r = a·G_ox^n (SI: r in m/s, G_ox in kg/m²·s). HRMA's hybrid solver uses the oxidizer mass flux G_ox = ṁ_ox/A_port, the same basis the HRMA catalogue pairs are fitted on, so enter a pair fitted against G_ox. It sets the fuel regression rate and through it the fuel flow, grain length and port growth. Empty: the selected fuel's catalogue value is used. Field range 0.000001-0.01.</span>
                         </div>
                     </label>
-                    <input type="number" id="regression_a" value="0.0000368" step="any" min="0.000001" max="0.01">
-                    <div class="help-text" data-i18n="adv.help.empiricalCoefficientRG">Empirical coefficient for r = a × G_ox^n (SI). Literature values: HTPB 3.68e-5 (Doran), paraffin 1.17e-4 (Karabeyoglu)</div>
+                    <input type="number" id="regression_a" value="0.0001876" step="any" min="0.000001" max="0.01">
+                    <div class="help-text" data-i18n="adv.help.empiricalCoefficientRG">Empirical coefficient for r = a × G_ox^n (SI). Literature values: HTPB 1.876e-4 with N2O (Doran) and 3.043e-5 with oxygen (Zilliac and Karabeyoglu), paraffin 1.17e-4 (Karabeyoglu)</div>
                 </div>
                 <div class="form-group">
                     <label for="regression_n">
@@ -1773,8 +1777,8 @@
                             <span class="tooltip-text" data-i18n="adv.tip.regressionRateExponentN">Power law exponent in regression rate equation r = a × G^n. Determines sensitivity to oxidizer mass flux. Lower values (0.3-0.5) provide more stable combustion, higher values (0.6-0.8) are more mass flux sensitive.</span>
                         </div>
                     </label>
-                    <input type="number" id="regression_n" value="0.555" step="any" min="0.1" max="1.0">
-                    <div class="help-text" data-i18n="adv.help.typicalValuesHtpb0">Catalogue values of n: HTPB 0.555 (Doran), PE 0.498 and PMMA 0.615 (Zilliac and Karabeyoglu), paraffin 0.62 (Karabeyoglu)</div>
+                    <input type="number" id="regression_n" value="0.347" step="any" min="0.1" max="1.0">
+                    <div class="help-text" data-i18n="adv.help.typicalValuesHtpb0">Catalogue values of n: HTPB 0.347 with N2O (Doran) and 0.681 with oxygen, PE 0.498 and PMMA 0.615 (Zilliac and Karabeyoglu), paraffin 0.62 (Karabeyoglu)</div>
                 </div>
             </div>
             
@@ -1944,6 +1948,35 @@
                     <div class="help-text" id="oxidizer_temp_band_error" role="alert" hidden
                          style="color: var(--hd-red, #ff5d73); font-weight: 600;"></div>
                 </div>
+                <!-- 3.1.0 A1: en yüksek tank sıcaklığı [K] ve tank başlığı.
+                     Sıcaklığın varsayılanı YOKTUR; boş bırakılırsa anahtar
+                     gövdeye girmez ve N₂O tankının tam dolma sıcaklığı
+                     uyarı olarak yazılır. Bant motorunkidir
+                     (MAX_TANK_TEMPERATURE_RANGE_K). -->
+                <div class="form-group">
+                    <label for="max_tank_temperature_k">
+                        <span data-i18n="adv.label.maxTankTemperature">Highest Tank Temperature</span> <span class="unit">(K)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="adv.tip.maxTankTemperature">The warmest the filled oxidizer tank can get before ignition, for example standing in the sun. N₂O expands strongly: a nearly full tank becomes completely full of liquid when it warms and its pressure then climbs steeply. With this value HRMA checks the fill level and sizes the tank for that pressure. Leave empty if unknown - the check is not made, and the result warns when warming could fill the tank.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="max_tank_temperature_k" value="" step="1" min="200" max="353.15" placeholder="—">
+                </div>
+                <div class="form-group">
+                    <label for="tank_head_type">
+                        <span data-i18n="adv.label.tankHeadType">Tank Head Shape</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="adv.tip.tankHeadType">Shape of the two oxidizer tank ends. Tank length, tank mass and the pressure check all use this shape. A flat plate needs a much thicker end; it is sized for bending.</span>
+                        </div>
+                    </label>
+                    <select id="tank_head_type">
+                        <option value="" selected data-i18n="adv.opt.tankHeadEllipsoidal">2:1 ellipsoidal (standard)</option>
+                        <option value="hemispherical" data-i18n="adv.opt.tankHeadHemispherical">Hemispherical</option>
+                        <option value="flat" data-i18n="adv.opt.tankHeadFlat">Flat plate</option>
+                    </select>
+                </div>
                 <!-- v2.6.27 (F2b hibrit chug) — atalet kapıları: motor
                      feed_line_length_m + feed_line_inner_diameter_mm okur
                      (hibritin YAYIMLANMIŞ adları; feed_water_hammer bloğu
@@ -1978,6 +2011,48 @@
                         </div>
                     </label>
                     <input type="number" id="feed_line_inner_diameter_mm" value="" step="0.5" min="0.5" max="500" placeholder="—">
+                </div>
+                <!-- V310: hibrit donanım girdileri; bantlar motorun kendisinden
+                     (hybrid_hardware_bands; cıvata sayısı _resolve_closure_bolt_count). Boş alan gövdeye girmez. -->
+                <div class="form-group">
+                    <label for="closure_bolt_count">
+                        <span data-i18n="adv.label.closureBoltCount">Closure Bolt Count</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="adv.tip.closureBoltCount">Number of bolts in the head closure flange. The joint is then sized for the injector manifold pressure (bolt load, preload, separation and flange thickness). Leave empty if unknown - the joint is not sized and the result says so.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="closure_bolt_count" value="" step="1" min="1" max="200" placeholder="—">
+                </div>
+                <div class="form-group">
+                    <label for="feed_line_wall_thickness_mm">
+                        <span data-i18n="adv.label.feedLineWall">Oxidizer Feed Line Wall Thickness</span> <span class="unit">(mm)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="adv.tip.feedLineWall">Wall thickness of the oxidizer feed line. With the line length and inner diameter it gives the water-hammer pressure and its verdict. Leave empty if unknown - water hammer is not calculated and the result says so.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="feed_line_wall_thickness_mm" value="" step="0.1" min="0.1" max="50" placeholder="—">
+                </div>
+                <div class="form-group">
+                    <label for="valve_closure_time_ms">
+                        <span data-i18n="adv.label.valveClosureTime">Oxidizer Valve Closing Time</span> <span class="unit">(ms)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="adv.tip.valveClosureTime">Closing time of the main oxidizer valve. It adds the pressure history to the water-hammer result. Leave empty if unknown - the valve is then taken to close at once, which is the severe case.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="valve_closure_time_ms" value="" step="any" min="0.1" max="600000" placeholder="—">
+                </div>
+                <div class="form-group">
+                    <label for="ignition_window_s">
+                        <span data-i18n="adv.label.ignitionWindow">Ignition Window</span> <span class="unit">(s)</span>
+                        <div class="tooltip">
+                            <div class="tooltip-icon">?</div>
+                            <span class="tooltip-text" data-i18n="adv.tip.ignitionWindow">Time allowed between oxidizer entering the chamber and ignition. It sizes the pyrotechnic igniter and is checked against the hard-start limit. Leave empty if unknown - the igniter is not sized and the result says so.</span>
+                        </div>
+                    </label>
+                    <input type="number" id="ignition_window_s" value="" step="0.001" min="0.001" max="10" placeholder="—">
                 </div>
             </div>
         </div>
@@ -2045,7 +2120,7 @@
                         <span data-i18n="adv.label.injectorType">Injector Type</span>
                         <div class="tooltip">
                             <div class="tooltip-icon">?</div>
-                            <span class="tooltip-text" data-i18n="adv.tip.injectorType">How the oxidizer is injected. A hybrid has ONE liquid stream - the oxidizer; the fuel is the solid grain. Showerhead: parallel axial jets from a drilled plate. Impingement: like-on-like doublets - pairs of oxidizer jets that hit each other. Pintle: a central post with tip holes and an annular sheet. Swirl: pressure-swirl elements fed by tangential slots (hollow spray cone). Coaxial: one element with an inner jet and an outer annulus, both oxidizer. Showerhead, impingement, pintle and swirl are sized by the injector circuit solver; coaxial has no circuit model and is sized by the plate model alone.</span>
+                            <span class="tooltip-text" data-i18n="adv.tip.injectorType">How the oxidizer is injected. A hybrid has one liquid stream - the oxidizer; the fuel is the solid grain. Showerhead: parallel axial jets from a drilled plate. Impingement: like-on-like doublets - pairs of oxidizer jets that hit each other. Pintle: a central post with tip holes and an annular sheet. Swirl: pressure-swirl elements fed by tangential slots (hollow spray cone). Coaxial: one element with an inner jet and an outer annulus, both oxidizer. Showerhead, impingement, pintle and swirl are sized by the injector circuit solver; coaxial has no circuit model and is sized by the plate model alone.</span>
                         </div>
                     </label>
                     <select id="injector_type" onchange="updateInjectorParams()">
@@ -2137,10 +2212,10 @@
                         <span data-i18n="adv.label.injectorMaterial">Injector Material</span>
                         <div class="tooltip">
                             <div class="tooltip-icon">?</div>
-                            <span class="tooltip-text" data-i18n="adv.tip.injectorMaterial">Material of the injector plate. Used only in the injector plate structural check: a clamped circular plate (Roark Table 11.2, case 10b) with ASME PG-52 ligament efficiency gives the bending stress, the safety factor and the required thickness from the room-temperature yield strength, and the plate mass from the density. Two load cases: operating (the injector pressure drop) and start/shutdown (the absolute feed pressure just upstream of the plate, chamber pressure + injector pressure drop, against vacuum, while the chamber is not pressurised; Huzel and Huang, NASA SP-125, p. 129); the verdict is the lower safety factor of the two. The start/shutdown load is a quasi-static upper bound that excludes pressure surges. Water hammer, dynamic amplification, thermal stress and fatigue are not modelled. With no material selected the plate check is not run.</span>
+                            <span class="tooltip-text" data-i18n="adv.tip.injectorMaterial">Material of the injector plate. Used only in the injector plate structural check: a circular plate whose edge can rotate (Roark Table 11.2, case 10a) with ASME PG-52 ligament efficiency gives the bending stress, the safety factor and the required thickness from the room-temperature yield strength, and the plate mass from the density. Two load cases: operating (the injector pressure drop) and start/shutdown (the absolute feed pressure just upstream of the plate, chamber pressure + injector pressure drop, against vacuum, while the chamber is not pressurised; Huzel and Huang, NASA SP-125, p. 129); the verdict is the lower safety factor of the two. The start/shutdown load is a quasi-static upper bound that excludes pressure surges. Water hammer, dynamic amplification, thermal stress and fatigue are not modelled. With no material selected the plate check is not run.</span>
                         </div>
                     </label>
-                    <select id="injector_material" class="form-control" autocomplete="off" title="Material of the injector plate. Used only in the injector plate structural check: a clamped circular plate (Roark Table 11.2, case 10b) with ASME PG-52 ligament efficiency gives the bending stress, the safety factor and the required thickness from the room-temperature yield strength, and the plate mass from the density. Two load cases: operating (the injector pressure drop) and start/shutdown (the absolute feed pressure just upstream of the plate, chamber pressure + injector pressure drop, against vacuum, while the chamber is not pressurised; Huzel and Huang, NASA SP-125, p. 129); the verdict is the lower safety factor of the two. The start/shutdown load is a quasi-static upper bound that excludes pressure surges. Water hammer, dynamic amplification, thermal stress and fatigue are not modelled. With no material selected the plate check is not run." data-i18n-title="adv.tip.injectorMaterial">{{ malzeme_secenekleri(hybrid_materials.injector_material, hybrid_materials.injector_material.default_value, true) }}</select>
+                    <select id="injector_material" class="form-control" autocomplete="off" title="Material of the injector plate. Used only in the injector plate structural check: a circular plate whose edge can rotate (Roark Table 11.2, case 10a) with ASME PG-52 ligament efficiency gives the bending stress, the safety factor and the required thickness from the room-temperature yield strength, and the plate mass from the density. Two load cases: operating (the injector pressure drop) and start/shutdown (the absolute feed pressure just upstream of the plate, chamber pressure + injector pressure drop, against vacuum, while the chamber is not pressurised; Huzel and Huang, NASA SP-125, p. 129); the verdict is the lower safety factor of the two. The start/shutdown load is a quasi-static upper bound that excludes pressure surges. Water hammer, dynamic amplification, thermal stress and fatigue are not modelled. With no material selected the plate check is not run." data-i18n-title="adv.tip.injectorMaterial">{{ malzeme_secenekleri(hybrid_materials.injector_material, hybrid_materials.injector_material.default_value, true) }}</select>
                     <div id="injector_material_props" class="help-text hrma-mat-props" style="line-height: 1.45;"></div>
                     <div id="injector_material_send" class="help-text hrma-mat-send" style="font-family: var(--hd-mono, monospace); font-size: 0.72rem;"></div>
                 </div>
@@ -2237,7 +2312,7 @@
                     <ul>
                         <li><strong data-i18n="adv.txt.xAxis">X-axis:</strong> <span data-i18n="adv.txt.selectedParameterVariationChamberPressure">Selected parameter variation (chamber pressure, O/F ratio, etc.)</span></li>
                         <li><strong data-i18n="adv.txt.yAxis">Y-axis:</strong> <span data-i18n="adv.txt.performanceMetricsThrustIspChamber">Performance metrics (Thrust, Isp, chamber pressure)</span></li>
-                        <li><strong data-i18n="adv.txt.multipleLines">Multiple lines:</strong> <span data-i18n="adv.txt.differentOutputParametersColorCoded">Different output parameters color-coded</span></li>
+                        <li><strong data-i18n="adv.txt.multipleLines">Multiple lines:</strong> <span data-i18n="adv.txt.differentOutputParametersColorCoded">Different output parameters colour-coded</span></li>
                         <!-- ÖH D30 · P12bB3-21 — İKİ AÇIKLAMA SATIRI FİGÜRDE
                              OLMAYAN ÖZELLİK ANLATIYORDU. ÖLÇÜLDÜ
                              (a3/once.json B3_21_*; figür sunucuda kuruluyor,
@@ -2332,6 +2407,40 @@
                         </label>
                         <input type="number" id="traj_points" value="20" min="5" max="100">
                     </div>
+                    <!-- 3.1.0 (G1): "Bitiş kütlesi" (kaynaksız 25 kg) alanının yerini
+                         gövde kütlesi ve faydalı yük aldı. Motoru ve tankı HRMA
+                         hesaplar; #final_mass toplamdır ve hesaptan dolar.
+                         Kural: flight_vehicle.vehicle_mass_budget. -->
+                    <div class="form-group">
+                        <label for="airframe_mass">
+                            <span data-i18n="arac.airframeMass">Airframe mass (kg)</span>
+                            <div class="tooltip">
+                                <div class="tooltip-icon">?</div>
+                                <span class="tooltip-text" data-i18n="arac.airframeMassTip">Everything on the rocket except the engine, its tank and the payload: body tube, nose, fins, recovery, avionics. HRMA computes the engine and the tank; it does not assume an airframe mass. Empty: the engine flies alone and the result says so.</span>
+                            </div>
+                        </label>
+                        <input type="number" id="airframe_mass" value="" min="0" max="100000" step="0.1">
+                    </div>
+                    <div class="form-group">
+                        <label for="payload_mass">
+                            <span data-i18n="arac.payloadMass">Payload (kg)</span>
+                            <div class="tooltip">
+                                <div class="tooltip-icon">?</div>
+                                <span class="tooltip-text" data-i18n="arac.payloadMassTip">Mass the rocket carries. It is added to the vehicle dry mass. Its position along the body is entered on the Flight screen.</span>
+                            </div>
+                        </label>
+                        <input type="number" id="payload_mass" value="" min="0" max="100000" step="0.1">
+                    </div>
+                    <div class="form-group">
+                        <label for="final_mass">
+                            <span data-i18n="arac.dryTotal">Vehicle dry mass (kg)</span>
+                            <div class="tooltip">
+                                <div class="tooltip-icon">?</div>
+                                <span class="tooltip-text" data-i18n="arac.dryTotalTip">Computed after the engine is calculated: engine + tank + airframe + payload, without propellant. A project saved before 3.1.0 stores this number itself, engine included; it is kept until you enter an airframe mass.</span>
+                            </div>
+                        </label>
+                        <input type="number" id="final_mass" value="" min="0" max="100000" step="0.001" readonly>
+                    </div>
                     <div class="form-group">
                         <label for="initial_mass">
                             <span data-i18n="adv.label.initialMassKg">Initial Mass (kg)</span>
@@ -2340,17 +2449,7 @@
                                 <span class="tooltip-text" data-i18n="adv.tip.initialMassKg">Total vehicle mass at ignition including propellant, structure, and payload.</span>
                             </div>
                         </label>
-                        <input type="number" id="initial_mass" value="50" min="1" max="10000" step="0.1">
-                    </div>
-                    <div class="form-group">
-                        <label for="final_mass">
-                            <span data-i18n="adv.label.finalMassKg">Final Mass (kg)</span>
-                            <div class="tooltip">
-                                <div class="tooltip-icon">?</div>
-                                <span class="tooltip-text" data-i18n="adv.tip.finalMassKg">Vehicle mass after propellant consumption (dry mass + payload). Avionics, wiring and the recovery system belong in this mass: the engine dry (flying inert) mass does not contain them. The Dry Mass field of the 6-DOF panel is filled with this value; that panel has a separate Payload Mass field, so do not enter the payload in both places.</span>
-                            </div>
-                        </label>
-                        <input type="number" id="final_mass" value="25" min="1" max="10000" step="0.1">
+                        <input type="number" id="initial_mass" value="" min="1" max="10000" step="0.1">
                     </div>
                     <div class="form-group">
                         <label for="drag_coefficient">
@@ -2385,8 +2484,11 @@
                              için otomatik hesaplanmaz; altındaki not her
                              değişiklikte ima edilen gövde çapını ve oda
                              çapına oranını ölçüp yazar. -->
-                        <input type="number" id="reference_area" value="17671" min="100" max="10000000" step="100">
-                        <div class="help-text" data-i18n="adv.help.frontalAreaVehicle17671">Frontal area of the vehicle. 17671 mm² equals a 150 mm diameter body.</div>
+                        <!-- 3.1.0 (G1): kaynaksız Ø150 mm varsayılanı kalktı; o gövde
+                             motorun flanşından (örnek Ø222 mm) dardı. Boşsa alan
+                             hesaptan sonra motoru ve tankı taşıyan gövdeden dolar. -->
+                        <input type="number" id="reference_area" value="" min="100" max="10000000" step="1">
+                        <div class="help-text" data-i18n="arac.referenceAuto">Empty: the body that holds the engine and its tank.</div>
                     </div>
                     <div class="form-group">
                         <label for="launch_angle">
@@ -2431,7 +2533,7 @@
                             <span data-i18n="adv.label.windDirectionDeg">Wind Direction (degrees)</span>
                             <div class="tooltip">
                                 <div class="tooltip-icon">?</div>
-                                <span class="tooltip-text" data-i18n="adv.tip.windDirectionDeg">Compass direction the wind blows towards, measured clockwise from the launch azimuth. 0° = tailwind along the launch heading.</span>
+                                <span class="tooltip-text" data-i18n="adv.tip.windDirectionDeg">Direction the wind blows from, measured clockwise from the launch azimuth, not from north. 0° = headwind, 180° = tailwind.</span>
                             </div>
                         </label>
                         <input type="number" id="wind_direction" value="0" min="0" max="360" step="1">
@@ -2625,7 +2727,7 @@
                                  cümle ekranda duruyordu.
                                  Artık hüküm SUNUCUDAN gelir (`validation.overall_status`);
                                  hesap koşmadan hiçbir olumlu hüküm yayımlanmaz. -->
-                            <li><strong data-i18n="adv.txt.designValidation">Design validation:</strong> <span id="design_validation_verdict" data-i18n="adv.txt.designValidationPending">Run CALCULATE — the validation verdict from the server is printed here.</span></li>
+                            <li><strong data-i18n="adv.txt.designValidation">Design validation:</strong> <span id="design_validation_verdict" data-i18n="adv.txt.designValidationPending">Press Calculate; the validation verdict from the server appears here.</span></li>
                         </ul>
                     </div>
                     <div id="performance_plots" class="plot-container" style="min-height: 800px;"></div>
@@ -2932,10 +3034,10 @@
                                 <span data-i18n="adv.label.safetyFactor">Safety Factor</span>
                                 <div class="tooltip">
                                     <div class="tooltip-icon">?</div>
-                                    <span class="tooltip-text" data-i18n="adv.tip.safetyFactor">Design safety-factor target of the structural sizing (dimensionless): the wall, closure and nozzle sections are sized so that their safety factor reaches this target. Applied only when you change it (or it comes from a project file); otherwise the target of the selected material record is used and declared. A higher value gives thicker walls and more mass. Accepted by the server 1.05-10; form range 2-6.</span>
+                                    <span class="tooltip-text" data-i18n="adv.tip.safetyFactor">Design safety-factor target of the structural sizing (dimensionless): the wall, closure and nozzle sections are sized so that their safety factor reaches this target. If you leave it as it is, 2.5 is used. That is HRMA's default, the same as in the solid and liquid forms; it is not a property of the material. A value you enter, or one saved in the project, is used as given. A higher value gives thicker walls and more mass. Accepted by the server 1.05-10; form range 2-6.</span>
                                 </div>
                             </label>
-                            <input type="number" id="safety_factor" class="form-control" value="4.0" min="2" max="6" step="0.5">
+                            <input type="number" id="safety_factor" class="form-control" value="2.5" min="2" max="6" step="0.5">
                         </div>
                         <!-- v3.0.1 M: "Nozzle Material" seçicisi (nozzle_material)
                              "Malzemeler" paneline taşındı; seçenekler artık
@@ -3074,7 +3176,7 @@
             <div id="cad3DPanel" class="viz-deck" style="display: none; margin-top: 20px; clear: both;">
                 <div class="viz-head">
                     <div>
-                        <div class="viz-title"><span class="viz-dot"></span><span data-i18n="adv.txt.motorSimulation">MOTOR SIMULATION</span></div>
+                        <div class="viz-title"><span class="viz-dot"></span><span data-i18n="adv.txt.motorSimulation">Motor simulation</span></div>
                         <!-- ÖH D30 · P12bB3-24 — ALT BAŞLIK KOŞULSUZ DEĞİL.
                              ÖLÇÜLDÜ (a3/once.json B3_24_*): bu satır her
                              durumda "LIVE GEOMETRY FROM SOLVER OUTPUT"
@@ -3087,7 +3189,7 @@
                              göre yazılır; setNistStatus'un `data-i18n`
                              kaldırma/geri koyma kalıbı burada da geçerlidir
                              (dil değişiminde sözlük canlı durumu ezmesin). -->
-                        <div class="viz-sub" id="viz_sub_geometry" data-i18n="adv.txt.parametricDigitalTwinLiveGeometry">PARAMETRIC 3D MODEL — LIVE GEOMETRY FROM SOLVER OUTPUT</div>
+                        <div class="viz-sub" id="viz_sub_geometry" data-i18n="adv.txt.parametricDigitalTwinLiveGeometry">Parametric 3D model — live geometry from solver output</div>
                     </div>
                     <div class="viz-toolbar">
                         <button class="viz-btn active" id="viz_btn_cut" onclick="vizToggle('cutaway', this)" data-i18n="adv.btn.cutaway">Cutaway</button>
@@ -3108,7 +3210,7 @@
                     <div id="motor_viz3d_viewport"></div>
                     <div class="viz-corner tl"></div><div class="viz-corner tr"></div>
                     <div class="viz-corner bl"></div><div class="viz-corner br"></div>
-                    <div class="viz-status" id="viz_status" data-i18n="adv.txt.standby">STANDBY</div>
+                    <div class="viz-status" id="viz_status" data-i18n="adv.txt.standby">Standby</div>
                     <div class="viz-heatlegend" id="viz_heat_legend" style="display: none;">
                         <!-- Isı akısı adlandırma borcu kapanışı: lejanttaki
                              min/maks değerler REFERANS SOĞUTULMUŞ CİDARDA
@@ -3116,7 +3218,7 @@
                              (gas_side_analysis.chamber/throat_heat_flux);
                              denge cidar sıcaklığındaki akı (eksenel profil)
                              bundan ~2,5 kat düşük çıkabilir. -->
-                        <div><span data-i18n="adv.txt.wallHeatFluxBartz">WALL HEAT FLUX — BARTZ (reference cooled wall)</span> (A<sub>t</sub>/A)<sup>0.9</sup></div>
+                        <div><span data-i18n="adv.txt.wallHeatFluxBartz">Wall heat flux — Bartz (reference cooled wall)</span> (A<sub>t</sub>/A)<sup>0.9</sup></div>
                         <div class="bar"></div>
                         <div class="lbl"><span id="viz_hl_min">—</span><span id="viz_hl_max">—</span></div>
                         <div class="tw" id="viz_hl_wall">—</div>
@@ -3124,7 +3226,7 @@
                 </div>
                 <div class="viz-design" id="viz_design_panel" style="display: none;">
                     <div class="viz-dctrl">
-                        <div class="dk"><span><span id="viz_dl_dch" data-i18n="adv.txt.chamber">Chamber Ø</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="adv.tip.vizDesignDch">Design-mode chamber diameter (mm), range 0.6–1.4 × the computed chamber diameter. Moving it recomputes the geometry with the quick geometry calculation after a short pause, writes the value into the form's chamber diameter field and updates the 3D preview; run CALCULATE for the full analysis.</span></span></span><b id="viz_dv_dch">—</b></div>
+                        <div class="dk"><span><span id="viz_dl_dch" data-i18n="adv.txt.chamber">Chamber Ø</span><span class="tooltip"><span class="tooltip-icon" tabindex="0" role="button" aria-label="?">?</span><span class="tooltip-text" role="tooltip" data-i18n="adv.tip.vizDesignDch">Design-mode chamber diameter (mm), range 0.6–1.4 × the computed chamber diameter. Moving it recomputes the geometry with the quick geometry calculation after a short pause, writes the value into the form's chamber diameter field and updates the 3D preview; run Calculate for the full analysis.</span></span></span><b id="viz_dv_dch">—</b></div>
                         <input type="range" id="viz_ds_dch" aria-labelledby="viz_dl_dch" min="0" max="1000" value="500"
                                oninput="vizDesignInput()">
                     </div>
@@ -3138,7 +3240,7 @@
                         <input type="range" id="viz_ds_eps" aria-labelledby="viz_dl_eps" min="0" max="1000" value="500"
                                oninput="vizDesignInput()">
                     </div>
-                    <div class="viz-dstatus" id="viz_design_status" data-i18n="adv.txt.previewAdjustSlidersGeometryRecomputed">PREVIEW — adjust sliders; geometry recomputed live. Run CALCULATE for the full analysis.</div>
+                    <div class="viz-dstatus" id="viz_design_status" data-i18n="adv.txt.previewAdjustSlidersGeometryRecomputed">Preview — adjust sliders; geometry recomputed live. Press Calculate for the full analysis.</div>
                 </div>
                 <div class="viz-timeline">
                     <button class="viz-play" id="viz_play" onclick="vizPlayPause()" title="Combustion simulation" data-i18n-title="adv.title.combustionSimulation">&#9654;</button>
@@ -3515,7 +3617,14 @@
         // Kullanıcı basıncı elle girdiyse 'site-specific' moda geç; irtifa
         // değiştirilirse ISA hesabı tekrar devralır (konum bazlı basınç).
         function markPressureCustom() {
-            pressureIsSiteSpecific = true;
+            // H9: proje açılırken alana yazılan basınç kullanıcı düzenlemesi
+            // değildir; kayıtlı irtifanın ISA basıncıysa irtifaya bağlı kalır
+            // (yoksa her açılan proje "sahaya özgü basınç" oluyor, istekten
+            // tasarım irtifası düşüyordu). Alan 6 basamakla yazılır.
+            const yazilan = parseFloat(document.getElementById('single_pressure').value);
+            const isa = altitudeToPressure(parseFloat(document.getElementById('single_altitude').value));
+            pressureIsSiteSpecific = !(projeGeriYuklemesiMi()
+                && Math.abs(yazilan - isa) <= 5.1e-7);
             refreshPressureModeLabels();
         }
 
@@ -3676,7 +3785,7 @@
                 warningDiv.style.cssText = 'background: #ffe6e6; color: #d63384; padding: 10px; border-radius: 4px; margin: 10px 0; border-left: 4px solid #d63384;';
                 document.getElementById('total_impulse_design').appendChild(warningDiv);
             }
-            warningDiv.textContent = i18nText('adv.js.warningPrefix', 'WARNING: ') + message;
+            warningDiv.textContent = i18nText('adv.js.warningPrefix', 'Warning: ') + message;
             warningDiv.style.display = 'block';
         }
 
@@ -3702,7 +3811,7 @@
                 const minRequired = chamberPressure * 1.2;
                 warningDiv.textContent = i18nFmt('adv.js.tankBelowChamber',
                     { tank: tankPressure, chamber: chamberPressure, minimum: i18nNumber(minRequired, 1) },
-                    'ERROR: Tank pressure ({tank} bar) must be higher than the chamber pressure ({chamber} bar). Minimum required: {minimum} bar');
+                    'Error: Tank pressure ({tank} bar) must be higher than the chamber pressure ({chamber} bar). Minimum required: {minimum} bar');
                 warningDiv.style.display = 'block';
                 warningDiv.style.color = '#d63384';
                 
@@ -3713,7 +3822,7 @@
                 const minRecommended = chamberPressure * 1.2;
                 warningDiv.textContent = i18nFmt('adv.js.tankMargin',
                     { minimum: i18nNumber(minRecommended, 1) },
-                    'WARNING: Tank pressure must be at least 20% above the chamber pressure. Recommended minimum: {minimum} bar');
+                    'Warning: Tank pressure must be at least 20% above the chamber pressure. Recommended minimum: {minimum} bar');
                 warningDiv.style.display = 'block';
                 warningDiv.style.color = '#ff9800';
                 
@@ -4144,12 +4253,21 @@
             previewDiv.style.display = 'block';
         }
 
-        async function updateFuelConfig() {
+        // ``yalnizCift``: oksitleyici değişti. Yalnız regresyon çifti yeni
+        // ikiliye geçer; kutularda bu yakıtın katalog çifti durmuyorsa
+        // (kullanıcı birini değiştirmişse) ikisine de dokunulmaz, çünkü a ve n
+        // birlikte anlamlıdır.
+        async function updateFuelConfig(yalnizCift) {
             const fuelType = document.getElementById('fuel_type').value;
             const densityInput = document.getElementById('fuel_density');
             const regressionA = document.getElementById('regression_a');
             const regressionN = document.getElementById('regression_n');
             
+            // HTPB oksijenle yanınca ayrı bir bağıntı geçerlidir (``oxygen``;
+            // propellant_database.hybrid_regression_pair ile AYNI olmalı,
+            // bekçi tests/test_v310_lox_htpb.py).
+            const oksEl = document.getElementById('oxidizer_type');
+            const oksijen = !!oksEl && ['lox', 'gox', 'o2'].indexOf(oksEl.value) >= 0;
             // Varsayılan yakıt özellikleri — hrma/data/propellant_database.py
             // HYBRID_REGRESSION_COEFFICIENTS (a, n) ve HYBRID_FUEL_DENSITY_KG_M3
             // (yoğunluk; SI, literatür kaynaklı) ile AYNI olmalı.
@@ -4157,17 +4275,19 @@
             // v3.0.1: abs 1040 ve pla 1250 kaynaklı kayıttan ayrışmıştı (form bu
             // sayıyı /calculate'e gönderiyor); bekçi tests/test_v301_yakit_tablosu.py.
             const fuelProperties = {
-                'htpb': { density: 920, a: 3.68e-5, n: 0.555, description: 'Hydroxyl-terminated polybutadiene (Doran, AIAA 2007-5352)' },
+                'htpb': { density: 920, a: 1.876e-4, n: 0.347, description: 'Hydroxyl-terminated polybutadiene (Doran, AIAA 2007-5352)',
+                    oxygen: { a: 3.043e-5, n: 0.681 } /* Zilliac & Karabeyoglu, AIAA 2006-4504 */ },
                 'pe': { density: 960, a: 4.19e-5, n: 0.498, description: 'Polyethylene (Zilliac & Karabeyoglu, AIAA 2006-4504)' },
                 'pmma': { density: 1180, a: 2.11e-5, n: 0.615, description: 'Polymethyl methacrylate (Zilliac & Karabeyoglu, AIAA 2006-4504)' },
                 'paraffin': { density: 900, a: 1.17e-4, n: 0.62, description: 'Paraffin wax - high regression rate (Karabeyoglu, JPP 2004)' },
-                'abs': { density: 1050, a: 3.68e-5, n: 0.555, description: 'ABS plastic (≈HTPB/N2O; Whitmore & Peterson, JPP 2013)' },
+                'abs': { density: 1050, a: 1.179e-5, n: 0.799, description: 'ABS plastic (Whitmore & Stoddard, Aerospace 2020, secondary compilation)',
+                    oxygen: { a: 1.281e-4, n: 0.524 } /* Whitmore & Stoddard, Aerospace 2020, 13 GOX firings */ },
                 'pla': { density: 1240, a: 1.2e-4, n: 0.52, description: 'PLA plastic (unverified correlation)' },
                 'carbon': { density: 2200, a: 8.0e-5, n: 0.45, description: 'Carbon/Graphite (unverified correlation)' },
                 'aluminum': { density: 2700, a: 5.0e-5, n: 0.4, description: 'Aluminum powder (unverified correlation)' },
                 'al2o3': { density: 3950, a: 3.0e-5, n: 0.35, description: 'Aluminum oxide (unverified correlation)' },
-                'mixture': { density: 920, a: 3.68e-5, n: 0.555, description: 'Custom mixture' },
-                'custom': { density: 920, a: 3.68e-5, n: 0.555, description: 'Custom composition' }
+                'mixture': { density: 920, a: 1.876e-4, n: 0.347, description: 'Custom mixture' },
+                'custom': { density: 920, a: 1.876e-4, n: 0.347, description: 'Custom composition' }
             };
             
             // ÖH D33-KOLAY · OH-D32-11 — SÖKÜLEN PANELLERİN OKUNMASI DA
@@ -4189,9 +4309,18 @@
             // First set default values immediately (before any async operations)
             const defaultProps = fuelProperties[fuelType];
             if (defaultProps) {
-                densityInput.value = defaultProps.density;
-                regressionA.value = defaultProps.a;
-                regressionN.value = defaultProps.n;
+                const cift = (oksijen && defaultProps.oxygen) || defaultProps;
+                if (yalnizCift === true) {
+                    const duruyor = [defaultProps, defaultProps.oxygen].some(function (c) {
+                        return c && Number(regressionA.value) === c.a
+                            && Number(regressionN.value) === c.n;
+                    });
+                    if (!duruyor) return;
+                } else {
+                    densityInput.value = defaultProps.density;
+                }
+                regressionA.value = cift.a;
+                regressionN.value = cift.n;
             }
             
             // ÖH D24 / defter P9B5-31: ÖLÜ API AKIŞI SİLİNDİ.
@@ -4431,12 +4560,27 @@
         }
 
         async function updateOxidizerProperties() {
+            // YANIT SIRASI: iki istek art arda çıkınca (tür seçimi 293,0 K,
+            // ardından projenin 293,15 K'i) yanıtlar ters sırada dönebiliyor
+            // ve ESKİ sıcaklığın yoğunluğu alanda kalıyordu (786,3 ⟷ 785,1
+            // kg/m³; 23 Ara 2026). Yalnız SON isteğin yanıtı yazılır.
+            const istekSirasi = updateOxidizerProperties.sira =
+                (updateOxidizerProperties.sira || 0) + 1;
             const oxType = document.getElementById('oxidizer_type').value;
             const densityInput = document.getElementById('oxidizer_density');
             const viscosityInput = document.getElementById('oxidizer_viscosity');
             const temperature = parseFloat(document.getElementById('oxidizer_temp').value);
-            
-            
+
+            // Regresyon çifti oksitleyiciye de bağlıdır (HTPB). Kutudaki son
+            // oksitleyici değiştiyse çift yeni ikiliye geçer; projeyle gelen
+            // sayılar geri yüklemede bundan SONRA yazılır.
+            const oksKutusu = document.getElementById('oxidizer_type');
+            const oncekiTur = oksKutusu.dataset ? oksKutusu.dataset.ciftTuru : undefined;
+            if (oksKutusu.dataset) oksKutusu.dataset.ciftTuru = oxType;
+            if (oncekiTur && oncekiTur !== oxType && typeof updateFuelConfig === 'function') {
+                updateFuelConfig(true);
+            }
+
             if (oxType === 'custom') {
                 /* ÖH D26 / OH-D25-12 — ÖLÜ YOL SÖKÜLDÜ (fail-closed).
                    ÖLÇÜLDÜ (taban 7751531, ``a2/once.json``): bu dal
@@ -4498,6 +4642,7 @@
 
                 // H3-B9: geçersiz JSON gövdesi sessizce yutulmaz
                 const result = await readJsonBodyStrict(response);
+                if (istekSirasi !== updateOxidizerProperties.sira) return;
 
                 // D16 · OH-D15-10: bant hangi daldan gelirse gelsin uygulanır
                 // (başarıda `liquid_band_K`, reddedişte `accepted_range`).
@@ -4548,7 +4693,23 @@
                     }
                     
                 } else {
-                    showMessage(i18nText('adv.msg.usingFallbackOxidizerData', 'Using fallback oxidizer data: ') + (result.error || 'Unknown error'), 'warning');
+                    // Yedek veri yalnız sunucu bir değer yolladıysa vardır. Sıcaklık
+                    // sıvı bandının dışındaysa kullanıcıya sunucunun İngilizce
+                    // geliştirici cümlesi değil, bandın kendisi söylenir.
+                    const bantDisi = Array.isArray(result.accepted_range)
+                        && isFinite(temperature)
+                        && (temperature < result.accepted_range[0]
+                            || temperature > result.accepted_range[1]);
+                    showMessage(bantDisi
+                        ? i18nFmt('adv.err.oxidizerTempOutOfBand',
+                            { t: temperature, oxidizer: String(oxType).toUpperCase(),
+                              min: result.accepted_range[0], max: result.accepted_range[1] },
+                            'Tank temperature {t} K is outside the {oxidizer} liquid band '
+                            + '({min} – {max} K). Enter a temperature inside this band.')
+                        : (result.properties || result.data
+                            ? i18nText('adv.msg.usingFallbackOxidizerData', 'Using fallback oxidizer data: ')
+                            : i18nText('adv.msg.oxidizerReferenceFailed', 'Oxidizer properties could not be loaded: '))
+                          + (result.error ? SRV(result.error) : 'Unknown error'), 'warning');
                     // V301/H-PANEL (NK-55): ÖNCEKİ oksitleyicinin değerleri
                     // (ör. N2O 785,1 kg/m³ / 6,817e-5 Pa·s) LOX etiketi altında
                     // KALMAZ — bayat değer uydurmadır. Alanlar boşaltılır ve
@@ -4573,6 +4734,7 @@
                 }
                 
             } catch (error) {
+                if (istekSirasi !== updateOxidizerProperties.sira) return;
                 console.error('Oxidizer properties error:', error);
                 // V301/H-PANEL (NK-55): çözülemeyen oksitleyicide önceki
                 // oksitleyicinin sayısı ekranda kalmaz (sayı uydurulmaz).
@@ -4702,6 +4864,9 @@
                     .forEach(function (el) {
                         korunan[el.id] = (el.type === 'checkbox' || el.type === 'radio')
                             ? { checked: el.checked } : { value: el.value };
+                        // 3.1.0 (H9): kökeni de korunur; yoksa dil değişince
+                        // kullanıcının plaka kalınlığı beyanı düşüyordu.
+                        korunan[el.id].koken = tasarimKaynagi(el);
                     });
             }
             
@@ -4750,7 +4915,7 @@
                                 <span class="tooltip-text" data-i18n="adv.inj.tipPlateThickness">Thickness of the injector plate, i.e. the length of each orifice. It sets the orifice L/D, which picks the discharge coefficient C_d and the hydraulic-flip verdict; the plate structural check also uses it. Empty: the circuit keeps its declared L/D = 4 for C_d and publishes no L/D or flip verdict.</span>
                             </div>
                         </label>
-                        <input type="number" id="plate_thickness" min="0" step="0.1" data-i18n-placeholder="adv.ph.plateNotSupplied" placeholder="no L/D verdict if empty (declared)">
+                        <input type="number" id="plate_thickness" oninput="tasarimAlaniDamgala(this, yazilanAlaninKokeni(this))" min="0" step="0.1" data-i18n-placeholder="adv.ph.plateNotSupplied" placeholder="no L/D verdict if empty (declared)">
                     </div>
                 `;
             } else if (type === 'impingement') {
@@ -4759,7 +4924,7 @@
                         <label><span data-i18n="adv.inj.elementPattern">Element</span>
                             <div class="tooltip">
                                 <div class="tooltip-icon">?</div>
-                                <span class="tooltip-text" data-i18n="adv.inj.tipLikeDoubletOnly">A hybrid injects ONE liquid stream (the oxidizer), so each impinging pair is oxidizer on oxidizer: a like-on-like doublet. Unlike doublets, triplets, quadlets and shear-coaxial elements need a liquid fuel stream and do not exist here. The hole count is always even.</span>
+                                <span class="tooltip-text" data-i18n="adv.inj.tipLikeDoubletOnly">A hybrid injects one liquid stream (the oxidizer), so each impinging pair is oxidizer on oxidizer: a like-on-like doublet. Unlike doublets, triplets, quadlets and shear-coaxial elements need a liquid fuel stream and do not exist here. The hole count is always even.</span>
                             </div>
                         </label>
                         <div class="help-text" data-i18n="adv.inj.likeDoubletOnly">Like-on-like doublet (oxidizer on oxidizer)</div>
@@ -4768,7 +4933,7 @@
                         <label for="impingement_angle"><span data-i18n="adv.inj.impingementAngleDegrees">Impingement Angle 2θ (deg)</span>
                             <div class="tooltip">
                                 <div class="tooltip-icon">?</div>
-                                <span class="tooltip-text" data-i18n="adv.inj.totalAngleBetweenImpinging">FULL angle 2θ between the two jets of each doublet. It sets the jet direction (axial velocity component) and the drawn impingement geometry; the hole plan does not depend on it. Must lie strictly between 0° and 180°; outside 40-90° a band note is shown (HRMA heuristic threshold; NASA SP-8089 gives 60° as the design value). Empty: 60° (declared).</span>
+                                <span class="tooltip-text" data-i18n="adv.inj.totalAngleBetweenImpinging">Full angle 2θ between the two jets of each doublet. It sets the jet direction (axial velocity component) and the drawn impingement geometry; the hole plan does not depend on it. Must lie strictly between 0° and 180°; outside 40-90° a band note is shown (HRMA heuristic threshold; NASA SP-8089 gives 60° as the design value). Empty: 60° (declared).</span>
                             </div>
                         </label>
                         <input type="number" id="impingement_angle" min="1" max="179" step="any" data-i18n-placeholder="adv.ph.impingementAngleDefault" placeholder="60° if empty (declared)">
@@ -4798,7 +4963,7 @@
                                 <span class="tooltip-text" data-i18n="adv.inj.tipPlateThickness">Thickness of the injector plate, i.e. the length of each orifice. It sets the orifice L/D, which picks the discharge coefficient C_d and the hydraulic-flip verdict; the plate structural check also uses it. Empty: the circuit keeps its declared L/D = 4 for C_d and publishes no L/D or flip verdict.</span>
                             </div>
                         </label>
-                        <input type="number" id="plate_thickness" min="0" step="0.1" data-i18n-placeholder="adv.ph.plateNotSupplied" placeholder="no L/D verdict if empty (declared)">
+                        <input type="number" id="plate_thickness" oninput="tasarimAlaniDamgala(this, yazilanAlaninKokeni(this))" min="0" step="0.1" data-i18n-placeholder="adv.ph.plateNotSupplied" placeholder="no L/D verdict if empty (declared)">
                     </div>
                 `;
             } else if (type === 'pintle') {
@@ -4885,7 +5050,7 @@
                         <label for="pintle_tangential_angle"><span data-i18n="adv.inj.tangentialAngleDeg">Tangential Hole Angle (deg)</span>
                             <div class="tooltip">
                                 <div class="tooltip-icon">?</div>
-                                <span class="tooltip-text" data-i18n="adv.inj.tipTangentialAngle">Angle between each hole axis and the local radius (0° = radial, 90° = tangent). Geometry/CAD only: the tangential momentum and the swirl it induces are NOT modelled; the reported spray angle is the radial value (a lower bound).</span>
+                                <span class="tooltip-text" data-i18n="adv.inj.tipTangentialAngle">Angle between each hole axis and the local radius (0° = radial, 90° = tangent). Geometry/CAD only: the tangential momentum and the swirl it induces are not modelled; the reported spray angle is the radial value (a lower bound).</span>
                             </div>
                         </label>
                         <input type="number" id="pintle_tangential_angle" min="0" max="90" step="any" data-i18n-placeholder="adv.ph.pintleNotSized" placeholder="not sized if empty (declared)">
@@ -4915,7 +5080,7 @@
                         <label for="swirl_angle"><span data-i18n="adv.inj.tangentialEntryAngleDegrees">Target Spray Half-Angle θ (deg)</span>
                             <div class="tooltip">
                                 <div class="tooltip-icon">?</div>
-                                <span class="tooltip-text" data-i18n="adv.inj.angleTangentialEntryPorts">Target HALF-angle of the spray cone. The injector circuit meets it through the Giffen-Muraszew inverse (K -&gt; X -&gt; θ); the solvable envelope is 3.7-71.2 degrees and a value outside it is rejected, not clamped. This is NOT the geometric angle of the slots. Empty: 45° (circuit default). Leave it empty when you give the slot size - the slots then fix the angle.</span>
+                                <span class="tooltip-text" data-i18n="adv.inj.angleTangentialEntryPorts">Target half-angle of the spray cone. The injector circuit meets it through the Giffen-Muraszew inverse (K -&gt; X -&gt; θ); the solvable envelope is 3.7-71.2 degrees and a value outside it is rejected, not clamped. This is not the geometric angle of the slots. Empty: 45° (circuit default). Leave it empty when you give the slot size - the slots then fix the angle.</span>
                             </div>
                         </label>
                         <input type="number" id="swirl_angle" min="3.7" max="71.2" step="0.1" data-i18n-placeholder="adv.ph.swirlAngleDefault" placeholder="45° if empty (declared)">
@@ -4945,7 +5110,7 @@
                         <label for="coaxial_inner_flow_fraction"><span data-i18n="adv.inj.coaxialInnerShare">Inner Jet Flow Share (0.1-0.9)</span>
                             <div class="tooltip">
                                 <div class="tooltip-icon">?</div>
-                                <span class="tooltip-text" data-i18n="adv.inj.tipCoaxialInnerShare">Share of the oxidizer flow through the inner jet; the rest flows through the outer annulus. In a hybrid BOTH passages carry oxidizer (the fuel is the solid grain). The inner-jet and annulus diameters, the annulus gap and the recess are computed from this share and the oxidizer flow. Empty: 0.6 (HRMA choice, no literature value; declared). Values outside 0.1-0.9 are rejected, not clamped.</span>
+                                <span class="tooltip-text" data-i18n="adv.inj.tipCoaxialInnerShare">Share of the oxidizer flow through the inner jet; the rest flows through the outer annulus. In a hybrid both passages carry oxidizer (the fuel is the solid grain). The inner-jet and annulus diameters, the annulus gap and the recess are computed from this share and the oxidizer flow. Empty: 0.6 (HRMA choice, no literature value; declared). Values outside 0.1-0.9 are rejected, not clamped.</span>
                             </div>
                         </label>
                         <input type="number" id="coaxial_inner_flow_fraction" min="0.1" max="0.9" step="0.05" data-i18n-placeholder="adv.ph.coaxialShareDefault" placeholder="0.6 if empty (declared)">
@@ -4964,6 +5129,7 @@
                 if (!el || !paramsDiv.contains(el)) return;
                 if ('checked' in korunan[id]) el.checked = korunan[id].checked;
                 else el.value = korunan[id].value;
+                if (korunan[id].koken) tasarimAlaniDamgala(el, korunan[id].koken);
             });
             // Yeni basılan alan etiketlerini aktif dile çevir
             if (typeof window.I18N !== 'undefined' && I18N.applyTo) I18N.applyTo(paramsDiv);
@@ -5098,6 +5264,9 @@
         //   'project_file' — proje şeridinin geri yüklemesi sırasında gelen
         //                    olay (HRMAProjectBar._state.restoring): değer
         //                    dosyada VARDI, dosyadan geldiği beyan edilir.
+        // 3.1.0'dan beri kayıt damganın kendisini de taşır: kullanıcının
+        // girdiği değer açılışta 'user' kalır; damgası kayıtlı olmayan eski
+        // projede değer 'project_file' olur (yazilanAlaninKokeni).
         // Damgasız alan gönderilmez; uç kendi boyutlandırmasını yapar ve bunu
         // structural_design_basis.wall_thickness_source = sized_by_hrma,
         // design_mode = size ile beyan eder (ölçüldü: a1/sonra.json S1/S3).
@@ -5124,6 +5293,13 @@
                 return !!(window.HRMAProjectBar && window.HRMAProjectBar._state
                           && window.HRMAProjectBar._state.restoring);
             } catch (e) { return false; }
+        }
+        // Şu an yazılan değerin kökeni: elle yazılıyorsa 'user'; proje açılırken
+        // kayıttaki köken (3.1.0'dan beri saklanır), kaydı yoksa 'project_file'.
+        function yazilanAlaninKokeni(el) {
+            if (!projeGeriYuklemesiMi()) return 'user';
+            const kayit = window.HRMAProjectBar._state.fieldSources || {};
+            return kayit[el.id] === 'user' ? 'user' : 'project_file';
         }
         function tasarimAlaniDamgala(el, kaynak) {
             if (!el || !el.dataset) return;
@@ -5201,7 +5377,7 @@
                 el.dataset.hrmaSourceGate = '1';
                 ['input', 'change'].forEach(function (tip) {
                     el.addEventListener(tip, function () {
-                        tasarimAlaniDamgala(el, projeGeriYuklemesiMi() ? 'project_file' : 'user');
+                        tasarimAlaniDamgala(el, yazilanAlaninKokeni(el));
                         tasarimPaneliDurumunuYaz();
                     });
                 });
@@ -5324,12 +5500,17 @@
                     malzemeEtiketi(MALZEME_EROZYON_ETIKETLERI, o.erosion_model));
             }
             if (o.source) {
-                // V301/DİL-2 (kök 7): İngilizce kaynak künyesi TR'de kapalı
-                // "Kaynak künyesi (özgün metin, çevrilmedi)" bölümünde aynen.
+                // V310/E10 (ana model kararı, 23 Ara): künye arayüz dilinde
+                // okunur, yayın adları özgün kalır; katı kataloğuyla aynı
+                // sözlük (I18N.serverText). Karşılığı olmayan künye TR'de
+                // kapalı "özgün metin, çevrilmedi" bölümünde aynen durur.
                 const dil = (window.I18N && window.I18N.lang) || 'en';
-                if (dil === 'en') {
+                const ham = String(o.source);
+                const kunye = (window.I18N && window.I18N.serverText)
+                    ? String(window.I18N.serverText(ham)) : ham;
+                if (dil === 'en' || kunye !== ham) {
                     malzemeSatiriEkle(kutu, i18nText('adv.matProp.source', 'Source'),
-                                      String(o.source));
+                                      kunye);
                 } else {
                     const ac = document.createElement('details');
                     const oz = document.createElement('summary');
@@ -5338,7 +5519,7 @@
                         + i18nText('adv.matProp.sourceUntranslated',
                                    'Source citation (original text, untranslated)');
                     ac.appendChild(oz);
-                    ac.appendChild(document.createTextNode(String(o.source)));
+                    ac.appendChild(document.createTextNode(ham));
                     kutu.appendChild(ac);
                 }
             }
@@ -5480,6 +5661,12 @@
             // Referans alan sayfada mm^2 girilir; cap donusumu SUNUCUDA tek
             // noktada yapilir, formul istemciye kopyalanmaz.
             const refAreaMm2 = numById('reference_area');
+            const aracVerisi = function (id) {
+                const el = document.getElementById(id);
+                return (el && el.dataset) || {};
+            };
+            const eskiToplam = aracVerisi('final_mass').eskiToplam === '1';
+            const kesitOto = aracVerisi('reference_area').oto === '1';
             // ÖH D32 · OH-D31-14: genişleme oranı okuması `data`dan ÖNCE
             // alınır ki negatifsizlik kıskacı yalnız GİRİLMİŞ değere uygulansın.
             const epsGirdi = numById('expansion_ratio');
@@ -5542,8 +5729,15 @@
                 // 'final_mass' alani "yakit tukendikten sonraki kutle
                 // (kuru kutle + faydali yuk)" diye tanimli — yorungenin
                 // kuru kutlesi tam olarak budur.
-                vehicle_mass_dry: numById('final_mass'),
-                vehicle_reference_area_m2: (refAreaMm2 === null
+                // 3.1.0 (G1): gövde ve yük ayrı gider, toplamı sunucu kurar
+                // (motor + tank + gövde + yük). Eski projenin kayıtlı toplamı
+                // (dataset.eskiToplam) gövde kütlesi yazılana kadar toplam gider.
+                vehicle_mass_dry: eskiToplam ? numById('final_mass') : null,
+                airframe_mass_kg: eskiToplam ? null : numById('airframe_mass'),
+                payload_mass_kg: eskiToplam ? null : numById('payload_mass'),
+                // Hesaptan dolan kesit (dataset.oto) gönderilmez: sunucu yeni
+                // motorun gövdesini kendisi kurar.
+                vehicle_reference_area_m2: (refAreaMm2 === null || kesitOto
                                             ? null : refAreaMm2 / 1e6),
                 drag_coefficient: numById('drag_coefficient'),
                 // Govde boyu icin sayfada alan YOK; uydurma boy gondermek
@@ -5751,6 +5945,19 @@
                 if (v === null) { delete data[ad]; }
                 else { data[ad] = tamsayi ? Math.trunc(v) : v; }
             };
+            // V310 (CV-H9b2): kullanıcının bu sayfada yazdığı kalınlık plakanın
+            // etidir (doğrulama kipi) ve açık beyanla gider. 3.1.0'dan beri
+            // proje dosyası bu beyanı da saklar (project_bar.js field_sources)
+            // ve açılışta geri kurar; kökeni kayıtlı olmayan eski projenin
+            // değeri beyansız kalır, uç onu orifis boyu sayar ve plakayı
+            // boyutlandırır (pressure_drop_source deseni).
+            const plakaBeyani = function () {
+                const el = document.getElementById('plate_thickness');
+                if (data.plate_thickness !== undefined
+                        && tasarimKaynagi(el) === 'user') {
+                    data.plate_thickness_source = 'user';
+                } else { delete data.plate_thickness_source; }
+            };
             // Add injector-specific parameters safely
             const injectorType = document.getElementById('injector_type')?.value || 'showerhead';
             if (injectorType === 'showerhead') {
@@ -5761,6 +5968,7 @@
                 // uç L/D 3-5 bant hükmünü kimsenin seçmediği bu sayıdan
                 // veriyordu (D20 P15B1-02'nin form ikizi). Boşsa gönderilmez.
                 enjAta('plate_thickness');
+                plakaBeyani();
             } else if (injectorType === 'pintle') {
                 // V301/E1 — pintle ölçülerinin hepsi İSTEĞE BAĞLIDIR: boş
                 // alanın anahtarı gönderilmez, devre çözücüsü boyutlandırır ve
@@ -5813,6 +6021,7 @@
                 enjAta('orifice_diameter');
                 enjAta('impingement_angle');
                 enjAta('plate_thickness');
+                plakaBeyani();
             } else if (injectorType === 'coaxial') {
                 // V301/E2: tek akışkanlı koaksiyelde (iç jet + dış anülüs,
                 // ikisi de oksitleyici) tek serbest tasarım değişkeni iç jet
@@ -5854,7 +6063,8 @@
             // tarafı bu aşamada söküldü (flow_panel.js), kapı `if not data`
             // hâlinden alan-alan hâline inebilir.
             const NUMBYID_ALANLARI = [
-                'vehicle_mass_dry', 'vehicle_reference_area_m2',
+                'vehicle_mass_dry', 'airframe_mass_kg', 'payload_mass_kg',
+                'vehicle_reference_area_m2',
                 'drag_coefficient', 'launch_angle', 'launch_altitude',
                 'wind_speed', 'wind_direction', 'oxidizer_density',
                 // ÖH D32 · OH-D31-14 (app-api-uc a1 §1.4 "form sökümü
@@ -5920,7 +6130,14 @@
             // ataletsiz koşuyu beyan eder (paraşüt üçlüsüyle aynı gerekçe).
             const feedLine = {
                 feed_line_length_m: optNum('feed_line_length_m'),
-                feed_line_inner_diameter_mm: optNum('feed_line_inner_diameter_mm')
+                feed_line_inner_diameter_mm: optNum('feed_line_inner_diameter_mm'),
+                closure_bolt_count: optNum('closure_bolt_count'),
+                feed_line_wall_thickness_mm: optNum('feed_line_wall_thickness_mm'),
+                valve_closure_time_ms: optNum('valve_closure_time_ms'),
+                ignition_window_s: optNum('ignition_window_s'),
+                max_tank_temperature_k: optNum('max_tank_temperature_k'),
+                tank_head_type: (document.getElementById('tank_head_type')
+                    || {}).value || null
             };
             Object.keys(feedLine).forEach(function (k) {
                 if (feedLine[k] !== null) data[k] = feedLine[k];
@@ -6676,11 +6893,91 @@
                 thrust_N: m.thrust,
                 burn_time_s: m.burn_time,
                 isp_s: (typeof m.isp_actual === 'number') ? m.isp_actual : m.isp,
+                // 3.1.0 (G1): motorun hesaplanan kuru kütlesi (tank kabuğu
+                // dahil) ve kabuğun payı; araç şemasındaki sayının kendisi.
+                kuru_kg: trajKutleAlani(m, 'dry_mass_estimate_kg'),
+                tank_kg: trajKutleAlani(m, 'oxidizer_tank_shell_mass_kg'),
                 // Oda çapı metre cinsinden gelir (ölçüldü: 0,0798694 m).
                 oda_capi_mm: (typeof m.chamber_diameter === 'number'
                               && isFinite(m.chamber_diameter))
                     ? m.chamber_diameter * 1000 : null
             };
+        }
+
+        function aracMetni(anahtar, degerler, yedek) {
+            var m = i18nText(anahtar, yedek);
+            Object.keys(degerler).forEach(function (k) {
+                m = m.split('{' + k + '}').join(degerler[k]);
+            });
+            return m;
+        }
+
+        function trajKutleAlani(m, ad) {
+            var kd = (m.design_summary || {}).key_dimensions || {};
+            return (typeof kd[ad] === 'number' && isFinite(kd[ad])) ? kd[ad] : null;
+        }
+
+        // ===== 3.1.0 (G1) — ARAÇ KÜTLESİ: motor + tank + gövde + yük ======
+        // Kural sunucudadır (flight_vehicle.vehicle_mass_budget); burada yalnız
+        // aynı dört kalem toplanıp gösterilir. Gövde kütlesi alanı olmayan
+        // sayfada (uçuş ekranı) ve eski projede #final_mass toplamın kendisidir.
+        function aracEskiToplam() {
+            var mf = document.getElementById('final_mass');
+            return !document.getElementById('airframe_mass')
+                || !!(mf && mf.dataset.eskiToplam === '1');
+        }
+
+        function aracToplaminiYaz() {
+            var mf = document.getElementById('final_mass');
+            if (!mf || !document.getElementById('airframe_mass')) { return; }
+            var not = trajNotAlani('final_mass_note', mf);
+            var ozet = trajMotorOzeti();
+            var motor = ozet && ozet.kuru_kg > 0 ? ozet.kuru_kg : null;
+            if (aracEskiToplam()) {
+                mf.readOnly = false;
+                var toplam = parseFloat(mf.value);
+                var az = motor !== null && isFinite(toplam) && toplam < motor - 0.005;
+                not.textContent = az
+                    ? aracMetni('arac.belowEngine', { d: i18nNumber(toplam, 2), m: i18nNumber(motor, 2) },
+                        'The vehicle dry mass is {d} kg, but the engine alone weighs {m} kg. No flight was solved. Enter at least {m} kg plus the airframe and the payload.')
+                    : i18nText('arac.legacyTotal', 'Saved as a total, engine included. Enter an airframe mass to use engine + airframe + payload.');
+                not.style.color = az ? 'var(--hd-orange, #ff8c33)' : '';
+                return;
+            }
+            mf.readOnly = true;
+            var oku = function (id) {
+                var v = parseFloat((document.getElementById(id) || {}).value);
+                return isFinite(v) && v >= 0 ? v : null;
+            };
+            var govde = oku('airframe_mass'), yuk = oku('payload_mass');
+            if (motor === null) { mf.value = ''; not.textContent = ''; return; }
+            var s = motor + (govde || 0) + (yuk || 0);
+            mf.value = String(Math.round(s * 1000) / 1000);   // makine değeri (sayı girdisi)
+            var tank = ozet.tank_kg || 0, bos = i18nText('arac.notEntered', 'not entered');
+            var satir = aracMetni(tank > 0 ? 'arac.ledger' : 'arac.ledgerNoTank', {
+                m: i18nNumber(motor - tank, 2), t: i18nNumber(tank, 2),
+                a: govde === null ? '(' + bos + ')' : i18nNumber(govde, 2),
+                p: yuk === null ? '(' + bos + ')' : i18nNumber(yuk, 2),
+                s: i18nNumber(s, 2) }, 'engine {m} + airframe {a} + payload {p} = {s} kg');
+            if (!govde) {
+                satir += '. ' + i18nText('arac.enterAirframe',
+                    'The engine flies alone; enter the airframe mass to fly your rocket.');
+            }
+            not.textContent = satir;
+            not.style.color = govde ? '' : 'var(--hd-orange, #ff8c33)';
+        }
+
+        // Referans alan boşsa motoru ve tankını taşıyan gövdenin kesiti yazılır
+        // (araç şemasının türetilmiş gövdesi); elle yazılan alan korunur.
+        function aracKesitiniYaz() {
+            var el = document.getElementById('reference_area');
+            if (!el || !(el.value === '' || el.dataset.oto === '1')) { return; }
+            var cr = window.currentResults;
+            var arac = (cr && window.FlightHandoff) ? FlightHandoff.vehicleFor(cr) : null;
+            var g = arac && arac.airframe_resolved, d = g && g.body_diameter_m;
+            if (!(typeof d === 'number' && isFinite(d) && d > 0)) { return; }
+            el.value = String(Math.ceil(Math.PI / 4 * d * d * 1e6));
+            el.dataset.oto = '1';
         }
 
         // Alanın altındaki açıklama satırını üretir/bulur.
@@ -6708,6 +7005,7 @@
                 if (not) { not.textContent = ''; }
                 return null;
             }
+            aracToplaminiYaz();
             var kuru = parseFloat(mf.value);
             if (!isFinite(kuru) || kuru <= 0) { return null; }
             var kalkis = kuru + ozet.itici_kg;
@@ -6784,14 +7082,32 @@
         function trajKuruKutleKalemi() {
             var mf = document.getElementById('final_mass');
             if (!mf || !window.FlightHandoff || !FlightHandoff.renderInertLedger) { return; }
+            // 3.1.0 (G1): dört kalemli döküm alanın altında zaten yazılı.
+            if (document.getElementById('airframe_mass')) { return; }
             var cr = window.currentResults;
             FlightHandoff.renderInertLedger(mf, cr ? FlightHandoff.vehicleFor(cr) : null);
         }
         document.addEventListener('hrma:flight-vehicle', function (e) {
             var d = e && e.detail;
             if (d && d.results && d.results === window.currentResults) {
-                try { trajKuruKutleKalemi(); } catch (err) { /* yok say */ }
+                try {
+                    trajKuruKutleKalemi();
+                    aracKesitiniYaz();
+                    trajReferansAlaniDenetle();
+                } catch (err) { /* yok say */ }
             }
+        });
+        // Gövde alanı olmayan (3.1.0 öncesi) proje: kayıtlı toplam korunur.
+        document.addEventListener('hrma:project-applied', function (e) {
+            var f = (e && e.detail && e.detail.fields) || {};
+            var mf = document.getElementById('final_mass');
+            var ra = document.getElementById('reference_area');
+            if (!mf || !document.getElementById('airframe_mass')) { return; }
+            if (!('airframe_mass' in f) && parseFloat(f.final_mass) > 0) {
+                mf.dataset.eskiToplam = '1';
+            } else { delete mf.dataset.eskiToplam; }
+            if (ra) { delete ra.dataset.oto; }
+            try { trajAraciEsitle(); } catch (err) { /* yok say */ }
         });
 
         // V306/UÇUŞ NR-10 (hibrit ayağı) — yeni motor hesabında eski yörünge
@@ -6895,9 +7211,19 @@
                     try { trajKuruKutleKalemi(); } catch (e) { /* yok say */ }
                 });
             }
+            // Gövde ya da yük yazılınca kayıtlı toplam bırakılır.
+            ['airframe_mass', 'payload_mass'].forEach(function (id) {
+                var g = document.getElementById(id);
+                if (!g) { return; }
+                g.addEventListener('input', function () {
+                    if (mf && g.value !== '') { delete mf.dataset.eskiToplam; }
+                    try { trajKalkisKutlesiniEsitle(); } catch (e) { /* yok say */ }
+                });
+            });
             var ra = document.getElementById('reference_area');
             if (ra) {
-                ra.addEventListener('input', function () {
+                ra.addEventListener('input', function (e) {
+                    if (!window.FlightHandoff || FlightHandoff.isUserEdit(e)) { delete ra.dataset.oto; }
                     try { trajReferansAlaniDenetle(); } catch (e) { /* yok say */ }
                 });
             }
@@ -7175,7 +7501,7 @@
                     'Thermochemistry: this run is not a chemical-equilibrium solution (chamber temperature source: {source}).'));
             }
             return '<span class="ds-label">' + i18nText('adv.ds.lastRunLabel',
-                'Data source (last CALCULATE):') + '</span> ' + parcalar.join(' ');
+                'Data source (last calculation):') + '</span> ' + parcalar.join(' ');
         }
 
         function _dsOksitleyiciMetni(ds) {
@@ -7201,7 +7527,7 @@
                       phase: _kacir(String(g.phase || '—')),
                       t: _dsSayi(g.temperature_K, 2),
                       source: '<span class="ds-cite">' + _kacir(String(g.source || '—')) + '</span>' },
-                    'Last CALCULATE: {oxidizer} entered the combustion solver with an inlet enthalpy of {h} kJ/mol ({phase}, {t} K); source: {source}.');
+                    'Last calculation: {oxidizer} entered the combustion solver with an inlet enthalpy of {h} kJ/mol ({phase}, {t} K); source: {source}.');
             }
             return metin;
         }
@@ -7217,7 +7543,7 @@
                     yEl.removeAttribute('data-i18n');
                 } else {
                     yEl.textContent = i18nText('adv.ds.fuelPending',
-                        'Data source: stated by the server after CALCULATE (the fuel density and regression pair this run used, with their references).');
+                        'Data source: stated by the server after Calculate (the fuel density and regression pair this run used, with their references).');
                 }
             }
             var oEl = document.getElementById('oxidizer_data_source');
@@ -7325,7 +7651,7 @@
                 html += '</p>';
             }
             html += '<p class="cea-verification">' + i18nText('adv.cea.verificationNote',
-                'What this comparison is: code VERIFICATION — two ideal equilibrium codes give the same answer under the same assumptions (complete combustion, adiabatic chamber, infinite-area combustor). It is not VALIDATION, which needs measured motor data (AIAA G-077; NASA-STD-7009A). Delivered performance is lower than the CEA ideal.')
+                'What this comparison is: code verification — two ideal equilibrium codes give the same answer under the same assumptions (complete combustion, adiabatic chamber, infinite-area combustor). It is not validation, which needs measured motor data (AIAA G-077; NASA-STD-7009A). Delivered performance is lower than the CEA ideal.')
                 + '</p>';
             html += '<div class="cea-meta">';
             if (turetilmis) {
@@ -7492,7 +7818,7 @@
                 y: result.performance_curve.isp_values,
                 type: 'scatter',
                 mode: 'lines+markers',
-                name: i18nText('adv.js.ispVsOf', 'ISP vs O/F Ratio'),
+                name: i18nText('adv.js.ispVsOf', 'Isp vs O/F Ratio'),
                 line: { color: 'blue', width: 2 },
                 marker: { size: 4 }
             };
@@ -7931,9 +8257,9 @@
             clock.innerHTML = 't = <b>' + i18nNumber(s.time, 2) + '</b> s / ' + i18nNumber(s.burnTime, 2) + ' s';
 
             if (status) {
-                if (s.burning) { status.textContent = i18nText('adv.js.vizCombustionActive', 'COMBUSTION ACTIVE'); status.classList.add('burning'); }
-                else if (s.time >= s.burnTime - 1e-3) { status.textContent = i18nText('adv.js.vizBurnout', 'BURNOUT'); status.classList.remove('burning'); }
-                else { status.textContent = i18nText('adv.js.vizStandby', 'STANDBY'); status.classList.remove('burning'); }
+                if (s.burning) { status.textContent = i18nText('adv.js.vizCombustionActive', 'Combustion active'); status.classList.add('burning'); }
+                else if (s.time >= s.burnTime - 1e-3) { status.textContent = i18nText('adv.js.vizBurnout', 'Burnout'); status.classList.remove('burning'); }
+                else { status.textContent = i18nText('adv.js.vizStandby', 'Standby'); status.classList.remove('burning'); }
             }
 
             setVizChip('viz_v_port', i18nNumber((s.portDiameter), 1), 'mm', s.burning, 'viz_chip_port');
@@ -7994,7 +8320,7 @@
             if (shape === 'circular') {
                 alt.setAttribute('data-i18n', 'adv.txt.parametricDigitalTwinLiveGeometry');
                 alt.textContent = i18nText('adv.txt.parametricDigitalTwinLiveGeometry',
-                    'PARAMETRIC 3D MODEL — LIVE GEOMETRY FROM SOLVER OUTPUT');
+                    'Parametric 3D model — live geometry from solver output');
             } else {
                 // Canlı durum yazıldı: sözlük yeniden uygulandığında
                 // BAŞLANGIÇ metnini geri yazmasın (P17B2-07 kalıbı).
@@ -8154,7 +8480,7 @@
             }
             vizDesignBusy = true;
             const status = document.getElementById('viz_design_status');
-            if (status) status.textContent = i18nText('adv.js.vizComputing', 'COMPUTING GEOMETRY…');
+            if (status) status.textContent = i18nText('adv.js.vizComputing', 'Computing geometry…');
             try {
                 const dv = vizDesignValues();
                 const payload = getFormData();
@@ -8206,13 +8532,13 @@
                         ? i18nNumber(v, d) : i18nText('adv.js.unknown', 'unknown');
                     if (status) status.textContent = i18nFmt('adv.js.vizPreviewUpdated',
                         { thrust: previewNum(r.motor.thrust, 0), isp: previewNum(r.motor.isp, 1) },
-                        'PREVIEW UPDATED — thrust {thrust} N, Isp {isp} s. Run CALCULATE for the full analysis.');
+                        'Preview updated — thrust {thrust} N, Isp {isp} s. Press Calculate for the full analysis.');
                 } else {
-                    if (status) status.textContent = i18nText('adv.js.vizSolverError', 'SOLVER ERROR: ')
+                    if (status) status.textContent = i18nText('adv.js.vizSolverError', 'Solver error: ')
                         + (r.error || i18nText('adv.js.unknown', 'unknown'));
                 }
             } catch (e) {
-                if (status) status.textContent = i18nText('adv.js.vizRequestFailed', 'REQUEST FAILED: ') + e.message;
+                if (status) status.textContent = i18nText('adv.js.vizRequestFailed', 'Request failed: ') + e.message;
             } finally {
                 vizDesignBusy = false;
             }
@@ -8689,13 +9015,16 @@
             ];
             if (inj.length) sheets.push({name: 'Injector', headers: ['Parameter', 'Value'], rows: inj});
 
-            const ph = m.port_history;
+            // Port gelişiminde oda basıncı ve O/F yoktur: basınç itki
+            // eğrisinden, O/F kayma serisinden aynı ana okunur (excel.js ikizi)
+            const anda = (t, x, y) => { if (!Array.isArray(x) || !Array.isArray(y) || x.length !== y.length || typeof t !== 'number') return null; const i = x.findIndex(v => v >= t); if (i < 0) return null; if (x[i] === t || !i) return x[i] === t ? y[i] : null; return y[i - 1] + (y[i] - y[i - 1]) * (t - x[i - 1]) / (x[i] - x[i - 1]); };
+            const ph = m.port_history, egri = m.thrust_curve || {}, kayma = m.of_shift_performance || {};
             if (ph && ph.time && ph.time.length) {
                 const phRows = ph.time.map((tv, i) => [
                     num(tv, 3),
                     num((ph.port_diameter && ph.port_diameter[i]) * 1000, 3),
-                    num(ph.chamber_pressure && ph.chamber_pressure[i], 3),
-                    num(ph.of_ratio && ph.of_ratio[i], 3)
+                    num(anda(tv, egri.time, egri.pressure), 3),
+                    num(anda(tv, kayma.time, kayma.of_ratio), 3)
                 ]);
                 sheets.push({
                     name: 'Port history',

@@ -483,24 +483,24 @@ def test_sixdof_rozetleri_time_limit_null_alanlarinda_cokmez(tmp_path):
     SONRA: sayı basılmaz, niçin basılmadığı yazılır.
     """
     out = _run_badge_block(tmp_path, SUMMARY_TIME_LIMIT, 'time_limit')
-    assert 'APOGEE NOT REPORTED' in out, out
-    assert 'STABILITY NOT EVALUATED' in out, out
-    assert 'UNSTABLE' not in out, (
+    assert 'Apogee not reported' in out, out
+    assert 'Stability not evaluated' in out, out
+    assert 'unstable' not in out.lower(), (
         'ölçülmemiş kararlılık "UNSTABLE" diye uydurulmuş hüküm olarak '
         'basılıyor:\n' + out)
     assert 'null' not in out and 'NaN' not in out and 'undefined' not in out, out
     # Gerçekten ölçülmüş olanlar basılmaya devam etmeli
-    assert 'MAX MACH 0.27' in out, out
-    assert 'MARGIN 4.84 / 5.84 cal' in out, out
+    assert 'Max Mach 0.27' in out, out
+    assert 'Margin 4.84 / 5.84 cal' in out, out
 
 
 @pytest.mark.skipif(NODE is None, reason='node kurulu değil')
 def test_sixdof_rozetleri_tamamen_null_ozette_cokmez(tmp_path):
     """Çözücü çöktüğünde (`solver_failed`) alanların hepsi null gelir."""
     out = _run_badge_block(tmp_path, SUMMARY_SOLVER_FAILED, 'solver_failed')
-    assert 'APOGEE NOT REPORTED' in out, out
-    assert 'STABILITY NOT EVALUATED' in out, out
-    for kirli in ('null', 'NaN', 'undefined', 'MAX MACH', 'MARGIN', 'CNα'):
+    assert 'Apogee not reported' in out, out
+    assert 'Stability not evaluated' in out, out
+    for kirli in ('null', 'NaN', 'undefined', 'Max Mach', 'Margin', 'CNα'):
         assert kirli not in out, (
             'ölçülmemiş büyüklük yine de basılıyor (%s):\n%s' % (kirli, out))
 

@@ -134,9 +134,14 @@ def test_eslenmeyen_cevrimde_blok_yok(client, ad):
 
 def test_yakinsamazsa_adli_kayit_ve_kapi(client, monkeypatch):
     """Eşli döngü kapanmazsa sessiz son tur yok: kayıt + kritik uyarı +
-    SIVI-CEKET-A tetiği (devre kapsamı, 'değerlendirilmedi')."""
+    SIVI-CEKET-A tetiği (devre kapsamı, 'değerlendirilmedi').
+
+    3.1.0 (zorlama Z2 S1-2): genleşmeli çevrimde ceketi çözülemeyen motor
+    artık yayımlanmaz (422; bekçisi aşağıda). Kaydın kendisi tam akışlı
+    metan motorunda sınanır: orada türbini ön yakıcı döndürür.
+    """
     monkeypatch.setattr(lre, 'JACKET_INLET_FIXED_POINT_MAX_ITER', 1)
-    kod, js = _post(client, dict(GOVDELER['genlesmeli_lh2'],
+    kod, js = _post(client, dict(GOVDELER['tam_akis_metan'],
                                  include_plots=False))
     assert kod == 200
     kapi = js['cooling_circuit_publication']
@@ -149,6 +154,17 @@ def test_yakinsamazsa_adli_kayit_ve_kapi(client, monkeypatch):
     # Merdiven yalnız kapanmış eşli çözümde kurulur; kayıt kapıyla bekletilir.
     assert pd['fuel_line'].get('cycle_pressure_ladder') is None
     assert pd['jacket_cycle_fixed_point'] is None
+
+
+def test_genlesmelide_ceket_kapanmazsa_tasarim_yayimlanmaz(
+        client, monkeypatch):
+    monkeypatch.setattr(lre, 'JACKET_INLET_FIXED_POINT_MAX_ITER', 1)
+    kod, js = _post(client, dict(GOVDELER['genlesmeli_lh2'],
+                                 include_plots=False))
+    assert kod == 422
+    assert js['message_key'] == 'warn.cycle.expander_jacket_not_settled'
+    assert js['invalid_fields'][0]['params']['jacket_code'] \
+        == lre.JACKET_CYCLE_NOT_CONVERGED_CODE
 
 
 # ---------------------------------------------------------------------------

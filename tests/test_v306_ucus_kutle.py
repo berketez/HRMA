@@ -39,12 +39,16 @@ D24_SERITLI = dict(D24_YUK, residual_web_thickness=2)
 #: Mühendis turu hibrit L3 /calculate gövdesi AYNEN (LOX/parafin, regüle
 #: besleme, 2 mm yanmayan cidar). Kaynak: docs/scofield/raw/OH/V306/
 #: muhendis-turu/hibrit/vakalar/L3.json (docs'suz ağaçta da koşsun diye
-#: gövde burada).
+#: gövde burada). H9 (24 Ara): vakanın 93,8 kg'lık araç kütlesi çıkarıldı.
+#: O sayı 3.0.6'nın motorunun üstüneydi; bugün aynı motor çizilen parçalarıyla
+#: tartılıyor ve 93,8 kg'dan ağır, araç reddediliyor. Araç artık motorun ölçülen
+#: kütlesinin üstüne kurulur (``l3``).
+GOVDE_KG = 20.0
 L3 = {"motor_name": "MUH-HIB-L3", "motor_description": "",
       "atmospheric_pressure": 1.01325, "of_ratio": 2.48,
       "chamber_pressure": 30, "tank_pressure": 40, "thrust": 10500,
       "burn_time": 27, "total_impulse": 283500, "calculate_trajectory": True,
-      "vehicle_mass_dry": 93.8, "vehicle_reference_area_m2": 0.070686,
+      "vehicle_reference_area_m2": 0.070686,
       "drag_coefficient": 0.4, "vehicle_length": None, "launch_angle": 90,
       "launch_altitude": 0, "wind_speed": 0, "wind_direction": 0,
       "expansion_ratio": 7, "nozzle_type": "conical",
@@ -74,17 +78,28 @@ def _calculate(govde):
     return r.get_json()
 
 
+def _motor_kuru_kg(y):
+    """Motorun kuru kütlesi, parça listesinden elle: çizilen bütün parçalar +
+    oksitleyici tankının kabuğu (yanıtın toplam alanı okunmaz). 3.1.0
+    (AKD2-B06): L3'ün tank basıncını kullanıcı veriyor (40 bar), onu tutan
+    helyum ve şişesi de motorun kuru kütlesindedir."""
+    w = y['motor']['structural_analysis']['weight_analysis']
+    return (sum(p['mass_kg'] for p in w['drawn_assembly']['parts'])
+            + w['oxidizer_tank_weight'] + w['pressurant_bottle_weight']
+            + w['pressurant_gas_weight'])
+
+
 @pytest.fixture(scope='module')
-def l3():
-    return _calculate(dict(L3))
+def l3(l3_motor_kuru):
+    """Aynı motor, üstünde 20 kg gövde taşıyan araçta."""
+    return _calculate(dict(
+        L3, vehicle_mass_dry=_motor_kuru_kg(l3_motor_kuru) + GOVDE_KG))
 
 
 @pytest.fixture(scope='module')
 def l3_motor_kuru():
     """L3, araç kuru kütlesi verilmeden: uçuş kuru kütlesi = motor kuru."""
-    g = dict(L3)
-    g.pop('vehicle_mass_dry')
-    return _calculate(g)
+    return _calculate(dict(L3))
 
 
 @pytest.fixture(scope='module')
@@ -137,11 +152,13 @@ def test_k1_ucan_itki_blogu_yuklu_harcanan_kalan(l3):
     serit = m['fuel_mass_loaded'] - m['fuel_mass']
     assert u['unburnt_fuel_kg'] == serit
     assert u['propellant_residual_kg'] == pytest.approx(serit, rel=1e-12)
-    # Yörünge: kalkış = istek kuru + yüklü itici; uçan Isp motorun teslim
-    # Isp'si (tek sayı).
+    # Yörünge: kalkış = motor (parçalardan elle) + gövde + yüklü itici; uçan
+    # Isp motorun teslim Isp'si (tek sayı).
     tr = l3['trajectory']
+    assert _motor_kuru_kg(l3) > 93.8         # vakanın eski aracı bugün uçamaz
     assert tr['vehicle_parameters']['mass_loaded'] == pytest.approx(
-        L3['vehicle_mass_dry'] + m['propellant_mass_loaded_kg'], rel=1e-12)
+        _motor_kuru_kg(l3) + GOVDE_KG + m['propellant_mass_loaded_kg'],
+        rel=1e-9)
     assert tr['flown_isp_s'] == m['isp_delivered_avg_s']
     assert 'unburnt fuel grain' in tr['flown_isp_basis']
 

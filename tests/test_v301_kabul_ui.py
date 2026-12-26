@@ -415,7 +415,10 @@ ORNEK_TASARIM_FARKI = {
         'grain_support'}),
     'liquid': frozenset({
         'chamber_material', 'chamber_pressure', 'chamber_wall_thickness',
-        'fuel_density', 'max_burn_duration', 'mixture_ratio'}),
+        'fuel_density', 'max_burn_duration', 'mixture_ratio',
+        # 3.1.0 (ed529b438): örnek kanal genişliğini 2 mm olarak verir;
+        # v3.0.0 dosyasında alan yok, kanalı program seçer (göç değil).
+        'cooling_channel_width'}),
     'hybrid': frozenset({
         'motor_description', 'of_ratio',
         # V306/HİBRİT-NOZUL kalem 5 (8d63f958d): örnek Carmicino 2013
@@ -436,7 +439,13 @@ ORNEK_TASARIM_FARKI = {
         # 1,013'ü olduğu gibi yüklenir (göç değil); fark örneğin bilinçli
         # tasarım değişikliğidir. Ölçüm (19 Kas, bakim/3.0.7 b867448f6):
         # bu alan dışında beyansız fark yok.
-        'atmospheric_pressure'}),
+        'atmospheric_pressure',
+        # 3.1.0 örnekleri (ölçüm 26 Ara, prova/310-sayi 85de5bc8e): örnek
+        # gövde 7,2 kg, yük 5 kg, tasarım irtifası 0 m ve emniyet hedefi 2,5
+        # taşır; v3.0.0 dosyasında bu alanlar yok ('<yok>'), sayfa göndermez.
+        # Son ikisi bu girdilerden türeyen gövde alanlarıdır.
+        'airframe_mass_kg', 'payload_mass_kg', 'design_ambient_altitude_m',
+        'safety_factor', 'design_config_fields', 'vehicle_reference_area_m2'}),
 }
 
 

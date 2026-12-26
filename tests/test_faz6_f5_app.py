@@ -808,7 +808,7 @@ def test_t75_si_simgeleri_buyuk_harf_donusumunden_muaf(tmp_path):
 
 
 @pytest.mark.skipif(NODE is None, reason='node kurulu değil')
-def test_d35_proje_adi_yazildigi_gibi_kalir_tip_rozeti_buyuk(tmp_path):
+def test_d35_proje_adi_yazildigi_gibi_kalir_tip_rozeti_sozlukten(tmp_path):
     """ÇEVRİLEN BEKÇİ — ÖH D35 · OH-GT-33 (22 Eylül 2026).
 
     ESKİ İDDİA (``test_t75_proje_adi_ve_tip_rozeti_seridin_duzeninde_kalir``):
@@ -825,9 +825,8 @@ def test_d35_proje_adi_yazildigi_gibi_kalir_tip_rozeti_buyuk(tmp_path):
     Yani eski iddia kusuru KORUYORDU.
 
     YENİ SÖZLEŞME (ana model kararı, ÖH D35): kullanıcının yazdığı ad
-    ekranda YAZILDIĞI GİBİ durur; tip rozeti şeridin görsel düzenine
-    (büyük harf) uymayı sürdürür ama büyütmesi CSS'ten değil, yerelden
-    BAĞIMSIZ ``toUpperCase()``ten gelir.
+    ekranda YAZILDIĞI GİBİ durur. Tip rozeti sözlükten gelir ve 3.1.0'da
+    cümle düzenindedir ('Solid'); CSS büyütmesi yine uygulanmaz.
     """
     d = _project_bar_harness(tmp_path)
     assert d['dogrudanMetin'] == '', (
@@ -836,7 +835,7 @@ def test_d35_proje_adi_yazildigi_gibi_kalir_tip_rozeti_buyuk(tmp_path):
     assert 'UI-Denetim-Test' in korumali_birlesik, (
         'proje adı büyütmeyi kapatan bir kapta değil: %r'
         % d['korumaliMetinler'])
-    assert '[SOLID]' in d['tamMetin'], d['tamMetin']
-    assert d['tamMetin'].startswith('UI-Denetim-Test [SOLID]'), (
+    assert '[Solid]' in d['tamMetin'], d['tamMetin']
+    assert d['tamMetin'].startswith('UI-Denetim-Test [Solid]'), (
         'şeridin düzeni bozuldu (ad + rozet + özet sırası): %r'
         % d['tamMetin'])

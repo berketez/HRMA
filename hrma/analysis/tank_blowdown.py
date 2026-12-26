@@ -294,12 +294,13 @@ class N2OTankBlowdown:
                  liquid_fill_fraction=..., use_coolprop=True):  # ... -> dosya sonu (KU H-1)
         if not (_T_MIN <= initial_temperature <= _T_MAX):
             raise ValueError(
-                f"Tank sıcaklığı {initial_temperature:.1f} K model bandı "
-                f"[{_T_MIN:.0f}, {_T_MAX:.0f}] K dışında")
+                f"the tank temperature of {initial_temperature:.1f} K is "
+                f"outside the {_T_MIN:.0f}-{_T_MAX:.0f} K range of the N2O "
+                f"tank model")
         if not (0.05 <= (liquid_fill_fraction := resolve_liquid_fill_fraction(liquid_fill_fraction)) <= 0.98):  # noqa: E501
-            raise ValueError("liquid_fill_fraction 0.05-0.98 bandında olmalı "
-                             "(ullage hacmi şart — sıvıyla tam dolu tank "
-                             "termal genleşmede patlama riskidir)")
+            raise ValueError("the liquid fill fraction must be between 0.05 "
+                             "and 0.98: a tank filled completely with liquid "
+                             "can burst when it warms up")
         self.props = N2OSaturation(use_coolprop=use_coolprop)
         self.V = float(tank_volume)              # m³
         self.T = float(initial_temperature)      # K
@@ -729,3 +730,112 @@ def resolve_liquid_fill_fraction(value):
             TANK_FILL_FRACTION_DEFAULT)
         return TANK_FILL_FRACTION_DEFAULT
     return value
+
+
+# KARAR 22 Ara 2026 (güvenlik): N₂O tankının TAMAMEN SIVIYLA dolduğu sıcaklık.
+# Kapalı tankta kütle ve hacim sabittir; ısınan sıvı genleşir, ullage buharı
+# yoğuşur. ρ̄ = m/V kritik yoğunluğun üstündeyse öyle bir T vardır ki
+# ρ_l(T) = ρ̄: orada buhar kalmaz ve basınç artık doyma eğrisini değil
+# sıkıştırılmış sıvıyı izler (sayı hâl denkleminden okunur;
+# kritik sıcaklığın üstünde de geçerlidir). Blok dosyanın sonundadır
+# (serileştirici adres defteri notu yukarıda).
+#: N₂O kritik yoğunluğu [kg/m³]: Lemmon & Span 2006 (CoolProp NitrousOxide).
+N2O_RHO_CRIT = 452.011456
+
+
+def liquid_full_temperature(liquid_fill_fraction, fill_temperature_k,
+                            saturation=None):
+    """Kapalı tankta buharın kaybolduğu sıcaklık [K]; olmuyorsa None.
+
+    Ortalama yoğunluk kritik yoğunluğun altındaysa ısınma sıvıyı bitirir,
+    tank hiçbir zaman tamamen sıvıyla dolmaz (None)."""
+    f, T0 = float(liquid_fill_fraction), float(fill_temperature_k)
+    if not 0.0 < f <= 1.0:
+        raise ValueError('liquid_fill_fraction must be in (0, 1]')
+    s = saturation or N2OSaturation()
+    rho = f * s.rho_l(T0) + (1.0 - f) * s.rho_v(T0)
+    if rho <= N2O_RHO_CRIT:
+        return None
+    lo, hi = T0, N2O_T_CRIT - 1e-3
+    if s.rho_l(hi) >= rho:
+        return hi
+    for _ in range(80):
+        mid = 0.5 * (lo + hi)
+        if s.rho_l(mid) > rho:
+            lo = mid
+        else:
+            hi = mid
+    return 0.5 * (lo + hi)
+
+
+def tank_liquid_full_block(liquid_fill_fraction, fill_temperature_k,
+                           max_tank_temperature_k=None, saturation=None):
+    """Tam dolma güvenlik bloğu (sözleşme alanları; manşet sayı üretmez)."""
+    s = saturation or N2OSaturation()
+    f, T0 = float(liquid_fill_fraction), float(fill_temperature_k)
+    out = {
+        'source': 'hrma/analysis/tank_blowdown.py', 'warnings': [],
+        'liquid_fill_fraction': f, 'fill_temperature_k': T0,
+        'mean_density_kg_m3': None, 'liquid_full_temperature_k': None,
+        'liquid_full_pressure_bar': None,
+        'max_tank_temperature_k': None,
+        'max_tank_temperature_status': 'not_given',
+        'temperature_margin_k': None, 'max_safe_fill_fraction': None,
+        'pressure_at_max_temperature_bar': None}
+    try:
+        T_full = liquid_full_temperature(f, T0, s)
+        rl, rv = float(s.rho_l(T0)), float(s.rho_v(T0))
+    except ValueError as exc:
+        return {**out, 'status': 'rejected', 'basis': str(exc)}
+    out.update(
+        status='ok', mean_density_kg_m3=f * rl + (1.0 - f) * rv,
+        basis=('closed tank, constant mass and volume: the vapour space '
+               'disappears at the temperature where the saturated liquid '
+               'density equals the mean density (Lemmon & Span 2006 EOS); '
+               'the tank wall is taken as rigid'))
+    if T_full is not None:
+        out['liquid_full_temperature_k'] = float(T_full)
+        out['liquid_full_pressure_bar'] = float(s.psat(T_full)) / 1e5
+    Tm = max_tank_temperature_k
+    if Tm is None:
+        if T_full is not None:
+            out['warnings'].append({
+                'code': 'n2o_tank.liquid_full_unchecked',
+                'severity': 'warning',
+                'params': {'fill_pct': round(f * 100),
+                           'fill_temperature_k': round(T0, 1),
+                           'liquid_full_temperature_k': round(
+                               float(T_full), 1)},
+                'fallback': (
+                    f'A tank filled to {f * 100:.0f} % at {T0:.1f} K becomes '
+                    f'completely full of liquid at {T_full:.1f} K; above that '
+                    'the pressure rises steeply. Enter the highest expected '
+                    'tank temperature to check the margin.')})
+        return out
+    Tm = float(Tm)
+    if not np.isfinite(Tm) or Tm < T0:
+        return {**out, 'status': 'rejected', 'warnings': [],
+                'basis': ('the highest tank temperature must be finite and '
+                          'not below the fill temperature')}
+    out['max_tank_temperature_k'] = Tm
+    out['max_tank_temperature_status'] = 'given'
+    if Tm < N2O_T_CRIT:
+        out['max_safe_fill_fraction'] = float(
+            (float(s.rho_l(Tm)) - rv) / (rl - rv))
+    if COOLPROP_AVAILABLE:
+        out['pressure_at_max_temperature_bar'] = float(PropsSI(
+            'P', 'D', out['mean_density_kg_m3'], 'T', Tm,
+            'NitrousOxide')) / 1e5
+    if T_full is not None:
+        out['temperature_margin_k'] = float(T_full - Tm)
+        if Tm >= T_full:
+            out['warnings'].append({
+                'code': 'n2o_tank.liquid_full', 'severity': 'critical',
+                'params': {'liquid_full_temperature_k': round(
+                    float(T_full), 1), 'max_tank_temperature_k': round(Tm, 1)},
+                'fallback': (
+                    f'At {Tm:.1f} K the N2O tank is completely full of '
+                    f'liquid (this happens at {T_full:.1f} K). The pressure '
+                    'no longer follows the saturation curve and can burst '
+                    'the tank. Reduce the fill or keep the tank cooler.')})
+    return out

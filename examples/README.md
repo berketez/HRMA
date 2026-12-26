@@ -6,11 +6,11 @@ Bu dizinde, uygulamayı ilk kez açan kullanıcının boş formla uğraşmadan
 değerleri uygulamanın kendi kataloglarından ve sayfaların kendi
 varsayılanlarından gelir.
 
-| Dosya | Motor tipi | Tasarım | `results_summary` (v3.0.7 ile, sayfanın GERÇEK Hesapla gövdesiyle ölçüldü) |
+| Dosya | Motor tipi | Tasarım | `results_summary` (v3.1.0 ile, sayfanın GERÇEK Hesapla gövdesiyle ölçüldü) |
 |---|---|---|---|
-| `Example Hybrid N2O-HTPB 3kN.hrma` | Hibrit | N2O/HTPB, 3 kN, 10 s, 30 bar, O/F 6 | Isp 209,728 s, toplam impuls 26838,563 N·s |
+| `Example Hybrid N2O-HTPB 3kN.hrma` | Hibrit | N2O/HTPB, 3 kN, 10 s, 30 bar, O/F 6,0 | Isp 209,728 s, toplam impuls 26838,563 N·s |
 | `Example Solid KNDX BATES 75mm.hrma` | Katı | KNDX (KNO3/dekstroz 65/35), 3xBATES, 75 mm, 40 bar | tepe itki 1498,194 N, yanma 2,277 s, toplam impuls 2956,883 N·s, Isp 125,284 s |
-| `Example Liquid LOX-RP1 25kN.hrma` | Sıvı | LOX/RP-1, 25 kN, 50 bar, O/F 2.0, gaz jeneratörü çevrimi, 1,0 mm CuCrZr astar + dış kabuk, 30 s yanma (örnek girdisi) | Isp(deniz) 254,786 s, Isp(vakum) 299,320 s, toplam impuls 750000,000 N·s |
+| `Example Liquid LOX-RP1 25kN.hrma` | Sıvı | LOX/RP-1, 25 kN, 35 bar, O/F 2,0, gaz jeneratörü çevrimi, 0,7 mm CuCrZr astar, HRMA'nın boyutlandırdığı dış kabuk, 30 s yanma (örnek girdisi) | Isp(deniz) 239,075 s, Isp(vakum) 266,116 s, toplam impuls 750000,000 N·s |
 
 Bu tablo **elle yazılmaz**: sayılar üç `.hrma` dosyasının `results_summary`
 alanından birebir alınmıştır (üç ondalığa yuvarlanmış). O alan proje
@@ -72,12 +72,16 @@ kaydettiği belge). Yani örneği açıp **Calculate**'e basan kullanıcı, dosy
 > Girdiler: hibrit O/F 7 → 6 (O/F 7'de grafit boğaz 3304 K ile 3300 K izin
 > sınırını aşıyordu); sıvı iki katmanlı cidarın geçerli noktası (CuCrZr astar
 > 1,0 mm, O/F 2,0, 50 bar) ve 30 s yanma süresi (örnek girdisi, HRMA seçimi:
-> itici kütlesi, toplam itki, tanklar ve .eng bundan hesaplanır).
+> itici kütlesi, toplam itki, tanklar ve .eng bundan hesaplanır). 3.1.0'da
+> sıvı örnek yeniden tasarlandı; aşağıdaki **Sıvı** maddesine bakın.
 
 ## Girdi değerlerinin kaynağı
 
-- **Hibrit:** HTPB regresyon katsayıları (a = 3.68e-5, n = 0.555)
-  uygulamanın HTPB/N2O varsayılanıdır (Doran et al., AIAA 2007-5352);
+- **Hibrit:** HTPB regresyon katsayıları (a = 6.399e-5, n = 0.554)
+  Carmicino ve ark. saf HTPB/N2O ateşlemelerine log-log uyarlamadır
+  (`generate_examples.py`), uygulamanın varsayılanı değildir. Varsayılan
+  3.1.0'dan beri a = 1.876e-4, n = 0.347'dir (Doran ve ark. 2007, Rezaei ve
+  ark. 2018 Şekil 11 üzerinden);
   N2O yoğunluk/viskozitesi uygulamanın oksitleyici kataloğundan
   (`/api/oxidizer-properties`, 293 K) alınmıştır.
 - **Katı:** KNDX termokimyası (yoğunluk, alev sıcaklığı, gama, molekül
@@ -89,10 +93,11 @@ kaydettiği belge). Yani örneği açıp **Calculate**'e basan kullanıcı, dosy
 - **Sıvı:** RP-1/LOX yoğunlukları formda boş bırakılır; sayfa ve çözücü
   onları itici tablosundan alır ve kaynağını yanıtta beyan eder
   (`fuel_density_source`, `oxidizer_density_source`). Cidar iki katmanlıdır:
-  1,0 mm CuCrZr astar ve kalınlığını HRMA'nın boyutlandırdığı dış kabuk
-  (varsayılan malzeme). O/F 2,0 ve 50 bar bu cidarın geçerli noktasıdır
-  (V301/L-KABUK ölçümü): O/F 2,1'de dökülen birikim altındaki yerel cidar
-  sıcaklığı yine erime sınırını aşar. Yanma süresi 30 s bir örnek
+  0,7 mm CuCrZr astar ve HRMA'nın boyutlandırdığı dış kabuk (varsayılan
+  malzeme). Cidar 3.1.0'dan beri kurumsuz hesaplanır (NASA TP-2862 ölçümü);
+  bu yüzden örnek 50 bar yerine 35 bar'da, %14 film ve 0,9 mm kanalla kurulur:
+  gaz yüzü sınırın (773 K) en az %5 altındadır. O/F 2,1 bu payı kapatır.
+  Yanma süresi 30 s bir örnek
   girdisidir (HRMA seçimi). Sonuçlar uygulamanın CEA-tabanlı çözücüsünden
   gelir.
 

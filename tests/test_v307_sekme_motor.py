@@ -143,7 +143,7 @@ class TestK1PdfYapisalManset:
 
     def test_tr_belge_ekranin_turkcesini_tasir(self, l1_ham):
         metin, cevrilmeyen = _pdf_metni(l1_ham, 'tr')
-        assert 'Yapısal Asgari EK' in metin
+        assert 'En küçük yapısal emniyet katsayısı' in metin
         assert 'Belirleyen istasyon(lar): uç kapak' in metin
         assert 'imalat asgari kalınlığı belirledi' in metin
         assert 'doğrulanmış istasyonlar' not in metin
@@ -238,9 +238,13 @@ class TestK4KutleAkisiGorunurlugu:
 
     def test_sunucu_her_tipte_okur(self):
         app_py = _oku('hrma/app.py')
-        # Üç hibrit ucunda da koşulsuz okunuyor (yanma tipine bakılmıyor).
-        assert app_py.count(
-            "initial_gox=data.get('mass_flux_chamber') or None") == 3
+        # Dört hibrit ucunda da koşulsuz okunuyor (yanma tipine bakılmıyor):
+        # üç hesap ucu + E7'nin denge dışı N2O tankı denetimi (ccf37347d,
+        # POST /api/n2o-tank-check; aynı motoru aynı girdilerle kurar).
+        satir = "initial_gox=data.get('mass_flux_chamber') or None"
+        assert app_py.count(satir) == 4
+        # Hibrit motoru kuran HER çağrı bu alanı okur; koşullu okuma yok.
+        assert app_py.count('initial_gox=') == 4
         motor = _oku('hrma/engines/hybrid_rocket_engine.py')
         # Daralma oranı lüle tasarımına her tipte geçer.
         assert 'contraction_area_ratio=_cr' in motor

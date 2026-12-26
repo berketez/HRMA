@@ -6,6 +6,7 @@ Professional motor analysis reports with charts and data
 import math
 import os
 import re
+import textwrap
 import io
 import base64
 from datetime import datetime
@@ -23,7 +24,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.lib.fonts import addMapping
 
-from hrma.export import rapor_sozluk
+import hrma.export.rapor_sozluk as rapor_sozluk
+import hrma.utils.result_validity as result_validity
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.graphics.shapes import Drawing
@@ -271,6 +273,13 @@ CHART_PRINT_PAPER_COLOR = '#ffffff'
 CHART_PRINT_FONT_COLOR = '#111111'
 CHART_PRINT_GRID_COLOR = '#d5d9de'
 CHART_PRINT_LINE_COLOR = '#333333'
+#: Baskıda grafik yazı boyu [px]; 1600 px = CHART_MAX_WIDTH_INCH genişlikte
+#: 1 px = 0,2745 pt → 22 px = 6,0 pt.
+CHART_PRINT_FONT_PX = 22.0
+CHART_PRINT_FONT_MIN_PX = 20.0
+CHART_PRINT_FONT_MAX_PX = 34.0
+#: Alt dipnotun ve alt payın açılması [px].
+CHART_PRINT_NOTE_SHIFT_PX = 72.0
 
 # Grafik gömülemediğinde basılan not. DİKKAT: 'Error loading image' metni
 # bilinçli olarak kullanılmaz — kullanıcıya hata yığını değil, durum
@@ -468,12 +477,53 @@ def _identity_text(value):
     """Kimlik alanı olarak KULLANILABİLİR bir metin mi? Değilse None."""
     if isinstance(value, bool) or value is None:
         return None
-    if isinstance(value, (int, float)):
+    if isinstance(value, (int, float, dict, list, tuple)):
+        return None                 # ölçü bloğu ad değildir (H8: rapor 500)
+    if not isinstance(value, str):
+        # V310/H4: ``grain_geometry`` port düzenli hibritte SÖZLÜKTÜR; metne
+        # çevrilince tek hücre 1319 punto tutuyor ve rapor 500 veriyordu.
         return None
-    text = str(value).strip()
+    text = value.strip()
     if not text or text.lower() in ('none', 'null', 'n/a', 'unknown', '-'):
         return None
     return text
+
+
+#: Hibrit port düzeni → rapordaki adı (TR karşılığı i18n_report.js'te).
+FUEL_PORT_LAYOUT_NAMES = {
+    'single_circular': 'Single round port', 'circular_ring': 'Ring of round '
+    'ports', 'wagon_wheel': 'Wagon wheel', 'double_d': 'Double D',
+    'star': 'Star'}
+
+
+def fuel_port_layout_rows(motor_data):
+    """Seçilmiş port düzeninin satırları (V310 H8); düzen yoksa boş.
+
+    ``port_diameter_*`` bu motorda hidrolik çaptır; rapor onu port çapı diye
+    basmaz, düzenin kendi ölçülerini yazar."""
+    gd = (motor_data or {}).get('grain_design')
+    duzen = gd.get('port_layout') if isinstance(gd, dict) else None
+    if not isinstance(duzen, dict) or not duzen.get('shape') \
+            or gd.get('grain_type') != 'port_layout':
+        return []
+
+    def yaz(v, birim, kalip):
+        return (f'{format(v, kalip)} {birim}'.strip()
+                if isinstance(v, (int, float)) and not isinstance(v, bool)
+                else 'N/A')
+    return [
+        ['Fuel Port Layout', FUEL_PORT_LAYOUT_NAMES.get(duzen['shape'],
+                                                        duzen['shape'])],
+        ['Number of Fuel Ports', yaz(duzen.get('port_count'), '', '.0f')],
+        ['Fuel Block Length', yaz(duzen.get('length_mm'), 'mm', '.2f')],
+        ['Fuel Block Outer Diameter',
+         yaz(duzen.get('outer_diameter_mm'), 'mm', '.2f')],
+        ['Port Flow Area, Start of Burn', yaz(
+            (duzen.get('flow_area_initial_m2') or 0.0) * 1e4 or None, 'cm2',
+            '.2f')],
+        ['Fuel Loaded', yaz(motor_data.get('fuel_mass_loaded'), 'kg', '.2f')],
+        ['Fuel Left After Burn', yaz(gd.get('fuel_mass_residual_kg'), 'kg',
+                                     '.2f')]]
 
 
 def resolve_report_identity(motor_data, analysis_results=None):
@@ -572,19 +622,19 @@ SECTION_METHOD_REFERENCES = {
                     'isentropic and normal-shock relations'),
     'thermal': ('Thermal',
                 'Bartz gas-side heat-transfer correlation '
-                '(hrma heat-transfer module)',
+                '(HRMA heat-transfer module)',
                 'Bartz, D. R., "A Simple Equation for Rapid Estimation of '
                 'Rocket Nozzle Convective Heat Transfer Coefficients", Jet '
                 'Propulsion 27 (1957); NASA SP-8124, "Liquid Rocket Engine '
                 'Self-Cooled Combustion Chambers" (1977)'),
     'structural': ('Structural',
                    'thin-wall pressure vessel stress relations '
-                   '(hoop / von Mises; hrma structural module)',
+                   '(hoop / von Mises; HRMA structural module)',
                    'ASME BPVC Section VIII, Division 1, "Rules for '
                    'Construction of Pressure Vessels", UG-27; NASA SP-8007, '
                    '"Buckling of Thin-Walled Circular Cylinders" (1968)'),
     'safety': ('Safety',
-               'hrma safety module (risk classes are model-internal, '
+               'HRMA safety module (risk classes are model-internal, '
                'not a certification)',
                'Kingery-Bulmash and Kinney-Graham blast scaling; UFC '
                '3-340-02 (2008) standoff practice'),
@@ -602,15 +652,15 @@ SECTION_ASSUMPTIONS = {
         'Inviscid, adiabatic (isentropic) expansion through the nozzle',
         'Quasi-one-dimensional flow: properties uniform over each '
         'cross-section',
-        'Thermally and calorically perfect combustion gas',
+        'Hybrid: nozzle relations with one chamber gamma; liquid and solid: NASA CEA shifting-equilibrium nozzle expansion',
     ),
     'thermal': (
         'Convective gas-side flux from the Bartz correlation; no '
         'boundary-layer solution is performed',
-        'Gas properties evaluated at the film temperature',
+        'Gas properties evaluated at the chamber temperature; the Bartz sigma factor corrects for the variation across the boundary layer',
     ),
     'structural': (
-        'Thin-wall assumption (wall thickness small against diameter)',
+        'Thin-wall hoop stress for t/r < 0.1, thick-wall (Lame) peak hoop stress above it',
         'Static internal pressure loading; dynamic and thermal-transient '
         'loads are not included unless a separate section reports them',
     ),
@@ -689,6 +739,21 @@ class PDFReportGenerator:
             leftIndent=20,
             fontName=RAPOR_YAZI_TIPI
         ))
+
+        # Grafik altındaki geçerlilik satırı.
+        self.styles.add(ParagraphStyle(
+            name='ValidityLine',
+            parent=self.styles['Normal'],
+            fontSize=8,
+            leading=10,
+            spaceBefore=2,
+            alignment=TA_CENTER
+        ))
+
+        # Başlık, grafiği ya da tablosu öteki sayfaya geçince sayfa sonunda tek
+        # başına kalmaz (DOSYA-09).
+        for ad in ('SectionHeader', 'Heading2', 'Heading3', 'Heading4'):
+            self.styles[ad].keepWithNext = 1
 
     @staticmethod
     def _fmt(value, pattern: str = '{:.1f}',
@@ -916,7 +981,25 @@ class PDFReportGenerator:
                               topMargin=72, bottomMargin=18)
         
         story = []
-        
+        self._gecerlilik = result_validity.gate(
+            motor_data if isinstance(motor_data, dict) else {}, 'pdf_report',
+            also=(analysis_results,)
+            if isinstance(analysis_results, dict) else ())
+        self._cidar_model_disi = any(
+            self._wall_outside_model(g.get('structural_analysis'))
+            for g in (motor_data, analysis_results) if isinstance(g, dict))
+        self._cidar_hukmu = next(filter(None, (
+            self._liquid_wall_finding(g)
+            for g in (motor_data, analysis_results)
+            if isinstance(g, dict))), None)
+        tur = resolve_report_identity(motor_data, analysis_results).get(
+            'motor_type')
+        self._cidar_dayanimi = self._pressure_wall_finding(
+            str(tur[0]).lower() if tur else None,
+            (motor_data, analysis_results))
+        self._kritik_uyari = self._has_critical_warning(
+            (motor_data, analysis_results))
+
         # Title Page — analysis_results da geçilir: 'References consulted'
         # satırı yalnız gerçekten koşan bölümler için basılır (PDF-NASA-4).
         story.extend(self._create_title_page(motor_data, report_type,
@@ -1028,6 +1111,238 @@ class PDFReportGenerator:
                 present.append(key)
         return present
 
+    #: Damganın durum başına cümlesi (İngilizce kaynak; karşılığı sözlükte).
+    VALIDITY_SENTENCES = {
+        result_validity.STATE_OK:
+            'Every validity record read from the result is positive.',
+        result_validity.STATE_NOT_CONVERGED:
+            'The motor solution did not converge, so the numbers in this '
+            'document are not a design.',
+        result_validity.STATE_REJECTED:
+            'The motor result is outside the validity of the model or does '
+            'not answer the request, so the numbers in this document are not '
+            'a design.',
+        result_validity.STATE_NOT_EVALUATED:
+            'The validity of the motor result is not known.',
+    }
+    VALIDITY_COLORS = {
+        result_validity.STATE_OK: colors.HexColor('#e8f3ea'),
+        result_validity.STATE_NOT_CONVERGED: colors.HexColor('#f8d9d6'),
+        result_validity.STATE_REJECTED: colors.HexColor('#f8d9d6'),
+        result_validity.STATE_NOT_EVALUATED: colors.HexColor('#fdf0cc'),
+    }
+
+    #: Motor çözümü geçerli ama cidar, dayanım verisinin üstünde sıcak. Film
+    #: soğutmalı 10 kN motorda cidar 3234 K iken ilk sayfa "geçerli" diyordu.
+    WALL_OUTSIDE_SENTENCE = (
+        'The structural model does not hold at the wall temperature of this '
+        'motor, so the wall safety factor in this document is not a design '
+        'value.')
+
+    #: Sıvı motorun cidar bulguları -> (damganın durumu, cümlesi). Kurallar
+    #: ekranınkilerdir (static/ui/js/sivi_veri.js cidarEksik / cidarSicak).
+    LIQUID_WALL_FINDINGS = {
+        'over_limit': (
+            result_validity.STATE_REJECTED,
+            'The wall of this motor is hotter than its allowed temperature, '
+            'so meeting the safety factor target does not make the wall '
+            'safe.'),
+        'layer_missing': (
+            result_validity.STATE_NOT_EVALUATED,
+            'One layer of the chamber wall could not be evaluated, so this '
+            'motor has no wall safety factor.'),
+    }
+    LIQUID_WALL_HOT_CODES = tuple('warn.liquid.' + k for k in (
+        'wall_temp_limit_exceeded', 'solved_wall_above_allowable',
+        'solved_wall_above_melting', 'radiative_wall_above_allowable',
+        'radiative_wall_above_melting'))
+
+    #: Cidarın basınç dayanımı: motor türü -> (blok yolu, katsayı alanları,
+    #: hedef alanı). Uçuş ekranının okuduğu alanlar (static/ui/js/ucus/
+    #: motor_hukum.js OKU). 0,6 mm kasalı katı motorda emniyet 0,88 iken ilk
+    #: sayfa "geçerli" diyordu.
+    PRESSURE_WALL_FIELDS = {
+        'solid': (('safety_analysis', 'pressure_safety'),
+                  ('safety_factor',), 'design_safety_factor'),
+        'hybrid': (('structural_analysis', 'chamber_analysis'),
+                   ('hoop_safety_factor',), 'design_safety_factor_target'),
+        'liquid': (('structural_analysis', 'chamber_structure'),
+                   ('wall_stack_safety_factor', 'hoop_safety_factor'),
+                   # sıvının yapı bloğunda hedefin adı budur
+                   'safety_factor'),
+    }
+    WALL_YIELDS_SENTENCE = (
+        'The chamber or case wall of this motor yields at its own pressure, '
+        'so the numbers in this document are not a design.')
+    WALL_BELOW_TARGET_CAVEAT = (
+        'the safety factor of the chamber or case wall is below its target')
+    CRITICAL_WARNING_SENTENCE = (
+        'The motor was solved, but it has critical warnings: read the Solver '
+        'Warnings section before you use the numbers.')
+
+    @staticmethod
+    def _has_critical_warning(kaynaklar) -> bool:
+        """Motorun kendi uyarı listelerinde kritik kayıt var mı.
+
+        Basınç zinciri açık bir genleştirici motorda ve cidarı hesaplanamayan
+        N2O4/MMH motorunda ilk sayfa "bütün kayıtlar olumlu" diyordu.
+        """
+        return any(
+            isinstance(w, dict)
+            and str(w.get('severity', '')).lower() == 'critical'
+            for g in kaynaklar if isinstance(g, dict)
+            for kok in (g, g.get('motor')) if isinstance(kok, dict)
+            for ad in ('input_warnings', 'warnings', 'design_warnings')
+            for w in (kok.get(ad) or ()))
+
+    @classmethod
+    def _pressure_wall_finding(cls, tur, kaynaklar) -> Optional[str]:
+        """``'yields'`` (katsayı < 1), ``'below_target'`` ya da None.
+
+        Katsayı ve hedef burada hesaplanmaz. Boyutlandırılmış cidarda katsayı
+        hedefe eşittir; yuvarlama payı bırakılır.
+        """
+        alan = cls.PRESSURE_WALL_FIELDS.get(tur)
+        if alan is None:
+            return None
+        yol, katsayilar, hedef_adi = alan
+        for g in kaynaklar:
+            for kok in (g, g.get('motor')) if isinstance(g, dict) else ():
+                blok = kok
+                for ad in yol:
+                    blok = blok.get(ad) if isinstance(blok, dict) else None
+                if not isinstance(blok, dict):
+                    continue
+                sf = next((v for v in (finite_number(blok.get(a))
+                                       for a in katsayilar)
+                           if v is not None), None)
+                if sf is None:
+                    continue
+                if sf < 1.0:
+                    return 'yields'
+                hedef = finite_number(blok.get(hedef_adi))
+                return ('below_target' if hedef is not None
+                        and sf < hedef * (1 - 1e-6) else None)
+        return None
+
+    @staticmethod
+    def _wall_layers(yapi) -> List[Dict]:
+        """İki katmanlı sıvı cidarının katman kayıtları (yoksa boş)."""
+        c = (yapi or {}).get('chamber_structure') \
+            if isinstance(yapi, dict) else None
+        l = c.get('wall_layers') if isinstance(c, dict) else None
+        return [k for k in l if isinstance(k, dict)] \
+            if isinstance(l, list) else []
+
+    @classmethod
+    def _liquid_wall_finding(cls, g: Dict) -> Optional[str]:
+        """Damgayı kapatan cidar bulgusu; yoksa None.
+
+        N2O4/MMH 5 kN motorda astar hesaplanamıyor, ilk sayfa yine "sonucun
+        geçerliliği: geçerli" yazıyordu.
+        """
+        cs = g.get('cooling_system')
+        if (isinstance(cs, dict) and cs.get('wall_temperature_limit_status')
+                == 'EXCEEDED') or any(
+                isinstance(w, dict)
+                and w.get('code') in cls.LIQUID_WALL_HOT_CODES
+                for w in (g.get('input_warnings') or [])):
+            return 'over_limit'
+        if any('safety_factor' in k
+               and finite_number(k['safety_factor']) is None
+               for k in cls._wall_layers(g.get('structural_analysis'))):
+            return 'layer_missing'
+        return None
+
+    @staticmethod
+    def _wall_outside_model(yapi) -> bool:
+        """Yapı bloğunda ``model_validity_limit_exceeded: True`` var mı."""
+        yigin = [yapi]
+        while yigin:
+            d = yigin.pop()
+            if isinstance(d, dict):
+                if d.get('model_validity_limit_exceeded') is True:
+                    return True
+                yigin.extend(d.values())
+            elif isinstance(d, (list, tuple)):
+                yigin.extend(d)
+        return False
+
+    @staticmethod
+    def _validity_caveats(karar) -> List[str]:
+        """Kapıyı kapatmayan çekincelerin okunur cümleleri (tekrarsız)."""
+        cikti = []
+        for c in karar.record.get('caveats') or ():
+            cumle = result_validity.CAVEAT_WORDS.get(c.get('code'))
+            if cumle and cumle not in cikti:
+                cikti.append(cumle)
+        return cikti
+
+    def _validity_stamp(self, kisa: bool = False) -> List:
+        """Geçerlilik damgası: ilk sayfada kutu, grafik altında tek satır.
+
+        Hüküm ``result_validity`` kapısınındır; burada yeni hüküm kurulmaz.
+        Damga her durumda basılır: 'geçerli' de söylenir, kayıt yoksa
+        'değerlendirilmedi' yazılır (sessizlik geçerli diye okunmasın).
+        """
+        karar = getattr(self, '_gecerlilik', None)
+        if karar is None:
+            durum, dayanak, cekinceler = (
+                result_validity.STATE_NOT_EVALUATED,
+                'the chart was exported without its motor result.', [])
+            cumle = self.VALIDITY_SENTENCES[durum]
+        else:
+            durum = karar.status
+            cumle = self.VALIDITY_SENTENCES[durum]
+            cekinceler = self._validity_caveats(karar)
+            dayanak = '' if durum == result_validity.STATE_OK \
+                else str(karar.record.get('basis') or '')
+            if durum == result_validity.STATE_OK \
+                    and getattr(self, '_cidar_model_disi', False):
+                durum = result_validity.STATE_REJECTED
+                cumle = self.WALL_OUTSIDE_SENTENCE
+            elif durum == result_validity.STATE_OK \
+                    and getattr(self, '_cidar_hukmu', None):
+                durum, cumle = self.LIQUID_WALL_FINDINGS[self._cidar_hukmu]
+            elif durum == result_validity.STATE_OK \
+                    and getattr(self, '_cidar_dayanimi', None) == 'yields':
+                durum = result_validity.STATE_REJECTED
+                cumle = self.WALL_YIELDS_SENTENCE
+            if getattr(self, '_cidar_dayanimi', None) == 'below_target':
+                cekinceler = cekinceler + [self.WALL_BELOW_TARGET_CAVEAT]
+        # Çözüm geçerli ama kritik uyarı var: damga yeşil ve sessiz kalmaz.
+        kritik = (karar is not None and durum == result_validity.STATE_OK
+                  and getattr(self, '_kritik_uyari', False))
+        if kritik:
+            cumle = self.CRITICAL_WARNING_SENTENCE
+        parcalar = ['<b>Result validity: %s.</b>' % (
+            'CRITICAL WARNINGS' if kritik
+            else 'OK' if durum == result_validity.STATE_OK
+            else durum.replace('_', ' ').upper())]
+        if not kisa or kritik or durum != result_validity.STATE_OK:
+            parcalar.append(cumle)
+        if dayanak and (not kisa or karar is None):
+            # Ayraç cümlenin sözlükte bulunmasını engelliyordu: Türkçe
+            # belgede dayanak İngilizce kalıyordu.
+            parcalar.append('<font size="7">(%s)</font>'
+                            % escape(rapor_sozluk.cevir(dayanak)))
+        for c in cekinceler:
+            parcalar.append('Caveat: %s.' % c)
+        if kisa:
+            return [Paragraph(' '.join(parcalar), self.styles['ValidityLine'])]
+        kutu = Table([[Paragraph(' '.join(parcalar), self.styles['Normal'])]],
+                     colWidths=[6.0 * inch])
+        kutu.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, -1), self.VALIDITY_COLORS[
+                result_validity.STATE_NOT_EVALUATED if kritik else durum]),
+            ('BOX', (0, 0), (-1, -1), 0.8, colors.grey),
+            ('LEFTPADDING', (0, 0), (-1, -1), 8),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 8),
+            ('TOPPADDING', (0, 0), (-1, -1), 6),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 8),
+        ]))
+        return [kutu]
+
     def _create_title_page(self, motor_data: Dict, report_type: str,
                            analysis_results: Optional[Dict] = None) -> List:
         """Create title page"""
@@ -1046,7 +1361,9 @@ class PDFReportGenerator:
         motor_name = motor_data.get('motor_name', 'Unnamed Motor')
         story.append(Paragraph(f"Motor Designation: <b>{motor_name}</b>",
                              self.styles['Heading2']))
-        story.append(Spacer(1, 0.3*inch))
+        story.append(Spacer(1, 0.15*inch))
+        story.extend(self._validity_stamp())
+        story.append(Spacer(1, 0.2*inch))
 
         # Report info table
         report_info = [
@@ -1631,7 +1948,8 @@ class PDFReportGenerator:
         'the whole web (the ignition rise and the tail-off are not '
         'modelled; the curve drops to zero at burnout). Average thrust = '
         'total impulse / this time. Test records usually give the action '
-        'time (from the 5 % thrust threshold, AEDC-TR-74-83 definition), '
+        'time (HRMA uses the 10 % of peak chamber pressure '
+        'threshold, AEDC-TR-74-83 Table 4), '
         'which includes the ignition rise and the tail-off and is therefore '
         'usually a few percent longer: compare the two only on the same '
         'definition.')
@@ -2006,6 +2324,7 @@ class PDFReportGenerator:
                                                      motor_data),
                                 'kg/m3', '{:.0f}')]
             ])
+        config_data.extend(fuel_port_layout_rows(motor_data))
         # P16B4-25: hazne basıncı ham ekolanmaz; 'bar' etiketi kazanılır.
         # Gerekçe yalnız HÜCRE BASILDIYSA yazılır (basılmayan bir satırın reddi
         # okuyucuya bir şey anlatmaz).
@@ -2124,6 +2443,12 @@ class PDFReportGenerator:
             ('Hoop Safety Factor (computed on the drawn wall)',
              'hoop_safety_factor', '{:.2f}', '-'),
         ),
+    }
+
+    #: İki katmanlı sıvı cidarında dış kabuğa ait satırların adı.
+    _SHELL_ROW_LABELS = {
+        'hoop_stress': 'Hoop Stress (closeout shell)',
+        'hoop_safety_factor': 'Hoop Safety Factor (closeout shell only)',
     }
 
     #: V306/RAPOR-HATA (M-HIBRIT-9) — gerilme modelinin okunur adı
@@ -2255,11 +2580,24 @@ class PDFReportGenerator:
             block = structural_raw.get(block_name)
             if not isinstance(block, dict) or not block:
                 continue
+            katmanlar = cls._wall_layers(structural_raw) \
+                if block_name == 'chamber_structure' else []
             for label, key, pattern, unit in specs:
                 number = cls._first_number(block, (key,))
                 if number is None:
                     continue
-                rows.append([label, cls._fmt(number, pattern), unit])
+                # İki katmanlı cidarda çember gerilmesi ve katsayısı yalnız
+                # dış kabuğundur; "oda cidarı" adıyla basılırsa astarı da
+                # kapsıyor sanılır.
+                rows.append([cls._SHELL_ROW_LABELS.get(key, label)
+                             if katmanlar else label,
+                             cls._fmt(number, pattern), unit])
+            if katmanlar:
+                yigin = finite_number(block.get('wall_stack_safety_factor'))
+                rows.append([
+                    'Wall Safety Factor (weaker of liner and closeout shell)',
+                    'not evaluated' if yigin is None
+                    else cls._fmt(yigin, '{:.2f}'), '-'])
             basis = block.get('safety_factor_basis')
             if isinstance(basis, str) and basis.strip():
                 station = cls._SF_DIRECT_BLOCKS.get(block_name, (block_name,))[0]
@@ -2999,7 +3337,7 @@ class PDFReportGenerator:
                 # 3,47 inç — eski 2,5 inçlik sütundan değer sütununa TAŞIYORDU
                 # (EN'de de); TR etiketleri daha uzun ve sarılır.
                 structural_table = Table(structural_data,
-                                         colWidths=[3.75*inch, 1.5*inch, 0.75*inch])
+                                         colWidths=[3.4*inch, 1.9*inch, 0.7*inch])
                 structural_table.setStyle(TableStyle([
                     ('BACKGROUND', (0, 0), (-1, 0), colors.darkblue),
                     ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
@@ -3172,7 +3510,7 @@ class PDFReportGenerator:
                 escape(str(bant.get('min_candidate'))),
                 escape(str(bant.get('max_candidate'))))
             for ad in ek_alanlar:
-                if ad in bant:
+                if bant.get(ad) is not None:
                     parca += '; %s %s' % (escape(L.get(ad, ad)),
                                           cls._param_scalar(bant.get(ad)))
             return parca
@@ -3335,6 +3673,41 @@ class PDFReportGenerator:
         ('input_warnings', None, 'input_warnings'),
     )
 
+    #: Parça denetimlerinin kendi uyarı listeleri. Sıvı ekranı bunları da
+    #: toplar (``static/ui/js/sivi_veri.js`` ``DERIN``; aynı küme, bekçi
+    #: ``tests/test_v310_inceleme_aksam.py``). Rapor okumadığı için örnek
+    #: motorda ekran 12, PDF 5 kayıt sayıyordu (24 Ara 2026).
+    WARNING_DEEP_PATHS = (
+        'cooling_system.wall_temperature_correlation_band.warnings',
+        'thermal_protection.station_march.warnings',
+        'injection_system.injector_design_detail.warnings',
+        'detailed_feed_system.engine_cycle_solution.warnings',
+        'detailed_feed_system.valve_feedline.fuel_line.validity',
+        'detailed_feed_system.valve_feedline.fuel_line.valve.validity',
+        'detailed_feed_system.valve_feedline.oxidizer_line.validity',
+        'detailed_feed_system.valve_feedline.oxidizer_line.valve.validity',
+    )
+
+    @classmethod
+    def _deep_warning_records(cls, payload) -> List:
+        """``WARNING_DEEP_PATHS`` kayıtları; ekranın ayıklama kuralıyla.
+
+        Geçen denetim (``ok``/``pass``/``valid``) uyarı değildir; ana listeye
+        zaten taşınmış metin (``promoted_warnings``) ikinci kez sayılmaz.
+        """
+        def yol(adres):
+            dugum = payload
+            for ad in adres.split('.'):
+                dugum = dugum.get(ad) if isinstance(dugum, dict) else None
+            return dugum if isinstance(dugum, list) else []
+        tasinan = {k.get('text') for k in yol(
+            'thermal_protection.station_march.promoted_warnings')
+            if isinstance(k, dict)}
+        return [k for adres in cls.WARNING_DEEP_PATHS for k in yol(adres)
+                if k and not (isinstance(k, str) and k in tasinan)
+                and not (isinstance(k, dict) and str(
+                    k.get('status') or '').lower() in ('ok', 'pass', 'valid'))]
+
     #: ÖH D36 / dil2-i18n-pdf a1 — uyarı parametrelerinde iç içe kap
     #: derinliği tavanı. Depoda ölçülen en derin kayıt 3 düzey
     #: (``independent_campaigns[i].params``); tavan yalnız bozuk/döngüsel
@@ -3470,11 +3843,15 @@ class PDFReportGenerator:
         for payload in payloads:
             if not isinstance(payload, dict):
                 continue
-            for label, container, key in cls.WARNING_SOURCES:
+            for label, container, key in cls.WARNING_SOURCES + (
+                    ('component_checks', None, None),):
                 holder = payload.get(container) if container else payload
                 if not isinstance(holder, dict) and container:
                     continue
-                records = (holder or {}).get(key) if container else payload.get(key)
+                if key is None:
+                    records = cls._deep_warning_records(payload)
+                else:
+                    records = (holder or {}).get(key)
                 if not isinstance(records, list):
                     continue
                 for record in records:
@@ -3521,7 +3898,9 @@ class PDFReportGenerator:
                         continue
                     if not code:
                         continue
-                    fingerprint = (label, code, detail)
+                    # Aynı kayıt iki listede durabilir (katı: ``warnings`` ve
+                    # ``design_warnings``); kaynağı değil içeriği sayılır.
+                    fingerprint = (code, detail)
                     if fingerprint in seen:
                         continue
                     seen.add(fingerprint)
@@ -3540,6 +3919,7 @@ class PDFReportGenerator:
         'warnings': 'Solver',
         'design_warnings': 'Design check',
         'input_warnings': 'Input check',
+        'component_checks': 'Component check',
     }
 
     #: Sözlükte de kaydın kendisinde de cümlesi olmayan uyarının satırı
@@ -3817,6 +4197,8 @@ class PDFReportGenerator:
                       if isinstance(r.get('explained_by'), dict) else None)
                 if r.get('relation') == 'identical_source':
                     neden = 'same number: HRMA publishes the CEA value'
+                elif r.get('relation') == 'given_vs_optimum':
+                    neden = 'given expansion ratio, not the optimum'
                 elif r.get('relation') == 'different_definition':
                     neden = ('different definition: HRMA gamma is the '
                              'equivalent exponent that reproduces the CEA '
@@ -3838,8 +4220,9 @@ class PDFReportGenerator:
             # '(yayımlanan,' 58,5 pt) 0,95 inç sütuna (56,4 pt) SIĞMIYOR ve
             # sözcük ortasından kırılıyordu. 0,1 inç ad sütunundan alınır
             # (toplam genişlik aynı, 6,3 inç).
-            genislik = ([1.65, 0.55, 1.0, 1.0, 0.65, 1.45] if aciklamali
-                        else [2.25, 0.6, 1.3, 1.0, 0.8])
+            # Birim sütunu 'kg/kmol'ü kırmadan taşır (0,55 inçte 'kg/km|ol').
+            genislik = ([1.5, 0.72, 1.0, 1.0, 0.65, 1.43] if aciklamali
+                        else [2.1, 0.75, 1.3, 1.0, 0.8])
             story.append(Spacer(1, 0.08 * inch))
             story.append(self._simple_table(
                 satirlar, [g * inch for g in genislik]))
@@ -4499,10 +4882,28 @@ class PDFReportGenerator:
             'requirement; only the SOLVED value is a result.'),
             self.styles['Normal']))
         satirlar = [['Quantity', 'Value', 'Unit']]
+        # V310/H4: soğutucu taşımayan cidarda (ablatif, ışınım) giriş
+        # sıcaklığı "çıkış sıcaklığı" diye basılıyordu (300,0 K).
+        sogutucusuz = not (cs.get('cooling_channels')
+                           or cs.get('coolant_flow_rate'))
+        ablatif = tp.get('passive_thermal_protection') or {}
         for blok, yol, etiket, birim, bicim in self.LIQUID_THERMAL_ROWS:
+            if sogutucusuz and yol.startswith(('coolant_exit', 'fuel_line',
+                                               'bulk_chain')):
+                continue
             satirlar.append([etiket,
                              self._hucre(self._yol_oku(bloklar[blok], yol),
                                          bicim), birim])
+        for yol, etiket, birim, bicim in (
+                ('chamber_liner.thickness', 'Ablative liner, chamber', 'mm',
+                 '{:.2f}'),
+                ('nozzle_entry_liner.total_recession_mm',
+                 'Ablative throat recession', 'mm', '{:.1f}'),
+                ('nozzle_entry_liner.throat_area_growth_percent',
+                 'Throat area growth', '%', '{:.0f}')):
+            deger = self._yol_oku(ablatif, yol)
+            if deger is not None:
+                satirlar.append([etiket, self._hucre(deger, bicim), birim])
         katmanlar = st.get('wall_layers')
         katmanlar = ([k for k in katmanlar if isinstance(k, dict)]
                      if isinstance(katmanlar, list) else [])
@@ -4681,8 +5082,8 @@ class PDFReportGenerator:
 
     #: Plaka notları (EN; TR karşılıkları ``i18n_report.js`` report.inj.*).
     INJECTOR_PLATE_NOTE_HEAD = (
-        'Clamped circular plate (Roark Table 11.2 case 10b) with ASME '
-        'PG-52 ligament efficiency, the same check in both load cases '
+        'Circular plate whose edge can rotate (Roark Table 11.2 case 10a) '
+        'with ASME PG-52 ligament efficiency, the same check in both load cases '
         '(Huzel and Huang, NASA SP-125, p. 129, Eqs. 4-43 and 4-44). ')
     INJECTOR_PLATE_NOTE_TAIL = (
         'Pressure surges (water hammer), dynamic amplification, thermal '
@@ -4700,9 +5101,15 @@ class PDFReportGenerator:
                    'factor of the two. '),
         'hybrid_input': ('The plate thickness is the design input; the '
                          'verdict is the lower safety factor of the two. '),
-        'hybrid_pintle': ('The pintle faceplate is sized to the larger '
-                          'required thickness; the verdict is the lower '
-                          'safety factor of the two. '),
+        'hybrid_sized': (
+            'The plate is sized from its drawn hole pattern, with the '
+            'igniter hole in the middle, to the next standard plate that '
+            'meets the target in both cases; the verdict is the lower '
+            'safety factor. '),
+        'hybrid_pintle': (
+            'The pintle faceplate is sized with its central bore to the next '
+            'standard plate that meets the target in both cases; the verdict '
+            'is the lower safety factor. '),
     }
 
     def _injector_plate_table(self, b, not_tipi: str) -> List:
@@ -4715,6 +5122,7 @@ class PDFReportGenerator:
         satirlar.append(['Governing load case',
                          ('start/shutdown' if yonetici == 'startup_shutdown'
                           else 'operating' if yonetici == 'operating'
+                          else 'start ram' if yonetici == 'start_ram'
                           else 'not published'), '-'])
         for yol, etiket, birim, bicim in self.LIQUID_INJECTOR_PLATE_ROWS:
             if yol == 'plate_thickness_mm' and not_tipi != 'liquid':
@@ -4727,7 +5135,11 @@ class PDFReportGenerator:
                                                    0.8 * inch]))
         story.append(Spacer(1, 0.04 * inch))
         story.append(Paragraph(escape(
-            self.INJECTOR_PLATE_NOTE_HEAD
+            (self.INJECTOR_PLATE_NOTE_HEAD if not_tipi != 'liquid' else
+             self.INJECTOR_PLATE_NOTE_HEAD.replace(
+                 'Clamped circular plate (Roark Table 11.2 case 10b)',
+                 'Circular plate whose edge can rotate (Roark Table 11.2 '
+                 'case 10a)'))
             + self.INJECTOR_PLATE_NOTE_MIDDLE[not_tipi]
             + self.INJECTOR_PLATE_NOTE_TAIL), self.styles['Normal']))
         # V307/ONARIM-İTKİ-B (M7-ITKI-9): hedefin kaynağı (motorun hedefi).
@@ -4756,8 +5168,10 @@ class PDFReportGenerator:
         if not (isinstance(b, dict) and b.get('status') in ('analyzed', 'sized')
                 and isinstance(b.get('load_cases'), dict)):
             return []
-        tip = ('hybrid_pintle' if b.get('plate_thickness_source')
-               == 'sized_to_target_safety_factor' else 'hybrid_input')
+        tip = 'hybrid_input'
+        if b.get('plate_thickness_source') == 'sized_from_hole_pattern':
+            tip = ('hybrid_pintle' if b.get('hole_plan_source')
+                   == 'pintle_annulus_bore' else 'hybrid_sized')
         return [Paragraph('Injector Plate', self.styles['SectionHeader'])] \
             + self._injector_plate_table(b, tip)
 
@@ -4894,6 +5308,13 @@ class PDFReportGenerator:
         except Exception:
             pass
         try:
+            if fig.layout.title.text and (
+                    fig.layout.title.font.color is None
+                    or not _is_dark(fig.layout.title.font.color)):
+                fig.layout.title.font.color = CHART_PRINT_FONT_COLOR
+        except Exception:
+            pass
+        try:
             for ann in (fig.layout.annotations or ()):
                 if ann.font is None or ann.font.color is None \
                         or not _is_dark(ann.font.color):
@@ -4909,7 +5330,53 @@ class PDFReportGenerator:
                     bgcolor=CHART_PRINT_PAPER_COLOR))
         except Exception:
             pass
+        PDFReportGenerator._print_font_sizes(fig)
         return fig
+
+    @staticmethod
+    def _print_font_sizes(fig: 'go.Figure') -> None:
+        """Yazılar kâğıtta okunur boyda.
+
+        ÖLÇÜLDÜ (23 Ara 2026): ekran figürünün 10-12 piksellik yazıları
+        1600 piksellik tuvalde A4'e gömülünce 2,7-3,3 puntoya iniyordu.
+        Taban CHART_PRINT_FONT_PX'e çıkar; elle verilmiş boylar aynı oranla
+        büyür, tavanı CHART_PRINT_FONT_MAX_PX (başlık kutuyu taşırmasın).
+        """
+        oran = CHART_PRINT_FONT_PX / 12.0
+
+        def _boy(font, taban=None):
+            if font is None:
+                return
+            eski = font.size if font.size else taban
+            if eski:
+                font.size = min(CHART_PRINT_FONT_MAX_PX,
+                                max(CHART_PRINT_FONT_MIN_PX, eski * oran))
+        try:
+            _boy(fig.layout.font, 12)
+            _boy(fig.layout.title.font)
+            _boy(fig.layout.legend.font)
+            alt = 0
+            for ann in (fig.layout.annotations or ()):
+                _boy(ann.font)
+                # Çizim alanının altındaki dipnot, büyüyen eksen adının
+                # üstüne binmesin: aşağı kayar, alt pay açılır.
+                if ann.yref == 'paper' and ann.y is not None \
+                        and ann.y <= 0 and (ann.y < 0
+                                            or (ann.yshift or 0) < 0):
+                    ann.yshift = (ann.yshift or 0) - CHART_PRINT_NOTE_SHIFT_PX
+                    alt = CHART_PRINT_NOTE_SHIFT_PX
+            if alt:
+                fig.layout.margin.b = (fig.layout.margin.b or 80) + 2 * alt
+            for eksen in list(fig.select_xaxes()) + list(fig.select_yaxes()):
+                for font in (eksen.tickfont, eksen.title.font):
+                    _boy(font)
+                    if font.color is not None and not _is_dark(font.color):
+                        font.color = CHART_PRINT_FONT_COLOR
+            for iz in fig.data:
+                if 'textfont' in iz:
+                    _boy(iz.textfont)
+        except (AttributeError, TypeError, ValueError):
+            pass        # 3B sahne gibi alanı olmayan figür: boylar aynen
 
     @staticmethod
     def _chart_title(payload: Optional[Dict], index: int) -> str:
@@ -4953,6 +5420,23 @@ class PDFReportGenerator:
             elif isinstance(baslik, str):
                 nesne['title'] = cev(baslik)
 
+        def _kategori(ad):
+            # Ekran uzun adı '<br>' ile böler; ad bütün hâliyle çevrilir ve
+            # İngilizcenin satır genişliğine göre yeniden bölünür.
+            if '<br>' not in ad:
+                return cev(ad)
+            duz = ad.replace('<br>', ' ')
+            tr = cev(duz)
+            if tr == duz:
+                return ad
+            en = max(len(p) for p in ad.split('<br>')) + 1
+            return '<br>'.join(textwrap.wrap(tr, max(8, en),
+                                             break_long_words=False))
+
+        def _liste(degerler):
+            return [_kategori(d) if isinstance(d, str) else d
+                    for d in degerler]
+
         yerlesim = fig.get('layout')
         if isinstance(yerlesim, dict):
             _baslik(yerlesim)
@@ -4972,9 +5456,20 @@ class PDFReportGenerator:
             # ve binlik ayracı YOK (ekranın I18N.number kuralı).
             if yerlesim.get('separators') in (None, '.,', ',.'):
                 yerlesim['separators'] = ',.'
+            for ad, deger in yerlesim.items():
+                if re.fullmatch(r'[xyz]axis\d*', str(ad)) \
+                        and isinstance(deger, dict) \
+                        and isinstance(deger.get('ticktext'), list):
+                    deger['ticktext'] = _liste(deger['ticktext'])
         for iz in fig.get('data') or []:
-            if isinstance(iz, dict) and isinstance(iz.get('name'), str):
+            if not isinstance(iz, dict):
+                continue
+            if isinstance(iz.get('name'), str):
                 iz['name'] = cev(iz['name'])
+            # Kategori adları ('Peak', 'Oxidizer') ve çubuk/dilim yazıları.
+            for ad in ('x', 'y', 'labels', 'text'):
+                if isinstance(iz.get(ad), list):
+                    iz[ad] = _liste(iz[ad])
         return fig
 
     def _chart_to_png_bytes(self, chart_data) -> Optional[bytes]:
@@ -4996,6 +5491,9 @@ class PDFReportGenerator:
                 payload = self._chart_texts_in_report_language(payload)
                 fig = go.Figure(payload)
                 self._apply_print_theme(fig)
+                # Başlık grafiğin üstünde metin olarak basılır; figürün
+                # içindeki ikinci kopya lejantın üstüne biniyordu.
+                fig.layout.title.text = None
                 return figure_png(
                     fig,
                     width=CHART_EXPORT_WIDTH_PX,
@@ -5069,6 +5567,7 @@ class PDFReportGenerator:
                 continue
 
             story.append(img)
+            story.extend(self._validity_stamp(kisa=True))
             story.append(Spacer(1, 0.2 * inch))
 
         return story
@@ -5235,7 +5734,7 @@ class PDFReportGenerator:
         """
         if not isinstance(declarations, dict) or not declarations:
             return []
-        satirlar = []
+        satirlar, basilan = [], set()
         nm = declarations.get('not_modelled') or ()
         if nm:
             satirlar.append(
@@ -5252,6 +5751,13 @@ class PDFReportGenerator:
             for uyari in (declarations.get(anahtar) or ()):
                 if not isinstance(uyari, dict):
                     continue
+                # Katıda iki liste aynı kayıtlardır: her uyarı bir kez basılır.
+                iz = json.dumps([uyari.get('code'), uyari.get('params'),
+                                 uyari.get('text')], sort_keys=True,
+                                default=str)
+                if iz in basilan:
+                    continue
+                basilan.add(iz)
                 siddet = str(uyari.get('severity') or '').upper()
                 govde = f'<b>{baslik}'
                 govde += f' [{siddet}]' if siddet else ''
@@ -5265,6 +5771,7 @@ class PDFReportGenerator:
             satirlar.append(f'<b>{etiket}:</b> {metin}')
         return satirlar
 
+    @_dilde
     def export_plotly_chart_to_image(self, plotly_json, format: str = 'png',
                                      width: int = CHART_EXPORT_WIDTH_PX,
                                      height: int = CHART_EXPORT_HEIGHT_PX,
@@ -5280,8 +5787,9 @@ class PDFReportGenerator:
             from hrma.export.chart_render import figure_png
             fig_dict = (plotly_json if isinstance(plotly_json, dict)
                         else json.loads(plotly_json))
-            fig = go.Figure(fig_dict)
+            fig = go.Figure(self._chart_texts_in_report_language(fig_dict))
             self._apply_print_theme(fig)
+            fig.layout.title.text = None    # belgenin başlığı zaten bu metin
 
             img_bytes = figure_png(fig, width=width, height=height,
                                    scale=scale, fmt=format)
@@ -5301,7 +5809,9 @@ class PDFReportGenerator:
 
     @_dilde
     def generate_chart_only_report(self, chart_image, chart_title: str,
-                                   motor_name: str = None) -> bytes:
+                                   motor_name: str = None,
+                                   motor_result: Optional[Dict] = None
+                                   ) -> bytes:
         """TEK GRAFİK belgesi — motor analiz raporu DEĞİL.
 
         ÖH D22 / defter P9B3-22 — ÖLÇÜLEN KUSUR. ``/api/export-chart-pdf``
@@ -5326,6 +5836,11 @@ class PDFReportGenerator:
         doc = SimpleDocTemplate(buffer, pagesize=A4,
                                 rightMargin=72, leftMargin=72,
                                 topMargin=72, bottomMargin=18)
+        # Damga motor sonucundan okunur; istek onu taşımıyorsa belge
+        # "değerlendirilmedi" der ('chart' tüketicisi hiçbir durumda durmaz).
+        self._gecerlilik = (result_validity.gate(motor_result, 'chart')
+                            if isinstance(motor_result, dict) and motor_result
+                            else None)
         story = []
         baslik = str(chart_title or 'Chart').strip() or 'Chart'
         story.append(Paragraph(baslik, self.styles['CustomTitle']))

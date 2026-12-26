@@ -114,7 +114,12 @@ class TestSV05Cidar:
     def test_cozum_yoksa_hukum_not_evaluated(self, yanit):
         # V301/L-KABUK: 'varsayilan' (alan boş) artık 1 mm astarla çözülüyor;
         # çözümsüz rejeneratif vaka 8 mm astar (ince cidar zarfı dışı).
-        for ad in ('cidar8', 'ablatif', 'film_tip10'):
+        # 3.1.0: film tipi artık çözülüyor (NASA SP-125 Eş. 4-34), aşağıda.
+        film = yanit['film_tip10']['cooling_system']
+        assert film['wall_temperature_solved_K'] > 0
+        assert film['wall_temperature_solved_source']
+        assert film['wall_temperature_limit_status'] != 'NOT_EVALUATED'
+        for ad in ('cidar8', 'ablatif'):
             cs = yanit[ad]['cooling_system']
             assert cs['wall_temperature_solved_K'] is None, ad
             assert cs['wall_temperature_limit_status'] == 'NOT_EVALUATED', ad
@@ -157,41 +162,21 @@ class TestSV05Cidar:
         assert 'ASSUMPTION' in st8['verdict_assumption']
 
     def test_marsin_kritik_hukmu_kok_uyarilarda(self, yanit):
-        # V301/L-KARBON (26 Eki): LOX/RP-1 karbon birikimi (SP-125 Şk. 4-25)
-        # artık marşta. Bu vakada (SS304, 2 mm) birikimin altındaki metal
-        # 1564 K: erimenin (1673 K) ALTINDA, iznin (1073 K) üstünde ->
-        # nominal hüküm 'solved_wall_above_allowable'. Erime hükmü birikimin
-        # DÖKÜLDÜĞÜ yerel cidara taşındı (SP-8087 §3.4.1; 3084 K) ve kök
-        # uyarıya iner. Eski beklenti 'solved_wall_above_melting'
-        # (birikimsiz model) idi.
-        # V301/CI-FİZİK (28 Eki): dökülme kritiği V301/DİL L-KARBON DEVİR 1
-        # (29a94fb45, 26 Eki) ile marş notu kodundan (regen_march_note +
-        # detail) KENDİ koduna taşındı: warn.liquid.deposit_spall_above_melting
-        # (sayılar marşın kendi cümlesinden). Bu test eski kodu arıyordu;
-        # hüküm kök uyarılarda duruyordu. Ölçüm (cidar2): spall_K '2991',
-        # melting_K '1673', SS304; carbon_deposit.band.conservative
-        # peak_wall_hot_K 2990,55 K.
+        # 3.1.0 (Z1, 26 Ara): cidar kurumsuzdur; bu vakada (SS304, 2 mm)
+        # erimenin (1673 K) üstüne çıkar ve hüküm kök uyarıya iner. Kurumlu
+        # model aynı cidara 1564 K diyordu.
         y = yanit['cidar2']
         sm = y['thermal_protection']['station_march']
         kritik = _kodlar(y, 'critical')
-        assert 'warn.liquid.solved_wall_above_allowable' in kritik
+        assert 'warn.liquid.solved_wall_above_melting' in kritik
         assert 'warn.liquid.wall_temp_limit_exceeded' in kritik
         kayit = [w for w in y['input_warnings']
-                 if w.get('code') == 'warn.liquid.solved_wall_above_allowable'][0]
+                 if w.get('code') == 'warn.liquid.solved_wall_above_melting'][0]
         assert kayit['params']['solved_K'] == pytest.approx(
-            round(sm['peak_wall_temperature_K'], 1))
-        dokulme = [w for w in y['input_warnings']
-                   if w.get('code') == 'warn.liquid.deposit_spall_above_melting'
-                   and w.get('severity') == 'critical']
-        assert len(dokulme) == 1
-        # Hüküm ve sayı aynı: kök kaydın dökülme sıcaklığı marşın dökülmüş
-        # (birikimsiz) bandının tepe cidarıdır; erime sınırı malzeme kaydı.
-        cd = sm['carbon_deposit']
-        assert cd['spalled_above_melting'] is True
-        assert float(dokulme[0]['params']['spall_K']) == pytest.approx(
-            cd['band']['conservative']['peak_wall_hot_K'], abs=0.5)
-        assert float(dokulme[0]['params']['melting_K']) == pytest.approx(
-            1673.0)
+            y['cooling_system']['wall_temperature_solved_K'], abs=0.06)
+        assert kayit['params']['solved_K'] >= round(
+            sm['peak_wall_temperature_K'], 1) > 1673.0
+        assert float(kayit['params']['melting_K']) == pytest.approx(1673.0)
         # Aynı hüküm marş notu koduyla İKİNCİ kez inmez (çift kayıt yok).
         assert not [w for w in y['input_warnings']
                     if w.get('code') == 'warn.liquid.regen_march_note'

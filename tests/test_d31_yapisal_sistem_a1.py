@@ -49,12 +49,8 @@ def mat(analyzer):
 # ===========================================================================
 class TestP5B1_15DisBasincZarfi:
 
-    @pytest.mark.parametrize('t,p_cr_beklenen', [
-        (0.0005, 0.000539316147125445),
-        (0.001, 0.00431452917700356),
-        (0.005, 0.5393161471254451),
-    ])
-    def test_kazanilmamis_safe_kalkti(self, analyzer, mat, t, p_cr_beklenen):
+    @pytest.mark.parametrize('t', [0.0005, 0.001, 0.005])
+    def test_kazanilmamis_safe_kalkti(self, analyzer, mat, t):
         """ÖLÇÜLDÜ (once.json K1): üç kalınlıkta da kritik dış basınç 1 atm
         ALTINDA iken ``buckling_status = 'SAFE'`` ve SF = inf idi.
 
@@ -63,8 +59,11 @@ class TestP5B1_15DisBasincZarfi:
         Eksenel modun kendi hükmü ayrı adla durur.
         """
         out = analyzer._check_buckling(5e5, 0.5, t, 2.0, mat)
+        # Uzun halka, ORTA yüzey yarıçapı (3.1.0; önce iç yarıçaptı).
+        p_cr = (mat['elastic_modulus'] / 4 / (1 - mat['poisson_ratio'] ** 2)
+                * (t / (0.5 + t / 2)) ** 3)
         assert out['critical_external_pressure_bar'] == pytest.approx(
-            p_cr_beklenen, rel=1e-9)
+            p_cr / 1e5, rel=1e-9)
         assert out['critical_external_pressure_bar'] < 1.01325
         assert out['external_buckling_status'] == BUCKLING_VERDICT_NOT_EVALUATED
         assert out['external_buckling_safety_factor'] is None

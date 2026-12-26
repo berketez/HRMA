@@ -283,12 +283,14 @@ class TestUrunEtkisi:
                              propellant_mass=18.0, thrust=6500.0,
                              burn_time=7.5, launch_elevation_deg=84.0,
                              launch_azimuth_deg=90.0, wind_speed=6.0,
-                             wind_direction_deg=270.0)
+                             wind_direction_deg=270.0,
+                             drag_curve='plateau')
         with contextlib.redirect_stdout(io.StringIO()):
             with contextlib.redirect_stderr(io.StringIO()):
                 r = s.solve(t_max=400.0)
         assert r['end_reason'] == 'apogee'
         assert r['max_mach'] > 2.9
+        # Mach 2 üstü eğrisi 3.1.0'da değişti; çapa eski eğriyle kurulmuştu.
         assert r['apogee'] == pytest.approx(14217.5, rel=1e-3)
         assert r['stable'] is True
 
@@ -359,13 +361,12 @@ class TestKanitZinciri:
         benim = [e for e in kayit['entries']
                  if e['lean_file'].endswith('HRMAFinTip.lean')]
         assert len(benim) == 10
-        py = open(os.path.join(
-            KOK, 'hrma/analysis/six_dof_trajectory.py'),
-            encoding='utf-8').read().splitlines()
+        # Satır numarası ipucudur; bağ çapayla kurulur (tests/test_formal_baglar.py).
+        from tests.test_formal_baglar import chk
         for e in benim:
             assert e['python_file'] == 'hrma/analysis/six_dof_trajectory.py'
             assert e['status'] == 'proved'
-            assert e['anchor'] in py[e['python_line'] - 1], e['theorem']
+            chk.locate(e)
 
     def test_TURETIM_kaniti_dosyada_ve_TAMAMI_ISPAT(self):
         yol = os.path.join(

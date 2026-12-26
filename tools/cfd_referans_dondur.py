@@ -8,6 +8,10 @@ alandır:
 
     {60×12, 120×24} × {izantropik, şoklu}
 
+26 Ara 2026: bu dördü sınır mertebesi 1'i kilitler (dosyaları değişmedi);
+ürünün varsayılanı olan mertebe 2 için aynı dört vaka ``_m2`` adıyla ayrıca
+dondurulur (``EULER_REFERANS_VAKALARI_M2``).
+
 Vaka kurulumu BURADA YAZILMAZ: tek kaynak ``tests/cfd/conftest.py``
 içindeki ``EULER_REFERANS_VAKALARI`` kaydıdır (aynı kaydı oturum
 fikstürleri ve bekçi de okur). Böylece "referans" ile "testin koştuğu
@@ -52,8 +56,12 @@ from hrma.cfd.euler_core import (                                # noqa: E402
     prim_to_cons_axisym, residual_axisym,
 )
 from tests.cfd.conftest import (                                 # noqa: E402
-    EULER_REFERANS_VAKALARI, euler_referans_coz, lule_gridi,
+    EULER_REFERANS_VAKALARI, EULER_REFERANS_VAKALARI_M2, euler_referans_coz,
+    lule_gridi,
 )
+
+#: İki sınır mertebesinin bütün vakaları.
+TUM_VAKALAR = {**EULER_REFERANS_VAKALARI, **EULER_REFERANS_VAKALARI_M2}
 
 REFERANS_DIZINI = KOK / 'data' / 'cfd_referans'
 
@@ -144,12 +152,16 @@ def dondur(kunye, zorla=False, depo_kunyesi=None):
               f'yenilemek için --zorla')
         return yol, None
 
-    vaka = EULER_REFERANS_VAKALARI[kunye]
+    vaka = TUM_VAKALAR[kunye]
     t0 = time.perf_counter()
     _, sonuc = euler_referans_coz(kunye)
     sure = time.perf_counter() - t0
 
-    if not sonuc['converged']:
+    # Üç durumlu hüküm (OH-D31-15): yalnız ÖLÇÜLMÜŞ başarısızlık reddedilir;
+    # hükmü yargılanmamış alan gerekçesiyle (verdict_basis) dondurulur.
+    yargisiz = (sonuc['converged'] is None
+                and sonuc['convergence_status'] == 'not_evaluated')
+    if not sonuc['converged'] and not yargisiz:
         raise SystemExit(
             f'{kunye}: koşum yakınsamadı ({sonuc["convergence_basis"]}) — '
             f'yakınsamayan alan referans olarak DONDURULMAZ')
@@ -167,7 +179,11 @@ def dondur(kunye, zorla=False, depo_kunyesi=None):
                  'tasarım belgesi §11.3'),
         'grid': {'ni': vaka['ni'], 'nj': vaka['nj']},
         'cozucu': dict(vaka['cozucu']),
+        'boundary_order': int(vaka['boundary_order']),
+        'ilk_dondurma': not yol.exists(),
         'kosum': {
+            **({'verdict_basis': sonuc['convergence_basis']} if yargisiz
+               else {}),
             # ÜÇ DURUMLU HÜKÜM (OH-D31-15): None = hüküm YARGILANMADI.
             # bool() burada üçüncü durumu False'a ezerdi ve künye
             # "yakınsamadı" diye okunurdu.
@@ -331,7 +347,7 @@ def dondur_pb_none(zorla=False, depo_kunyesi=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('--vaka', choices=sorted(EULER_REFERANS_VAKALARI),
+    ap.add_argument('--vaka', choices=sorted(TUM_VAKALAR),
                     action='append',
                     help='yalnız bu vaka(lar) (varsayılan: hepsi)')
     ap.add_argument('--zorla', action='store_true',
@@ -364,7 +380,7 @@ def main(argv=None):
         print(f'Pb=None kalıntı referansı: {yol}')
         return 0
 
-    kunyeler = args.vaka or list(EULER_REFERANS_VAKALARI)
+    kunyeler = args.vaka or list(TUM_VAKALAR)
     print(f'Euler bit-özdeşlik referansları — {len(kunyeler)} vaka, arka uç '
           f'{"numba" if kernels.NUMBA_AVAILABLE else "numpy"}')
     toplam = 0

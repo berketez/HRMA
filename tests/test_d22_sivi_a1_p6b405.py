@@ -50,12 +50,20 @@ def test_chug_kendi_hattini_kullanir(sadece_uzunluk):
     assert capraz.get('agreement') == 'agree', capraz
 
 
-def test_kullanici_capi_CELISKIYI_yayimlar():
-    """Kullanıcı çelişen çap verirse çelişki adıyla yayımlanır."""
+def test_kullanici_capi_butun_hattin_capidir():
+    """Girilen çap basınç düşümü zincirine de gider: yanıtta ikinci çap yok.
+
+    3.1.0'a kadar çözücü kendi boru ölçüsünü (25 mm) sürdürüyor, chug
+    girilen 12 mm'yi kullanıyor ve çelişki yalnız 'disagree' diye
+    yazılıyordu (zorlama turu, Z2 S1-3).
+    """
     r = _kos({'feed_line_length_m': 2.5, 'feed_line_diameter_mm': 12.0})
     hat = _bul(r, 'feed_line') or {}
     capraz = hat.get('solved_line_cross_check') or {}
-    assert capraz.get('agreement') == 'disagree', capraz
+    assert capraz.get('agreement') == 'agree', capraz
     assert capraz['diameter_used_by_chug_mm'] == pytest.approx(12.0, rel=1e-6)
-    assert capraz['solved_line_diameter_mm'] > 0
     assert 'user input' in (hat.get('line_area_source') or '')
+    for taraf in ('oxidizer_line', 'fuel_line'):
+        q = r['feed_system']['pressure_drops'][taraf]
+        assert q['line_diameter_mm'] == pytest.approx(12.0, rel=1e-9)
+        assert q['n_parallel_lines'] == 1

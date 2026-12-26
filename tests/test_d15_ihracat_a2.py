@@ -320,7 +320,9 @@ class TestP9B2_06RoundTrip:
     def test_oda_katisi_secilir(self, rapor):
         secim = rapor['solid_selection']
         assert secim['identified_as_chamber'] is True
-        assert secim['matched_name'].startswith('chamber')
+        # 3.1.0: STEP montajı parçaları kanonik kimlikleriyle taşır; ölçüler
+        # aşağıdaki testte bağımsız değerle (100 / 400 / 2,4 mm) sınanır.
+        assert secim['matched_name'] == 'case_tube'
 
     @pytest.mark.parametrize('alan,beklenen', [
         ('chamber_diameter_mm', 100.0),
@@ -779,5 +781,8 @@ class TestP9B2_02BasKapagi:
         files = _sessiz(generate_step_assembly, solid,
                         out_dir=str(tmp_path), motor_type='solid')
         metin = _step_metni(files['chamber'])
-        assert 'closure head' in metin
-        assert 'ASSUMED closure head' in metin
+        # 3.1.0: kalınlığı hesaplanmamış kapak varsayımla ÇİZİLMEZ; dosya
+        # çizilmediğini ve hangi alanın eksik olduğunu söyler.
+        assert 'closure head NOT drawn' in metin
+        assert 'end_cap_analysis.flat_head_thickness' in metin
+        assert 'ASSUMED closure head' not in metin

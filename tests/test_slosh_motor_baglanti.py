@@ -224,7 +224,9 @@ class TestSivi:
                                                   'fuel_tank')):
             dim = sivi['propellant_tanks'][anahtar]['dimensions']
             geo, sv = st['tablo'].geometri, st['tablo'].sivi
-            assert geo['tur'] == slosh_tablo.GEOMETRI_DIK_SILINDIR
+            # 3.1.0 A1 (CV-9): motorun tankı 2:1 elips başlıklı; tablo aynı
+            # iç profili taşır.
+            assert geo['tur'] == slosh_tablo.GEOMETRI_PROFIL
             assert _rel(geo['R_ref_m'], dim['diameter'] / 2000.0) < 1e-14
             assert _rel(geo['H_ic_m'], dim['length'] / 1000.0) < 1e-14
             pd = sivi['propellant_tanks'][anahtar]['propellant_data']

@@ -554,6 +554,10 @@ class TestP2B2_10BulkModeKunyesi:
     #: n > 1 ile Ø100/500 tanede port boğaza HİÇ yetişmiyor (A_p/A_t 0,19-0,86).
     #: Aynı üç davranışın (yayımlanan n > 1, fail-closed n >= 1 yakınsamaz,
     #: n = 0,35) ölçüldüğü geçerli portlu kısa tane: L 150, çekirdek 70 mm.
+    #: 3.1.0 (Z1 K4): a = 0,005 / n > 1 hızı 252-634 mm/s istiyordu; çözücü onu
+    #: sessizce 100 mm/s'ye kırpıyordu, artık reddeder. Yayımlanan iki örnek
+    #: tavanın altındaki a = 0,0009 / 1,20 ve a = 0,0007 / 1,30 (n = 1,05 tavanın
+    #: altında yakınsamıyor, onu yalnız kırpma "yayımlatıyordu").
     GEOMETRI = {'grain_length': 150, 'core_diameter': 70}
 
     @classmethod
@@ -562,16 +566,16 @@ class TestP2B2_10BulkModeKunyesi:
                            **cls.GEOMETRI).calculate_performance)
         return r, (r.get('combustion_stability') or {}).get('bulk_mode') or {}
 
-    @pytest.mark.parametrize('a,n', [(0.0005, 1.30), (0.005, 1.05),
-                                     (0.005, 1.30)])
+    @pytest.mark.parametrize('a,n', [(0.0005, 1.30), (0.0009, 1.20),
+                                     (0.0007, 1.30)])
     def test_n_bir_ustunde_yayimlanan_kosu_var(self, a, n):
         r, bulk = self._kapi(a, n)
         assert not r.get('error'), f'a={a} n={n}'
         assert len(r) > 50
         assert bulk['verdict'] == 'unstable'
 
-    @pytest.mark.parametrize('a,n', [(0.0005, 1.30), (0.005, 1.05),
-                                     (0.005, 1.30)])
+    @pytest.mark.parametrize('a,n', [(0.0005, 1.30), (0.0009, 1.20),
+                                     (0.0007, 1.30)])
     def test_kunye_asla_yayimlanmaz_demiyor(self, a, n):
         _r, bulk = self._kapi(a, n)
         k = bulk['solver_gate_consistency']['basis']
@@ -579,7 +583,7 @@ class TestP2B2_10BulkModeKunyesi:
         assert 'never gets published' not in k
         assert 'CONVERGENCE gate, not an exponent gate' in k
 
-    @pytest.mark.parametrize('a,n', [(0.0005, 1.30), (0.005, 1.30),
+    @pytest.mark.parametrize('a,n', [(0.0005, 1.30), (0.0007, 1.30),
                                      (0.0022334, 0.35)])
     def test_kunyenin_iddiasi_ayni_sozlukten_dogrulanabilir(self, a, n):
         _r, bulk = self._kapi(a, n)

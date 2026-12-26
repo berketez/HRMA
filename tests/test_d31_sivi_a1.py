@@ -181,17 +181,17 @@ class TestOHD2525DumpSogutmaCeketi:
                  injector_type='impinging')
 
     @classmethod
-    def _motor(cls, cooling_type):
+    def _motor(cls, cooling_type, **girdi):
         with contextlib.redirect_stdout(io.StringIO()):
             with contextlib.redirect_stderr(io.StringIO()):
                 m = LRE.LiquidRocketEngine(cooling_type=cooling_type,
-                                           overrides={}, **cls.TABAN)
+                                           overrides=girdi, **cls.TABAN)
                 m.calculate_nozzle_geometry()
         return m
 
     @classmethod
-    def _sogutma(cls, cooling_type):
-        m = cls._motor(cooling_type)
+    def _sogutma(cls, cooling_type, **girdi):
+        m = cls._motor(cooling_type, **girdi)
         with contextlib.redirect_stdout(io.StringIO()):
             with contextlib.redirect_stderr(io.StringIO()):
                 return m.calculate_cooling_requirements()
@@ -222,7 +222,13 @@ class TestOHD2525DumpSogutmaCeketi:
 
     def test_REJENERATIF_ayagi_bozulmadi(self):
         """Geri çekme yalnız dump'ı vurur; diğer tipler ölçülen değerde."""
-        r = self._sogutma('regenerative')
+        # 3.1.0 (karar B28-2): HRMA kanalı artık cidar sınırına göre de
+        # seçer. Bu bekçinin konusu dump geri çekmesi, kanal seçimi değil:
+        # motorun hız hedefi (40 m/s) kullanıcı girdisi olarak verilir,
+        # kanal o hedefle boyutlanan 3 x 2 mm kanaldır ve aşağıdaki eski
+        # ölçümler aynen geçerlidir (sığma 191,96 / 4,5 -> 42).
+        r = self._sogutma('regenerative', coolant_velocity_target=40.0)
+        assert r['channel_selection']['status'] == 'velocity_target_is_yours'
         f = self._sogutma('film_cooling')
         assert r['coolant_flow_rate'] == pytest.approx(
             2.561458273760645, rel=1e-12)

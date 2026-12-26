@@ -1,0 +1,14 @@
+{
+ "kutle_dengesi": -8.697872808216545e-05,
+ "karbon_dengesi": -8.631274839035736e-05,
+ "oge": "O",
+ "enerji_dengesi": -0.00012312489344096244,
+ "rho_kalintisi": 0.00045898075306548145,
+ "adim": 1120,
+ "duvar_isisi_W_m2": 717621.2437139368,
+ "P0_Pa": 3000000.0,
+ "G_ox": 250.00000000000003,
+ "T_ox_K": 700.0,
+ "turbulans": "sa",
+ "baslangic": "çözümlemeli tahmin"
+}

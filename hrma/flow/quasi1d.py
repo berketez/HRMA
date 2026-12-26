@@ -41,6 +41,8 @@ MODELLENMEYENLER (çıktıda ``not_modelled`` olarak da beyan edilir)
   kalorik olarak mükemmel gaz varsayılır).
 """
 
+import math
+
 import numpy as np
 from typing import Dict, Optional, Sequence, Tuple
 
@@ -84,6 +86,16 @@ _MACH_EPS = 1e-9          # [boyutsuz Mach] M=1 tekilliğinden kaçınma payı
 #                           (brentq braketinin alt ucu: 1 + _MACH_EPS)
 _BOUNDARY_RTOL = 1e-9     # [boyutsuz, BAĞIL] rejim sınırı eşitlik toleransı
 #                           (ölçü-sıfır rejimlerin sayısal komşuluğu)
+
+#: Tek boğaz denetiminin payı: komşu istasyonlar arasında alanın yanlış yönde
+#: bağıl değişimi. Düz (silindir) bölümü olan konturda ağın C2 duvar eğrisi
+#: 6e-5 taşıyor (ÖLÇÜLDÜ, 26 Ara 2026) ve konturun kendisi tekdüze olduğu hâlde
+#: 1B hesap kurulmuyordu. Eğrinin izinli taşması boğaz yarıçapının 1e-4'üdür
+#: (``cfd.grid_axisym.C2_OVERSHOOT_TOL``): iki komşu istasyonda ters yönlü
+#: taşma alanda en çok 4 × 1e-4 eder. İkinci boğaz bundan çok büyüktür.
+AREA_MONOTONE_RTOL = 4.0e-4
+#: exp'in güvenli üst ucu; bunun üstündeki çarpanlar logaritmada toplanır.
+_LOG_SAFE = 500.0
 
 # Rejim adları depo genelinde TEK sözlükle anılır: değerler
 # hrma/analysis/nozzle_flow_1d.py'deki adlandırmayla bilinçli olarak
@@ -173,6 +185,15 @@ def isentropic_ratios(mach: float, gamma: float) -> Tuple[float, float, float]:
     return t_ratio, p_ratio, rho_ratio
 
 
+def _log_area_ratio(mach: float, gamma: float) -> float:
+    """ln(A/A*); üs (γ+1)/(2(γ−1)) γ → 1'de büyürken taşmaz."""
+    g = gamma
+    return ((g + 1.0) / (2.0 * (g - 1.0))
+            * math.log((2.0 / (g + 1.0))
+                       * (1.0 + 0.5 * (g - 1.0) * mach * mach))
+            - math.log(mach))
+
+
 def area_ratio_from_mach(mach: float, gamma: float) -> float:
     """A/A* oranını Mach sayısından hesaplar.
 
@@ -184,6 +205,9 @@ def area_ratio_from_mach(mach: float, gamma: float) -> float:
     g = float(gamma)
     if M <= 0.0:
         raise ValueError('Alan-Mach bağıntısı için M > 0 gerekli.')
+    if M > 1.0 and g > 1.0 and _log_area_ratio(M, g) > _LOG_SAFE:
+        raise ValueError(
+            f'A/A* sayı aralığını aşıyor (M={M:.4g}, gamma={g:.6g}).')
     exponent = (g + 1.0) / (2.0 * (g - 1.0))
     return float((1.0 / M) * ((2.0 / (g + 1.0))
                               * (1.0 + 0.5 * (g - 1.0) * M * M)) ** exponent)
@@ -214,6 +238,13 @@ def mach_from_area_ratio(area_ratio: float, gamma: float,
 
     if supersonic:
         lo, hi = 1.0 + _MACH_EPS, MACH_MAX
+        if 1.0 < g and _log_area_ratio(hi, g) > _LOG_SAFE:
+            # γ ≲ 1,006: braketin üst ucunda oran taşar (γ = 1,001'de ~1e+308'i
+            # aşıyordu); aynı kök logaritmada aranır.
+            target = math.log(eps)
+
+            def residual(M: float) -> float:
+                return _log_area_ratio(M, g) - target
     else:
         lo, hi = 1e-12, 1.0
     try:
@@ -264,8 +295,15 @@ def normal_shock_relations(mach1: float,
     mach2 = float(np.sqrt(m2sq))
     p2_p1 = 1.0 + 2.0 * g / (g + 1.0) * (m1sq - 1.0)
     T2_T1 = p2_p1 * (2.0 + (g - 1.0) * m1sq) / ((g + 1.0) * m1sq)
-    p02_p01 = (((g + 1.0) * m1sq / (2.0 + (g - 1.0) * m1sq)) ** (g / (g - 1.0))
-               * ((g + 1.0) / (2.0 * g * m1sq - (g - 1.0))) ** (1.0 / (g - 1.0)))
+    density = (g + 1.0) * m1sq / (2.0 + (g - 1.0) * m1sq)
+    inverse = (g + 1.0) / (2.0 * g * m1sq - (g - 1.0))
+    if g / (g - 1.0) * math.log(density) > _LOG_SAFE:
+        # γ → 1: çarpanlardan biri taşar, öteki sıfıra iner; çarpımları sonlu.
+        p02_p01 = math.exp((g * math.log(density) + math.log(inverse))
+                           / (g - 1.0))
+    else:
+        p02_p01 = (density ** (g / (g - 1.0))
+                   * inverse ** (1.0 / (g - 1.0)))
     return mach2, float(p2_p1), float(T2_T1), float(p02_p01)
 
 
@@ -354,8 +392,10 @@ def _validate_area_profile(x: Sequence[float],
         raise ValueError(
             'Boğaz iç istasyonda olmalı: profil yakınsak-ıraksak değil '
             '(salt yakınsak/ıraksak kanal bu modülün kapsamı dışında).')
-    if (np.any(np.diff(a_arr[:throat_idx + 1]) > 0.0)
-            or np.any(np.diff(a_arr[throat_idx:]) < 0.0)):
+    slack = AREA_MONOTONE_RTOL * a_arr[1:]
+    step = np.diff(a_arr)
+    if (np.any((step > slack)[:throat_idx])
+            or np.any((step < -slack)[throat_idx:])):
         raise ValueError(
             'Alan profili tek boğazlı olmalı: boğaza kadar monoton azalan, '
             'boğazdan sonra monoton artan (çift boğaz kapsam dışı).')
@@ -491,9 +531,11 @@ def solve_nozzle(x: Sequence[float], area: Sequence[float], P0: float,
         A2_star = A_t / p02_p01
         eps_shock = area_ratio_from_mach(mach1, g)
         A_shock = A_t * eps_shock
-        # Iraksak bölümde alan monoton arttığı için (doğrulandı) alan→x
-        # doğrusal enterpolasyonu tek değerlidir.
-        x_shock = float(np.interp(A_shock, area_arr[it:], x_arr[it:]))
+        # Iraksak bölümde alan monoton arttığı için (doğrulandı; payı
+        # AREA_MONOTONE_RTOL, birikimli en büyük onu kapatır) alan→x doğrusal
+        # enterpolasyonu tek değerlidir.
+        x_shock = float(np.interp(
+            A_shock, np.maximum.accumulate(area_arr[it:]), x_arr[it:]))
         for i in range(n):
             if i <= it:
                 M[i] = mach_from_area_ratio(eps_local[i], g, supersonic=False)

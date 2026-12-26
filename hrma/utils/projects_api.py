@@ -44,7 +44,7 @@ def _store_error(exc: project_store.ProjectError):
     if isinstance(exc, project_store.ProjectTooLargeError):
         return _error(str(exc), 413)
     if isinstance(exc, project_store.ProjectCorruptError):
-        return _error(str(exc), 422)
+        return jsonify({'error': str(exc), 'reason_kind': exc.kind}), 422
     # ProjectNameError, ProjectValidationError ve diğer istemci hataları
     return _error(str(exc), 400)
 

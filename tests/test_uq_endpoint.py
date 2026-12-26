@@ -372,9 +372,12 @@ class TestSolidLiquidSmoke:
         assert 150 < body['outputs']['isp']['nominal'] < 320
         assert body['outputs']['max_pressure']['nominal'] > 0
 
-    def test_liquid_fast(self, client):
-        body = _post_uq(client, motor_type='liquid', level='fast',
-                        inputs=LIQUID_INPUTS, n_samples=60).get_json()
+    def test_liquid_fast(self, sivi_dagilim):
+        # Aynı istek (öntanımlı tohum 42) modülün ortak sıvı koşusudur; ikinci
+        # kez çözmek CI'da 16 dakika tutuyordu. Öntanımlı tohum yolunu
+        # ``test_solid_fast`` tohumsuz istekle sınar.
+        body = sivi_dagilim
+        assert body['seed'] == 42 and body['n_samples'] == 60
         assert body['status'] == 'ok'
         assert set(body['outputs']) == LIQUID_OUTPUT_KEYS
         # F sabit sözleşmesi: itki dağılmaz, Isp eta_c* ile dağılır
@@ -674,7 +677,9 @@ class TestHighFidelityJob:
         assert body['job_id']
         assert body['poll_url'] == f"/api/jobs/{body['job_id']}"
 
-        deadline = time.time() + 90.0
+        # İş biter bitmez çıkılır; sınır yalnız asılı kalan işi keser. 90 sn
+        # yavaş CI makinesinde 61 örneğin 60'ında kesiyordu (aday 29).
+        deadline = time.time() + 300.0
         job = None
         while time.time() < deadline:
             poll = client.get(body['poll_url'])

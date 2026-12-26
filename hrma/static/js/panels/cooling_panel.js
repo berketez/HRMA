@@ -237,29 +237,23 @@
     }
 
     // ------------------------------------------------------------------
-    /* V301/L-E (L-KARBON DEVİR 3) — KARBON BİRİKİMİ BANDI, AYRI BÖLÜM.
+    /* KURUM BİRİKİMİ (LOX/RP-1 gaz tarafı) — AYRI BÖLÜM.
 
-       Motor çözümü (``thermal_protection.station_march.carbon_deposit``)
-       LOX/RP-1 gaz tarafı birikim direncini uygular ve bir BANT yayımlar:
-       nominal = SP-125 Şk. 4-25 (birikimli), tutucu uç = aynı soğutucu
-       durumunda birikimsiz/dökülmüş yerel cidar (SP-8087 §3.4.1); iyimser uç
-       YOK (gerekçesi optimistic_note'ta). Kullanıcı bunu yalnız marş uyarı
-       satırından görüyordu. Bu bölüm bandı ve durum rozetini basar.
-
-       KAYNAK AYRIMI (uydurma yok): bant MOTOR ÇÖZÜMÜNDEN okunur ve öyle
-       etiketlenir; bu panelin kendi koşusunun birikim durumu
-       (``data.cooling.carbon_deposit.status``) ayrı rozette yazar —
-       bağımsız /api/regen-cooling itici bağlamı taşımadığı için orada çoğu
-       zaman 'not_evaluated' döner. Alan yoksa bölüm bunu söyler.
-       Mevcut render satırlarına dokunulmaz; bölüm kendi kabını ekler. */
+       Direnç hiçbir sayıya girmez (regen_cooling.CARBON_DEPOSIT_BASIS):
+       NASA TP-2862'nin kurumlu cidarda ölçtüğü akı onu desteklemiyor. Bölüm
+       bunu ve ölçümü söyler; motor çözümünün ve bu panel koşusunun durumu
+       ayrı rozette yazar. Alan yoksa bölüm konmaz. */
     const CARBON_STATUS = {
-        applied: ['ok', 'panel.regen.cdStatusApplied', 'APPLIED'],
-        out_of_envelope: ['warn', 'panel.regen.cdStatusOutOfEnvelope',
-                          'NOT MODELLED (outside envelope)'],
+        not_credited: ['dim', 'panel.regen.cdStatusNotCredited',
+                       'Not counted'],
         not_applicable: ['dim', 'panel.regen.cdStatusNotApplicable',
-                         'NOT APPLICABLE (not LOX/RP-1)'],
+                         'Not applicable (not LOX/RP-1)'],
         not_evaluated: ['dim', 'panel.regen.cdStatusNotEvaluated',
-                        'NOT EVALUATED'],
+                        'Not evaluated'],
+        // 3.1.0 öncesinde kaydedilmiş sonuç: direnç o koşuda sayılmıştı.
+        applied: ['warn', 'panel.regen.cdStatusOld', 'Earlier version'],
+        out_of_envelope: ['warn', 'panel.regen.cdStatusOld',
+                          'Earlier version'],
     };
 
     function carbonStatusBadge(status, prefix) {
@@ -275,8 +269,7 @@
        marşı), çevrim, tank basıncı, Isıl Koruma kartı ve PDF aynı sayıyı
        okur. Bu güverte aynı marşı DAHA AZ motor bağlamıyla çözer (ölçüldü,
        örnek 25 kN GG: 3,96 ⟷ 6,13 bar): kamara silindirik gövdesi, kanal
-       pürüzlülüğü, karbon birikimi ve CEA gaz özellik kümesi bu uçtan
-       geçmez. İki sayı farklı tanımdır; motor sayısı, farkı ve nedeni yan
+       pürüzlülüğü ve CEA gaz özellik kümesi bu uçtan geçmez. İki sayı farklı tanımdır; motor sayısı, farkı ve nedeni yan
        yana yazılır. Motor sonucu ya da kalem yoksa bölüm konmaz (uydurma yok). */
     /* V306/SIVI-CEKET-B (kalem 3) — motor marşının RegenCooling girdileri
        (SI). Süperkritik marşta cooling_system.regen_supercritical, RP-1
@@ -339,7 +332,7 @@
         let not;
         if (kars && kars.status === 'same_inputs') {
             not = T('panel.regen.jdpSame',
-                'This deck run used the station march inputs of the engine (chamber barrel, channel roughness, carbon deposit context and CEA gas property set included) and none of them was changed, so it is the engine solution.');
+                'This deck run used the station march inputs of the engine (chamber barrel, channel roughness and CEA gas property set included) and none of them was changed, so it is the engine solution.');
         } else if (kars && kars.status === 'inputs_changed'
                    && Array.isArray(kars.changed_fields)) {
             const adlar = kars.changed_fields.map(function (k) {
@@ -353,7 +346,7 @@
                 'Inputs you changed from the engine station march: {fields}. The difference comes from these inputs; the engine solution is the value the feed budget, the cycle and the report use.');
         } else {
             not = T('panel.regen.jdpNote',
-                'This deck solves the same station march with less engine context: the cylindrical chamber barrel, the channel roughness, the carbon deposit and the CEA gas property set are not passed to it. The engine solution is the value the feed budget, the cycle and the report use.');
+                'This deck solves the same station march with less engine context: the cylindrical chamber barrel, the channel roughness and the CEA gas property set are not passed to it. The engine solution is the value the feed budget, the cycle and the report use.');
         }
         html += '<p class="regen-jdp-note" style="margin:4px 0; color:var(--hd-ink-dim, #7d97a5);'
             + ' font-size:0.8rem; white-space:normal;">' + U.esc(not) + '</p>';
@@ -381,68 +374,52 @@
         const dim = '<p style="margin:4px 0; color:var(--hd-ink-dim, #7d97a5);'
             + ' font-size:0.8rem; white-space:normal;">';
         let html = U.sectionTitle(T('panel.regen.cdTitle',
-            'Carbon deposit (LOX/RP-1 gas side)'));
+            'Soot layer (LOX/RP-1 gas side)'));
         let rozet = '';
         if (motor) {
             rozet += carbonStatusBadge(motor.status,
-                T('panel.regen.cdEngine', 'ENGINE SOLUTION'));
+                T('panel.regen.cdEngine', 'Engine solution'));
         }
         if (panelCd) {
             rozet += carbonStatusBadge(panelCd.status,
-                T('panel.regen.cdPanelRun', 'THIS PANEL RUN'));
+                T('panel.regen.cdPanelRun', 'This panel run'));
         }
         html += '<div style="display:flex; flex-wrap:wrap; gap:8px; margin:8px 0;">'
             + rozet + '</div>';
 
-        const band = motor && motor.band;
-        if (motor && motor.status === 'applied' && band
-                && band.nominal && band.conservative) {
-            const nom = band.nominal, kon = band.conservative;
-            // Ondalık ayracı dile bağlı (U.num -> I18N.number); sayı yoksa "—".
+        const blok = motor || panelCd;
+        if (blok.status === 'applied' || blok.status === 'out_of_envelope') {
+            html += dim + T('panel.regen.cdOld',
+                'This result was calculated by an earlier version that counted the soot layer. Calculate again.')
+                + '</p>';
+        } else if (blok.status !== 'not_applicable') {
+            html += dim + T('panel.regen.cdWhy',
+                'The soot layer is not counted in any number, because measurements do not support it. Heat flux, wall temperature and pressure drop are solved for a clean wall.')
+                + '</p>';
+        }
+        const olcum = blok.measurement;
+        if (olcum && Array.isArray(olcum.points) && olcum.points.length) {
             const sayi = function (v, d) {
                 return (typeof v === 'number' && Number.isFinite(v))
                     ? U.num(v, d) : '—';
             };
-            const satir = function (etiket, a, b, birim, d) {
-                return [etiket, sayi(a, d) + ' ' + birim + ' ⟷ '
-                    + sayi(b, d) + ' ' + birim];
-            };
-            html += dim + T('panel.regen.cdBandHead',
-                'Band from the engine station march: nominal (with the deposit, SP-125 Fig. 4-25) ⟷ spalled (no deposit at the same coolant state, SP-8087 sec. 3.4.1).')
+            html += dim + U.tf('panel.regen.cdMeasured',
+                { d: sayi(olcum.throat_diameter_mm, 1) },
+                'Throat heat flux with a soot-covered wall (NASA TP-2862, throat {d} mm):')
                 + '</p>';
-            html += U.kvTable([
-                satir(T('panel.regen.cdPeakHot', 'Peak hot wall'),
-                      nom.peak_wall_hot_K, kon.peak_wall_hot_K, 'K', 0),
-                satir(T('panel.regen.cdPeakCold', 'Peak coolant-side wall'),
-                      nom.peak_wall_cold_K, kon.peak_wall_cold_K, 'K', 0),
-                satir(T('panel.regen.cdPeakFlux', 'Peak heat flux (coupled wall balance)'),
-                      nom.peak_heat_flux_MW_m2, kon.peak_heat_flux_MW_m2,
-                      'MW/m²', 2),
-            ]);
-            if (motor.spalled_above_melting === true) {
-                html += '<div style="margin:8px 0;">' + U.badge(
-                    T('panel.regen.cdSpallMelt',
-                      'WHERE THE DEPOSIT SPALLS THE WALL EXCEEDS MELTING'),
-                    'err') + '</div>';
-            } else if (motor.spalled_above_allowable === true) {
-                html += '<div style="margin:8px 0;">' + U.badge(
-                    T('panel.regen.cdSpallAllow',
-                      'WHERE THE DEPOSIT SPALLS THE WALL EXCEEDS THE ALLOWABLE'),
-                    'warn') + '</div>';
-            }
-            if (band.optimistic === null || band.optimistic === undefined) {
-                html += dim + T('panel.regen.cdNoOptimistic',
-                    'No optimistic end is published: no source gives a deposit more insulating than SP-125 Fig. 4-25.')
-                    + '</p>';
-            }
-        } else if (motor) {
-            html += dim + T('panel.regen.cdNoBand',
-                'No band: the engine solution applied no deposit resistance for this design (see the status).')
-                + '</p>';
-        } else {
-            html += dim + T('panel.regen.cdNoEngine',
-                'Engine solution band not available: run the main liquid calculation first.')
-                + '</p>';
+            html += U.kvTable(olcum.points.map(function (n) {
+                return [
+                    sayi(n.chamber_pressure_bar, 0) + ' bar, O/F '
+                        + sayi(n.mixture_ratio, 2)
+                        + (n.kind === 'projected'
+                            ? ' ' + T('panel.regen.cdProjected',
+                                      '(scaled in the report)') : ''),
+                    sayi(n.throat_heat_flux_MW_m2, 1) + ' MW/m²'];
+            }).concat([[
+                T('panel.regen.cdCeiling',
+                  'Highest value the soot resistance of NASA SP-125 allows'),
+                '~' + sayi(olcum.not_used_flux_ceiling_MW_m2, 0)
+                    + ' MW/m²']]));
         }
         kutu.innerHTML = html;
         root.appendChild(kutu);
@@ -458,35 +435,35 @@
 
         // ---- Rozetler ----
         let badges = '';
-        badges += U.badge(T('panel.regen.badgeCoolant', 'COOLANT') + ': '
+        badges += U.badge(T('panel.regen.badgeCoolant', 'Coolant') + ': '
             + String(sm.coolant || '—').toUpperCase(), 'info');
-        badges += U.badge(T('panel.regen.badgeLiner', 'LINER') + ': '
+        badges += U.badge(T('panel.regen.badgeLiner', 'Liner') + ': '
             + String(sm.wall_material_name || sm.wall_material || '—'),
             'info', T('panel.regen.linerTip', 'Regenerative liner material (k_w, temperature limits)'));
-        badges += U.badge(T('panel.regen.badgeFlow', 'FLOW') + ': '
+        badges += U.badge(T('panel.regen.badgeFlow', 'Flow') + ': '
             + String(sm.flow_direction || '—').toUpperCase(), 'dim');
 
         const wk = wallKind(sm);
         if (wk === 'err') {
-            badges += U.badge(T('panel.regen.wallOver', 'WALL OVER LIMIT'), 'err',
+            badges += U.badge(T('panel.regen.wallOver', 'Wall over limit'), 'err',
                 T('panel.regen.wallOverTip',
                   'Peak hot-wall temperature exceeds the material service/melting limit — '
                   + 'liner failure; increase coolant flow, change material or resize channels.'));
         } else if (wk === 'warn') {
-            badges += U.badge(T('panel.regen.wallNear', 'WALL NEAR LIMIT'), 'warn',
+            badges += U.badge(T('panel.regen.wallNear', 'Wall near limit'), 'warn',
                 T('panel.regen.wallNearTip',
                   'Peak hot-wall temperature exceeds the allowable (strength) limit — margin reduced.'));
         } else if (wk === 'ok') {
             // Hangi limite göre "içinde"? Rozet artık kıyas noktalarını da
             // taşır — "limit içinde" hükmü ancak bir limit adıyla anlamlı.
-            badges += U.badge(T('panel.regen.wallWithin', 'WALL WITHIN LIMIT'),
+            badges += U.badge(T('panel.regen.wallWithin', 'Wall within limit'),
                 'ok', 'Compared against: ' + wallLimitsResolved(sm).join(', '));
         } else if (wk === 'dim' && Number.isFinite(sm.max_wall_hot_K)) {
             // P11B5-15: cidar sıcaklığı ÇÖZÜLDÜ ama kıyaslanacak limit
             // yayımlanmadı (ablatif / limitsiz kayıt). Eskiden burada
             // YEŞİL rozet vardı; artık hükmün geri çekildiği yazılıyor.
             badges += U.badge(T('panel.regen.wallNoLimit',
-                                'WALL LIMIT NOT PUBLISHED'), 'warn',
+                                'Wall limit not published'), 'warn',
                 'No melting / service / allowable temperature was published '
                 + 'for this liner material, so no "within limit" verdict is '
                 + 'earned for T_wall,hot = '
@@ -516,13 +493,13 @@
         const cokingChip = (cokingInfo && typeof U.source.chip === 'function')
             ? U.source.chip(cokingInfo) : '';
         if (sm.coking) {
-            badges += U.badge(T('panel.regen.coking', 'RP-1 COKING LIMIT'), 'err',
+            badges += U.badge(T('panel.regen.coking', 'RP-1 coking limit'), 'err',
                 T('panel.regen.cokingTip',
                   'Coolant-side wall temperature exceeds the 728 K NASA SP-8087 '
                   + 'design criterion for RP-1 liquid-wall temperature: the design '
                   + 'does not meet this criterion.') + cokingBasis) + cokingChip;
         } else if (sm.coking_risk) {
-            badges += U.badge(T('panel.regen.cokingRisk', 'RP-1 DEPOSIT RISK'), 'warn',
+            badges += U.badge(T('panel.regen.cokingRisk', 'RP-1 deposit risk'), 'warn',
                 T('panel.regen.cokingRiskTip',
                   'Coolant-side wall temperature exceeds the 561 K deposit-risk '
                   + 'warning level (software warning based on NASA CR-168277; '
@@ -537,25 +514,25 @@
         const head = document.createElement('div');
         head.innerHTML = `<div style="display:flex; flex-wrap:wrap; gap:8px; margin:8px 0;">${badges}</div>`
             + `<div style="display:flex; flex-wrap:wrap; gap:10px; margin:10px 0;">`
-            + U.statCard(T('panel.regen.cardPeakWall', 'PEAK WALL T'), U.fmt(sm.max_wall_hot_K, 0), 'K', wk,
+            + U.statCard(T('panel.regen.cardPeakWall', 'Peak wall T'), U.fmt(sm.max_wall_hot_K, 0), 'K', wk,
                 U.tf('panel.regen.cardPeakWallTip', { x: U.fmt(sm.max_wall_hot_x_mm, 1) },
                      'Peak hot-wall (gas side) temperature at x = {x} mm'))
-            + U.statCard(T('panel.regen.cardMargin', 'WALL MARGIN'), U.fmt(sm.wall_temp_margin_K, 0), 'K', marginKind,
+            + U.statCard(T('panel.regen.cardMargin', 'Wall margin'), U.fmt(sm.wall_temp_margin_K, 0), 'K', marginKind,
                 T('panel.regen.cardMarginTip', 'Allowable limit − peak wall temperature'))
-            + U.statCard(T('panel.regen.cardExitT', 'COOLANT EXIT T'), U.fmt(sm.coolant_exit_temp_K, 0), 'K', 'info',
+            + U.statCard(T('panel.regen.cardExitT', 'Coolant exit T'), U.fmt(sm.coolant_exit_temp_K, 0), 'K', 'info',
                 T('panel.regen.cardExitTip', 'Coolant bulk temperature at the outlet'))
-            + U.statCard(T('panel.regen.cardDeltaT', 'COOLANT ΔT'), U.fmt(sm.coolant_dT_K, 0), 'K', 'dim',
+            + U.statCard(T('panel.regen.cardDeltaT', 'Coolant ΔT'), U.fmt(sm.coolant_dT_K, 0), 'K', 'dim',
                 T('panel.regen.cardDeltaTip', 'Total coolant temperature rise (enthalpy balance)'))
-            + U.statCard(T('panel.regen.cardDrop', 'PRESSURE DROP'), U.fmt(sm.total_pressure_drop_bar, 2), 'bar', 'info',
+            + U.statCard(T('panel.regen.cardDrop', 'Pressure drop'), U.fmt(sm.total_pressure_drop_bar, 2), 'bar', 'info',
                 T('panel.regen.cardDropTip', 'Darcy-Weisbach + Haaland friction across the channels'))
-            + U.statCard(T('panel.regen.cardPeakFluxBalance', 'PEAK HEAT FLUX (coupled wall balance)'),
+            + U.statCard(T('panel.regen.cardPeakFluxBalance', 'Peak heat flux (coupled wall balance)'),
                 U.fmt(sm.peak_heat_flux_MW_m2, 2), 'MW/m²', 'dim',
                 T('panel.regen.cardPeakFluxTip',
                   'Peak of the coupled gas/wall/coolant station balance '
                   + 'q = (T_aw - T_coolant)/(1/h_g + t_w/k_w + 1/h_c); the '
                   + 'hot-wall temperature is solved, not a fixed reference'))
-            + U.statCard(T('panel.regen.cardMaxV', 'MAX VELOCITY'), U.fmt(sm.max_coolant_velocity_m_s, 1), 'm/s', 'dim', '')
-            + U.statCard(T('panel.regen.cardMinRe', 'MIN REYNOLDS'), U.fmt(sm.min_reynolds, 0), '', 'dim',
+            + U.statCard(T('panel.regen.cardMaxV', 'Max velocity'), U.fmt(sm.max_coolant_velocity_m_s, 1), 'm/s', 'dim', '')
+            + U.statCard(T('panel.regen.cardMinRe', 'Min Reynolds'), U.fmt(sm.min_reynolds, 0), '', 'dim',
                 T('panel.regen.cardMinReTip',
                   'Minimum channel Reynolds number (Dittus-Boelter turbulent floor ~1e4)'))
             + '</div>';
@@ -566,7 +543,7 @@
         fluxPressurePlot(root, cooling);
         // V306/SIVI-CEKET: motorun tek ceket ΔP'si ⟷ bu koşu, fark + neden.
         jacketDpSection(data, root);
-        // V301/L-E (L-KARBON DEVİR 3): karbon birikimi bandı — ayrı bölüm.
+        // Kurum birikimi beyanı — ayrı bölüm.
         carbonDepositSection(data, root);
 
         // ---- Uyarılar + model notu ----

@@ -32,8 +32,9 @@ sözleşmeyle çağrılır.
 
 Fizik modeli ve kaynaklar:
 
-* Pompa gücü  P = ṁ·ΔP/(ρ·η)                     (Sutton & Biblarz, "Rocket
-  Propulsion Elements" 9th ed., Ch. 10; Huzel & Huang Ch. 6).
+* Pompa gücü: LOX ve RP-1'de P = ṁ·ΔP/(ρ·η) (Sutton & Biblarz, "Rocket
+  Propulsion Elements" 9th ed., Ch. 10; Huzel & Huang Ch. 6); sıkışabilen
+  LH2 ve metanda P = ṁ·Δh_s/η (NASA SP-8107; ``PUMP_WORK_BASIS``).
 * Türbin özgül işi Δh = η_t·cp·T_in·(1 − PR^(−(γ−1)/γ)) (izentropik iş ×
   izentropik verim; Sutton 9th ed. Ch. 10, Eq. 10-19 civarı).
 * Ön yakıcı / GG gaz özellikleri: NASA CEA (RocketCEA v1.2.x kurulu
@@ -60,7 +61,9 @@ Sayısal çözüm: açık çevrimde ṁ_bleed sabit-nokta iterasyonu, kapalı
 ``not_modelled`` listesine etiket ekler — sahte sayı döndürmez.
 """
 
+import math
 from dataclasses import dataclass, field, asdict
+from functools import lru_cache
 from typing import Dict, List, Optional
 
 import numpy as np
@@ -293,8 +296,43 @@ DENSITY_NBP_KG_M3 = {
 FUEL_MOLAR_MASS_KG_KMOL = {'lh2': 2.016, 'methane': 16.043, 'rp1': 170.0}
 # Yakıt NBP sıcaklıkları [K] (NIST WebBook): expander pompa girişi varsayımı.
 FUEL_NBP_K = {'lh2': 20.3, 'methane': 111.7, 'rp1': 298.15}
-# CoolProp akışkan adları (expander çevrimi gerçek gaz cp'si için).
-COOLPROP_FLUID = {'lh2': 'Hydrogen', 'methane': 'Methane'}
+# CoolProp akışkan adları (genleşmeli çevrimin türbini, pompa işi). Tanktaki
+# sıvı hidrojen para-hidrojendir ve katalizörsüz ceket kanalında dönüşmez;
+# soğutma marşı da ``ParaHydrogen`` ile çözülür (regen_cooling). Normal
+# hidrojen tablosu aynı ceket ısısında türbin girişini 13-16 K fazla
+# sıcak veriyordu (60 kN, 36 bar: 170,2 K; ceket çıkışı 155,2 K).
+COOLPROP_FLUID = {'lh2': 'ParaHydrogen', 'methane': 'Methane'}
+
+#: Pompa işinin kuralı (``pump_isentropic_work_j_kg``).
+#:
+#: Birincil kaynak: NASA SP-8107 (1974) s. 14: basınç yükselmesinin
+#: gerektirdiği izentropik entalpi artışı akışkanın özelliklerinden bulunur
+#: ve basma yüksekliğine çevrilir; sıkışma yüksek basınçlı hidrojen
+#: pompalarında önemlidir. Aynı belgenin Tablo II'si (s. 4) bu tanımı
+#: sayıyla doğrular (basma yüksekliği, debi, verim ve güç birlikte):
+#:   J-2 yakıt pompası   30 -> 1238 psia: 38 000 ft; ΔP/ρ 39 535 ft verir
+#:   SSME HPFTP         188 -> 6981 psia: 193 900 ft; ΔP/ρ 223 331 ft verir
+#: Tek adımlı Δh_s ikisini de %1 içinde bulur
+#: (tests/test_v310_zorlama_z2.py). Verim varsayılanının bandı da o
+#: tablodandır (``ETA_PUMP_DEFAULT``), yani iş ve verim aynı tanımdadır.
+#:
+#: Belge, çok yüksek basınçta işin artım artım ve pompa ısınmasıyla
+#: toplanmasını da önerir; o yol 495 bar'da %9 daha çok güç verir ve
+#: tablodaki 193 900 ft'i tutmaz. Kullanılmadı.
+#:
+#: LOX ve RP-1'de ΔP/(ρ·η) KALIR: LOX'ta fark 200 bar'da +%1, 600 bar'da
+#: +%3 (fazla, yani tutucu yönde; CoolProp), RP-1'in gerçek akışkan verisi
+#: yoktur. Açık genleştirici ve elektrikli pompa çözücüleri de ΔP/(ρ·η)
+#: kullanır (``_pump_power_w``; gücü fazla gösterir): LE-9'un %63 itkideki
+#: yayımlanan 4,9 kg/s yakıt türbini debisi o formülle 4,30, bununla 4,06
+#: kg/s çıkıyor; pompa verimi yayımlanmadığı için orada değişiklik yapılmadı.
+PUMP_WORK_BASIS = (
+    'hydrogen and methane pumps: P = mdot*dh_s/eta with the isentropic '
+    'enthalpy rise of the real fluid (CoolProp) from the pump inlet '
+    'pressure and the propellant density of this run (NASA SP-8107, 1974, '
+    'p. 14 and Table II, p. 4). Oxygen and RP-1 pumps: P = mdot*dP/(rho*eta); '
+    'compressibility would lower the oxygen figure by about 1% at 200 bar '
+    'and 3% at 600 bar')
 
 # Ön yakıcı O/F kök arama aralıkları (CEA Tc eğrisi bu aralıklarda
 # monotondur; uçlar CEA'nın yakınsadığı değerlerle sınandı).
@@ -311,7 +349,9 @@ _VALID_CYCLES = ('pressure_fed', 'gas_generator', 'tap_off',
                  'expander')
 #: V306/SIVI-DEFTER: türbin gazı ana lüleden GEÇMEYEN (dışarı atılan) açık
 #: çevrimler — tek tanım; sıvı motorun debi defteri bu kümeyi okur.
-OPEN_CYCLE_TYPES = ('gas_generator', 'tap_off')
+#: ``expander_bleed`` ayrı çözücüdedir (expander_bleed_cycle.py); burada yalnız
+#: kümenin üyesidir.
+OPEN_CYCLE_TYPES = ('gas_generator', 'tap_off', 'expander_bleed')
 
 _FUEL_SYNONYMS = {'rp1': 'rp1', 'rp-1': 'rp1', 'kerosene': 'rp1',
                   'methane': 'methane', 'ch4': 'methane', 'lch4': 'methane',
@@ -488,6 +528,55 @@ def _turbine_specific_work(gas: Dict, tit_K: float, pr: float,
     return eta_turbine * gas['cp_J_kgK'] * tit_K * (1.0 - pr ** (-x))
 
 
+#: SAYI/K2 (karar 22 Ara 2026) — oksitleyicice zengin türbinin iş künyesi.
+OX_RICH_REAL_GAS_BASIS = (
+    'turbine work = perfect-gas isentropic work x real_gas_work_factor. The '
+    'factor is the isentropic enthalpy drop of pure oxygen at the turbine '
+    'inlet state and pressure ratio divided by the drop of dilute oxygen at '
+    'the same temperature and pressure ratio (CoolProp, Schmidt & Wagner '
+    '1985). The drive gas of a LOX/hydrocarbon ox-rich preburner is ~93 % '
+    'oxygen by mass at O/F 50; the deviation of the CO2 and H2O share is '
+    'neglected. Checked against Sutton & Biblarz 9th ed. Table 11-3: oxidizer '
+    'pump discharge pressure RD-170 +22.2 % -> -0.2 %, RD-120 +15.3 % -> '
+    '+7.4 %; RD-120 turbine pressure ratio +3.0 % -> -4.0 %')
+OX_RICH_REAL_GAS_MISSING_BASIS = (
+    'NOT applied: the oxygen property library could not evaluate this turbine '
+    'state, so the perfect-gas work is used; at 250-550 bar it is too low and '
+    'the pump discharge pressures come out too high')
+
+
+def ox_rich_real_gas_factor(tit_K: float, p_in_bar: float,
+                            pr: float) -> Optional[float]:
+    """Oksitleyicice zengin türbinde gerçek gaz iş oranı (boyutsuz) | None.
+
+    LOX/RP-1 ön yakıcı gazı O/F ≈ 50'de kütlece ~%93 O2'dir; RD-170'te 772 K
+    ve 509 bar'dadır (Sutton & Biblarz 9. baskı Tablo 11-3), orada Z = 1,16.
+    Mükemmel gaz izentropik işi düşük kalır. Oran = saf O2'nin bu durumdaki
+    izentropik entalpi düşümü / aynı T ve PR'de seyreltik (p_çıkış = 1 bar)
+    düşümü (CoolProp; Schmidt & Wagner 1985). ``None``: özellik kütüphanesi
+    bu durumu çözemedi (çağıran bunu adıyla yayımlar, 1 varsayıp susmaz).
+    """
+    try:
+        dh, _ = _turbine_work_real_gas('Oxygen', tit_K,
+                                       p_in_bar * PA_PER_BAR, pr, 1.0)
+        dh0, _ = _turbine_work_real_gas('Oxygen', tit_K,
+                                        pr * PA_PER_BAR, pr, 1.0)
+    except (ImportError, ValueError):
+        return None
+    oran = dh / dh0 if dh0 > 0.0 else float('nan')
+    return float(oran) if math.isfinite(oran) and oran > 0.0 else None
+
+
+def _ox_rich_record(tit_K, p_in_bar, pr):
+    """Oksitleyicice zengin türbinin yayımlanan gerçek gaz kaydı."""
+    oran = ox_rich_real_gas_factor(tit_K, p_in_bar, pr)
+    if oran is None:
+        return {'status': 'not_evaluated', 'real_gas_work_factor': None,
+                'basis': OX_RICH_REAL_GAS_MISSING_BASIS}
+    return {'status': 'ok', 'real_gas_work_factor': oran,
+            'basis': OX_RICH_REAL_GAS_BASIS}
+
+
 def _turbine_exit_temp(gas: Dict, tit_K: float, pr: float,
                        eta_turbine: float) -> float:
     gamma = gas['gamma']
@@ -581,6 +670,100 @@ def _pump_power_w(mdot: float, dp_bar: float, rho: float, eta: float) -> float:
     """
     return mdot * max(dp_bar, 0.0) * PA_PER_BAR / (max(rho, 1e-9)
                                                    * max(eta, 1e-3))
+
+
+@lru_cache(maxsize=256)
+def _pump_inlet_state(fluid: str, p_in_Pa: float, rho: float):
+    """(h, s, oran) [J/kg, J/kg·K, -]: pompa girişindeki sıvının durumu.
+
+    Sıcaklık, giriş basıncında koşunun KENDİ yoğunluğunu veren sıcaklıktır
+    (yoğunluk kullanıcının girdisi olabilir); normal kaynama noktası ile
+    doyma arasında aranır. O aralıkta bu yoğunluk yoksa uçtaki sıvı alınır
+    ve iş, özgül hacim oranıyla (``oran = ρ_durum/ρ``) taşınır (daha soğuk
+    girişte izentrop donma eğrisine çarpabiliyor). Yoğunluk ⟷ basınç çifti
+    CoolProp'a doğrudan verilmez: doyma eğrisinin dibinde buhar tarafındaki
+    köke düşüyor (para-hidrojen, 1,013 bar, 70,80 kg/m³: iş beşte bire
+    iniyordu).
+    """
+    import CoolProp.CoolProp as CP
+
+    def yogunluk(t):
+        return float(CP.PropsSI('D', 'T', t, 'P', p_in_Pa, fluid))
+    ust = (float(CP.PropsSI('T', 'P', p_in_Pa, 'Q', 0, fluid)) - 1e-3
+           if p_in_Pa < float(CP.PropsSI('Pcrit', fluid))
+           else float(CP.PropsSI('Tcrit', fluid)))
+    alt = min(ust, FUEL_NBP_K[next(k for k, v in COOLPROP_FLUID.items()
+                                   if v == fluid)])
+    if rho >= yogunluk(alt):
+        t = alt
+    elif rho <= yogunluk(ust):
+        t = ust
+    else:
+        t = float(brentq(lambda q: yogunluk(q) - rho, alt, ust, xtol=1e-9))
+    return (float(CP.PropsSI('H', 'T', t, 'P', p_in_Pa, fluid)),
+            float(CP.PropsSI('S', 'T', t, 'P', p_in_Pa, fluid)),
+            yogunluk(t) / rho)
+
+
+def pump_isentropic_work_j_kg(propellant: str, p_in_bar: float,
+                              p_out_bar: float, rho: float) -> float:
+    """Pompanın kayıpsız işi [J/kg] (kural ve kaynak: ``PUMP_WORK_BASIS``)."""
+    if p_out_bar <= p_in_bar:
+        return 0.0
+    fluid = COOLPROP_FLUID.get(propellant)
+    if fluid is None:
+        return (p_out_bar - p_in_bar) * PA_PER_BAR / max(rho, 1e-9)
+    import CoolProp.CoolProp as CP
+    h, s, oran = _pump_inlet_state(fluid, float(p_in_bar) * PA_PER_BAR,
+                                   float(rho))
+    return oran * (float(CP.PropsSI('H', 'P', p_out_bar * PA_PER_BAR,
+                                    'S', s, fluid)) - h)
+
+
+def pump_shaft_power_w(propellant: str, mdot: float, p_in_bar: float,
+                       p_out_bar: float, rho: float, eta: float,
+                       pump_inlet_bar: Optional[float] = None) -> float:
+    """Pompa (ya da pompa kademesi) mil gücü [W], ``PUMP_WORK_BASIS``.
+
+    ``pump_inlet_bar``: kademe ana kademenin çıkışından (``p_in_bar``)
+    başlıyorsa pompanın girişi. O zaman giriş durumu ana kademenin GERÇEK
+    çıkışıdır (kayıp ısısı akışkanda kalır: h = h_giriş + Δh_s/η).
+
+    LOX ve RP-1'de ifade eskisinin kendisidir (bit aynı).
+    """
+    fluid = COOLPROP_FLUID.get(propellant)
+    if fluid is None:
+        return _pump_power_w(mdot, p_out_bar - p_in_bar, rho, eta)
+    eta = max(eta, 1e-3)
+    if pump_inlet_bar is None:
+        return mdot * pump_isentropic_work_j_kg(
+            propellant, p_in_bar, p_out_bar, rho) / eta
+    if p_out_bar <= p_in_bar:
+        return 0.0
+    import CoolProp.CoolProp as CP
+    h0, _, oran = _pump_inlet_state(fluid, float(pump_inlet_bar)
+                                    * PA_PER_BAR, float(rho))
+    ana = pump_isentropic_work_j_kg(propellant, pump_inlet_bar, p_in_bar,
+                                    rho) / oran
+    h1 = h0 + ana / eta
+    s1 = float(CP.PropsSI('S', 'P', p_in_bar * PA_PER_BAR, 'H', h1, fluid))
+    h2 = float(CP.PropsSI('H', 'P', p_out_bar * PA_PER_BAR, 'S', s1, fluid))
+    return mdot * oran * (h2 - h1) / eta
+
+
+def _declare_pump_work(sol: 'CycleSolution', fuel: str, p_in_bar: float,
+                       rho_fuel: float) -> None:
+    """Sıkışabilir yakıtta kuralı ve farkını çözümün beyanına yazar."""
+    p_out = sol.pump_discharge_fuel_bar
+    if fuel not in COOLPROP_FLUID or p_out is None or p_out <= p_in_bar:
+        return
+    sikismaz = (p_out - p_in_bar) * PA_PER_BAR / rho_fuel
+    gercek = pump_isentropic_work_j_kg(fuel, p_in_bar, p_out, rho_fuel)
+    sol.assumptions.append(_w(
+        'warn.cycle.pump_work_real_fluid', 'info',
+        fuel={'lh2': 'LH2', 'methane': 'LCH4'}[fuel],
+        discharge_bar=round(float(p_out), 1),
+        pct=round(100.0 * (1.0 - gercek / sikismaz), 1)))
 
 
 def exhaust_isp_at_ambient(turbine: Dict, p_amb_bar: float) -> float:
@@ -787,6 +970,13 @@ def _pump_feasibility_gate(sol: 'CycleSolution') -> 'CycleSolution':
     if 'power_balance' not in sol.not_modelled:
         sol.not_modelled.append('power_balance')
     return sol
+
+
+def _warn_real_gas_missing(sol, kayit):
+    """Gerçek gaz oranı hesaplanamadıysa bunu uyarıyla söyler."""
+    if kayit['status'] != 'ok':
+        sol.warnings.append(_w('warn.cycle.ox_rich_real_gas_missing',
+                               'warning'))
 
 
 def _turbine_dict(mdot, tit, p_in_bar, pr, gas, eta, dh, power_w,
@@ -1025,8 +1215,8 @@ def solve_cycle(cycle_type: str,
             m_f_pump = m_f_mc + m_f_b
             p_ox = _pump_power_w(m_ox_pump, disch_ox_main - pump_inlet_ox_bar,
                                  rho_ox, eta_pump_ox)
-            p_f = _pump_power_w(m_f_pump, disch_fuel_main - pump_inlet_fuel_bar,
-                                rho_fuel, eta_pump_fuel)
+            p_f = pump_shaft_power_w(fuel, m_f_pump, pump_inlet_fuel_bar,
+                                     disch_fuel_main, rho_fuel, eta_pump_fuel)
             p_req = p_ox + p_f
             new_bleed = p_req / max(dh, 1e-9)
             if abs(new_bleed - mdot_bleed) <= 1e-13 * max(mdot_bleed, 1e-9):
@@ -1072,15 +1262,30 @@ def solve_cycle(cycle_type: str,
                 'mdot_ox_kg_s': m_ox_b, 'mdot_fuel_kg_s': m_f_b,
                 'mdot_total_kg_s': mdot_bleed, 'gas': gas}]
         mdot_main = mdot_total - mdot_bleed
+        # v3.1.0 MODEL KALEMLERİ 2 — TAP-OFF ENJEKTÖR DEBİSİ. Türbin gazı
+        # ana ODADAN alınır (NASA SP-8107 Şek. 10, "thrust-chamber-tapoff";
+        # SP-125 s. 136): o gaz önce enjektörden geçer, sonra odadan çekilir.
+        # Enjektör akışları bu yüzden pompalanan TOPLAM debidir; boğaza kalan
+        # debi türbin payı kadar azdır. Eskiden akışlar ana debiyle
+        # yazılıyordu ve pompa çıkışı ⟷ enjektör dengesi tam türbin debisi
+        # kadar (%1-3) açık kalıyordu. Gaz jeneratörü kendi odasından
+        # beslenir: onun debisi ana enjektörden geçmez (değişmedi).
+        mdot_injector = mdot_main if cycle_type == 'gas_generator' \
+            else mdot_total
+        m_ox_inj, m_f_inj = _flow_split(mdot_injector, mr)
         sol.main_chamber = {
             'mdot_kg_s': mdot_main, 'mr': mr,
             'inlet_streams': [
-                {'label': 'liquid oxidizer',
-                 'mdot_kg_s': _flow_split(mdot_main, mr)[0],
+                {'label': 'liquid oxidizer', 'mdot_kg_s': m_ox_inj,
                  'pressure_bar': pc_bar + inj_dp_liq, 'phase': 'liquid'},
-                {'label': 'liquid fuel',
-                 'mdot_kg_s': _flow_split(mdot_main, mr)[1],
+                {'label': 'liquid fuel', 'mdot_kg_s': m_f_inj,
                  'pressure_bar': pc_bar + inj_dp_liq, 'phase': 'liquid'}]}
+        if cycle_type == 'tap_off':
+            sol.main_chamber['tap_off_mdot_kg_s'] = mdot_bleed
+            sol.main_chamber['flow_basis'] = (
+                'mdot_kg_s is the THROAT flow: injected flow (sum of '
+                'inlet_streams = pumped total) minus the hot gas tapped '
+                'from the chamber for the turbine (tap_off_mdot_kg_s)')
 
         # Açık çevrim Isp kaybı: düşük Isp'li egzozla karışım ortalaması.
         t_exit = _turbine_exit_temp(gas, tit, pr, eta_turbine)
@@ -1097,6 +1302,7 @@ def solve_cycle(cycle_type: str,
             sol.not_modelled.append('isp_loss')
             sol.warnings.append(_w('warn.cycle.open_cycle_isp_not_supplied', 'warning'))
         sol.converged = True
+        _declare_pump_work(sol, fuel, pump_inlet_fuel_bar, rho_fuel)
         # D16/B4-09 — pompa ΔP hükmü çözümü bağlar (bkz. _pump_feasibility_gate).
         return _pump_feasibility_gate(sol)
 
@@ -1167,9 +1373,9 @@ def solve_cycle(cycle_type: str,
                 if preburner_mode == 'fuel_rich':
                     d_fuel = pb_feed + regen_dp_bar + line_dp_fuel_bar
                     d_ox_boost = pb_feed + line_dp_ox_bar
-                    p_fp = _pump_power_w(m_fuel_total,
-                                         d_fuel - pump_inlet_fuel_bar,
-                                         rho_fuel, eta_pump_fuel)
+                    p_fp = pump_shaft_power_w(
+                        fuel, m_fuel_total, pump_inlet_fuel_bar, d_fuel,
+                        rho_fuel, eta_pump_fuel)
                     # Oksitleyici: ana kademe ana oda zincirine, küçük ön
                     # yakıcı akışı ek (boost) kademeyle ön yakıcı basıncına
                     # (RS-25 HPOTP ana+boost mimarisi; NASA SP-8107).
@@ -1204,14 +1410,14 @@ def solve_cycle(cycle_type: str,
                     p_op = _pump_power_w(m_ox_total,
                                          d_ox - pump_inlet_ox_bar,
                                          rho_ox, eta_pump_ox)
-                    p_fp = (_pump_power_w(m_fuel_total,
-                                          disch_fuel_main
-                                          - pump_inlet_fuel_bar,
-                                          rho_fuel, eta_pump_fuel)
-                            + _pump_power_w(pb_fuel,
-                                            max(d_fuel_boost
-                                                - disch_fuel_main, 0.0),
-                                            rho_fuel, eta_pump_fuel))
+                    p_ana = pump_shaft_power_w(
+                        fuel, m_fuel_total, pump_inlet_fuel_bar,
+                        disch_fuel_main, rho_fuel, eta_pump_fuel)
+                    p_ust = pump_shaft_power_w(
+                        fuel, pb_fuel, disch_fuel_main, d_fuel_boost,
+                        rho_fuel, eta_pump_fuel,
+                        pump_inlet_bar=pump_inlet_fuel_bar)
+                    p_fp = p_ana + p_ust
                     d_ox_report = d_ox
                     d_fuel_report = max(disch_fuel_main, d_fuel_boost)
                     # ÖH D22 / OH-D20-04 — oksitleyici-zengin ön yakıcıda
@@ -1228,11 +1434,19 @@ def solve_cycle(cycle_type: str,
                             'main_stage_mdot_kg_s': float(m_fuel_total),
                             'boost_stage_discharge_bar': float(d_fuel_boost),
                             'boost_stage_mdot_kg_s': float(pb_fuel),
+                            # Sıkışabilir yakıtta güç Δp ile orantılı değil:
+                            # film kolunun payı bu iki güçten ayrılır.
+                            **({'main_stage_power_W': float(p_ana),
+                                'boost_stage_power_W': float(p_ust)}
+                               if fuel in COOLPROP_FLUID else {}),
                         },
                         '_basis': PUMP_STAGE_SPLIT_BASIS,
                     }
                 p_avail = mdot_turb * _turbine_specific_work(gas, tit, pr,
                                                              eta_turbine)
+                if preburner_mode == 'ox_rich':
+                    p_avail *= (ox_rich_real_gas_factor(tit, p_pb, pr)
+                                or 1.0)
                 return (p_avail, p_op + p_fp, p_op, p_fp, d_ox_report,
                         d_fuel_report, p_pb)
 
@@ -1282,7 +1496,7 @@ def solve_cycle(cycle_type: str,
 
         gas = pb['gas']
         mr_pb = pb['mr']
-        dh = _turbine_specific_work(gas, tit, pr_root, eta_turbine)
+        dh = detail['p_avail'] / mdot_turb
         sol.pump_discharge_ox_bar = detail['d_ox']
         sol.pump_discharge_fuel_bar = detail['d_fuel']
         sol.pump_power_ox_W = detail['p_op']
@@ -1303,6 +1517,10 @@ def solve_cycle(cycle_type: str,
                              if preburner_mode == 'ox_rich' else None))]
         turbine = _turbine_dict(mdot_turb, tit, detail['p_pb'], pr_root, gas,
                                 eta_turbine, dh, detail['p_avail'])
+        if preburner_mode == 'ox_rich':
+            turbine['real_gas'] = _ox_rich_record(tit, detail['p_pb'],
+                                                  pr_root)
+            _warn_real_gas_missing(sol, turbine['real_gas'])
         sol.shafts = [_shaft_dict('main', pumps, turbine, detail['p_req'],
                                   detail['p_avail'])]
         sol.power_residual_rel = sol.shafts[0]['power_residual_rel']
@@ -1335,6 +1553,7 @@ def solve_cycle(cycle_type: str,
         sol.isp_loss_s = 0.0
         sol.isp_engine_s = isp_main_s
         sol.converged = True
+        _declare_pump_work(sol, fuel, pump_inlet_fuel_bar, rho_fuel)
         # D16/B4-09 — pompa ΔP hükmü çözümü bağlar (bkz. _pump_feasibility_gate).
         return _pump_feasibility_gate(sol)
 
@@ -1410,7 +1629,8 @@ def solve_cycle(cycle_type: str,
 
             def solve_shaft(gas, tit, mdot_turb, pump_mdot, rho, eta_pump,
                             inlet_bar, extra_dp_bar, cross_mdot=0.0,
-                            cross_feed_bar=0.0):
+                            cross_feed_bar=0.0, ox_rich=False,
+                            propellant=None):
                 """Tek milin PR kökü: türbin gücü = pompa gücü.
 
                 ``cross_mdot`` / ``cross_feed_bar`` (F103, 2026-07-25): bu
@@ -1430,15 +1650,19 @@ def solve_cycle(cycle_type: str,
                     p_pb = p_te * pr
                     disch = (p_pb * (1.0 + preburner_injector_dp_frac)
                              + extra_dp_bar)
-                    p_pump = _pump_power_w(pump_mdot, disch - inlet_bar,
-                                           rho, eta_pump)
+                    p_pump = pump_shaft_power_w(propellant, pump_mdot,
+                                                inlet_bar, disch, rho,
+                                                eta_pump)
                     # Çapraz besleme boost kademesi: yalnız karşı ön yakıcı
                     # bu milin çıkışından YÜKSEKTEyse güç harcanır.
-                    p_boost = _pump_power_w(cross_mdot,
-                                            max(cross_feed_bar - disch, 0.0),
-                                            rho, eta_pump)
+                    p_boost = pump_shaft_power_w(
+                        propellant, cross_mdot, disch, cross_feed_bar, rho,
+                        eta_pump, pump_inlet_bar=inlet_bar)
                     p_avail = mdot_turb * _turbine_specific_work(
                         gas, tit, pr, eta_turbine)
+                    if ox_rich:
+                        p_avail *= (ox_rich_real_gas_factor(tit, p_pb, pr)
+                                    or 1.0)
                     return (p_avail, p_pump + p_boost, disch, p_pb, p_boost)
 
                 def resid(pr):
@@ -1473,12 +1697,13 @@ def solve_cycle(cycle_type: str,
                                 pump_inlet_fuel_bar,
                                 regen_dp_bar + line_dp_fuel_bar,
                                 cross_mdot=opb_fuel,
-                                cross_feed_bar=opb_feed_bar)
+                                cross_feed_bar=opb_feed_bar,
+                                propellant=fuel)
             res_ox = solve_shaft(pb_ox['gas'], tit_ox, mdot_turb_ox,
                                  m_ox_total, rho_ox, eta_pump_ox,
                                  pump_inlet_ox_bar, line_dp_ox_bar,
                                  cross_mdot=fpb_ox,
-                                 cross_feed_bar=fpb_feed_bar)
+                                 cross_feed_bar=fpb_feed_bar, ox_rich=True)
             if res_f['pr'] is None or res_ox['pr'] is None:
                 bad = res_f if res_f['pr'] is None else res_ox
                 # Dilsiz kod: metni frontend kurar (TF ile çevrilir).
@@ -1513,8 +1738,7 @@ def solve_cycle(cycle_type: str,
         res_f, res_ox = shaft_results['fuel'], shaft_results['ox']
         gas_f, gas_o = pb_f['gas'], pb_ox['gas']
         dh_f = _turbine_specific_work(gas_f, tit_f, res_f['pr'], eta_turbine)
-        dh_o = _turbine_specific_work(gas_o, tit_ox, res_ox['pr'],
-                                      eta_turbine)
+        dh_o = res_ox['p_avail'] / mdot_turb_ox
         sol.pump_discharge_fuel_bar = res_f['discharge_bar']
         sol.pump_discharge_ox_bar = res_ox['discharge_bar']
         sol.pump_power_fuel_W = res_f['p_pump']
@@ -1538,6 +1762,8 @@ def solve_cycle(cycle_type: str,
                 'warn.cycle.ffsc_cross_feed_boost', 'info',
                 boost_fuel_mw=round(res_f.get('p_boost', 0.0) / 1e6, 4),
                 boost_ox_mw=round(res_ox.get('p_boost', 0.0) / 1e6, 4)))
+        kayit_o = _ox_rich_record(tit_ox, res_ox['p_pb'], res_ox['pr'])
+        _warn_real_gas_missing(sol, kayit_o)
         fuel_shaft = _shaft_dict(
             'fuel',
             [_pump_dict('fuel', m_fuel_total, pump_inlet_fuel_bar,
@@ -1551,9 +1777,9 @@ def solve_cycle(cycle_type: str,
             [_pump_dict('oxidizer', m_ox_total, pump_inlet_ox_bar,
                         res_ox['discharge_bar'], res_ox['p_pump'],
                         eta_pump_ox, note=note_ox)],
-            _turbine_dict(mdot_turb_ox, tit_ox, res_ox['p_pb'],
-                          res_ox['pr'], gas_o, eta_turbine, dh_o,
-                          res_ox['p_avail']),
+            dict(_turbine_dict(mdot_turb_ox, tit_ox, res_ox['p_pb'],
+                               res_ox['pr'], gas_o, eta_turbine, dh_o,
+                               res_ox['p_avail']), real_gas=kayit_o),
             res_ox['p_pump'], res_ox['p_avail'])
         sol.shafts = [fuel_shaft, ox_shaft]
         sol.power_residual_rel = max(fuel_shaft['power_residual_rel'],
@@ -1589,6 +1815,7 @@ def solve_cycle(cycle_type: str,
         sol.isp_loss_s = 0.0
         sol.isp_engine_s = isp_main_s
         sol.converged = True
+        _declare_pump_work(sol, fuel, pump_inlet_fuel_bar, rho_fuel)
         # D16/B4-09 — pompa ΔP hükmü çözümü bağlar (bkz. _pump_feasibility_gate).
         return _pump_feasibility_gate(sol)
 
@@ -1666,9 +1893,9 @@ def solve_cycle(cycle_type: str,
 
             def powers(pr, _p_ref=p_ref, _tit=tit):
                 disch_f = p_te * pr + regen_dp_bar + line_dp_fuel_bar
-                p_fp = _pump_power_w(m_fuel_total,
-                                     disch_f - pump_inlet_fuel_bar,
-                                     rho_fuel, eta_pump_fuel)
+                p_fp = pump_shaft_power_w(
+                    fuel, m_fuel_total, pump_inlet_fuel_bar, disch_f,
+                    rho_fuel, eta_pump_fuel)
                 p_op = _pump_power_w(m_ox_total,
                                      disch_ox_main - pump_inlet_ox_bar,
                                      rho_ox, eta_pump_ox)
@@ -1753,6 +1980,7 @@ def solve_cycle(cycle_type: str,
         sol.isp_loss_s = 0.0
         sol.isp_engine_s = isp_main_s
         sol.converged = True
+        _declare_pump_work(sol, fuel, pump_inlet_fuel_bar, rho_fuel)
         # D16/B4-09 — pompa ΔP hükmü çözümü bağlar (bkz. _pump_feasibility_gate).
         return _pump_feasibility_gate(sol)
 

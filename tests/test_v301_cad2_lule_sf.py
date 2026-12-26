@@ -115,17 +115,17 @@ def test_cizilen_et_yapisal_sf_nin_eti(yanitlar, vaka):
     yapısal analiz gövdeyi kendi malzemesi/eti/yarıçapıyla doğrular.
     """
     from hrma.analysis.structural_analysis import (
-        STRUCTURAL_DESIGN_PRESSURE_FACTOR, StructuralAnalyzer,
-        nozzle_throat_wall_sizing)
+        StructuralAnalyzer, nozzle_throat_wall_sizing)
     m = yanitlar[vaka]['motor']
     ng = m['nozzle_geometry']
     na = m['structural_analysis']['nozzle_analysis']
     et = ng['wall_thickness']
     yap = ng['nozzle_construction']
     ek, gov = yap['insert'], yap['housing']
-    assert ng['wall_thickness_basis'] == 'insert_plus_structural_housing'
-    assert et == pytest.approx(ek['thickness_mm'] + gov['thickness_mm'],
-                               rel=1e-12)
+    # 3.1.0 (T27): yayımlanan et, tam montajın çizdiği ve tarttığı gövdenin
+    # etidir (H10); grafit ek ayrı parçadır, ete eklenmez.
+    assert ng['wall_thickness_basis'] == 'drawn_nozzle_housing'
+    assert et == gov['thickness_mm']
     assert ek['material_key'] == m['nozzle_material'] == 'graphite'
     assert na['design_mode'] == 'verify'
     # SF'nin ait olduğu et = gövde eti; malzeme gövdenin (kamara) malzemesi.
@@ -135,23 +135,21 @@ def test_cizilen_et_yapisal_sf_nin_eti(yanitlar, vaka):
     kayit = StructuralAnalyzer().materials[gov['material_key']]
     assert na['yield_strength_used_MPa'] == pytest.approx(
         kayit['yield_strength'] / 1e6, rel=1e-12)
-    # Tek kural: gövde eti yapısal boğaz kuralının sonucu (iç yarıçapında)
+    # Tek kural: gövde eti yapısal boğaz kuralının sonucu (iç yarıçapında).
+    # 3.1.0 (karar K6): basınç oda basıncı, katsayı hedefin kendisi; 1,5
+    # ayrıca çarpılmaz.
+    assert gov['safety_factor_target'] >= 1.5
     beklenen = nozzle_throat_wall_sizing(
-        m['chamber_pressure'] * 1e5 * STRUCTURAL_DESIGN_PRESSURE_FACTOR,
+        m['chamber_pressure'] * 1e5,
         gov['inner_radius_mm'] / 1000.0, kayit['yield_strength'],
         gov['safety_factor_target'], m['nozzle_type'])
-    # V306/HİBRİT-MODEL (4 Kas): gövde kuralın üstüne beyanlı sayısal pay
-    # kadar yukarı yuvarlanır (yeniden değerlendirme hedefi alttan okumasın).
-    from hrma.engines.hybrid_rocket_engine import (
-        NOZZLE_HOUSING_SIZING_ROUND_UP_REL)
-    assert gov['thickness_mm'] == pytest.approx(
-        max(1.0, beklenen['required_throat_thickness_m'] * 1000.0
-            * (1.0 + NOZZLE_HOUSING_SIZING_ROUND_UP_REL)),
-        rel=1e-12)
+    assert gov['required_thickness_mm'] == pytest.approx(
+        beklenen['required_throat_thickness_m'] * 1000.0, rel=1e-9)
+    assert gov['thickness_mm'] >= gov['required_thickness_mm']
     assert gov['stress_concentration_factor'] == \
         beklenen['stress_concentration_factor']
     assert gov['design_pressure_bar'] == pytest.approx(
-        m['chamber_pressure'] * STRUCTURAL_DESIGN_PRESSURE_FACTOR, rel=1e-12)
+        m['chamber_pressure'], rel=1e-12)
     # Yapısal doğrulama gövdeyi en az hedefinde bulur (taban kalınlığı
     # hedefin üstünde tutabilir). Toleranssız: 1 ulp altı merdivende
     # bir basamak aşağı (SF 2'de UNSAFE) demektir.
@@ -228,12 +226,9 @@ def test_ayni_et_her_tuketicide(yanitlar, vaka):
     y = yanitlar[vaka]
     m = y['motor']
     et = m['nozzle_geometry']['wall_thickness']
-    # Yapısal + kütle dökümü (V306/HİBRİT-MODEL M-HIBRIT-22: yapısal
-    # analiz çizilen yığının GÖVDE katmanını doğrular: yığın − ek)
-    _ek = m['nozzle_geometry']['nozzle_construction']['insert'][
-        'thickness_mm']
+    # Yapısal analiz çizilen gövdenin etini doğrular (T27)
     assert m['structural_analysis']['nozzle_analysis'][
-        'throat_thickness_used_mm'] == pytest.approx(et - _ek, rel=1e-12)
+        'throat_thickness_used_mm'] == pytest.approx(et, rel=1e-12)
     gs = y['cad_design']['performance_summary']['geometry_summary']
     assert gs['nozzle_wall_thickness_mm'] == pytest.approx(et, rel=1e-12)
     # STEP/STL/DXF/kütle/plan ortak profili
@@ -275,11 +270,15 @@ def test_kural_degisince_cizilen_et_ve_dogrulama_birlikte(client, yanitlar,
     g0 = yanitlar['of7']['motor']['nozzle_geometry']['nozzle_construction']
     g1 = m['nozzle_geometry']['nozzle_construction']
     assert g1['insert']['thickness_mm'] == g0['insert']['thickness_mm']
-    assert g1['housing']['thickness_mm'] == pytest.approx(
-        g0['housing']['thickness_mm'] * 1.1, rel=1e-9)
-    assert m['nozzle_geometry']['wall_thickness'] == pytest.approx(
-        g1['insert']['thickness_mm'] + g1['housing']['thickness_mm'],
-        rel=1e-12)
+    # T27: gereken et kuralla %10 artar; çizilen eti bu motorda conta oluğu
+    # belirler, o yüzden et aynı kalır ve katsayı aynı oranda düşer.
+    assert g1['housing']['required_thickness_mm'] == pytest.approx(
+        g0['housing']['required_thickness_mm'] * 1.1, rel=1e-9)
+    assert g0['housing']['governing_condition'] == 'seal_face'
+    assert g1['housing']['thickness_mm'] == g0['housing']['thickness_mm'] \
+        == m['nozzle_geometry']['wall_thickness']
+    assert g1['housing']['safety_factor'] == pytest.approx(
+        g0['housing']['safety_factor'] / 1.1, rel=1e-9)
     na = m['structural_analysis']['nozzle_analysis']
     assert na['throat_thickness_used_mm'] == g1['housing']['thickness_mm']
     assert not math.isclose(na['safety_factor'], 4.0, rel_tol=1e-6)

@@ -86,15 +86,18 @@ from hrma.cfd import kernels
 from hrma.cfd.euler_core import prim_to_cons_axisym, residual_axisym
 
 from .conftest import (
-    EULER_REFERANS_VAKALARI, euler_referans_coz, lule_gridi,
+    EULER_REFERANS_VAKALARI, EULER_REFERANS_VAKALARI_M2, euler_referans_coz,
+    lule_gridi,
 )
 
 #: Referans dizini (depo kökü altında; testin konumundan türetilir).
 REFERANS_DIZINI = (pathlib.Path(__file__).resolve().parents[2]
                    / 'data' / 'cfd_referans')
 
-#: Künyeler — sıralı ve tek kaynaklı (conftest kayıtları).
-KUNYELER = tuple(EULER_REFERANS_VAKALARI)
+#: İki sınır mertebesinin vakaları (conftest kayıtları): 1 eski dört dosyayı,
+#: 2 (``_m2``) ürünün varsayılanını kilitler.
+TUM_VAKALAR = {**EULER_REFERANS_VAKALARI, **EULER_REFERANS_VAKALARI_M2}
+KUNYELER = tuple(TUM_VAKALAR)
 
 #: Kaba çift: NumPy arka ucu her koşuda bunlarda zorlanır (maliyet ölçüldü).
 NUMPY_KOLU_VARSAYILAN = ('izantropik_60x12', 'sok_60x12')
@@ -312,8 +315,8 @@ def _skaler_karsilastir(meta, sonuc, etiket):
 @pytest.fixture(scope='module')
 def bugunku_kosumlar(lule_cozumu, sok_cozumu):
     kosum = {
-        'izantropik_120x24': lule_cozumu,
-        'sok_120x24': sok_cozumu,
+        'izantropik_120x24_m2': lule_cozumu,
+        'sok_120x24_m2': sok_cozumu,
     }
     for kunye in KUNYELER:
         if kunye not in kosum:
@@ -341,7 +344,7 @@ def numpy_kosumlari():
 def test_referans_kunyesi_kurulumu_kilitler(kunye):
     """Dondurulmuş dosya, conftest'teki vaka kurulumunun AYNISINI taşır."""
     U, meta = referans_yukle(kunye)
-    vaka = EULER_REFERANS_VAKALARI[kunye]
+    vaka = TUM_VAKALAR[kunye]
 
     assert meta['kunye'] == kunye
     assert meta['grid'] == {'ni': vaka['ni'], 'nj': vaka['nj']}, (
@@ -350,6 +353,8 @@ def test_referans_kunyesi_kurulumu_kilitler(kunye):
     assert meta['cozucu'] == vaka['cozucu'], (
         f'{kunye}: dondurulmuş çözücü ayarları kayıttan farklı — referans '
         f'başka bir vakanın alanı: {meta["cozucu"]} ≠ {vaka["cozucu"]}')
+    # Eski dört künyede alan yoktur: seçenek o gün yoktu, davranış mertebe 1.
+    assert meta.get('boundary_order', 1) == vaka['boundary_order'], kunye
     assert U.shape == (vaka['ni'], vaka['nj'], 4)
     assert U.dtype == np.float64 and np.all(np.isfinite(U))
     # --- ÇEVRİLDİ (ÖH D32 / OH-D31-15) ----------------------------------
@@ -395,7 +400,8 @@ def test_referans_kunyesi_kurulumu_kilitler(kunye):
             f'gerekçe yok — "hüküm yok" ADIYLA yayımlanmak zorundadır '
             f'(OH-D31-15 / Berke kararı 15 Eyl 2026 §3).')
         yen = meta.get('kunye_yenileme') or {}
-        assert yen.get('dizi_degisti_mi') is False, (
+        assert (meta.get('ilk_dondurma') is True
+                or yen.get('dizi_degisti_mi') is False), (
             f'{kunye}: künye yenilendi ama dizinin değişmediği künyede '
             f'BEYAN EDİLMEMİŞ — bit-özdeşlik sözleşmesi bu beyana dayanır')
 
@@ -448,9 +454,15 @@ def test_referans_kunyesi_kurulumu_kilitler(kunye):
 
 
 def test_dort_referans_ve_kapsam():
-    """Belge §11.3'ün istediği dört vaka mevcut ve dosyalar küçük."""
-    assert set(KUNYELER) == {'izantropik_60x12', 'izantropik_120x24',
-                             'sok_60x12', 'sok_120x24'}
+    """Belge §11.3'ün istediği dört vaka iki mertebede de mevcut ve dosyalar
+    küçük; ürünün varsayılanı kilitli mertebelerden biridir."""
+    from hrma.cfd.steady import DEFAULT_BOUNDARY_ORDER
+    dort = {'izantropik_60x12', 'izantropik_120x24', 'sok_60x12',
+            'sok_120x24'}
+    assert set(EULER_REFERANS_VAKALARI) == dort
+    assert set(EULER_REFERANS_VAKALARI_M2) == {f'{k}_m2' for k in dort}
+    assert {v['boundary_order'] for v in EULER_REFERANS_VAKALARI_M2.values()
+            } == {DEFAULT_BOUNDARY_ORDER}
     toplam = 0
     for kunye in KUNYELER:
         yol = _referans_yolu(kunye)
@@ -641,8 +653,7 @@ def test_uydurma_bant_GECIS_OLCUTU_olarak_KULLANILMIYOR():
 def test_bugunku_kosum_referansla_bit_ozdes(kunye, bugunku_kosumlar):
     U_ref, meta = referans_yukle(kunye)
     _, sonuc = bugunku_kosumlar[kunye]
-    U_yeni = _kosumdan_U(sonuc, EULER_REFERANS_VAKALARI[kunye]['cozucu']
-                         ['gamma'])
+    U_yeni = _kosumdan_U(sonuc, TUM_VAKALAR[kunye]['cozucu']['gamma'])
     _alan_karsilastir(U_ref, U_yeni, meta,
                       f'{kunye} [{sonuc["kernel_backend"]}]')
     _skaler_karsilastir(meta, sonuc, f'{kunye} [{sonuc["kernel_backend"]}]')
@@ -682,8 +693,7 @@ def test_numpy_arka_uc_kosumu_referansla_bit_ozdes(kunye, numpy_kosumlari):
     assert sonuc['kernel_backend'] == 'numpy', (
         'arka uç zorlaması tutmadı: çözücü hâlâ '
         f'{sonuc["kernel_backend"]} beyan ediyor')
-    U_yeni = _kosumdan_U(sonuc, EULER_REFERANS_VAKALARI[kunye]['cozucu']
-                         ['gamma'])
+    U_yeni = _kosumdan_U(sonuc, TUM_VAKALAR[kunye]['cozucu']['gamma'])
     _alan_karsilastir(U_ref, U_yeni, meta, f'{kunye} [numpy]')
     _skaler_karsilastir(meta, sonuc, f'{kunye} [numpy]')
 
@@ -702,17 +712,19 @@ def test_numpy_arka_uc_kosumu_referansla_bit_ozdes(kunye, numpy_kosumlari):
 @pytest.mark.parametrize('kunye', KUNYELER)
 def test_dondurulmus_durumun_kalintisi_arka_uctan_bagimsiz(kunye):
     U_ref, _ = referans_yukle(kunye)
-    vaka = EULER_REFERANS_VAKALARI[kunye]
-    c = vaka['cozucu']
+    vaka = TUM_VAKALAR[kunye]
+    c, mertebe = vaka['cozucu'], vaka['boundary_order']
     grid = lule_gridi(vaka['ni'], vaka['nj'])
 
     dudt_numba, aux_numba = residual_axisym(
-        U_ref, grid, c['gamma'], c['R'], c['P0'], c['T0'], Pb=c['Pb'])
+        U_ref, grid, c['gamma'], c['R'], c['P0'], c['T0'], Pb=c['Pb'],
+            boundary_order=mertebe)
     onceki = kernels.NUMBA_AVAILABLE
     kernels.NUMBA_AVAILABLE = False
     try:
         dudt_numpy, aux_numpy = residual_axisym(
-            U_ref, grid, c['gamma'], c['R'], c['P0'], c['T0'], Pb=c['Pb'])
+            U_ref, grid, c['gamma'], c['R'], c['P0'], c['T0'], Pb=c['Pb'],
+            boundary_order=mertebe)
     finally:
         kernels.NUMBA_AVAILABLE = onceki
 
@@ -755,6 +767,8 @@ def test_dondurulmus_durumun_kalintisi_arka_uctan_bagimsiz(kunye):
 # ---------------------------------------------------------------------------
 
 PB_NONE_YOLU = REFERANS_DIZINI / 'euler_pb_none_kalinti.npz'
+#: Türev dosya eski dört durumdan (mertebe 1) kuruldu.
+PB_NONE_KUNYELER = tuple(EULER_REFERANS_VAKALARI)
 
 
 def pb_none_referansi_yukle():
@@ -765,21 +779,21 @@ def pb_none_referansi_yukle():
         f'python3 tools/cfd_referans_dondur.py --pb-none')
     with np.load(PB_NONE_YOLU) as z:
         meta = json.loads(str(z['meta_json']))
-        dudt = {k: np.array(z[f'dudt_{k}']) for k in KUNYELER}
+        dudt = {k: np.array(z[f'dudt_{k}']) for k in PB_NONE_KUNYELER}
     return dudt, meta
 
 
 def test_pb_none_referansi_DORT_VAKAYI_da_kapsiyor():
     """Kapsam beyanının kendisi kilitli: dört vakanın dördü de dosyada."""
     dudt, meta = pb_none_referansi_yukle()
-    assert set(dudt) == set(KUNYELER), (
+    assert set(dudt) == set(PB_NONE_KUNYELER), (
         f'Pb=None referansı {sorted(dudt)} vakasını taşıyor, beklenen '
-        f'{sorted(KUNYELER)} — kapsam sessizce daraldı')
+        f'{sorted(PB_NONE_KUNYELER)} — kapsam sessizce daraldı')
     assert meta['Pb'] is None, (
         'Pb=None referansı Pb VERİLMİŞ koşumdan üretilmiş — P6B1-02 kusuru '
         'aynen geri gelmiş olur')
     # Kaynak dosyalar kaymadıysa türev geçerlidir; kaydıysa bekçi söyler.
-    for kunye in KUNYELER:
+    for kunye in PB_NONE_KUNYELER:
         yol = _referans_yolu(kunye)
         simdi = hashlib.sha256(yol.read_bytes()).hexdigest()
         beklenen = meta['kaynak_referans_sha256'][kunye]
@@ -790,7 +804,7 @@ def test_pb_none_referansi_DORT_VAKAYI_da_kapsiyor():
             f'(tools/cfd_referans_dondur.py --pb-none --zorla)')
 
 
-@pytest.mark.parametrize('kunye', KUNYELER)
+@pytest.mark.parametrize('kunye', PB_NONE_KUNYELER)
 def test_pb_none_dali_BIT_ozdes(kunye):
     """Ürün varsayılanı ``Pb=None``: kalıntı BİT düzeyinde dondurulmuş."""
     referans, meta = pb_none_referansi_yukle()

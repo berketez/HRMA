@@ -28,6 +28,7 @@ import pathlib
 import shutil
 import subprocess
 
+import numpy as np
 import pytest
 
 from hrma.analysis.flight_vehicle import motor_flight_thrust
@@ -161,8 +162,9 @@ def test_L5_sivi_itki_altinda_yere_carpma_hukmu(istemci):
 def test_L5_sivi_rozet_KARARLI_demez(istemci, tmp_path):
     j, _ = _sixdof(istemci, 'sivi', 'L5')
     out = _rozet_blogu(j['summary'], j, None, tmp_path)
-    assert 'GROUND IMPACT UNDER POWER' in out, out
-    assert '[ok]STABLE' not in out, out
+    # Rozetler cümle düzeninde (T25): harf büyüklüğünden bağımsız aranır.
+    assert 'ground impact under power' in out.lower(), out
+    assert '[ok]stable' not in out.lower(), out
     assert 'END: ' not in out, 'bitiş nedeni hüküm rozetinde; ikinci kez basıldı'
     assert 'GROUND\n' not in out, 'ham bitiş kodu ekranda'
 
@@ -177,8 +179,14 @@ def test_L4_q_penceresi(istemci, sistem):
     pen = j['alpha_window']
     assert pen['dynamic_pressure_fraction'] == pytest.approx(
         pen['speed_fraction'] ** 2, rel=0)
-    # Ölçüldü: atmosferde α ~1°, 85 km üstünde 14-41° (önce: KARARSIZ).
-    assert s['max_alpha_deg'] < 3.0, s['max_alpha_deg']
+    # 3.1.0: pencere ray çıkışında başlar; orada α = atan(rüzgâr / ray çıkış
+    # hızı) kapalı biçimidir (eskiden ilk 1 s sayılmadığı için < 3° idi).
+    # 85 km üstündeki 14-41° yine hükme girmez.
+    v_ray = np.interp(pen['min_time_s'], j['series']['time'],
+                      j['series']['speed'])
+    ruzgar = _govde(_vaka(sistem, 'L4'), '/api/six-dof-analysis')['wind_speed']
+    assert s['max_alpha_deg'] == pytest.approx(
+        math.degrees(math.atan(ruzgar / v_ray)), rel=0.02)
     assert s['max_alpha_low_q_deg'] is not None
     assert s['max_alpha_low_q_deg'] > 10.0
     assert s['stable'] is True
@@ -194,9 +202,10 @@ def test_L4_tek_hukum_rozeti(istemci, tmp_path):
     (M-HIBRIT-30): hüküm tek rozettir, marj rozeti yalnız sayıdır."""
     j, _ = _sixdof(istemci, 'hibrit', 'L4')
     out = _rozet_blogu(j['summary'], j, None, tmp_path)
-    assert 'UNSTABLE' not in out, out
-    assert out.count('[ok]STABLE') == 1, out
-    assert 'OVER-STABLE' not in out, out
+    kucuk = out.lower()
+    assert 'unstable' not in kucuk, out
+    assert kucuk.count('[ok]stable') == 1, out
+    assert 'over-stable' not in kucuk, out
 
 
 # ---------------------------------------------------------------------------
@@ -294,7 +303,9 @@ def test_kalkis_yok_uc_sayfada_grafik_yerine_hukum():
 # ---------------------------------------------------------------------------
 def test_hibrit_calculate_1atm_vakum_itkisi_tutar(istemci):
     v = _vaka('hibrit', 'L3')
-    g = _govde(v, '/calculate')
+    # Kayıtlı 93,8 kg'lık kuru araç, bugün tartılan motordan (149 kg) hafif;
+    # 3.1.0 böyle bir uçuşu çözmez. Kıyasın konusu kütle değil, itki.
+    g = dict(_govde(v, '/calculate'), vehicle_mass_dry=250.0)
     assert g['atmospheric_pressure'] == 1.01325
     j = _post(istemci, '/calculate', g)
     u = motor_flight_thrust('hybrid', j)

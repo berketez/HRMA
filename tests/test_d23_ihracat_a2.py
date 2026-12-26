@@ -282,7 +282,7 @@ class TestP14M2_11_KritikDisBasincCapasi:
     deponun KENDİ malzeme tablosundaki E ve ν'den, ince kabuk dış basınç
     burkulması kapalı formülüyle bağımsız hesaplanır:
 
-        p_cr = E / (4 (1 - ν²)) · (t / r)³
+        p_cr = E / (4 (1 - ν²)) · (t / R)³,   R = r + t/2 (orta yüzey)
 
     (Timoshenko & Gere, *Theory of Elastic Stability*, 2. baskı, uzun
     silindirik kabuk; ``structural_analysis._check_buckling`` içindeki
@@ -303,7 +303,8 @@ class TestP14M2_11_KritikDisBasincCapasi:
 
         E = float(mat['elastic_modulus'])
         nu = float(mat.get('poisson_ratio', 0.3))
-        beklenen_bar = E / (4.0 * (1.0 - nu ** 2)) * (t_m / yaricap) ** 3 / 1e5
+        beklenen_bar = (E / (4.0 * (1.0 - nu ** 2))
+                        * (t_m / (yaricap + t_m / 2)) ** 3 / 1e5)
 
         assert math.isfinite(yayimlanan)
         assert yayimlanan == pytest.approx(beklenen_bar, rel=1e-9), (
@@ -318,6 +319,7 @@ class TestP14M2_11_KritikDisBasincCapasi:
             5e5, 0.5, 0.001, 2.0, mat)['critical_external_pressure_bar']
         kalin = analiz._check_buckling(
             5e5, 0.5, 0.002, 2.0, mat)['critical_external_pressure_bar']
-        assert kalin / ince == pytest.approx(8.0, rel=1e-9), (
+        kubik = 8.0 * (0.5005 / 0.501) ** 3        # orta yarıçap t ile oynar
+        assert kalin / ince == pytest.approx(kubik, rel=1e-9), (
             f'kalınlık 2× iken kritik basınç {kalin / ince:.4g}× — kapalı '
             'form kübik olmasını gerektirir')

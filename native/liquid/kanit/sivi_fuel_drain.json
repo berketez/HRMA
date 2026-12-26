@@ -1,0 +1,30 @@
+{
+ "name": "fuel_drain",
+ "propellant": "RP-1",
+ "cells": [
+  1,
+  194,
+  119
+ ],
+ "steps": 63563,
+ "g_m_s2": 9.80665,
+ "hrma_time_at_start_s": 28.675358998105136,
+ "rho_l": 815.0,
+ "rho_g": 0.5905336830252185,
+ "flow_start_m3_s": 0.004245351140901017,
+ "flow_end_m3_s": 0.004245351140901017,
+ "drain_diameter_m": 0.0325,
+ "start_level_m": 0.17170123580944918,
+ "dome_height_m": 0.0,
+ "clip": 1.3477993981203227e-16,
+ "ingestion_cfd_time_s": 4.4771283308599585,
+ "residual_volume_m3": 0.0059776821822731165,
+ "level_at_ingestion_m": 0.042154737634194396,
+ "lubin_springer_m": 0.04906460826584466,
+ "hrma_time_at_ingestion_s": 33.09194634698595,
+ "residual_mass_kg": 4.87181097855259,
+ "residual_fraction_of_load": 0.040813149362726585,
+ "hrma_burnout_s": 30.0,
+ "before_burnout": false,
+ "hrma_liquid_at_burnout_kg": 15.569825309254526
+}

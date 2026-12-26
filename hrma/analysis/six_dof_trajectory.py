@@ -78,7 +78,7 @@ from hrma.constants import ISA_GEOPOTENTIAL_EARTH_RADIUS_M
 # soruya iki modülde iki farklı cevap üreten ikinci kopya yazılmaz.
 # (Bağımlılık tek yönlüdür: ``trajectory_analysis`` bu modülü ithal etmez.)
 from hrma.analysis.trajectory_analysis import (  # noqa: E402
-    LIFTOFF_ALTITUDE_EPS_M, normalize_thrust_curve,
+    LIFTOFF_ALTITUDE_EPS_M, normalize_thrust_curve, nozzle_flow_thrust,
     thrust_altitude_compensation_block)
 
 #: Atış rayı boyu VERİLMEDİĞİNDE kullanılan varsayılan [m] — ÖH D21 /
@@ -225,17 +225,17 @@ _CD_SUPERSONIC_TAU = 2.0      # platoya yaklaşma zaman sabiti [Mach]
 # HÜCUM AÇISININ GEÇERLİ OLDUĞU PENCERE (T34, 2026-08-03)
 #
 # α yalnız araç aerodinamik otoriteye sahipken (dinamik basınç q = ½ρv²
-# anlamlı büyüklükteyken) bir kararlılık göstergesidir. Rampada ve apoje
-# civarında v → 0 olduğu için gövde ekseni ile bağıl rüzgâr arasındaki açı
-# 90°'ye fırlar; bu bir ARTEFAKTTIR, kararsızlık değil.
-#
-# Bu iki sayı ARAYÜZDE DE kullanılır: sixdof_panel.js grafiği aynı pencereyi
-# uygulayarak çizer. Eskiden arka uç maskeliyor, grafik maskesiz ham diziyi
-# çiziyordu; ölçüldü (varsayılan araç, 90° atış): grafik ekseni 0-90° iken
-# yanındaki rozet 1,62° diyordu (55 kat). İki taraf da bu tanımı kullanmak
-# ZORUNDA — tests/test_faz6_f8_motor.py iki dosyadaki sayıyı karşılaştırır.
+# anlamlı büyüklükteyken) bir kararlılık göstergesidir. Rayda tutum kilitli,
+# apoje civarında v → 0'dır; oradaki açı bir ARTEFAKTTIR, kararsızlık değil.
+# 3.1.0 (Z4/K2): pencere RAY ÇIKIŞINDA başlar, saatte (eskiden t > 1 s) değil:
+# araç kılavuzdan ayrılınca serbest uçar ve onu yalnız hava tutar (Niskanen,
+# OpenRocket tech. doc. 2013 §2.1; yan rüzgârın marjı nasıl erittiği §2.4).
+# 0,84 s yanan motorda çıkış açısı 31° iken "en büyük α 0,00°, stable"
+# yayımlanıyordu. Hız ve q kesirleri yalnız en büyük q'dan SONRA uygulanır.
+# Oradaki yanal yük 10,7 g idi.
+# Grafik aynı pencereyi yayımlanan ``alpha_window``dan kurar (min_time_s =
+# ray çıkış anı, peak_dynamic_pressure_time_s).
 # ---------------------------------------------------------------------------
-ALPHA_VALID_MIN_TIME_S = 1.0      # rampa/ateşleme geçicisi bu süre boyunca atılır
 ALPHA_VALID_SPEED_FRACTION = 0.10  # hız tepe hızın bu kesrinin altındaysa q≈0
 # V306/UÇUŞ-2 (M-KATI-25, M-HIBRIT-30) — DİNAMİK BASINÇ KOŞULU.
 # Hız kesri q'nun yalnız SABİT YOĞUNLUKTAKİ vekilidir: 85 km'de araç hâlâ
@@ -494,6 +494,129 @@ def _fin_compressibility_factor(mach, fin_aspect, cos_gamma_c):
     k_sup = _k_sup(_FIN_M_SUP)
     frac = (m - _FIN_M_SUB) / (_FIN_M_SUP - _FIN_M_SUB)
     return float(k_sub + frac * (k_sup - k_sub))
+
+
+# ---------------------------------------------------------------------------
+# V310/UZAY-ONARIM (kalem 5) — MACH 2'NİN ÜSTÜNDE YAYIMLANMIŞ ROKETLERİN DÜŞÜŞÜ
+# ---------------------------------------------------------------------------
+# ÖLÇÜLDÜ (docs/scofield/raw/OH/V310/uzay-onarim/surukleme_kiyas.json): plato
+# eğrisi Mach 2'deki değerinden Mach 5'e kadar yalnız %11 düşer; aynı aralıkta
+# yayımlanmış araçların C_D'si %30–50 düşer. Kaynaklar (22 Ara 2026):
+#   * Aerobee 150A taşıyıcı: Pressly ve ark., "Sounding Rockets" Ek A Şek. 1
+#     (s. 58), open-aerospace/Aerobee-150 sayısallaştırması;
+#   * Apache: Nike-Apache Performance Handbook, NASA GSFC 1966 (NTRS
+#     19670015760), "Apache Drag Coefficients, Case 1" (süzülme ve itkili);
+#   * V-2: Sutton & Biblarz 9. bs. Şekil 4-4 (alfa = 0, motor kapalı).
+# Çizelge: her aracın C_D(M)/C_D(2) oranının araç ortalaması (itkili ve
+# süzülme bir araç sayılır; V-2 verisi Mach 5,3'te biter). Mach 6'dan sonra
+# son değer tutulur (Apache çizelgesi 7–8'de düzleşir). Mach 2'nin ALTI ve
+# Mach 2'deki değer değişmez. Uçlar: Aerobee 0,50 — Apache 0,70 (M = 5);
+# yani tek bir araç için belirsizlik ±%17'dir ve kullanıcının C_D0'ıyla
+# çarpılır.
+# Kaynak durumu (26 Ara 2026): Apache satırları NASA belgesinin metninden,
+# Aerobee satırları sayısallaştırmanın CSV'sinden okundu; Pressly'nin kendi
+# şekli ile V-2 şekli yeniden okunmadı (kaynak doğrulanmadı).
+CD_DECAY_FROM_MACH = 2.0
+CD_SUPERSONIC_DECAY = (
+    (2.0, 1.000), (2.5, 0.894), (3.0, 0.811), (3.5, 0.744), (4.0, 0.686),
+    (4.5, 0.639), (5.0, 0.597), (5.5, 0.551), (6.0, 0.522))
+DRAG_CURVE_PLATEAU = 'plateau'
+DRAG_CURVE_PUBLISHED = 'published_decay'
+DRAG_CURVES = (DRAG_CURVE_PLATEAU, DRAG_CURVE_PUBLISHED)
+#: Adı verilmeyen çağrının eğrisi (3.1.0'dan beri yayımlanmış düşüş; ürün
+#: sahibinin kararı). Tek gerçek uçuş kıyası bu eğriyi DESTEKLEMEDİ: NASA
+#: 14.28 GT'nin (NTRS 19660015111, dönü kamalı kanat) ölçülen tepesine göre
+#: +%5,0/+%7,3, plato −%3,3/+%0,5 (iki sönme kütlesi). Plato
+#: ``drag_curve='plateau'`` ile istenebilir.
+DRAG_CURVE_DEFAULT = DRAG_CURVE_PUBLISHED
+
+
+def drag_coefficient_mach(mach, cd0, curve=None):
+    """Mach'a bağlı eksenel katsayı — çözücünün okuduğu TEK işlev (V310).
+
+    ``curve``: ``DRAG_CURVES``; None → ``DRAG_CURVE_DEFAULT``. ``plateau`` =
+    ``_drag_coefficient_mach`` (değişmedi). ``published_decay`` Mach 2'nin
+    üstünde ``CD_SUPERSONIC_DECAY`` çizelgesiyle iner; altında iki eğri
+    aynıdır.
+    """
+    curve = DRAG_CURVE_DEFAULT if curve is None else curve
+    if curve not in DRAG_CURVES:
+        raise ValueError(f'curve {DRAG_CURVES} içinden olmalı ({curve!r})')
+    m = max(float(mach), 0.0)
+    if curve == DRAG_CURVE_PLATEAU or m <= CD_DECAY_FROM_MACH:
+        return _drag_coefficient_mach(mach, cd0)
+    return (_drag_coefficient_mach(CD_DECAY_FROM_MACH, cd0)
+            * float(np.interp(m, [p[0] for p in CD_SUPERSONIC_DECAY],
+                              [p[1] for p in CD_SUPERSONIC_DECAY])))
+
+
+#: Çizelgedeki araçların ortalamadan en büyük uzaklığı (M = 5: Aerobee 150A
+#: 0,50, Apache 0,70, ortalama 0,597): tek bir aracın C_D belirsizliği.
+CD_DECAY_SPREAD = 0.17
+#: Eğrinin yayımlanmış tepelerle bütün kıyasları (26 Ara 2026; süzülüş,
+#: sönme durumundan tepeye). Hepsi yazılır, seçilmez: el kitabı satırları
+#: NASA'nın HESABIDIR ve Apache çizelgenin üç aracından biridir (bağımsız
+#: değil); tek ölçülen uçuşta eğri tepeyi FAZLA verir. Aralıklar iki sönme
+#: kütlesinden. Hata yüzdeleri: (bu eğri, neredeyse sabit katsayı).
+_EL_KITABI = 'NASA GSFC X-721-66-569, Drag Case 1'
+DRAG_CURVE_COMPARISONS = tuple(
+    {'case': v[0], 'kind': v[1], 'source': v[2], 'published_apogee_m': v[3],
+     'apogee_error_percent': v[4], 'constant_cd_error_percent': v[5]}
+    for v in (
+        ('Apache, 80 deg, 60 lb', 'published_calculation', _EL_KITABI,
+         199100.5, [-1.4, -1.4], [-6.0, -6.0]),
+        ('Apache, 80 deg, 80 lb', 'published_calculation', _EL_KITABI,
+         176223.2, [-1.0, -1.0], [-5.1, -5.1]),
+        ('Apache, 85 deg, 60 lb', 'published_calculation', _EL_KITABI,
+         212267.6, [-1.0, -1.0], [-5.2, -5.2]),
+        ('Apache, 85 deg, 80 lb', 'published_calculation', _EL_KITABI,
+         187679.4, [-0.7, -0.7], [-4.4, -4.4]),
+        ('Nike Apache NASA 14.28 GT', 'measured_flight',
+         'NASA GSFC X-721-66-85', 144424.9, [5.0, 7.3], [-3.3, 0.5])))
+
+
+def supersonic_drag_block(max_mach, curve=None):
+    """Mach 2'yi geçen uçuşun sürükleme künyesi (3.1.0, Z4/K7) ya da None.
+
+    İki çözücü de aynı işlevden yayımlar: hangi eğri uçtu, nereden sonra
+    geçerli ve tek bir araçta ne kadar sapabilir.
+    """
+    if max_mach is None or not float(max_mach) > CD_DECAY_FROM_MACH:
+        return None
+    curve = DRAG_CURVE_DEFAULT if curve is None else curve
+    blok = {'curve': curve, 'from_mach': CD_DECAY_FROM_MACH,
+            'max_mach': float(max_mach), 'cd_spread_fraction': None}
+    if curve == DRAG_CURVE_PUBLISHED:
+        blok['cd_spread_fraction'] = CD_DECAY_SPREAD
+        blok['basis'] = (
+            'above Mach 2 the drag coefficient follows the mean decrease of '
+            'three published vehicles: Aerobee 150A (Pressly et al., '
+            'Sounding Rockets, App. A Fig. 1, as digitised by '
+            'open-aerospace), Apache (NASA GSFC '
+            'X-721-66-569, Drag Case 1) and V-2 (Sutton & Biblarz 9th ed., '
+            'Fig. 4-4). A single vehicle lies within about 17% of that mean '
+            'at Mach 5. Compared with five published apogees: about 1% low '
+            'in the four Apache handbook calculations (Apache is one of the '
+            'three vehicles), 5 to 7% high in the one measured flight (NASA '
+            '14.28 GT). With a nearly constant coefficient the same five are '
+            '4 to 6% low, and between 3% low and 1% high.')
+        blok['comparisons'] = [dict(k) for k in DRAG_CURVE_COMPARISONS]
+    else:
+        blok['basis'] = (
+            'above Mach 2 the drag coefficient is held almost constant '
+            '(plateau curve). Published vehicles fall by 30 to 50% between '
+            'Mach 2 and 5, so this run underestimates speed and apogee.')
+    return blok
+
+
+# V310/UZAY-ONARIM (kalem 2) — KANAT BASINÇ MERKEZİ ÇEYREK VETERDE KALIR.
+# Doğrusal süpersonik kuram düzgün yüklü kanatta basınç merkezini veter
+# ortasına koyar ((βA − 2/3)/(2βA − 1); Niskanen 2013 §3.2.2) ve Mach 5'i geçen
+# araçta marjı ~0,2 kalibre büyütürdü. DENENDİ, ÖLÇÜYLE REDDEDİLDİ: Aerobee
+# 150A taşıyıcının yayımlanmış basınç merkezine göre (Pressly ve ark. Ek A
+# Şek. 3) bugünkü model M 3–5'te −0,06 … +0,01 kalibre, o model +0,33 … +0,40
+# kalibre (İYİMSER) sapıyor. Kanıt: docs/scofield/raw/OH/V310/uzay-onarim/
+# aerobee_basinc_merkezi.py; bekçi tests/test_v310_uzay_onarim_ucus.py.
 
 
 # ---------------------------------------------------------------------------
@@ -789,6 +912,51 @@ def rail_exit_sample(t, position, rail_length, t_burn):
     return None
 
 
+#: Ray çıkışı okumasında çözüm örneği ile ray ucu arasındaki kabul edilen
+#: fark [ray boyunun kesri]; aşılırsa iki örnek arasında ara değer alınır.
+#: %0,5 mesafe farkı sabit ivmede hızda en çok %0,25'tir (v² ∝ mesafe).
+RAIL_EXIT_SAMPLE_TOL = 0.005
+
+
+def rail_exit_state(t, position, velocity, altitude, quaternion, wind_i,
+                    alpha_deg, rail_length, t_burn):
+    """Aracın ray ucundan geçtiği andaki okuma (v3.1.0) ya da ``None``.
+
+    ``rail_exit_sample`` rayı aşan İLK çözüm örneğini verir. Rüzgâr 0 iken
+    çözücü o bölgede en uzun adımla (0,1 s) ilerler ve örnek ray ucundan
+    metrelerce ötede olabilir: 25 kN sıvı örnekte 5 m'lik ray için 6,99 m'deki
+    hız (21,7 m/s) "ray çıkış hızı" diye yayımlanıyordu; doğrusu 18,3 m/s.
+    Örnek ray ucuna ``RAIL_EXIT_SAMPLE_TOL``dan yakınsa örneğin kendisi
+    okunur; değilse rayın iki yanındaki örnekler arasında, yol boyunca sabit
+    ivmeyle (v² mesafeyle doğrusal) ray ucuna inilir. Yörünge DEĞİŞMEZ, bu
+    yalnız okumadır.
+
+    ``position`` ve ``velocity`` aynı çerçevededir; hücum açısı rayda kilitli
+    tutumla (rayda kalan son örnek) ve ray doğrultusundaki hızla hesaplanır,
+    bu yüzden ``velocity`` ve ``wind_i`` entegrasyon çerçevesinde verilir.
+    """
+    i = rail_exit_sample(t, position, rail_length, t_burn)
+    if i is None:
+        return None
+    dist = np.linalg.norm(position, axis=0)
+    speed = np.linalg.norm(velocity, axis=0)
+    if i == 0 or dist[i] - rail_length <= RAIL_EXIT_SAMPLE_TOL * rail_length:
+        return {'time_s': float(t[i]), 'speed_m_s': float(speed[i]),
+                'altitude_m': float(altitude[i]),
+                'alpha_deg': float(alpha_deg[i]) if alpha_deg.size else None}
+    d0, d1, v0, v1 = dist[i - 1], dist[i], speed[i - 1], speed[i]
+    f = (rail_length - d0) / (d1 - d0)
+    v = float(np.sqrt(v0 ** 2 + f * (v1 ** 2 - v0 ** 2)))
+    # sabit ivmede süre = 2·yol / (v_baş + v_son); adımın kendi süresine oranla
+    t_exit = float(t[i - 1] + (t[i] - t[i - 1]) * f * (v0 + v1) / (v0 + v))
+    v_vec = v * _quat_to_dcm(quaternion[:, i - 1])[:, 0:1]
+    alpha = _alpha_deg_series(quaternion[:, i - 1:i], v_vec, wind_i)
+    return {'time_s': t_exit, 'speed_m_s': v,
+            'altitude_m': float(altitude[i - 1]
+                                + f * (altitude[i] - altitude[i - 1])),
+            'alpha_deg': float(alpha[0])}
+
+
 def _require_finite(**values):
     """Sonlu-değer kapısı (Faz 5 / B7) — sonlu değilse ``ValueError``.
 
@@ -836,7 +1004,8 @@ def _cg_tablosu(tablo, m_prop, L):
     uçların 0 ve ``m_prop``a oturması, ağırlık merkezinin gövde içinde
     (0, L] olması; uymazsa ValueError (dışdeğerleme, kırpma yok).
     """
-    if not isinstance(tablo, dict) or set(tablo) != {'propellant_kg', 'x_cg_m'}:
+    if not isinstance(tablo, dict) or set(tablo) - {'inertia_kg_m2'} != {
+            'propellant_kg', 'x_cg_m'}:
         raise ValueError("x_cg_table {'propellant_kg': [...], 'x_cg_m': [...]} "
                          "olmalı")
     P = np.asarray(tablo['propellant_kg'], dtype=float)
@@ -856,6 +1025,17 @@ def _cg_tablosu(tablo, m_prop, L):
     return P, X
 
 
+def _atalet_tablosu(tablo, P):
+    """``x_cg_table['inertia_kg_m2']`` (isteğe bağlı) → dizi ya da None."""
+    if tablo.get('inertia_kg_m2') is None:
+        return None
+    I = np.asarray(tablo['inertia_kg_m2'], dtype=float)
+    if I.shape != P.shape or not np.all(np.isfinite(I)) or np.any(I <= 0.0):
+        raise ValueError("x_cg_table atalet dizisi kütle ekseniyle aynı "
+                         "uzunlukta, sonlu ve pozitif olmalı")
+    return I
+
+
 class SixDOFTrajectory:
     def __init__(self, aero, dry_mass, propellant_mass,
                  thrust_curve=None, thrust=None, burn_time=None,
@@ -865,7 +1045,7 @@ class SixDOFTrajectory:
                  latitude_deg=None, coriolis=True, launch_altitude=0.0,
                  nozzle_exit_area=None, thrust_reference_pressure=None,
                  rail_length=None, roll_damping=0.05, components=None,
-                 slosh_tanks=None, x_cg_table=None):
+                 slosh_tanks=None, x_cg_table=None, drag_curve=None):
         """
         Args:
             aero: BarrowmanAero örneği
@@ -916,7 +1096,12 @@ class SixDOFTrajectory:
                           "m_t": {"t": [...], "m": [...]} | None,
                           "zeta_ek": float | None}]. None/[] → çalkantı yok,
                         durum vektörü 13, sonuç bugünkü 6-DOF ile BİT-AYNI.
+            drag_curve: ``DRAG_CURVES`` (V310); None → ``DRAG_CURVE_DEFAULT``.
         """
+        if drag_curve is not None and drag_curve not in DRAG_CURVES:
+            raise ValueError(f'drag_curve {DRAG_CURVES} içinden olmalı '
+                             f'({drag_curve!r})')
+        self.drag_curve = drag_curve
         # B7 — SONLU-DEĞER KAPISI, çözücüye girmeden önce (fail-closed).
         # Kütle bölen olarak kullanılır (a = F/m), bu yüzden pozitiflik de
         # burada denetlenir; NaN kütle de aynı süresiz kilitlenmeyi yapar.
@@ -1028,11 +1213,14 @@ class SixDOFTrajectory:
         # ``_cg_at`` tablodan okunur; elle verilen x_cg_full/empty ile
         # birlikte gelemez (kullanıcının değeri öncelikli, uçta seçilir).
         self._cg_tablo = None
+        self._atalet_tablo = None
         if x_cg_table is not None:
             if _cg_full_verildi or _cg_empty_verildi:
                 raise ValueError("x_cg_table ile x_cg_full/x_cg_empty birlikte "
                                  "verilemez")
             self._cg_tablo = _cg_tablosu(x_cg_table, self.m_prop, L)
+            self._atalet_tablo = _atalet_tablosu(x_cg_table,
+                                                 self._cg_tablo[0])
             self.x_cg_empty = float(self._cg_tablo[1][0])
             self.x_cg_full = float(self._cg_tablo[1][-1])
             self.x_cg_source = CG_SOURCE_COMPONENTS
@@ -1131,6 +1319,11 @@ class SixDOFTrajectory:
         if self.nozzle_exit_area is None:
             self.warnings.append(_mk_warning(
                 'warn.sixdof.thrust_not_altitude_compensated', 'info'))
+        # 3.1.0 (Z4/K1): lüle yerde ayrılıyorsa (eğri ``nozzle_flow`` taşır)
+        # itki motorun kendi akış modelinden; yoksa None ve yol bit aynı.
+        self._nozzle_flow = nozzle_flow_thrust(
+            thrust_curve, (self._t_thrust, self._F_thrust),
+            self.nozzle_exit_area, self.thrust_reference_pressure)
 
         # Opsiyonel bileşen listesi → pitch/yaw ataleti bileşen toplamından.
         # Geçersiz/negatif kayıtlar sessizce elenir; liste boş kalırsa None
@@ -1183,6 +1376,8 @@ class SixDOFTrajectory:
         F_ref = self._thrust_at(t)
         if self.nozzle_exit_area is None or F_ref <= 0.0:
             return F_ref
+        if self._nozzle_flow is not None:
+            return self._nozzle_flow(t, p_amb)
         return F_ref + (self.thrust_reference_pressure - p_amb) \
             * self.nozzle_exit_area
 
@@ -1275,6 +1470,13 @@ class SixDOFTrajectory:
         I_x = 0.5 * m * r * r
         if x_cg is None:
             x_cg = self.x_cg_full
+        if self._atalet_tablo is not None:
+            # 3.1.0 (Z4/K5): atalet ağırlık merkeziyle AYNI kütle
+            # yerleşiminden (``flight_vehicle.component_cg``): parçaların
+            # yeri ve boyu (Σ m·(s² + l²/12)). Bütün kütleyi gövde boyunca
+            # yayan çubuk 1,3–2 kat büyük atalet veriyordu.
+            return I_x, m * (3.0 * r * r) / 12.0 + float(np.interp(
+                m - self.m_dry, self._cg_tablo[0], self._atalet_tablo))
         if self.components is None:
             # Merkezcil (geometrik merkezden geçen) terim + Huygens-Steiner
             # kaydırması. Euler denklemleri ve aerodinamik moment kolu
@@ -1363,7 +1565,7 @@ class SixDOFTrajectory:
             mach = u_mag / a_snd
             qbar = 0.5 * rho * u_mag ** 2
             S = self.aero.S_ref
-            ca = _drag_coefficient_mach(mach, self.cd0)
+            ca = drag_coefficient_mach(mach, self.cd0, self.drag_curve)
 
             # Eksenel kuvvet (harekete karşı)
             F_ax_b = -qbar * S * ca * np.sign(u_b[0]) * np.array([1.0, 0, 0])
@@ -1601,6 +1803,9 @@ class SixDOFTrajectory:
             end_reason = 'time_limit'
 
         t = sol.t
+        # İvme okuması (hrma.ui_ucus.ucus_durumu) kuvvetleri bu örneklerin
+        # tam durumundan, ``_derivatives`` ile kurar (3.1.0, Z4/K6).
+        self._son_cozum = (sol.t, sol.y)
         # Entegrasyon çerçevesi (E,N,U) — tüm iç hesaplar bu sırada yapılır.
         r = sol.y[0:3]
         v = sol.y[3:6]
@@ -1655,12 +1860,23 @@ class SixDOFTrajectory:
         #
         # T34 (2026-08-03): eşikler modül sabitine taşındı, çünkü arayüz
         # grafiği de AYNI pencereyi uygulamak zorunda (bkz.
-        # ALPHA_VALID_MIN_TIME_S / ALPHA_VALID_SPEED_FRACTION notu).
+        # ALPHA_VALID_SPEED_FRACTION notu).
         _v_floor = (ALPHA_VALID_SPEED_FRACTION * float(speed.max())
                     if speed.size else 0.0)
-        burn_mask = (t > ALPHA_VALID_MIN_TIME_S) & (speed > _v_floor)
+        # 3.1.0 (Z4/K2): serbest uçuş ray çıkışında başlar (ray yanma içinde
+        # aşılmadıysa yanma sonunda; ray kısıtı orada kalkar). O andan en
+        # büyük dinamik basınca kadar her örnek hükme girer; hız ve q
+        # kesirleri yalnız sonrasını (havasız bölge, apoje) eler.
+        _ray = rail_exit_state(t, r, v, alt, q, self._wind_i, alpha_arr,
+                               self.rail_length, self.t_burn) or {}
+        _t_serbest = float(_ray.get('time_s', self.t_burn))
+        _serbest = t >= _t_serbest
         if i_apogee > 0:
-            burn_mask &= (t < t[i_apogee])
+            _serbest &= (t < t[i_apogee])
+        _t_qmax = (float(t[_serbest][int(np.argmax(q_arr[_serbest]))])
+                   if _serbest.any() else _t_serbest)
+        _yukselis = _serbest & (t <= _t_qmax)
+        burn_mask = _serbest & (speed > _v_floor)
         # V306/UÇUŞ-2 (M-KATI-25 / M-HIBRIT-30): hız koşulunu geçen ama
         # dinamik basıncı q_max'ın ALPHA_VALID_Q_FRACTION'ından küçük olan
         # örnekler (havasız bölge) hükümden AYRILIR; oradaki α bilgi amaçlı
@@ -1668,9 +1884,11 @@ class SixDOFTrajectory:
         _q_floor = (ALPHA_VALID_Q_FRACTION * float(q_arr.max())
                     if q_arr.size else 0.0)
         q_mask = q_arr > _q_floor
-        low_q_mask = burn_mask & ~q_mask
-        burn_mask &= q_mask
+        low_q_mask = burn_mask & ~q_mask & ~_yukselis
+        burn_mask = (burn_mask & q_mask) | _yukselis
         max_alpha = float(alpha_arr[burn_mask].max()) if burn_mask.any() else None  # M7-UCUS-5: boş pencere = ölçüm yok
+        if max_alpha is not None and _ray.get('alpha_deg') is not None:
+            max_alpha = max(max_alpha, float(_ray['alpha_deg']))
         max_alpha_low_q = (float(alpha_arr[low_q_mask].max())
                            if low_q_mask.any() else None)
 
@@ -1690,7 +1908,6 @@ class SixDOFTrajectory:
         _rows = list(_OUTPUT_ROW_ORDER)
         r_out = r[_rows]
         v_out = v[_rows]
-        _i_ray = rail_exit_sample(t, r_out, self.rail_length, self.t_burn)
 
         out = {
             'time': t,
@@ -1734,16 +1951,22 @@ class SixDOFTrajectory:
             # büyük α — hükme girmez, bilgi amaçlıdır; örnek yoksa None.
             'max_alpha_low_q_deg': max_alpha_low_q,
             'alpha_window': {
-                'min_time_s': ALPHA_VALID_MIN_TIME_S,
+                'min_time_s': _t_serbest,
+                'start': ('rail_exit' if _ray else 'burnout_on_rail'),
+                'peak_dynamic_pressure_time_s': _t_qmax,
                 'speed_fraction': ALPHA_VALID_SPEED_FRACTION,
                 'dynamic_pressure_fraction': ALPHA_VALID_Q_FRACTION,
                 'dynamic_pressure_floor_pa': _q_floor,
                 'linear_limit_deg': ALPHA_LINEAR_LIMIT_DEG,
                 'basis': (
-                    'max_alpha_deg is measured only where the vehicle has '
-                    'aerodynamic authority: t > min_time_s, speed > '
-                    'speed_fraction * v_max, dynamic pressure > '
-                    'dynamic_pressure_fraction * q_max and before apogee. '
+                    'max_alpha_deg is measured from the moment the vehicle '
+                    'leaves the launch rail (min_time_s; from there only the '
+                    'air holds it, Niskanen, OpenRocket technical '
+                    'documentation 2013, sec. 2.1) and includes the angle at '
+                    'rail exit. After the peak dynamic pressure only samples '
+                    'with speed > speed_fraction * v_max and dynamic '
+                    'pressure > dynamic_pressure_fraction * q_max count, '
+                    'before apogee. '
                     'The dynamic-pressure fraction is an HRMA choice: it is '
                     'the square of the speed fraction (at constant density '
                     'v > 0.10 v_max is q > 0.01 q_max), so the window keeps '
@@ -1798,12 +2021,10 @@ class SixDOFTrajectory:
             # çözümden; ateşlemedeki itki/ağırlık çözücünün kendi işlevinden.
             # Düşük ray çıkış hızında rüzgâr hücum açısını büyütür; "KARARSIZ
             # — hücum açısı" hükmünün nedeni ekranda adıyla okunabilsin.
-            'rail_exit_time_s': (float(t[_i_ray]) if _i_ray is not None else None),
-            'rail_exit_speed_m_s': (float(speed[_i_ray]) if _i_ray is not None
-                                    else None),
-            'rail_exit_alpha_deg': (float(alpha_arr[_i_ray])
-                                    if _i_ray is not None and alpha_arr.size
-                                    else None),
+            'rail_exit_time_s': _ray.get('time_s'),
+            'rail_exit_speed_m_s': _ray.get('speed_m_s'),
+            'rail_exit_alpha_deg': _ray.get('alpha_deg'),
+            'rail_exit_altitude_m': _ray.get('altitude_m'),
             'thrust_to_weight_at_ignition': self._liftoff_thrust_to_weight(),
             # V306/UÇUŞ-2 (M-SIVI-18, M-HIBRIT-34): itkinin irtifa
             # düzeltmesi künyesi kardeş düzlemsel çözücüyle AYNI işlevden.
@@ -1812,8 +2033,27 @@ class SixDOFTrajectory:
                 (self.thrust_reference_pressure
                  if self.nozzle_exit_area is not None else None),
                 (_pressure_at(self.launch_altitude)
-                 if self.nozzle_exit_area is not None else None)),
+                 if self.nozzle_exit_area is not None else None),
+                self._nozzle_flow),
         }
+        _sd = supersonic_drag_block(out['max_mach'], self.drag_curve)
+        if _sd is not None:
+            out['supersonic_drag'] = _sd
+            solve_warnings.append(_mk_warning(
+                ('warn.sixdof.drag_above_mach2'
+                 if _sd['curve'] == DRAG_CURVE_PUBLISHED
+                 else 'warn.sixdof.drag_plateau_above_mach2'),
+                'info', max_mach=round(_sd['max_mach'], 2),
+                spread_percent=round(100.0 * CD_DECAY_SPREAD)))
+        if self._nozzle_flow is not None:
+            out['nozzle_separation'] = self._nozzle_flow.flight_block(
+                t, [_pressure_at(self.launch_altitude + max(float(h), 0.0))
+                    for h in alt], alt, self.t_burn)
+            if out['nozzle_separation']['separated_at_liftoff']:
+                solve_warnings.append(_mk_warning(
+                    'warn.sixdof.nozzle_separated_at_launch', 'warning',
+                    attached_from_altitude_m=out['nozzle_separation'][
+                        'attached_from_altitude_m']))
         if not converged:
             # Entegrasyon çökmüş: apoje, tepe hız/Mach, maksimum α ve
             # kararlılık hükmü YAYIMLANMAZ. Kısmi zaman serileri (çözücünün

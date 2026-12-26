@@ -1,0 +1,468 @@
+{
+  "_sema": {
+    "kimlik": "hrma.cfd3d.a5.olcut/1",
+    "amac": "A5 (3B URANS yan yük; v3.2 son kapısı) kabul ölçütü kilidi. Koşumdan ÖNCE yazılır ve md5'lenir (§27-12; B2 v4 §2.3.7; B2 v5 §6.1). U-2 (stats.py), C-6b (koşum + kabul), C-7 (uç) bu dosyayı YALNIZ okur.",
+    "kok_anahtarlar": ["_sema", "schema", "kilit", "dayanak", "kaynaklar", "vaka", "tanimlar", "olcutler", "karar_kurali", "neden_siniflari", "zaman_kutusu", "butce", "zarf", "a4_on_kosulu", "zorunlu_beyanlar", "yasaklar", "karar_bekliyor", "u1b_den_gelecek", "acik_kalemler"],
+    "nicelik_bicimi": {
+      "aciklama": "Her sayısal alan bir nicelik nesnesidir: {\"deger\": sayı | null, \"birim\": dizgi, \"durum\": DURUM, \"kaynak\": [dizgi, ...]}. deger = null YALNIZ durum OLCULMEDI ya da KARAR_BEKLIYOR iken; tahminle doldurma YOK.",
+      "zorunlu_alanlar": ["deger", "birim", "durum", "kaynak"],
+      "birim_kurali": "SI birimleri; boyutsuz büyüklükte \"1\"; dönem sayısında \"donem\"; onluk (dekad) düşüşte \"onluk\"; çevresel hücre sayısında \"hucre\"."
+    },
+    "durum_degerleri": {
+      "KAYNAKLI": "Sayı birincil kaynaktan; künye + sayfa 'kaynak' alanında, sayfa bu kilitte pdftotext ile yeniden doğrulandı (aksi 'sayfa doğrulanmadı' diye yazılı).",
+      "TURETILMIS": "Kaynak sayılarından bu kilitte hesaplandı: docs/scofield/raw/OH/S32a/cfd3d-kabul-plani/kilit/strouhal_pencere_hesap.py → .out.",
+      "HRMA_SECIMI": "Kaynaksız mühendislik seçimi (plan ya da kilit ajanı); gerekçesi 'gerekce' alanında. Kaynak gibi sunulmaz.",
+      "OLCULMEDI": "Sayı henüz yok; hangi kartın ölçeceği 'kaynak' alanında. deger = null.",
+      "KARAR_BEKLIYOR": "Ana model kararı gerekiyor; 'karar_bekliyor' listesinde. deger = null."
+    },
+    "olcut_bicimi": {
+      "zorunlu_alanlar": ["ad", "sinif", "buyukluk", "kabul", "olcen_kart", "basarisizlik_neden_sinifi", "kaynak"],
+      "sinif_degerleri": {
+        "kabul": "Karar kuralına girer; tutmazsa A5 DEGERLENDIRILMEDI.",
+        "bilgi": "Raporlanır, karar kuralına girmez.",
+        "karar_bekliyor": "Sınıfı ana model kararına bağlı; karar verilmeden A5 koşumu başlamaz."
+      }
+    },
+    "dogrulama_kurali": "Fail-closed: kök anahtar kümesi TAM 'kok_anahtarlar' listesi (eksik ya da fazla anahtar → geçersiz); 'olcutler' K1..K9'un dokuzu eksiksiz; her ölçütte 'olcut_bicimi.zorunlu_alanlar' var; her nicelik nesnesinde 'nicelik_bicimi.zorunlu_alanlar' var ve deger = null ise durum OLCULMEDI ya da KARAR_BEKLIYOR; 'karar_bekliyor' listesinde sonuc = null olan kalem varken ya da 'u1b_den_gelecek' içinde deger = null varken A5 koşumu BAŞLAMAZ ve kabul kararı YAZILMAZ; dosyanın md5'i olcut_a5.json.md5 ile eşleşmezse okuyan taraf karar = DEGERLENDIRILMEDI, neden_sinifi = kilit_uyusmazligi verir. Okuyan kodun AÇTIĞI yollar (vaka.*.veri_dosyasi, kilit.md5_dosyasi, a4_on_kosulu.okunan, karar_kurali.sonuc_dosyasi) depo köküne göre sabit göreli yoldur; okuyan taraf '..' içeren ya da mutlak yolu reddeder; 'kaynaklar.*.dosya' alanları yalnız künye kaydıdır, kod tarafından AÇILMAZ; ifade değerlendirme (eval) YOK — 'formul' alanları insan okuması içindir, kod bu formülleri kendi içinde yazar ve testle bu dosyadaki sayılarla karşılaştırır. Denetim betiği: docs/scofield/raw/OH/S32a/cfd3d-kabul-plani/kilit/kilit_dogrula.py."
+  },
+  "schema": "hrma.cfd3d.a5.olcut/1",
+  "kilit": {
+    "surum": 1,
+    "yazan": "C-0 ölçüt kilidi ajanı (Opus; S32a-5 yazıcısından AYRI çalıştırma — hakem v5 Ş4)",
+    "tarih": "2026-10-12",
+    "dal": "v32/cfd3d-kabul-plani",
+    "taban_commit": "a81fae92",
+    "md5_dosyasi": "data/cfd3d_referans/a5/olcut_a5.json.md5",
+    "degistirme_kurali": "Yazıcılar (S32a-5 veri çıkarıcı, U-1b, U-2, C-6b, C-7) bu dosyayı DEĞİŞTİRMEZ, yalnız okur. Değişiklik yalnız ana modelin açtığı yeni bir Opus kilit çalıştırmasıyla yapılır: (i) 'karar_bekliyor' kalemlerinin sonucunu yazmak, (ii) 'u1b_den_gelecek' sayılarını U-1b ölçüm JSON'undan işlemek, (iii) deney dosyalarından vaka sayılarını (K4 f_min, K5 bantları) işlemek. Her değişiklikte 'surum' bir artar ve md5 dosyası AYNI commit'te yenilenir. A5 koşumu başladıktan sonra hiçbir değişiklik yapılmaz (§27-12); ölçütler sonuç görüldükten sonra gevşetilmez.",
+    "bu_surumde_bos_olanlar": "karar_bekliyor KB-1 ve KB-2 açık; u1b_den_gelecek sayıları null; K4 Baars f_min ve K5/K6 deney sayıları deney dosyalarına bağlı. Bu nedenle surum 1 ile A5 koşumu BAŞLAYAMAZ (fail-closed) — tasarım gereği."
+  },
+  "dayanak": [
+    "T-2 v5.1 B3_kulvar_kartlari_v5.md '### S32a-5 · cfd3d-kabul-plani (C-0)' kalem (6) ve Kilit satırı (dal dalga37/t2v2-3b-2627, commit 3ddc030b)",
+    "T-2 v5.1 B2_plan_v5.md §6.1 ölçüt biçimi, §6.2 zaman kutusu karar sırası, §6.3 bütçe senaryoları, §6.4 A4 başarısızlık yolu, §6.5 3B SST beyanı, §11 Sunum 3B-0/3B-4, §13 risk 9-10, §15 karar adayı 8-9",
+    "T-2 v4 B2_plan_2627.md §2.3.2 (çıktı (3a) zarfı), §2.3.6 (veri setleri), §2.3.7 (K1-K9 biçimi — v5 §6.1 'aynen'), §2.3.8 (K3 tanımı, bütçe), §2.3.9, §2.3.11 (a5/sonuc.json şeması)",
+    "CFD-S okuma turu: docs/arastirma/2026-10-05/notlar/CFD-S/hrma_karsilastirma_cfd.md §2.2 A-1…A-13; LULE-1b/martelli_2020.md, bakulu_2020.md, hrma_karsilastirma.md; LULE-1c/hrma_karsilastirma.md, ozet.md",
+    "Berke kararları: docs/scofield/raw/OH/D36/oturum-devri/berke_kararlari_2026-09-23.md §27-12 (ikinci bekleme yok), §28-7 (zaman kutusu), §28-33 (temel ilke: fail-closed), §28-38 (A5 bütçe yanıtı, 12 Eki 12:4x)"
+  ],
+  "kaynaklar": {
+    "M20": {
+      "kunye": "Martelli, E., Saccoccio, L., Ciottoli, P. P., Tinney, C. E., Baars, W. J., Bernardini, M., 'Flow dynamics and wall-pressure signature in high-Reynolds number overexpanded nozzle with free shock separation', arXiv:1906.08500v1 (20 Haz 2019). Dergi sürümü J. Fluid Mech. 888 (2020) olarak bilinir; makale numarası ve dergi sayfası PDF'ten DOĞRULANMADI (PDF 'Under consideration for publication in J. Fluid Mech.' diyor).",
+      "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Martelli_2020_JFM888_arXiv1906.08500_TIC_FSS_DDES.pdf (26 sayfa)",
+      "sayfa_notu": "Sayfalar arXiv PDF sayfasıdır; bu kilitte pdftotext -f N -l N ile tek tek doğrulandı.",
+      "kullanilan_sayfalar": {
+        "s. 4": "r_t = 19,0 mm, r_e = 117,43 mm, L = 350,52 mm, A_e/A* = 38, M_e = 5,58; '%79 × 15° koni' cümlesi (A-10: kullanılmaz)",
+        "s. 5": "NPR nominal 30,35; dinamik sensörler x/r_t = 12,07 / 14,40 / 16,07",
+        "s. 7-8": "§3.4: p0 = 3,035 MPa, p_a = 0,1 MPa, NPR = 30,35; T0 = T_a = 300 K; DDES Δt = 6,2e-8 s, T = 0,083 s",
+        "s. 11-12": "Welch, 12 parça, %50 örtüşme; önçarpılmış spektrum f·G(f) (Şek. 9-10); Şek. 8b σ karşılaştırması — ilk deney noktası dışında iyi uyum, sayısal fark verilmemiş",
+        "s. 13": "x/r_t = 5,6'da 316 Hz tepe ve ~1000 Hz ikincil tepe (DDES spektrumu); çeyrek dalga modeli Denk. 5.1 → 340 Hz; ara tepe DDES 992 Hz ⟷ deney 742 Hz",
+        "s. 14": "Denk. 5.2-5.5: St = f·D_j/U_j, U_j, M_j, D_j tanımları"
+      }
+    },
+    "B20": {
+      "kunye": "Bakulu, F., Lehnasch, G., Jaunet, V., Goncalves da Silva, E., Girard, S., 'Jet resonance in truncated ideally contoured nozzle', arXiv:2007.04704v1 (2020), ISAE-ENSMA / Institut PPrime. Dergi sürümü DOĞRULANMADI.",
+      "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Bakulu_2020_arXiv2007.04704_jet_resonance_TIC_nozzle.pdf (49 sayfa)",
+      "sayfa_notu": "arXiv PDF sayfası; bu kilitte doğrulandı.",
+      "kullanilan_sayfalar": {
+        "s. 9": "§2.1: M_j = 2,09; St = f·D_j/U_j (tam genleşmiş jet hızı ve çapı)",
+        "s. 19": "Şek. 5: ortalama ve RMS duvar basıncı dağılımı (sayısal fark tablosu yok)",
+        "s. 20": "§3: tonal m = 1 tepesi DDES St = 0,216 ⟷ deney St = 0,198",
+        "s. 38": "§6.2 Denk. 14-17 (Dumnov): yan yük PSD'si m = 1 duvar basıncı çapraz spektrumunun alan integrali",
+        "s. 41": "tonal frekansta yan yükün ~%80'i şok hareketi"
+      }
+    },
+    "B12": {
+      "kunye": "Baars, W. J., Tinney, C. E., Ruf, J. H., Brown, A. M., McDaniels, D. M., 'Wall pressure unsteadiness and side loads in overexpanded rocket nozzles', NASA NTRS 20120014182 (AIAA Journal 50(1), 2012 dergi künyesi PDF'ten DOĞRULANMADI; NTRS kaydından).",
+      "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Baars_2012_NASA_wall_pressure_unsteadiness_side_loads.pdf (30 sayfa)",
+      "sayfa_notu": "PDF sayfası; bu kilitte doğrulandı.",
+      "kullanilan_sayfalar": {
+        "s. 9": "r* = 19,05 mm, A_e/A* = 38, ideal NPR 1 020, tasarım M_e = 5,58; p0 9,2 atm, T0 = 340 K; 37 statik port, Δx/r* = 0,45",
+        "s. 10": "incelenen NPR'ler 25, 30, 40, 50 (FSS ve RSS); dinamik istasyonlar x/r* = 9,73 / 12,07 / 14,40 / 16,73; vakum odası ve ejektör borusu kaynaklı tesis tepeleri (Şek. 5b)",
+        "s. 11": "lüle + gerinim borusu montaj rezonansı 187 Hz, ham gerinimden süzülmüş",
+        "s. 12": "NPR 25: ayrılmaya en yakın istasyonda düşük frekanslı dalgalanma 10-250 Hz, dudak yakınında 2-10 kHz geniş bant; PSD tepeleri FSS⟷pRSS geçişinden değil; yavaş NPR artışında pRSS ~NPR 27,5'te görünmeye başlıyor",
+        "s. 13, s. 16": "NPR 25 = FSS durumu (Şek. 6 ve Şek. 8 etiketleri)",
+        "s. 20": "Tablo 1: zaman ortalamalı moment büyüklükleri (basınç integrali ⟷ gerinim)",
+        "s. 21-22": "çevresel basınç Fourier modları (8 noktalı dizide m = 0…4), mod başına çözülmüş enerji payı"
+      }
+    },
+    "W11": {
+      "kunye": "Wang, T.-S., Lin, J., Ruf, J., Guidos, M., 'Transient Three-Dimensional Side Load Analysis of Out-of-Round Film Cooled Nozzles', 46th AIAA/ASME/SAE/ASEE Joint Propulsion Conference, Nashville, 25-28 Tem 2010 (NASA M10-0827; plan etiketi 'Wang 2011', PDF 1. sayfası 2010 JPC diyor). AIAA kâğıt numarası DOĞRULANMADI.",
+      "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Wang_2011_NASA_M10-0827_out-of-round_film_cooled_nozzle_side_load.pdf (57 sayfa)",
+      "kullanilan_sayfalar": {
+        "s. 10": "ağ çalışması kararlı eksenel kuvvetle yapılıyor; 'eksenel kuvvet için yeterliyse yan kuvvet için de yeterli' varsayımı",
+        "s. 13": "Tablo 1: L/S oranı 1,0000 / 1,0086 / 1,0346",
+        "s. 21": "Tablo 2: tepe yan yük 2114 N (yuvarlak) → 2668 / 3275 N (ovallik arttıkça)"
+      },
+      "not": "Sıcak gaz, tepkimeli, k-ε, başlatma geçişi; yalnız zarf neden sınıfı ve yöntem eleştirisi için kullanılır, A5 bandı için DEĞİL."
+    },
+    "W08": {
+      "kunye": "Wang, T.-S., 'Transient Three-Dimensional Startup Side Load Analysis of a Regeneratively Cooled Nozzle', NASA MSFC. Yayın yeri ve yılı PDF 1. sayfasında yok; yıl (2008) dosya adından — DOĞRULANMADI.",
+      "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Wang_2008_NASA_startup_side_load_regen_nozzle.pdf (22 sayfa)",
+      "kullanilan_sayfalar": {
+        "s. 18": "Tablo 2: birincil tepe yan yük — test 200 kN, adyabatik duvar 110 kN, soğutulmuş duvar 212 kN (RSS dudak salınımı)"
+      }
+    },
+    "SW07": {
+      "kunye": "Stark, R., Wagner, B., 'Mach Disk Shape in Truncated Ideal Contour Nozzles', DLR Institute of Space Propulsion. Konferans (ISSW26, 2007 — okuma notundan) PDF'te bulunamadı: DOĞRULANMADI.",
+      "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Stark_Wagner_DLR_Mach_disk_shape_TIC_nozzles.pdf (6 sayfa)",
+      "kullanilan_sayfalar": {
+        "s. 3": "Re ≈ 10^6 civarı laminer-türbülanslı geçiş; Mach < 2,25 verisi laminer benzeri, > 2,5 açıkça türbülanslı ayrılma",
+        "s. 4": "boğazda yeniden laminerleşmiş sınır tabaka; geçişte asimetrik, geçici eğik Mach diski"
+      }
+    },
+    "SG15": {
+      "kunye": "Stark, R., Génin, C., 'Flow Separation in Rocket Nozzles under High Altitude Condition', DLR Lampoldshausen. Konferans (ISSW30, 2015 — okuma notundan) PDF'te bulunamadı: DOĞRULANMADI.",
+      "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Stark_Genin_2015_ISSW30_separation_high_altitude.pdf (6 sayfa)",
+      "kullanilan_sayfalar": {
+        "s. 5": "duvar Mach < 2,4'te türbülanslı ayrılma eğiliminden sapma — laminer ayrılma; düşük p0'da boğazda yeniden laminerleşme"
+      }
+    },
+    "R09": {
+      "kunye": "Ruf, J. H., McDaniels, D. M., Brown, A. M., 'Nozzle Side Load Testing and Analysis at Marshall Space Flight Center', NASA MSFC (2009). AIAA kâğıt numarası (2009-4856 ⟷ 2009-4859) DOĞRULANMADI.",
+      "dosya": "/Users/apple/HRMA-kaynaklar/indirilen/Ruf_2009_NASA_MSFC_nozzle_side_load_testing.pdf (14 sayfa)",
+      "kullanilan_sayfalar": {
+        "s. 4": "beklenen yan yük uyarım aralığı 0-300 Hz; gerinim borusu yöntemi (Dumnov, Frey)",
+        "s. 13": "ölçeklenmiş en büyük yan yük momenti: PAR NPR 50,5, TIC NPR 44,5"
+      }
+    },
+    "PLAN": {
+      "kunye": "HRMA T-2 v4/v5.1 planları ve CFD-S okuma turu notları ('dayanak' listesi). Plan sayıları birincil kaynak değildir; plan seçimi olan eşikler HRMA_SECIMI diye imlidir."
+    }
+  },
+  "vaka": {
+    "birincil": {
+      "kimlik": "baars_2012_top",
+      "veri_dosyasi": "data/cfd3d_referans/deney/baars_2012_top.json",
+      "tanim": "NASA MSFC NTF TOP lülesi (takım 2; r* = 19,05 mm, A_e/A* = 38), soğuk hava, NPR 25 (FSS) — vaka kimliği (kurum, takım, A/A*, r_t) dörtlüsüyle; 'TOP' adı tek başına kullanılmaz (LULE-1b satır 9)",
+      "npr": {"deger": 25, "birim": "1", "durum": "KAYNAKLI", "kaynak": ["B12 s. 10 (incelenen NPR 25/30/40/50)", "B12 s. 13 ve s. 16 (NPR 25 = FSS)", "B12 s. 12 (pRSS NPR ≈ 27,5'te görünmeye başlıyor)"]},
+      "T0": {"deger": 340, "birim": "K", "durum": "KAYNAKLI", "kaynak": ["B12 s. 9"]},
+      "uyari": "Kontur koordinatları B12'de yok (Ruf ve ark. 2010b'ye gönderiyor; yerelde yok). Veri dosyası _status NOT_RECONSTRUCTIBLE çıkarsa ikincil vakaya geçilir; kontur TAHMİNLE doldurulmaz."
+    },
+    "ikincil": {
+      "kimlik": "martelli_2020_tic",
+      "veri_dosyasi": "data/cfd3d_referans/deney/martelli_2020_tic.json",
+      "tanim": "UT Austin TIC (MSFC takım 2; r_t = 19,0 mm, r_e = 117,43 mm, L = 350,52 mm), hava, NPR 30,35 (FSS); yalnız yayımlanmış istatistik",
+      "npr": {"deger": 30.35, "birim": "1", "durum": "KAYNAKLI", "kaynak": ["M20 s. 5, s. 7"]},
+      "T0": {"deger": 300, "birim": "K", "durum": "KAYNAKLI", "kaynak": ["M20 s. 7-8 (DDES girişi; T0 = T_a)"]},
+      "uyari": "Geometri (r_t, r_e, L) + MOC ile kurulur; '%79 × 15° koni' KULLANILMAZ (A-10; M20 s. 4 kendi L'siyle çelişik). Boğaz arkası eğrilik yarıçapı yayımlanmamış → en iyi durumda 'yeniden kurulabilir (varsayımla)'; kontur duyarlılığı K5 bandına girer."
+    },
+    "secim_kurali": "Birincil vaka veri dosyası _status RECONSTRUCTED ise birincil; NOT_RECONSTRUCTIBLE ise ikincil; ikincil de NOT_RECONSTRUCTIBLE ise A5 koşumu YAPILMAZ, karar = DEGERLENDIRILMEDI, neden_sinifi = deney_destegi_yok (C-6b kalem 1; B2 v5 risk 10). Veri dosyası yoksa ya da şemaya uymuyorsa da aynı (fail-closed). Seçilen vakanın kimliği ve veri dosyasının md5'i a5/sonuc.json 'vaka' alanına yazılır.",
+    "sabit_kosullar": {
+      "gaz": "soğuk hava",
+      "gamma": {"deger": 1.4, "birim": "1", "durum": "KAYNAKLI", "kaynak": ["M20 s. 14 Denk. 5.3-5.5 (hava)", "B12 s. 9 (soğuk hava)"]},
+      "duvar": "rijit; ısıl koşul deney dosyasında kilitlenir (adyabatik ya da oda sıcaklığı — LULE-1c satır 6)",
+      "rejim": "FSS (serbest şok ayrılması)",
+      "npr": "sabit (vaka NPR'si)",
+      "alan": "tam çevre (360°), ortam bölgesiyle",
+      "turbulans_modeli": "URANS SA-neg (NASA TMR tanımı); 3B SST v3.2'de YOK (B2 v5 §6.5)",
+      "zaman_semasi": "BDF2 + dual time (B2 v4 §2.3.2 A5 satırı)",
+      "des_ddes": "YOK (B2 v4 §2.3.2; M20 DDES 85 M hücre / 3,17 M CPU-saat masaüstü dışı — M20 s. 8)"
+    },
+    "durum": "Bu kilit yazılırken deney veri dosyaları YOK (S32a-5 kalem 3-4 sonra yazar). Bu kilit vaka sayılarını tekrar kaynak yapmaz; ÖLÇÜTÜN biçimini ve kaynaklı alt sınırları kilitler. Deney dosyasıyla bu kilit çelişirse (ör. NPR, T0) okuyan taraf DUR der ve ana modele bildirir; sessizce birini seçmez."
+  },
+  "tanimlar": {
+    "strouhal": {
+      "formul": "St = f · D_j / U_j",
+      "bilesenler": {
+        "M_j": "p0 / p_a = (1 + (γ−1)/2 · M_j²)^(γ/(γ−1))   — M20 Denk. 5.4",
+        "U_j": "U_j = sqrt(γ · R · T0) · M_j / sqrt(1 + (γ−1)/2 · M_j²)   — M20 Denk. 5.3",
+        "D_j": "D_j / D = [(1 + (γ−1)/2 · M_j²) / (1 + (γ−1)/2 · M_d²)]^((γ+1)/(4(γ−1))) · (M_d / M_j)^(1/2)   — M20 Denk. 5.5; D = lüle çıkış çapı, M_d = tasarım Mach'ı"
+      },
+      "durum": "KAYNAKLI",
+      "kaynak": ["M20 s. 14 Denk. 5.2-5.5", "B20 s. 9 §2.1", "CFD-S A-1"],
+      "R_hava": {"deger": 287.053, "birim": "J/(kg K)", "durum": "HRMA_SECIMI", "kaynak": ["M20 sayıyı vermiyor ('air constant'); hrma/analysis/six_dof_trajectory.py:103 ile aynı değer"], "gerekce": "287,0 ile fark U_j'de 9,2e-5 (TURETILMIS) — etkisiz."},
+      "kullanilmaz": "St = f · D_t / U_e (eski B2 v4 K7 metni). Aynı frekansta iki tanımın oranı ×2,251 (TURETILMIS; plan ve CFD-S A-1: ×2,25).",
+      "yeniden_uretim": {
+        "aciklama": "M20 vakasında tanım yeniden üretildi (kilit/strouhal_pencere_hesap.out): M_j = 2,8735, U_j = 612,7 m/s, D_j = 72,72 mm.",
+        "St_316Hz": {"deger": 0.0375, "birim": "1", "durum": "TURETILMIS", "kaynak": ["M20 s. 13 yayımlanan 0,038"]},
+        "St_1000Hz": {"deger": 0.1187, "birim": "1", "durum": "TURETILMIS", "kaynak": ["M20 s. 13 yayımlanan 0,12"]},
+        "tanim_orani": {"deger": 2.251, "birim": "1", "durum": "TURETILMIS", "kaynak": ["kilit/strouhal_pencere_hesap.out"]}
+      },
+      "tutarlilik_kurali": "HRMA St'si ile deney St'si AYNI (γ, R, T0, NPR, M_d, D) altılısıyla hesaplanır. Deney dosyası St veriyorsa önce frekansa geri çevrilir, sonra bu tanımla yeniden hesaplanır. M_d kaynağı (yayımlanan M_e ⟷ alan oranından izantropik M) raporda yazılır: M20 vakasında 5,58 ⟷ 5,54 seçimi St'yi %1,5 kaydırır (TURETILMIS). Aynı vakada K7 bağıl hatası D_j/U_j'den bağımsızdır; tanım çok-vaka kıyası (M20 Şek. 11) ve Tam (1986) bağıntısı için zorunludur. HRMA_SECIMI (tutarlılık kuralı).",
+      "okuyan": "U-2 hrma/cfd3d/stats.py St'yi bu tanımla hesaplar; D_t/U_e kullanımı ters mutasyonda KIRMIZI (S32d-3 kalem 4)."
+    },
+    "spektral_tepe": {
+      "tanim": "Deney spektrumunda LÜLE KAYNAKLI (tesis kaynaklı olmayan) yerel güç spektral yoğunluğu maksimumu. Tesis tepeleri (vakum odası ve ejektör borusu yansımaları — B12 s. 10, s. 12) kıyas ve pencere hesabına ALINMAZ. Hangi tepenin lüle kaynaklı olduğu, frekansı ve frekans belirsizliği deney dosyasında (S32a-5 kalem 3-4) yazılır; yazılı değilse o tepe kullanılamaz.",
+      "gosterim": "Tepe frekansı, kaynağın KENDİ spektral gösterimindeki maksimumdur (M20: önçarpılmış f·G(f), s. 11-13; B12 gösterimi deney dosyasında yazılır). HRMA spektrumu aynı gösterimle hesaplanır; PSD ile önçarpılmış PSD'nin maksimumları geniş bant tümsekte farklı frekansa düşer, karıştırılmaz. Gösterim yazılı değilse tepe kullanılamaz (HRMA_SECIMI).",
+      "deney_mi_sayisal_mi": "Kıyas hedefi yalnız DENEY tepeleridir. Makalelerdeki sayısal (DDES) tepeler deney verisi değildir (B2 v4 §2.3.6) — yalnız pencere boyutlandırmasında alt sınır girdisi olarak kullanılabilir (K4).",
+      "durum": "HRMA_SECIMI",
+      "kaynak": ["B12 s. 10, s. 12", "B2 v4 §2.3.6", "M20 s. 11-13 (önçarpılmış spektrum)"]
+    },
+    "x_sep": {
+      "tanim": "Ayrılma konumu, deney dosyasındaki 'x_sep_tanimi' alanının tanımıyla (en düşük duvar basıncı portu / teğet-kesişim / σ tepesi / PSP — Stark 2005, SH07, SG15, M20; CFD-S A-9) çıkarılır. CFD'den aynı tanımla çıkarılmayan x_sep K5'te kullanılmaz.",
+      "eksik_tanim": "Deney dosyasında x_sep_tanimi yoksa K5'in x_sep kalemi değerlendirilemez → A5 karar = DEGERLENDIRILMEDI, neden_sinifi = deney_destegi_yok.",
+      "durum": "KAYNAKLI",
+      "kaynak": ["CFD-S A-9", "LULE-1b hrma_karsilastirma satır 14"]
+    },
+    "pencere": {
+      "tanim": "K4 penceresi, başlangıç geçişi (RANS → URANS başlangıç dalgalanması) ATILDIKTAN sonraki istatistik örnekleme süresidir. Geçiş süresi pencereye SAYILMAZ; geçişin bittiği an ve ölçütü raporda yazılır (U-2 istatistik aracı).",
+      "durum": "HRMA_SECIMI",
+      "gerekce": "Pencereyi geçişle şişirerek K4'ü sağlamak engellenir.",
+      "kaynak": ["kilit ajanı seçimi"]
+    }
+  },
+  "olcutler": {
+    "K1": {
+      "ad": "zamansal mertebe",
+      "sinif": "kabul",
+      "buyukluk": "BDF2 gözlenen zamansal yakınsama mertebesi; izantropik girdap taşınımı, üç Δt (U-1b: ekseni x, y, z olan üç vaka + w ≠ 0)",
+      "kabul": "p_gozlenen ≥ esik",
+      "esik": {"deger": 1.9, "birim": "1", "durum": "HRMA_SECIMI", "kaynak": ["B2 v4 §2.3.7 K1 (Astra danışması)", "B2 v4 §2.3.2 A5 satırı"], "gerekce": "BDF2 kuramsal mertebe 2; 1,9 asimptotik bölge payı."},
+      "olcen_kart": "U-1 / U-1b (S32d-2 kalem 3)",
+      "basarisizlik_neden_sinifi": "sayisal_kabul_basarisiz",
+      "kaynak": ["B2 v4 §2.3.7"]
+    },
+    "K2": {
+      "ad": "iç iterasyon yakınsaması",
+      "sinif": "kabul",
+      "buyukluk": "(a) her fiziksel zaman adımında dual-time iç artık normu düşüşü; (b) iç hata < zaman hatası: Δt ⟷ Δt/2 karşılaştırmasında kabul sınıfı istatistiklerin (K5, K6; KB-1 'a' ise K7) bağıl farkı",
+      "kabul": "(a) artik_dusus ≥ artik_dusus_min her adımda; (b) dt_yarim_fark ≤ dt_yarim_fark_max",
+      "artik_dusus_min": {"deger": 2, "birim": "onluk", "durum": "HRMA_SECIMI", "kaynak": ["B2 v4 §2.3.7 K2 (Astra URANS satırı)"], "gerekce": "Plan eşiği; artık normunun tanımı (bütün denklemler: kütle, üç momentum, enerji, SA) U-1 kartında (CFD-S B-21)."},
+      "dt_yarim_fark_max": {"deger": 0.05, "birim": "1", "durum": "HRMA_SECIMI", "kaynak": ["B2 v4 §2.3.7 K2"], "gerekce": "Plan eşiği (%5)."},
+      "ic_iterasyon_sayisi": "U-1b ölçer (S32d-2 kalem 4(a); literatür 20 ⟷ 100 — CFD-S A-4); bu kilit sayı vermez, 'u1b_den_gelecek' listesine bakınız.",
+      "olcen_kart": "U-1b (kalem 3-4), C-6b",
+      "basarisizlik_neden_sinifi": "sayisal_kabul_basarisiz",
+      "kaynak": ["B2 v4 §2.3.7", "CFD-S A-4, B-21"]
+    },
+    "K3": {
+      "ad": "uzamsal çözüm doğrulaması (iki çevresel çözünürlük)",
+      "sinif": "kabul",
+      "adlandirma": "Çift HER ZAMAN '(kaba, ince = nominal)' diye adlandırılır; 'N_θ' tek başına iki farklı anlamda kullanılmaz (CFD-S A-7; LULE-1c satır 3).",
+      "cift": {
+        "N_theta_kaba": {"deger": null, "birim": "hucre", "durum": "OLCULMEDI", "kaynak": ["U-1b S32d-2 kalem 4(c) ölçümü (CFD-S A-6)"]},
+        "N_theta_ince_nominal": {"deger": null, "birim": "hucre", "durum": "OLCULMEDI", "kaynak": ["U-1b S32d-2 kalem 4(c) ölçümü (CFD-S A-6)"]},
+        "adaylar_bilgi": "B2 v4 §2.3.8: ince 96 / kaba 48; CFD-S A-6 / LULE-1c satır 2: 96/64 ya da 120/80 (Wang serisinde 72 → 120 fiziği değiştirdi, W11) — seçim U-1b ölçümüyle; bu liste kabul değeri DEĞİLDİR."
+      },
+      "kosum_kurali": "Kaba ve ince koşum aynı Δt, aynı pencere (K4), aynı iç iterasyon ölçütüyle (B2 v4 §2.3.8 K3 tanımı).",
+      "buyukluk": "Kabul sınıfındaki istatistiklerin kaba ⟷ ince farkı",
+      "kapsam": ["K5", "K6"],
+      "kapsam_kosulu": "KB-1 'a' (K7 kabul) seçilirse K7 de kapsama girer (karar_bekliyor KB-1).",
+      "kabul": "Her kapsam ölçütü için |kaba − ince| ≤ ilgili kabul bandının yarısı (B2 v4 §2.3.7 K3). Toplamsal bantta (K5): fark ≤ bant genişliği / 2. Çarpımsal bantta (K6, faktör 2): kaba/ince oranı [1/√2, √2] aralığında (log ölçekte yarı bant — HRMA_SECIMI). K7 kapsamdaysa: |St_kaba/St_ince − 1| ≤ 0,175 (±%35'in yarısı).",
+      "yasak": "Eksenel kuvvet, itki ya da Isp vekiliyle yapılan ağ çalışması K3 yerine KABUL EDİLMEZ; K3 yalnız kapsamdaki istatistiklerin kendisiyle sağlanır (CFD-S A-13; W11 s. 10'daki yöntem yan yükün ağ bağımsızlığını kanıtlamaz).",
+      "butce_durumu": "Kaba koşum bütçeye sığmazsa davranış karar_bekliyor KB-2'ye bağlı; pencere ya da Δt kısılarak SIĞDIRILMAZ (B2 v5 §6.2 (5)).",
+      "olcen_kart": "U-1b (ön ölçüm kalem 4(c)), C-6b (kalem 3)",
+      "basarisizlik_neden_sinifi": "sayisal_kabul_basarisiz",
+      "kaynak": ["B2 v4 §2.3.7 K3, §2.3.8", "B2 v5 §6.1", "CFD-S A-6, A-7, A-13", "W11 s. 10"]
+    },
+    "K4": {
+      "ad": "örnekleme penceresi (istatistik süresi)",
+      "sinif": "kabul",
+      "buyukluk": "T_pencere: başlangıç geçişi atıldıktan sonraki istatistik örnekleme süresi ('tanimlar.pencere')",
+      "formul": "T_pencere ≥ N_donem / f_min",
+      "N_donem": {"deger": 20, "birim": "donem", "durum": "HRMA_SECIMI", "kaynak": ["B2 v4 §2.3.7 K4"], "gerekce": "Plan eşiği; Wang serisinin 8-15 dönem, güven aralıksız penceresinden sıkı (LULE-1c satır 4); W13'te ~0,05 s pencere asıl olayı kaçırdı (LULE-1c satır 5)."},
+      "f_min_tanimi": "Seçilen vakanın en düşük frekanslı lüle kaynaklı spektral tepesi ('tanimlar.spektral_tepe'); deney dosyası frekans belirsizliği veriyorsa aralığın ALT ucu kullanılır (daha uzun pencere — muhafazakâr; HRMA_SECIMI). Deney o tepeyi ölçmemişse, aynı vakanın yayımlanmış sayısal tepesi ve fiziksel model (çeyrek dalga) adaylarının en düşüğü alınır.",
+      "vaka_degerleri": {
+        "martelli_2020_tic": {
+          "f_min": {"deger": 316, "birim": "Hz", "durum": "KAYNAKLI", "kaynak": ["M20 s. 13: x/r_t = 5,6'da DDES spektrumunun tepesi; deney dinamik sensörü bu konumda yok (M20 s. 5: 12,07 / 14,40 / 16,07); çeyrek dalga modeli 340 Hz (Denk. 5.1) daha yüksek → 316 Hz bağlayıcı"]},
+          "T_min_hesap": {"deger": 0.0633, "birim": "s", "durum": "TURETILMIS", "kaynak": ["20 / 316 Hz; kilit/strouhal_pencere_hesap.out"]},
+          "T_min_kilit": {"deger": 0.065, "birim": "s", "durum": "HRMA_SECIMI", "kaynak": ["B2 v5 §6.1", "CFD-S A-3"], "gerekce": "TURETILMIS 0,0633 s yukarı yuvarlandı (316 Hz'de 20,5 dönem); plan sayısı."}
+        },
+        "baars_2012_top": {
+          "f_min": {"deger": null, "birim": "Hz", "durum": "OLCULMEDI", "kaynak": ["S32a-5 kalem 3: B12 Şek. 6e sayısallaştırması (deney dosyası)"]},
+          "bilinen": "B12 s. 12: NPR 25'te ayrılmaya en yakın istasyonda düşük frekanslı dalgalanma 10-250 Hz bandında; metinde tek tepe frekansı YOK (geniş bant tümsek).",
+          "T_min_aralik_bilgi": "Bant sınırlarından (tepe DEĞİL): 20 / 250 Hz = 0,080 s ile 20 / 10 Hz = 2,0 s arası (TURETILMIS). Nominal 0,1 s penceresinin (B2 v5 §6.3) Baars vakasına yetip yetmeyeceği BELİRSİZ — f_min 200 Hz'in altındaysa yetmez; bütçe tablosu (§6.3) f_min okunmadan sabitlenmez.",
+          "T_min_kilit": {"deger": null, "birim": "s", "durum": "OLCULMEDI", "kaynak": ["deney dosyası gelince yeni kilit sürümünde: 20 / f_min"]}
+        }
+      },
+      "kesilemez": true,
+      "kesilemez_aciklama": "Pencere fizikten kilitlidir; bütçeye sığdırmak için KISALTILMAZ (B2 v5 §6.1, §6.2 (1); CFD-S A-3). Eski 'asgari senaryo 0,05 s' 316 Hz'de 15,8 dönem verir → K4'ü kesin olarak tutmaz (TURETILMIS).",
+      "welch": "Welch spektrumu güven aralığıyla raporlanır (B2 v4 K4). Frekans çözünürlüğü Δf raporlanır; M20 düzeninde (12 parça, %50 örtüşme, 0,083 s) Δf ≈ 78 Hz (LULE-1b martelli notu sonuç 4) — K7 kıyasında tepe frekansı belirsizliği ±Δf/2 olarak yazılır. Parça sayısı ve örtüşme U-2'nin seçimidir, raporlanır.",
+      "kabul": "T_pencere (geçiş atıldıktan sonra) ≥ T_min_kilit VE Welch güven aralığı raporlu",
+      "olcen_kart": "U-2 (kalem 3), C-6b (kalem 3)",
+      "basarisizlik_neden_sinifi": "istatistik_suresi_yetersiz",
+      "kaynak": ["B2 v4 §2.3.7 K4", "B2 v5 §6.1-6.2", "CFD-S A-3", "M20 s. 5, s. 8, s. 13", "B12 s. 12"]
+    },
+    "K5": {
+      "ad": "ortalama duvar basıncı ve ayrılma konumu",
+      "sinif": "kabul",
+      "buyukluk": "p_w/p_0 (x) zaman ve çevre ortalaması (deneyin statik port konumlarında) ve x_sep ('tanimlar.x_sep' tanımıyla)",
+      "kabul": "Her statik port konumunda p_w/p_0 deney belirsizlik bandı ∪ sensör (port) aralığı içinde; x_sep deney değeri ± (deney belirsizliği ∪ port aralığı) içinde. Ayrıca rejim aynı olmalı: koşum FSS kalmalı; RSS ya da kısmi RSS'e geçen koşum K5'i tutmaz (B12 s. 12: pRSS NPR ≈ 27,5'te görünmeye başlıyor — NPR 25 geçişe 2,5 birim yakın).",
+      "bant_sayilari": {
+        "p_w_bant": {"deger": null, "birim": "1", "durum": "OLCULMEDI", "kaynak": ["S32a-5 kalem 3/4 deney dosyası (sayısallaştırma + belirsizlik)"]},
+        "x_sep_bant": {"deger": null, "birim": "1 (x/r_t)", "durum": "OLCULMEDI", "kaynak": ["S32a-5 kalem 3/4 deney dosyası"]},
+        "port_araligi_baars": {"deger": 0.45, "birim": "1 (x/r*)", "durum": "KAYNAKLI", "kaynak": ["B12 s. 9 (Δx/r* = 0,45)"]}
+      },
+      "kontur_duyarliligi": "Kontur 'varsayımla' kurulduysa (ör. M20 eğrilik yarıçapı yok) kontur duyarlılığı deney dosyasının bant hesabına girer; 'doğrulandı' denmez.",
+      "olcen_kart": "C-6b (kalem 4)",
+      "basarisizlik_neden_sinifi": "model_destegi_yok",
+      "kaynak": ["B2 v4 §2.3.7 K5", "CFD-S A-9", "B12 s. 9-10, s. 12", "LULE-1b martelli notu sonuç 5"]
+    },
+    "K6": {
+      "ad": "duvar basıncı dalgalanması (RMS) ayrılma bölgesinde",
+      "sinif": "kabul",
+      "buyukluk": "p'_rms / p_0 — RMS ortalama ÇIKARILARAK: p'_rms = sqrt(⟨(p − ⟨p⟩)²⟩); deneyin her dinamik sensör istasyonunda, çevresel ortalama",
+      "kabul": "Her dinamik istasyonda oran_min ≤ p'_rms,HRMA / p'_rms,deney ≤ oran_max",
+      "oran_min": {"deger": 0.5, "birim": "1", "durum": "HRMA_SECIMI", "kaynak": ["B2 v4 §2.3.7 K6 'faktör 2 — öneri'"], "gerekce": "ÖNERİ (kaynaksız mühendislik seçimi). Plan K6'yı M20'nin RMS farkına bağlamayı istedi; M20 s. 11-12 (Şek. 8b) ve B20 s. 19 (Şek. 5) farkı sayıyla VERMİYOR (CFD-S A-8) → planın 'bağlanamazsa öneri imiyle sabitlenir' yolu işletildi. S32a-5 kalem (4) sayısallaştırması bandı DEĞİŞTİRMEZ, yalnız bağlam olarak raporlanır. URANS'ın RMS'i tam vermesi beklenmez (Astra, B2 v4 K6)."},
+      "oran_max": {"deger": 2.0, "birim": "1", "durum": "HRMA_SECIMI", "kaynak": ["B2 v4 §2.3.7 K6 'faktör 2 — öneri'"], "gerekce": "oran_min ile aynı."},
+      "istasyonlar": "Deney dosyasındaki dinamik istasyonların HEPSİ (B12 s. 10: x/r* = 9,73 / 12,07 / 14,40 / 16,73; M20 s. 5: 12,07 / 14,40 / 16,07). İstasyon dışlanmaz (HRMA_SECIMI; M20'nin kendi DDES'i ilk istasyonda uyuşmuyor — not edilir, dışlama gerekçesi değildir).",
+      "olcen_kart": "U-2 (kalem 2), C-6b (kalem 4)",
+      "basarisizlik_neden_sinifi": "model_destegi_yok",
+      "kaynak": ["B2 v4 §2.3.7 K6", "CFD-S A-8", "M20 s. 11-12", "B20 s. 19 (Şek. 5)"]
+    },
+    "K7": {
+      "ad": "spektral tepe (Strouhal)",
+      "sinif": "karar_bekliyor",
+      "buyukluk": "Kıyaslanan her lüle kaynaklı DENEY tepesi için St_HRMA / St_deney − 1 (St 'tanimlar.strouhal' ile, iki taraf aynı altılıyla)",
+      "hangi_tepe": "Deney dosyasında 'lüle kaynaklı' imli deney tepeleri; M20 vakasında ara tepe deney 742 Hz (M20 s. 13). M20'nin 316 Hz tepesi DDES'tendir (deney sensörü yok) → K7 kıyas hedefi DEĞİL.",
+      "kabul": "KB-1'e bağlı: 'a' → kıyaslanan her deney tepesinde |St_HRMA / St_deney − 1| ≤ 0,35; 'b' → bilgi (karar kuralına girmez).",
+      "bant": {"deger": null, "birim": "1", "durum": "KARAR_BEKLIYOR", "kaynak": ["karar_bekliyor KB-1"]},
+      "bant_girdisi": {
+        "M20_DDES_hatasi": {"deger": 0.337, "birim": "1", "durum": "TURETILMIS", "kaynak": ["M20 s. 13: DDES 992 Hz ⟷ deney 742 Hz"]},
+        "B20_DDES_hatasi": {"deger": 0.091, "birim": "1", "durum": "TURETILMIS", "kaynak": ["B20 s. 20: DDES St 0,216 ⟷ deney 0,198"]},
+        "eski_bant": "B2 v4 ±%30 'öneri' — iki DDES'in büyük hatası (%33,7) bile bu bandı aşar; URANS'ın DDES'ten iyi olması beklenmez (CFD-S A-2) → ±%30 bu kilitte KULLANILMAZ."
+      },
+      "frekans_belirsizligi": "Tepe frekansı belirsizliği ±Δf/2 (K4 'welch') raporlanır ve kıyasa eklenir; bant kararı bu belirsizliği içermez.",
+      "olcen_kart": "U-2 (kalem 2), C-6b (kalem 4)",
+      "basarisizlik_neden_sinifi": "model_destegi_yok",
+      "basarisizlik_notu": "Yalnız KB-1 'a' seçilirse uygulanır; 'b' seçilirse K7 bilgi sınıfındadır, neden üretmez.",
+      "kaynak": ["B2 v5 §6.1", "CFD-S A-1, A-2", "M20 s. 13-14", "B20 s. 9, s. 20"]
+    },
+    "K8": {
+      "ad": "çevresel mod payı",
+      "sinif": "bilgi",
+      "buyukluk": "m = 0 / m = 1 enerji oranı (çevresel Fourier ayrışımı)",
+      "kabul": "Nitel eşleşme raporlanır (baskın mod aynı mı); karar kuralına girmez.",
+      "olcen_kart": "U-2 (kalem 2), C-6b (kalem 4)",
+      "basarisizlik_neden_sinifi": null,
+      "kaynak": ["B2 v4 §2.3.7 K8", "B12 s. 21-22 (çevresel Fourier modları m = 0…4, mod başına enerji payı)"]
+    },
+    "K9": {
+      "ad": "yan yük momenti / yan kuvvet",
+      "sinif": "bilgi",
+      "buyukluk": "Yan kuvvet zaman serisi + PSD, duvar basıncının m = 1 kipinin alan integralinden (B20 §6.2 Denk. 14-17, s. 38 — Dumnov); moment montaj noktasına göre",
+      "kabul": "Kabul DEĞİL. Deney vakalarında aerodinamik kuvvet ölçümü yok: B12'deki tepki (gerinim) momenti ≠ aerodinamik kuvvet (B12 s. 20 Tablo 1; montaj rezonansı 187 Hz süzülmüş, s. 11); M20'de kuvvet sayısı yok.",
+      "yontem_yasagi": "Tek nokta p'_rms × alan ile yan yük hesaplanmaz (m = 1 eşevreliliği ihmal edilir; CFD-S A-11).",
+      "urun_etiketi": "Ürün satırında yan kuvvet/moment 'doğrulanmamış büyüklük' etiketiyle (CFD-S A-11; U-2 kalem 2).",
+      "olcen_kart": "U-2 (kalem 2), C-6b (kalem 4)",
+      "basarisizlik_neden_sinifi": null,
+      "kaynak": ["B2 v4 §2.3.7 K9", "CFD-S A-11", "B20 s. 38", "B12 s. 11, s. 20"]
+    }
+  },
+  "karar_kurali": {
+    "SAGLANDI_SINIRLI": "Aşağıdakilerin HEPSİ: (1) 'sinif' = 'kabul' olan her ölçüt tuttu (bu sürümde K1-K6; K7 KB-1'e bağlı); (2) 'karar_bekliyor' listesinde sonuc = null kalem yok; (3) 'u1b_den_gelecek' sayılarının hepsi dolu; (4) 'a4_on_kosulu' koşuma izin verdi; (5) koşumda okunan olcut_a5.json md5'i olcut_a5.json.md5 ile eşleşti ve a5/sonuc.json 'olcut_md5' alanına yazıldı; (6) seçilen vaka veri dosyası RECONSTRUCTED.",
+    "DEGERLENDIRILMEDI": "Aksi her durum. Tutmayan her ölçütün 'basarisizlik_neden_sinifi' a5/sonuc.json'a yazılır (birden çoksa hepsi, ilk sırada en erken K).",
+    "sinirli_ifadesi": "SAGLANDI_SINIRLI her zaman şu sınırla yazılır: soğuk gaz (hava), rijit duvar, sabit NPR, FSS, tek model (SA-neg), seçilen vaka (kimlik).",
+    "ikinci_bekleme": "YOK (§27-12): DEGERLENDIRILMEDI ile yayın yapılır; kabul edilmiş Euler itki sonucu geçersiz sayılmaz (B2 v4 §2.3.7 Karar satırı).",
+    "sonuc_dosyasi": "data/cfd3d_referans/a5/sonuc.json (şema hrma.cfd3d.a5/1 — B2 v4 §2.3.11; neden_sinifi'na butce_yetersiz eklenir — C-6b kalem 5)"
+  },
+  "neden_siniflari": {
+    "fizik_kapsam_disi": "Kullanıcı girdisi doğrulama zarfı dışında ('zarf.zarf_disi_siniflari') — uçta amber 'doğrulama zarfı dışı'.",
+    "deney_destegi_yok": "Seçilebilir vaka yok (her iki veri dosyası NOT_RECONSTRUCTIBLE ya da yok) ya da kabul için gereken deney alanı (x_sep_tanimi, bant) yok.",
+    "sayisal_kabul_basarisiz": "K1, K2 ya da K3 tutmadı; ya da A4 yolu 'sayısal kabul başarısız'.",
+    "istatistik_suresi_yetersiz": "K4 tutmadı (pencere fizikten kilitli; kısaltılmaz).",
+    "model_destegi_yok": "Sayısal ölçütler (K1-K4) tuttuğu hâlde doğrulama ölçütü (K5, K6; KB-1 'a' ise K7) tutmadı; ya da A4 yolu 'model desteği yok'.",
+    "kilit_uyusmazligi": "olcut_a5.json md5'i .md5 dosyasıyla eşleşmiyor, kilit şemaya uymuyor ya da karar_bekliyor/u1b_den_gelecek açıkken kabul kararı istendi.",
+    "butce_yetersiz": "Zaman kutusu karar sırasında (zaman_kutusu) gerekli koşum Berke'nin makine × gün tavanına sığmadı (B2 v5 §6.2; C-6b kalem 5). K3 için davranış KB-2'ye bağlı.",
+    "henuz_kosulmadi": "Yalnız uç (C-7) için: a5/sonuc.json yok (B2 v4 §2.3.11).",
+    "_not": "K → neden eşlemesi HRMA_SECIMI (kilit ajanı): plan yalnız sınıf adlarını veriyor (B2 v4 §2.3.2 (3a), §2.3.11; B2 v5 §6.2), K başına eşlemeyi vermiyor."
+  },
+  "zaman_kutusu": {
+    "karar_sirasi": [
+      "(1) Pencere fizikten (K4; kilitli, kısaltılmaz).",
+      "(2) Δt ölçümden (U-1b kalem 4(b): 10 / 5 / 2,5 µs duyarlılığı).",
+      "(3) İç iterasyon ölçümden (U-1b kalem 4(a): K2'yi sağlayan sayı).",
+      "(4) Berke'nin makine × gün tavanına sığan en büyük ince (nominal) çevresel çözünürlük.",
+      "(5) K3 kaba koşumu sığmazsa: KB-2 kararına göre; pencere ya da Δt kısılarak SIĞDIRILMAZ."
+    ],
+    "kural": "Ölçüt tutmazsa DEGERLENDIRILMEDI (neden sınıfıyla); ikinci bekleme YOK (§28-7, §27-12).",
+    "kaynak": ["B2 v5 §6.2", "C-6b S32d-4 kalem 2"]
+  },
+  "butce": {
+    "karar": "Berke 12 Eki 12:4x (§28-38): A5 hesabı kendi makinemizde, boş saatlerinde.",
+    "makine": "Apple M4 Max",
+    "cekirdek": {"deger": 14, "birim": "cekirdek", "durum": "KAYNAKLI", "kaynak": ["§28-38", "B2 v4 §2.3.8 (10P + 4E, sysctl ölçümü 29 Eyl)"]},
+    "bellek": {"deger": 36, "birim": "GB", "durum": "KAYNAKLI", "kaynak": ["§28-38"]},
+    "gun_tavani": {"deger": null, "birim": "gun", "durum": "OLCULMEDI", "kaynak": ["§28-38: 'Gün tavanı U-1b ölçümüyle netleşir'"]},
+    "kural": "Bütçe hiçbir ölçütü gevşetme gerekçesi değildir: pencere (K4), Δt (K2'nin Δt/2 testi) ve K3 çifti bütçeye uydurulmak için değiştirilmez. Sığmayan → zaman_kutusu (5) ve DEGERLENDIRILMEDI. OpenMP hızlanması ÖLÇÜLMEDEN takvime girmez (U-1b kalem 4(d)); seri senaryoda nominal A5 45-52 gün (K3 ile 68-78 gün) — B2 v5 §6.3 SENARYO, ölçüm değil.",
+    "kaynak": ["§28-38", "B2 v5 §6.2-6.3, risk 4"]
+  },
+  "zarf": {
+    "gecerlilik_zarfi": "Soğuk gaz (hava, γ = 1,4), TOP/TIC benzeri kontur, sabit NPR (seçilen vakanın NPR'si), rijit duvar, FSS rejimi, türbülanslı ayrılma. Bu zarfın dışındaki kullanıcı girdisinde yan yük satırı amber 'doğrulama zarfı dışı' (B2 v4 §2.3.2 (3a); B2 v4 §2.3.11 uç davranışı).",
+    "zarf_disi_siniflari": [
+      {"kimlik": "sicak_gaz", "aciklama": "sıcak / tepkimeli egzoz (γ ≠ 1,4, gerçek gaz)", "kaynak": ["B2 v4 §2.3.2 (3a)"]},
+      {"kimlik": "film_sogutma", "aciklama": "film soğutmalı lüle", "kaynak": ["B2 v4 §2.3.2 (3a)"]},
+      {"kimlik": "rampa", "aciklama": "başlatma / kapatma geçişi (sabit NPR dışı)", "kaynak": ["B2 v4 §2.3.2 (3a)"]},
+      {"kimlik": "aeroelastik", "aciklama": "esnek lüle (ovalleşme, eğilme modları)", "kaynak": ["B2 v4 §2.3.2 (3a)", "LULE-1c W13 notu"]},
+      {"kimlik": "ovallik_imalat_toleransi", "aciklama": "yuvarlaklıktan sapma / imalat toleransı (A5 vakası eksenel simetrik)", "kanit": "W11 s. 13 Tablo 1 ve s. 21 Tablo 2: L/S = 1,0346'da tepe yan yük 2114 N → 3275 N (+%54,9); L/S = 1,0086'da 2668 N (+%26,2) (TURETILMIS oranlar)", "kaynak": ["CFD-S A-12", "W11 s. 13, s. 21"]},
+      {"kimlik": "duvar_isil_kosulu", "aciklama": "duvar ısıl koşulu (adyabatik ⟷ soğutulmuş; rejeneratif soğutma) — A5 vakasının duvar ısıl koşulu deney dosyasında kilitlenir", "kanit": "W08 s. 18 Tablo 2: birincil tepe yan yük adyabatik duvar 110 kN ⟷ soğutulmuş duvar 212 kN (test 200 kN); baskın fizik de değişiyor (FSS→kısmi RSS ⟷ RSS dudak salınımı)", "kaynak": ["CFD-S A-12", "W08 s. 18"]},
+      {"kimlik": "laminer_gecisli_ayrilma", "aciklama": "laminer ya da geçişli sınır tabaka ayrılması; URANS-SA tam türbülanslı olduğundan bu rejimi ilkesel olarak yakalayamaz", "gosterge": "ayrılma noktasında duvar Mach'ı < 2,25-2,4 ya da ayrılma Reynolds sayısı 10^6 mertebesinde/altında; düşük p0'da boğazda yeniden laminerleşme", "esik": {"deger": null, "birim": "1", "durum": "OLCULMEDI", "kaynak": ["SW07 s. 3 ve SG15 s. 5 yalnız MERTEBE veriyor (Re ≈ 10^6; Ma 2,25 / 2,4); kesin eşik C-7 uç kartında HRMA_SECIMI olarak gerekçesiyle yazılır"]}, "kaynak": ["CFD-S A-12", "SW07 s. 3-4", "SG15 s. 5"]}
+    ],
+    "kaynak": ["B2 v4 §2.3.2 (3a)", "B2 v5 §6.1", "CFD-S A-12", "LULE-1c satır 6", "LULE-1b satır 13"]
+  },
+  "a4_on_kosulu": {
+    "okunan": "data/cfd3d_referans/dlr_tic/sonuc.json (R-4 yazar; neden sınıfıyla)",
+    "kurallar": [
+      {"r4_sonucu": "SAGLANDI", "a5": "koşulur"},
+      {"r4_sonucu": "tutmadi_model_destegi_yok", "a5": "tam koşum YAPILMAZ; yalnız K1/K2 raporu; ürün satırı DEGERLENDIRILMEDI (model_destegi_yok)"},
+      {"r4_sonucu": "tutmadi_sayisal_kabul_basarisiz", "a5": "tam koşum YAPILMAZ; yalnız K1/K2 raporu; ürün satırı DEGERLENDIRILMEDI (sayisal_kabul_basarisiz)"},
+      {"r4_sonucu": "degerlendirilemedi_deney_verisi_yeniden_kurulamadi", "a5": "A5 kendi verisiyle (Baars/Martelli) koşulur; SAGLANDI_SINIRLI çıkarsa '2B RANS geçerlemesi yapılamadı' beyanı eklenir"},
+      {"r4_sonucu": "C6_SAGLANDI_C7_tutmadi", "a5": "koşulur; K3/K5 belirler"},
+      {"r4_sonucu": "C6_tutmadi_C7_tuttu", "a5": "koşulmaz; çelişki → DUR + Berke bildirimi"}
+    ],
+    "eksik_dosya": "dlr_tic/sonuc.json yoksa ya da neden sınıfı bu listede yoksa A5 koşumu BAŞLAMAZ (fail-closed; HRMA_SECIMI).",
+    "kaynak": ["B2 v5 §6.4", "C-6b S32d-4 KAPI"]
+  },
+  "zorunlu_beyanlar": [
+    {"metin": "A5: tek model (SA-neg, TMR tanımı). SA–SST model-biçim yayılımı yalnız 2B DLR-TIC'te ölçüldü (R-5); 3B yan yük istatistiğinde model yayılımı ÖLÇÜLMEDİ.", "kaynak": ["B2 v5 §6.5"]},
+    {"metin": "3B RANS tam çevre ve A5 URANS için bağımsız (üçüncü) kod yolu yok; 2B ⟷ 3B karşılaştırması aynı algoritmanın taşımasıdır.", "kaynak": ["B2 v5 §13 risk 9"]},
+    {"metin": "Yan kuvvet/moment doğrulanmamış büyüklüktür: deney vakalarında aerodinamik kuvvet ölçümü yok; gerinim momenti ≠ aerodinamik kuvvet.", "kaynak": ["CFD-S A-11", "B12 s. 20"]},
+    {"metin": "Yayımlanan yan yük momentine yapısal dinamik büyütme dahil değildir.", "kaynak": ["LULE-1c satır 10 (Shi 2005; birincil sayfa bu kilitte doğrulanmadı)"]},
+    {"metin": "A5 doğrulama NPR'si en kötü durum yan yük NPR'si değildir (ör. MSFC TIC'te ölçeklenmiş en büyük yan yük momenti NPR 44,5'te).", "kaynak": ["R09 s. 13", "LULE-1b satır 15"]}
+  ],
+  "yasaklar": [
+    "St = f·D_t/U_e tanımı (A-1).",
+    "K4 penceresini bütçe için kısaltmak; başlangıç geçişini pencereye saymak (A-3; B2 v5 §6.2).",
+    "Δt'yi bütçe için büyütmek ya da K3 çiftini bütçeye göre sonradan değiştirmek (B2 v5 §6.2).",
+    "Eksenel kuvvet / itki / Isp vekiliyle ağ çalışmasını K3 yerine saymak (A-13).",
+    "Tek nokta p'_rms × alan ile yan yük hesaplamak (A-11).",
+    "K8 ve K9'u kabul ölçütü gibi kullanmak.",
+    "Makalelerdeki sayısal (DDES) tepeleri ya da alanları deney verisi yerine kıyas hedefi yapmak (B2 v4 §2.3.6).",
+    "Martelli '%79 × 15° koni' geometrisini kullanmak (A-10).",
+    "Kurulamayan kontur ya da eksik deney sayısını tahminle doldurmak (_status: NOT_RECONSTRUCTIBLE kalır).",
+    "A5 koşumu başladıktan sonra bu kilidi değiştirmek; sonuç görüldükten sonra bant gevşetmek (§27-12).",
+    "K7 bandı için B2 v4'ün ±%30 'öneri'sini kullanmak (A-2)."
+  ],
+  "karar_bekliyor": [
+    {
+      "kimlik": "KB-1",
+      "konu": "K7 bandı",
+      "onemli_adayi": true,
+      "secenekler": {
+        "a": "K7 'kabul' sınıfına alınır; bant ±%35: |St_HRMA / St_deney − 1| ≤ 0,35 (izin verilen en dar bant; iki DDES hatasının büyüğü %33,7 yukarı yuvarlanmış). Sonuç: K7 K3 kapsamına girer (kaba ⟷ ince ≤ 0,175); K7 tutmazsa A5 DEGERLENDIRILMEDI (model_destegi_yok).",
+        "b": "K7 'bilgi' sınıfına alınır; raporlanır, karar kuralına girmez. Sonuç: A5'in dinamik doğrulaması yalnız K6'ya (faktör 2, öneri bandı) dayanır; ürün satırındaki spektrum ve tepe frekansları 'doğrulanmamış büyüklük' etiketi taşır (HRMA_SECIMI — K9 etiketine koşut)."
+      },
+      "girdi": "İki DDES'in tepe frekansı hatası %9,1 (B20 s. 20) ve %33,7 (M20 s. 13); ikisi de tek vaka; URANS verisi yok. Welch çözünürlüğü (M20 düzeninde Δf ≈ 78 Hz) 742 Hz'de ±%5 civarı ek belirsizlik getirir.",
+      "kaynak": ["CFD-S A-2", "B2 v5 §6.1, §15 karar adayı 9", "B3 v5.1 S32a-5 kalem 6"],
+      "karar_yeri": "Ana model kararı (§28-18 akışı; Astra danışmalı), Sunum 3B-0'da bildirim (B2 v5 §11).",
+      "sonuc": null
+    },
+    {
+      "kimlik": "KB-2",
+      "konu": "K3 kaba koşumu bütçeye sığmazsa A5 hükmü",
+      "onemli_adayi": true,
+      "celiski": "Plan iki okumaya açık: B2 v4 §2.3.7 Karar satırı 'K1-K7 hepsi → SAĞLANDI; herhangi biri tutmaz → DEĞERLENDİRİLMEDİ' (K3 kabul ölçütü) ⟷ B2 v5 §6.2 (5) ve §1 tablosu 'K3 kaba koşumu sığmazsa çözüm doğrulama kısmi (K3 yok)' / 'A5 bütçeye sığmazsa çözüm doğrulama kısmi ile çıkar'.",
+      "secenekler": {
+        "a": "Katı okuma: K3 yok = K3 tutmadı → A5 DEGERLENDIRILMEDI (butce_yetersiz); K5-K7 sonuçları 'çözüm doğrulama kısmi' BİLGİ satırı olarak raporlanır, ürün satırı dolmaz.",
+        "b": "SAGLANDI_SINIRLI + 'çözüm doğrulama kısmi (K3 yok)' beyanı; ürün satırı bu beyanla dolar."
+      },
+      "girdi": "Temel ilke §28-33 (yanlış sayı bilerek yayımlanmaz) (a)'yı destekler; §28-19 aşamalı teslim + §28-7 'yapabildiğimizin en iyisi' (b)'yi destekler. Ürün satırını doğrudan belirlediği için ÖNEMLİ adayı.",
+      "kaynak": ["B2 v4 §2.3.7 Karar", "B2 v5 §1 tablo, §6.2 (5)", "§28-7", "§28-33"],
+      "karar_yeri": "Ana model kararı (§28-18 akışı), Sunum 3B-0'da bildirim.",
+      "sonuc": null
+    }
+  ],
+  "u1b_den_gelecek": {
+    "aciklama": "Bu sayılar U-1b (S32d-2) kalem 4 kısa ölçüm koşusunun JSON çıktısından, ana modelin açtığı yeni kilit sürümünde işlenir. Hepsi null iken A5 koşumu BAŞLAMAZ.",
+    "dt": {"deger": null, "birim": "s", "durum": "OLCULMEDI", "kaynak": ["U-1b kalem 4(b): 10 / 5 / 2,5 µs taraması (CFD-S A-5)"]},
+    "ic_iterasyon": {"deger": null, "birim": "1", "durum": "OLCULMEDI", "kaynak": ["U-1b kalem 4(a): K2'yi sağlayan sayı (CFD-S A-4)"]},
+    "N_theta_kaba": {"deger": null, "birim": "hucre", "durum": "OLCULMEDI", "kaynak": ["U-1b kalem 4(c) (CFD-S A-6) — K3.cift ile aynı sayı"]},
+    "N_theta_ince_nominal": {"deger": null, "birim": "hucre", "durum": "OLCULMEDI", "kaynak": ["U-1b kalem 4(c) (CFD-S A-6) — K3.cift ile aynı sayı"]},
+    "openmp_hizlanma_10_is_parcacigi": {"deger": null, "birim": "1", "durum": "OLCULMEDI", "kaynak": ["U-1b kalem 4(d): 1/2/4/8/10 iş parçacığı"]},
+    "gun_tavani": {"deger": null, "birim": "gun", "durum": "OLCULMEDI", "kaynak": ["§28-38: U-1b ölçümüyle netleşir"]}
+  },
+  "acik_kalemler": [
+    "Deney veri dosyaları (S32a-5 kalem 2-4) henüz yok: K4 Baars f_min, K5 bantları, K6 istasyon değerleri, x_sep_tanimi onlardan gelir.",
+    "Baars TOP konturu B12'de yok (Ruf ve ark. 2010b, 57. JANNAF, yerelde yok) → birincil vaka büyük olasılıkla NOT_RECONSTRUCTIBLE; o durumda M20 vakası (316 Hz → 0,065 s) bağlayıcı olur.",
+    "Baars vakası seçilirse f_min 10-250 Hz bandında olabilir (B12 s. 12) → K4 penceresi 0,1 s nominalini aşabilir; bütçe tablosu (B2 v5 §6.3) f_min okunmadan sabitlenmemeli.",
+    "K7 ve K3 kapsamı KB-1'e, K3 bütçe davranışı KB-2'ye bağlı (ikisi de ÖNEMLİ adayı).",
+    "laminer_gecisli_ayrilma zarf sınıfının kesin eşiği C-7 uç kartında yazılacak (kaynaklar yalnız mertebe veriyor)."
+  ]
+}

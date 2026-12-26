@@ -151,6 +151,15 @@ def f1_olcegi(istemci):
     return j
 
 
+@pytest.fixture(scope='module')
+def f1_kapida(istemci):
+    """F-1 ölçeği, enjektör düşümü 4 bar: EK7 kapısına giren hâli (SAYI 31'den
+    beri 70 bar'lık asıl nokta çözülür, pay 2,45 bar)."""
+    st, j = _cagir(istemci, dict(F1_SINIFI_YUK, injector_pressure_drop=4.0))
+    assert st == 200, f'F-1 ölçeği (kapıda) koşusu HTTP {st}'
+    return j
+
+
 def _iz(d, *yol):
     for k in yol:
         if not isinstance(d, dict):
@@ -401,9 +410,13 @@ class TestOHD1803:
                     * int(hat['n_parallel_lines'])) == pytest.approx(
                         float(hat['total_mass_flow_kg_s']), rel=1e-12)
 
-    def test_f1_olceginde_besleme_adli_nedenle_bekletilir(self, f1_olcegi):
-        """K5 EK7: F-1 sınıfında ceket marşı model sınırında; besleme bloğu
-        SESSİZCE değil adlı nedenle bekletilir (kapının kendisi)."""
+    def test_f1_olceginde_besleme_adli_nedenle_bekletilir(self, f1_olcegi,
+                                                          f1_kapida):
+        """K5 EK7: ceket marşı model sınırındaysa besleme bloğu SESSİZCE değil
+        adlı nedenle bekletilir (kapının kendisi); asıl F-1 noktası çözülür."""
+        assert f1_olcegi['cooling_circuit_publication']['status'] == 'solved'
+        assert f1_olcegi['detailed_feed_system'] is not None
+        f1_olcegi = f1_kapida
         ccp = f1_olcegi['cooling_circuit_publication']
         assert ccp['status'] == 'not_solved'
         assert ccp['code'] == 'jacket_model_limit'
@@ -487,11 +500,8 @@ class TestOHD2006:
     def test_kapanis_carpanlari_yuku_yeniden_uretir(self, taban):
         k = _iz(taban, 'cooling_system', 'chamber_heat_load_closure')
         assert isinstance(k, dict), 'kapanış bloğu yayımlanmıyor'
-        # V301/L-KARBON (26 Eki): LOX/RP-1 karbon birikimi (SP-125 Eş. 4-18)
-        # kapanışa ADLI çarpan olarak girdi (h_gc/h_g; birikim yoksa 1).
-        # Eski çarpım bu çarpanı içermiyordu; tolerans aynı.
+        # Kurum direnci çarpanı 3.1.0'da kalktı (Z1): akı çıplak Bartz'dandır.
         yeniden = (k['h_gas_chamber_W_m2K']
-                   * k['carbon_deposit_conductance_ratio']
                    * k['driving_delta_T_K'] * k['chamber_lateral_area_m2'])
         assert yeniden == pytest.approx(k['chamber_heat_load_W'], rel=1e-9)
         assert k['chamber_heat_load_W'] / 1000.0 == pytest.approx(

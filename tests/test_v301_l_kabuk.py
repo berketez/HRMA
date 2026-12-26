@@ -36,12 +36,17 @@ KOK = Path(__file__).resolve().parents[1]
 ORNEK_DOSYA = KOK / 'examples' / 'Example Liquid LOX-RP1 25kN.hrma'
 H = {'Host': '127.0.0.1:8080'}
 
-#: Kalem 7 — örneğe EN YAKIN geçerli nokta (ornek_arama.json): astar CuCrZr
-#: 1,0 mm, dış kabuk HRMA varsayılanı (Inconel 718, HRMA boyutlandırır),
-#: O/F 2,0, Pc 50 bar. Bedel: Isp_vak 309,2 → 301,1 s.
-GECERLI_NOKTA = {'chamber_material': 'cucrzr', 'chamber_wall_thickness': 1.0,
-                 'mixture_ratio': 2.0, 'chamber_pressure': 50,
-                 'feed_pressure': 75}
+#: Kalem 7 — örneğin geçerli komşusu: 3.1.0'ın kurumsuz cidarıyla (Z1, 26 Ara
+#: 2026) 0,6 mm astar da bütün hedefleri tutar. Öteki alanlar örnek dosyadandır.
+GECERLI_NOKTA = {'chamber_material': 'cucrzr', 'chamber_wall_thickness': 0.6,
+                 'mixture_ratio': 2.0, 'chamber_pressure': 35,
+                 'feed_pressure': 75,
+                 # Dış kabuğu HRMA boyutlandırır (örnek dosya kalınlık girse
+                 # de bu sınıfın sorusu varsayılan boyutlandırmadır).
+                 'closeout_thickness': ''}
+#: Örneğin kendi noktası: 0,7 mm astar, 0,9 mm kanal.
+HEDEFI_TUTAN_NOKTA = dict(GECERLI_NOKTA, chamber_wall_thickness=0.7,
+                          cooling_channel_width=0.9)
 
 
 def _ornek_alanlari():
@@ -115,11 +120,25 @@ class TestIkiKatman:
         astar, kabuk = cs['wall_layers']
         assert astar['role'] == 'liner' and kabuk['role'] == 'closeout'
         assert astar['material_key'] == 'cucrzr'
-        assert astar['thickness_mm'] == pytest.approx(1.0, rel=1e-12)
+        assert astar['thickness_mm'] == pytest.approx(0.6, rel=1e-12)
         h = cs['channel_depth_mm']
         assert h == pytest.approx(
             gecerli['cooling_system']['channel_height_mm'], rel=1e-12)
-        yigin = astar['thickness_mm'] + h + kabuk['thickness_mm']
+        # SAYI/K13: kabuk yerel yarıçapla iner; çizilen hazne cidarı haznenin
+        # kendi kesitindedir. Elle: t_max · r_iç / r_iç,max. Taban imalat
+        # asgarisi (2 mm) ile astarın hedefi için gereken levhanın büyüğüdür
+        # (SAYI 33): burada astar hedefi yönetir ve astar hedefini tutar.
+        r_ic = gecerli['chamber_diameter_mm'] / 2.0 + 0.6 + h
+        taban = kabuk['minimum_thickness_mm']
+        assert taban >= 2.0
+        assert (kabuk['minimum_thickness_governing']
+                == 'liner_pressure_strength') is (taban > 2.0)
+        assert astar['safety_factor'] >= astar['safety_factor_target']
+        t_hazne = max(taban, kabuk['thickness_mm'] * r_ic
+                      / kabuk['inner_radius_mm'])
+        assert kabuk['chamber_thickness_mm'] == pytest.approx(t_hazne,
+                                                              rel=1e-9)
+        yigin = astar['thickness_mm'] + h + t_hazne
         assert cs['wall_stack_thickness_mm'] == pytest.approx(yigin, rel=1e-12)
         # CAD'in çizdiği alan yığındır (tek katı gövde).
         assert cs['wall_thickness'] == pytest.approx(yigin, rel=1e-12)
@@ -127,7 +146,7 @@ class TestIkiKatman:
             min(astar['safety_factor'], kabuk['safety_factor']), rel=1e-12)
         # Isıl zincirin sıcak cidarı = astar (sığma ölçütü aynı sayıyı okur).
         fit = gecerli['cooling_system']['channel_count_fit']
-        assert fit['hot_wall_thickness_mm'] == pytest.approx(1.0, rel=1e-12)
+        assert fit['hot_wall_thickness_mm'] == pytest.approx(0.6, rel=1e-12)
 
     def test_astar_gerilmesi_formulden(self, gecerli):
         """SP-125 Eş. 4-27 eğilme terimi (6M/t², M = Δp·w²/12) + Eş. 4-31
@@ -148,8 +167,12 @@ class TestIkiKatman:
         assert st['bending_stress_MPa'] == pytest.approx(sig_b / 1e6, rel=1e-9)
         assert st['thermal_stress_MPa'] == pytest.approx(sig_th / 1e6, rel=1e-9)
         assert st['shear_stress_MPa'] == pytest.approx(tau / 1e6, rel=1e-9)
-        sig_eq = ((sig_b + sig_th) ** 2 + 3.0 * tau * tau) ** 0.5
-        assert st['stress_MPa'] == pytest.approx(sig_eq / 1e6, rel=1e-9)
+        # SAYI/K11: şerit + kalınlık boyunca ısıl toplamı artık hüküm değil,
+        # karşılaştırma kaydıdır (``strip_model``); hüküm zar + eğilmedir ve
+        # elle hesabı tests/test_v310_sayi_sivi_k11.py'dedir (113,78 MPa).
+        from tests.test_v310_sayi_sivi_k11 import _elle
+        assert astar['strip_model']['stress_MPa'] < st['stress_MPa']
+        assert st['stress_MPa'] == pytest.approx(_elle(gecerli), rel=1e-3)
         assert st['safety_factor'] == pytest.approx(
             st['yield_at_mean_temperature_MPa'] / st['stress_MPa'], rel=1e-9)
         # Akma astarın ORTALAMA sıcaklığında.
@@ -161,9 +184,18 @@ class TestIkiKatman:
         kabuk = cs['wall_layers'][1]
         p = kabuk['coolant_pressure_bar'] * 1e5
         t = kabuk['thickness_mm'] / 1e3
-        r_out = kabuk['outer_radius_mm'] / 1e3
-        assert kabuk['stress_MPa'] == pytest.approx(p * r_out / t / 1e6,
-                                                    rel=1e-9)
+        # SAYI/H1: kabuk astara kaburgalarla bağlı; iki kat birlikte
+        # N = p_gaz·r_gaz + p_soğutucu·h taşır (3B: bit-sivi-sogutma/OLCUT.md).
+        g = kabuk['governing_station']
+        assert kabuk['load_model'] == 'bonded_lands'
+        t = g['thickness_mm'] / 1e3
+        r, h = g['r_mm'] / 1e3, cs['channel_depth_mm'] / 1e3
+        w = cs['channel_width_mm'] / 1e3
+        N = g['gas_static_pressure_bar'] * 1e5 * r + p * h
+        r_ic = r + cs['wall_layers'][0]['thickness_mm'] / 1e3 + h
+        elle = N / t * (1 + t / (2 * r_ic)) + p * w * w / (2 * t * t)
+        assert kabuk['stress_MPa'] == pytest.approx(elle / 1e6, rel=1e-9)
+        t = kabuk['thickness_mm'] / 1e3
         assert kabuk['safety_factor'] == pytest.approx(
             kabuk['yield_at_temperature_MPa'] / kabuk['stress_MPa'], rel=1e-9)
         # Boyutlandırma: gereksinim ≥ 2 mm tabanı, çizilen = bir üst levha.
@@ -179,10 +211,16 @@ class TestIkiKatman:
         # total_fuel, ceket dâhil) — hazne basıncının üstünde ve künyeli.
         assert kabuk['coolant_pressure_bar'] > GECERLI_NOKTA['chamber_pressure']
         assert 'pump_discharge_pressure_fuel' in kabuk['coolant_pressure_basis']
-        # Kabuğun sıcaklığı = marşın en yüksek soğutucu yığın sıcaklığı.
-        sm = gecerli['thermal_protection']['station_march']
+        # Kabuğun sıcaklığı = en yüksek soğutucu yığın sıcaklığı, film
+        # veriminin kötü ucunda (cidar hükmü de o uçtandır): marş yeniden.
+        import copy
+        from hrma.analysis.regen_cooling import RegenCooling
+        mi = copy.deepcopy(gecerli['thermal_protection']['station_march'][
+            'march_inputs'])
+        mi['motor_data']['film_coolant']['efficiency'] = 0.25
         assert kabuk['mean_temperature_K'] == pytest.approx(
-            sm['coolant_exit_temperature_K'], rel=1e-9)
+            RegenCooling(**mi).solve()['summary']['coolant_exit_temp_K'],
+            rel=1e-6)
         # Basıncı taşıyan üye kabuktur: blok çember sayıları kabuğun.
         assert cs['hoop_safety_factor'] == pytest.approx(
             kabuk['safety_factor'], rel=1e-12)
@@ -214,26 +252,27 @@ class TestGecerliOrnekNoktasi:
     def test_gecerli_nokta_kritik_yok_kapi_acik_uc_disa_aktarim(
             self, client, gecerli):
         assert _kritik(gecerli) == []
-        md = _md(gecerli)
+        assert gecerli['cooling_system']['channel_selection'][
+            'missing'] == []
+        assert _kapi(_md(gecerli)) == []
+        tutan = _govde(client, HEDEFI_TUTAN_NOKTA)
+        assert _kritik(tutan) == []
+        md = _md(tutan)
         assert _kapi(md) == []
         assert self._uc_uclari(client, md) == {'step': 200, 'stl': 200,
                                                'dxf': 200}
 
     def test_ornek_dosya_girdileriyle_kritik_yok_kapi_acik(self, client):
-        """BUGÜN KIRMIZI, ÖRNEK TAZELENİNCE YEŞİL (bilerek).
-
-        Örnek dosya (examples/Example Liquid LOX-RP1 25kN.hrma) bugün astarı
-        Inconel 718 ile tanımlıyor: iki katmanlı modelde Inconel astar 1,0
-        mm'de 1119 K (izin 977 K) ve ısıl gerilme SF 1,04 < 2,5 — fiziksel
-        olarak geçersiz bir rejeneratif tasarım; ayrıca O/F 2,3 / Pc 70 bar'da
-        birikim dökülürse CuCrZr de erir (SP-8087 §3.4.1). Örneği ana model
-        günün sonunda kalem 7'nin tablosuyla (RAPOR.md §7: astar CuCrZr 1,0
-        mm, O/F 2,0, Pc 50 bar, besleme 75 bar; dış kabuk varsayılanı)
-        yeniden üretir; bu bekçi o zaman yeşile döner. Dosyadan okur — girdi
-        burada yazılmaz.
-        """
+        """Paketteki örnek kendi dosyasının girdileriyle kritik uyarı vermez
+        ve bütün hedeflerini tutar. Girdi burada yazılmaz, dosyadan okunur."""
         b = _govde(client)
         assert _kritik(b) == [], _kritik(b)
+        astar = b['structural_analysis']['chamber_structure'][
+            'wall_layers'][0]
+        assert astar['verdict'] == 'pass'
+        assert astar['safety_factor'] >= astar['safety_factor_target']
+        # Örnek metni: "sınırın en az %5 altında" (CuCrZr izni 773 K).
+        assert b['cooling_system']['wall_temperature_solved_K'] <= 0.95 * 773.0
         md = _md(b)
         assert _kapi(md) == []
         assert self._uc_uclari(client, md) == {'step': 200, 'stl': 200,
@@ -292,6 +331,7 @@ class TestKokIkiKademe:
         assert 'NOT mean' in R.RP1_COKING_BASIS
 
     def test_561_728_arasi_yalniz_uyari(self, ornek):
+        # Örneğin yakıt yüzü iki eşiğin arasındadır (3.1.0, kurumsuz cidar).
         sm = ornek['thermal_protection']['station_march']
         t = sm['peak_coolant_side_wall_temperature_K']
         assert 561.0 < t < 728.0
@@ -305,13 +345,15 @@ class TestKokIkiKademe:
                        for c, _s in kodlar)
 
     def test_728_ustu_kritik(self, client):
-        # V306/SIVI-CEKET-B kalem 5: örneğin ε 12'si 30 bar'da deniz
-        # seviyesinde ayrılıyor (ayrılmayan en büyük ε 9,27; uç adlı ret);
-        # vaka ayrılmayan ε 9 ile kurulur.
+        # Filmsiz, geniş kanallı ve kalın astarlı vaka: yakıt yüzü ısınır.
         b = _govde(client, {'chamber_material': 'cucrzr',
                             'chamber_wall_thickness': 1.0,
                             'chamber_pressure': 30, 'feed_pressure': 45,
-                            'nozzle_expansion_ratio': 9})
+                            'nozzle_expansion_ratio': 5,
+                            'film_cooling_percent': 0,
+                            # Hız hedefi girilince kanal aranmaz (SAYI/H1).
+                            'cooling_channel_width': 3.0,
+                            'coolant_velocity_target': 40})
         sm = b['thermal_protection']['station_march']
         assert sm['peak_coolant_side_wall_temperature_K'] > 728.0
         assert sm['coking'] is True
@@ -327,23 +369,31 @@ def test_bartz_ozellik_kumesi_tek_kaynak(gecerli):
     gps = sm['gas_property_set']
     assert gps['applied'] is True
     assert gps['cp_chamber_source'] == \
-        'CEA equilibrium chamber cp at the solved (Pc, O/F)'
+        'CEA frozen chamber cp at the solved (Pc, O/F)'
     from hrma.analysis import regen_cooling as R
     yakalanan = []
     asil = R.RegenCooling.solve
 
     def _yakala(self):
-        yakalanan.append(self)
-        return asil(self)
+        sonuc = asil(self)
+        yakalanan.append((self, max(sonuc['T_wall_hot_K'])))
+        return sonuc
     import unittest.mock as um
     with um.patch.object(R.RegenCooling, 'solve', _yakala):
         from hrma.app import app
         with app.test_client() as c:
             yuk = _ornek_alanlari()
             yuk.update(GECERLI_NOKTA)
-            _sessiz(c.post, '/calculate_liquid', json=yuk, headers=H)
-    assert yakalanan
-    md = yakalanan[-1]._md_gas
+            y = _sessiz(c.post, '/calculate_liquid', json=yuk,
+                        headers=H).get_json()
+    # Motor, cidar bandı için başka gaz özellikleriyle de marş koşar (3.1.0,
+    # T24); sorulan, tepe cidar sıcaklığı YAYIMLANAN marşın kümesidir.
+    tepe = y['thermal_protection']['station_march'][
+        'peak_wall_temperature_K']
+    yayimlanan = [m for m, t in yakalanan if t == pytest.approx(tepe,
+                                                                rel=1e-9)]
+    assert yayimlanan, 'yayımlanan sıcaklığı veren marş yakalanmadı'
+    md = yayimlanan[-1]._md_gas
     assert md['gas_cp'] == pytest.approx(gps['cp_J_kgK'], rel=1e-12)
     assert md['gas_viscosity'] == pytest.approx(gps['mu_Pa_s'], rel=1e-12)
     assert md['prandtl'] == pytest.approx(gps['Pr'], rel=1e-12)
@@ -501,7 +551,7 @@ class TestArayuz:
 
     @pytest.mark.parametrize('anahtar', [
         'liq.ui.closeout_material', 'liq.ui.closeout_material_tip',
-        'liq.ui.closeout_thickness', 'liq.ui.closeout_thickness_tip',
+        'liq.ui.closeout_thickness', 'liq.ui.closeout_thickness_tip_h1',
         'liq.ui.closeout_material_default', 'liq.js.layer_liner',
         'liq.js.layer_closeout', 'liq.js.wall_stack'])
     def test_form_anahtarlari_en_tr(self, anahtar):

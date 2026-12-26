@@ -387,7 +387,7 @@ def test_k7_enjektor_bant_uyarisi_TR_ve_ondalik_virgul(tmp_path):
     tr, tr2 = sonuc['tr']
     assert tr == ('Çözülen orifis çapı 2,1515 mm, imalat bandının (0,30-2,00 mm) '
                   'dışında. Delik planı enjektör devresi çözümünden gelir ve burada '
-                  'yeniden BOYUTLANDIRILMAZ: yeniden boyutlandırmak aynı yanıtta '
+                  'yeniden boyutlandırılmaz: yeniden boyutlandırmak aynı yanıtta '
                   'ikinci, farklı bir enjektör yayımlamak olurdu. Ya bandı genişletin '
                   'ya da besleme basıncını / orifis sayısını değiştirin.'), tr
     assert '0,2500 mm' in tr2 and '(0,35-1,80 mm)' in tr2, tr2

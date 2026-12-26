@@ -1,0 +1,32 @@
+{
+ "hybrid": {
+  "cap_m": 0.219,
+  "motor_boyu_m": 0.893,
+  "kanat_m": [
+   0.292,
+   0.146,
+   0.225
+  ],
+  "govde_kg": 7.2
+ },
+ "solid": {
+  "cap_m": 0.125,
+  "motor_boyu_m": 0.5759,
+  "kanat_m": [
+   0.1667,
+   0.0833,
+   0.15
+  ],
+  "govde_kg": 2.3
+ },
+ "liquid": {
+  "cap_m": 0.482,
+  "motor_boyu_m": 0.4149,
+  "kanat_m": [
+   0.6427,
+   0.3213,
+   0.915
+  ],
+  "govde_kg": 35.0
+ }
+}

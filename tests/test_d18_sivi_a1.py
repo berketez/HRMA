@@ -164,15 +164,6 @@ class TestZ501KunyelerCidarKaynaginaBagli:
         h_c = gaz['gas_side_coefficient_chamber']
         h_t = gaz['gas_side_coefficient_throat']
         assert h_c and h_t
-        # V301/L-KARBON (26 Eki): LOX/RP-1 karbon birikimi uygulandığında
-        # iki yayımlanan katsayı TOPLAM iletkenliktir, h_gc = 1/(1/h_g + R_d)
-        # (SP-125 Eş. 4-18). Bartz alan ölçeklemesi h_g üzerindedir; R_d
-        # yayımlanan dirençlerle (cooling_system.carbon_deposit) çıkarılır.
-        # Birikim yoksa R_d = 0 ve iddia eskisiyle aynıdır (bant aynı).
-        cd = taban['cooling_system'].get('carbon_deposit') or {}
-        if cd.get('applied'):
-            h_c = 1.0 / (1.0 / h_c - cd['resistance_chamber_m2K_W'])
-            h_t = 1.0 / (1.0 / h_t - cd['resistance_throat_m2K_W'])
         d_c = taban['cooling_system']['chamber_diameter'] / 1000.0   # m
         d_t = taban['nozzle_angles']['throat_diameter_mm'] / 1000.0  # m
         alan_orani = (d_t / d_c) ** 2
@@ -362,10 +353,29 @@ class TestP3B210FilmCeketButcesi:
         y2 = _post(client, film_cooling_percent=20.0)
         film = y2['cooling_system']['film_cooling_flow']
         assert film > 0.0
-        assert y2['cooling_system']['coolant_flow_rate'] == pytest.approx(
-            y0['cooling_system']['coolant_flow_rate'], rel=1e-12)
-        assert y2['fuel_flow'] == pytest.approx(y0['fuel_flow'] + film,
-                                                rel=1e-12)
+        # Ceketten geçen, ana odada yanan yakıtın tamamıdır: ṁ_oda/(1 + O/F).
+        # Gaz üretecinin yakıtı türbinden, film duvardan gider; ikisi de
+        # ceketten düşülmez.
+        d0, d2 = y0['mass_flow_ledger'], y2['mass_flow_ledger']
+        gg = []
+        for y, d in ((y0, d0), (y2, d2)):
+            cs = y['cooling_system']
+            assert cs['coolant_flow_rate'] == pytest.approx(
+                d['main_chamber_mass_flow_kg_s']
+                / (1.0 + _yuk()['mixture_ratio']), rel=1e-9)
+            gg.append((y['fuel_flow'] - cs['film_cooling_flow']
+                       - cs['coolant_flow_rate'])
+                      / d['turbine_mass_flow_kg_s'])
+        # Üretecin karışımı film payından bağımsızdır (yakıtça zengin).
+        assert gg[1] == pytest.approx(gg[0], rel=1e-6) and 0.5 < gg[0] < 1.0
+        # Filmli motorda kanal araması başka kanal seçer; düşüm, pompa gücü ve
+        # türbin debisi onunla değişir. İtki aynı kaldığı için oda debisi
+        # yalnız türbin egzozunun üstlendiği pay kadar oynar.
+        itki = [d['main_chamber_mass_flow_kg_s']
+                * d['main_chamber_isp_sea_level_s']
+                + d['turbine_mass_flow_kg_s']
+                * d['turbine_exhaust_isp_sea_level_s'] for d in (d0, d2)]
+        assert itki[1] == pytest.approx(itki[0], rel=1e-6)
         assert film == pytest.approx(0.20 * y2['fuel_flow'], rel=1e-12)
 
     def test_ceket_debisinin_kunyesi_var(self, client):

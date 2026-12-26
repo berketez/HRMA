@@ -324,7 +324,10 @@ def test_b2_basinc_cokusu_yildiz_grainde_normal_burnout_sayilir(
     V301/B6: yakınsamama senaryosu yedek kapalıyken üretilir (bkz.
     ``yedek_cozucu_kapali``).
     """
-    motor = SolidRocketEngine(burn_rate_n=0.95, **KATI_TABAN_YAKINSAMA)
+    # 3.1.0 (Z1 K4): a = 0,005 ile hız 100 mm/s tavanına dayanıyor ve motor
+    # artık reddediliyor; a düşürüldü, senaryo (n, kütle dengesi) aynı.
+    motor = SolidRocketEngine(burn_rate_n=0.95, **{
+        **KATI_TABAN_YAKINSAMA, 'burn_rate_a': 0.0015})
     sonuc = _sessiz(motor.calculate_performance)
 
     assert sonuc['solver_diagnostics']['termination_reason'] == \
@@ -364,7 +367,12 @@ def test_b2_tavana_takilan_ama_normal_biten_cozum_calculated_diyemiyor(
     vardı, yineleme yavaştı); senaryo yedek kapalıyken üretilir (bkz.
     ``yedek_cozucu_kapali``), iddialar aynen.
     """
-    motor = SolidRocketEngine(burn_rate_n=0.88, **KATI_TABAN_YAKINSAMA)
+    # 3.1.0 (Z1 K4): a = 0,005 ile hız 100 mm/s tavanına dayanıyor ve motor
+    # artık reddediliyor; a düşürüldü, senaryo (n, kütle dengesi) aynı.
+    # O hızda n = 0,88'in kuyruğu sönüyor (pressure_collapse); web'i tüketen
+    # ama tavana takılan senaryo n = 0,80'dedir.
+    motor = SolidRocketEngine(burn_rate_n=0.80, **{
+        **KATI_TABAN_YAKINSAMA, 'burn_rate_a': 0.0015})
     sonuc = _sessiz(motor.calculate_performance)
 
     assert not sonuc.get('error')

@@ -157,7 +157,15 @@ class TestP5B438YakitKimligi:
         htpb = ra.analyze_regression_vs_time(d)['regression_rate'][0]
         d['fuel_type'] = 'paraffin'
         par = ra.analyze_regression_vs_time(d)['regression_rate'][0]
-        assert par / htpb > 4.0     # ölçülen 4,68
+        # E8 (23 Ara), SAYI 1 (karar K1): HTPB çifti 0,132·G^0,555 →
+        # 0,417·G^0,347. Eski "oran > 4" (ölçülen 4,68) eski HTPB hızının
+        # sonucuydu; iki kimlik de artık kendi yayımlanmış yasasıyla kıyaslanır
+        # (katalog SI katsayısı 4 basamak yazılı: en çok %0,06).
+        for olculen, cift in ((htpb, HTPB_N2O_CIFTI), (par, PARAFIN_CIFTI)):
+            assert olculen == pytest.approx(gerileme_hizi_mm_s(
+                cift, self.TEMEL['mdot_ox'],
+                self.TEMEL['port_diameter_initial']), rel=1e-3)
+        assert par / htpb > 3.0     # iki yasanın bu akıdaki oranı 3,17
 
     def test_hibrit_calculate_yakiti_yayimliyor(self, istemci):
         """ÖLÇÜLEN (once.json): hibrit motor sonucunda ``fuel_type``
@@ -257,6 +265,8 @@ class TestP5B208BelirsizlikKapisi:
 from hrma.analysis.structural_analysis import StructuralAnalyzer  # noqa: E402
 from hrma.analysis.pressure_vessel import PressureVesselAnalyzer  # noqa: E402
 from hrma.analysis import bolted_joint as _bj                     # noqa: E402
+from tests.support.sayi_kahinleri import (  # noqa: E402
+    HTPB_N2O_CIFTI, PARAFIN_CIFTI, gerileme_hizi_mm_s)
 
 _B1_MOTOR = {'chamber_pressure': 40.0, 'chamber_diameter': 0.1,
              'chamber_length': 0.5, 'throat_diameter': 0.02,

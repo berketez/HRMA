@@ -44,8 +44,9 @@ if str(KOK) not in sys.path:                          # pragma: no cover
 
 #: CI'da koşulan varsayılan küme. Küçük ızgaralar seçildi: sözleşme
 #: BELİRLENİM sözleşmesidir, ızgara boyu onu güçlendirmez ama CI süresini
-#: doğrusal büyütür (60x12 ~5 s, 120x24 ~4 kat).
-VARSAYILAN_VAKALAR = ('izantropik_60x12', 'sok_60x12')
+#: doğrusal büyütür (60x12 ~5 s, 120x24 ~4 kat). ``_m2``: ürünün varsayılan
+#: sınır mertebesi (26 Ara 2026); eski adlar mertebe 1'dir.
+VARSAYILAN_VAKALAR = ('izantropik_60x12_m2', 'sok_60x12_m2')
 
 #: Sözleşmenin beyan ettiği bağıl sapma tabanı. Bu araç TAM SIFIR bekler;
 #: eşik yalnız hükmü insan diline çevirirken kullanılır.
@@ -56,9 +57,11 @@ def _coz_ve_yaz(kunye, hedef):
     """Alt süreç girişi: vakayı çözer, korunumlu durumu ``hedef``e yazar."""
     import numpy as np
     from hrma.cfd.euler_core import prim_to_cons_axisym
-    from tests.cfd.conftest import EULER_REFERANS_VAKALARI, euler_referans_coz
+    from tests.cfd.conftest import (
+        EULER_REFERANS_VAKALARI, EULER_REFERANS_VAKALARI_M2,
+        euler_referans_coz)
 
-    vaka = EULER_REFERANS_VAKALARI[kunye]
+    vaka = {**EULER_REFERANS_VAKALARI, **EULER_REFERANS_VAKALARI_M2}[kunye]
     _, sonuc = euler_referans_coz(kunye)
     if not sonuc['converged']:
         raise SystemExit(f'{kunye}: koşum yakınsamadı '

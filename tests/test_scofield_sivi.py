@@ -341,8 +341,12 @@ class TestF54KanalDevresi:
             'kümesi yine beyansız yan yana (F5-4)')
         bulk, march = rec['bulk_chain'], rec['station_march']
         # Kimlik: blok, başlıktaki sayıların TA KENDİSİNİ mutabık kılar.
-        assert bulk['peak_heat_flux_MW_m2'] == \
-            pytest.approx(tp['heat_flux'], rel=1e-12)
+        # 3.1.0 (Z1): akı ve ΔP başlığı da marşındır; toplu küme tanı adında.
+        cs = res['cooling_system']
+        assert march['peak_heat_flux_MW_m2'] == \
+            pytest.approx(tp['heat_flux'], rel=1e-9)
+        assert bulk['peak_heat_flux_MW_m2'] == pytest.approx(
+            cs['peak_heat_flux_bulk_estimate'] / 1e3, rel=1e-12)
         # BİLİNÇLİ KİLİT (ÖH defteri P15B1-06 / ÖK-14, 2026-08-27).
         # İddia DOĞRUDUR ve KALIR — blok, başlıktaki sayının ta kendisini
         # mutabık kılmalı. Ama bu satır aynı zamanda bir KUSURU kilitliyor:
@@ -395,8 +399,8 @@ class TestF54KanalDevresi:
             pytest.approx(tp['temperature_rise'], rel=1e-9)
         assert bulk['temperature_rise_K'] == pytest.approx(
             tp['temperature_rise_bulk_estimate_K'], rel=1e-12)
-        assert bulk['pressure_drop_bar'] == \
-            pytest.approx(tp['pressure_drop'], rel=1e-12)
+        assert bulk['pressure_drop_bar'] == pytest.approx(
+            cs['cooling_pressure_drop_bulk_estimate'], rel=1e-12)
         sm = tp['station_march']
         assert march['peak_heat_flux_MW_m2'] == \
             pytest.approx(sm['peak_heat_flux_MW_m2'], rel=1e-12)
@@ -427,7 +431,7 @@ class TestF54KanalDevresi:
     #: yüzden doğrudan eşleşen üçlü kilitlenir.)
     #: L-B (v3.0.1, SV-05 karar 5): ``coolant_exit_temperature`` bu listeden
     #: ÇIKTI — takma ad artık marşı taşır (bkz. yukarıdaki kimlik ve
-    #: ``test_cikis_takma_adi_marsa_bagli``). Akı ve ΔP hâlâ bulk_chain'dir.
+    #: ``test_cikis_takma_adi_marsa_bagli``). 3.1.0'da akı ve ΔP de marşındır.
     TAKMA_AD_CIFTLERI = (
         ('heat_flux', 'peak_heat_flux_MW_m2'),
         ('pressure_drop', 'coolant_pressure_drop_bar'),
@@ -459,39 +463,26 @@ class TestF54KanalDevresi:
         return {k: v for k, v in tp.items()
                 if isinstance(v, (int, float)) and not isinstance(v, bool)}
 
-    def test_takma_adin_kapsami_bulk_chain_ile_sinirli_olculdu(self, gg_zarf):
-        """Kilidin ÖLÇÜLEN gerekçesi: üç takma ad da bulk, marş DEĞİL.
+    def test_takma_adlar_marsa_bagli_toplu_kestirim_ayri(self, gg_zarf):
+        """Üç takma ad da marşın sayısıdır; toplu kestirim ayrı addadır.
 
-        Bu bekçi bugünkü kusuru KAYDEDER (korumaz): iki kümenin gerçekten
-        AYRIŞTIĞINI sayıyla gösterir. Ayrışma kapanırsa (iki zincir tek
-        kaynağa indiyse) burası kırmızıya döner ve o gün ters yön borç imi
-        de düşer — yani bu satırlar onarımı görmeden geçemez.
-
-        ÖLÇÜLDÜ (2026-08-27, gg senaryosu): akı 80,4285 ⟷ 6,3380 MW/m²
-        (12,69×), çıkış 1283,4599 ⟷ 459,0098 K, ΔP 0,3695 ⟷ 0,2257 bar.
-        (P15'in kendi ölçümü 746,2323 ⟷ 449,8854 K idi; senaryo farklı,
-        kusur aynı — takma ad her iki koşuda da yalnız bulk'ı taşıyor.)
+        3.1.0 (Z1, 26 Ara 2026) — REÇETENİN (2) HÂLİ AKI VE ΔP İÇİN DE
+        UYGULANDI: başlıktaki sayı istasyon marşınındır, toplu kestirim
+        ``cooling_system.*_bulk_estimate`` adıyla durur ve ondan ayrışır
+        (bu motorda akı 80,6 ⟷ 10,6 MW/m²).
         """
         _, res = gg_zarf
-        tp = res['thermal_protection']
+        tp, cs = res['thermal_protection'], res['cooling_system']
         sm = tp['station_march']
-        rec = tp['channel_circuit_reconciliation']
+        bulk = tp['channel_circuit_reconciliation']['bulk_chain']
+        toplu = {'heat_flux': cs['peak_heat_flux_bulk_estimate'] / 1e3,
+                 'pressure_drop': cs['cooling_pressure_drop_bulk_estimate']}
+        kayit = {'heat_flux': bulk['peak_heat_flux_MW_m2'],
+                 'pressure_drop': bulk['pressure_drop_bar']}
         for ust, mars in self.TAKMA_AD_CIFTLERI:
-            assert tp[ust] == pytest.approx(
-                rec['bulk_chain'][{'heat_flux': 'peak_heat_flux_MW_m2',
-                                   'coolant_exit_temperature':
-                                       'coolant_exit_temperature_K',
-                                   'pressure_drop': 'pressure_drop_bar'}[ust]],
-                rel=1e-12), (
-                '%s takma adı artık bulk_chain\'i taşımıyor — ÖK-14 onarımı '
-                'gelmiş olabilir: bilinçli kilidin reçetesini uygulayın '
-                '(yukarıdaki mesaj) ve ters yön imini kaldırın' % ust)
-            assert tp[ust] != pytest.approx(sm[mars], rel=1e-6), (
-                '%s: iki zincir artık aynı sayıyı veriyor (%r ⟷ %r). Bu İYİ '
-                'haber olabilir (devre tek kaynağa indi) ama sessiz kalamaz: '
-                'ÖK-14/P15B1-06 borcunun gerekçesi ortadan kalkmıştır, '
-                'aşağıdaki xfail imi kaldırılmalı ve bu bekçi yeni sözleşmeye '
-                'göre yeniden yazılmalıdır.' % (ust, tp[ust], sm[mars]))
+            assert tp[ust] == pytest.approx(sm[mars], rel=1e-9), ust
+            assert kayit[ust] == pytest.approx(toplu[ust], rel=1e-12), ust
+            assert tp[ust] != pytest.approx(toplu[ust], rel=1e-6), ust
 
     # ÖH defter P15B1-06 — Z5S/PK1 onarımıyla yeşile döndü, ters yön borç imi
     # (xfail strict) 27 Ağustos 2026'da söküldü. Kapanış ÜÇÜNCÜ yoldan geldi:
