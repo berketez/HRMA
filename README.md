@@ -17,7 +17,7 @@ HRMA takes a hybrid, solid or liquid rocket motor from its requirements to a cal
 | **Windows 10/11** | [**HRMA-Setup-3.1.0.exe**](https://github.com/berketez/HRMA/releases/download/v3.1.0/HRMA-Setup-3.1.0.exe) |
 | **macOS 12+ (Apple Silicon)** | [**HRMA-Setup-3.1.0-macOS.dmg**](https://github.com/berketez/HRMA/releases/download/v3.1.0/HRMA-Setup-3.1.0-macOS.dmg) |
 
-Everything is included; no Python or other software is needed, and HRMA works offline. It tells you when a new version is available. Older versions and the optional map packages are on the [releases page](https://github.com/berketez/HRMA/releases).
+Everything is included; no Python or other software is needed, and HRMA works offline. It tells you when a new version is available. Optional map packages are on the [releases page](https://github.com/berketez/HRMA/releases).
 
 The installers are unsigned. Windows: "More info → Run anyway". macOS: right-click → Open, or on macOS 15 and later System Settings → Privacy & Security → Open Anyway.
 
@@ -61,4 +61,4 @@ Open an [issue](https://github.com/berketez/HRMA/issues). For security reports s
 
 Copyright (c) 2026-2027 Berke Tezgöçen.
 
-Versions 3.0.6, 3.0.7 and 3.1.0 were released under GPL-3.0-or-later ([LICENSE](LICENSE)), versions up to 3.0.5 under the MIT licence. Source code of 3.1.0: [HRMA-3.1.0-source.tar.gz](https://github.com/berketez/HRMA/releases/download/v3.1.0/HRMA-3.1.0-source.tar.gz). Third-party components and their licences are listed inside the installation (`licenses/`).
+Version 3.1.0 is released under GPL-3.0-or-later ([LICENSE](LICENSE)). Its source code: [HRMA-3.1.0-source.tar.gz](https://github.com/berketez/HRMA/releases/download/v3.1.0/HRMA-3.1.0-source.tar.gz). Third-party components and their licences are listed inside the installation (`licenses/`).
