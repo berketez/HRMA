@@ -37,3 +37,7 @@ Open an [issue](https://github.com/berketez/HRMA/issues). For security reports s
 ## Licence
 
 Versions 3.0.6, 3.0.7 and 3.1.0 were released under GPL-3.0-or-later ([LICENSE](LICENSE)); versions up to 3.0.5 under the MIT licence. Third-party components and their licences are listed inside the installation (`licenses/`).
+
+Source code of 3.1.0: [HRMA-3.1.0-source.tar.gz](https://github.com/berketez/HRMA/releases/download/v3.1.0/HRMA-3.1.0-source.tar.gz) (on the release page, next to the installers).
+
+3.1.0'ın kaynak kodu sürüm sayfasında, kurulum dosyalarının yanındadır.
